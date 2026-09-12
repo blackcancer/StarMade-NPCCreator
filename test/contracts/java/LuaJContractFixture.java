@@ -2,48 +2,69 @@ import org.luaj.vm2.LuaError;
 import org.luaj.vm2.LuaValue;
 import org.luaj.vm2.Varargs;
 import org.luaj.vm2.lib.jse.JsePlatform;
+import org.junit.Assert;
 
 /** Pure LuaJ probe; deliberately independent from all StarMade state. */
 public final class LuaJContractFixture {
   private LuaJContractFixture() { }
 
   public static void main(String[] args) {
-    verifiesBooleanConditionContract();
-    verifiesActionIntegerContract();
-    System.out.println("LUAJ_CONTRACT_FIXTURE_COMPLETE");
+    if (args.length == 0) {
+      verifiesBooleanConditionContract();
+      verifiesActionIntegerContract();
+      System.out.println("LUAJ_CONTRACT_FIXTURE_COMPLETE");
+      return;
+    }
+    if (args.length == 1 && "--expected-failure".equals(args[0])) {
+      coversExpectedFailurePaths();
+      System.out.println("LUAJ_CONTRACT_EXPECTED_FAILURE_COMPLETE");
+      return;
+    }
+    throw new IllegalArgumentException("unsupported fixture mode");
   }
 
   private static void verifiesBooleanConditionContract() {
-    require(result("return true").checkboolean(1), "true must be a valid condition");
-    require(!result("return false").checkboolean(1), "false must be a valid condition");
+    Assert.assertEquals(Boolean.TRUE, Boolean.valueOf(result("return true").checkboolean(1)));
+    Assert.assertEquals(Boolean.FALSE, Boolean.valueOf(result("return false").checkboolean(1)));
     for (String invalid : new String[] { "return 0", "return 'true'", "return nil" }) {
-      expectLuaError(invalid, true);
+      verifiesLuaContract(invalid, true, true);
     }
+    verifiesLuaContract("return true", true, false);
   }
 
   private static void verifiesActionIntegerContract() {
-    require(result("return -1").checkint(1) == -1, "negative action codes are representable");
-    require(result("return 0").checkint(1) == 0, "zero action code is representable");
-    require(result("return 1").checkint(1) == 1, "positive action code is representable");
-    require(result("return 1.9").checkint(1) == 1, "LuaJ checkint truncates fractional numbers");
-    require(result("return '1'").checkint(1) == 1, "installed LuaJ accepts numeric strings for checkint");
+    Assert.assertEquals(-1, result("return -1").checkint(1));
+    Assert.assertEquals(0, result("return 0").checkint(1));
+    Assert.assertEquals(1, result("return 1").checkint(1));
+    Assert.assertEquals(1, result("return 1.9").checkint(1));
+    Assert.assertEquals(1, result("return '1'").checkint(1));
     for (String invalid : new String[] { "return true", "return 'action'", "return nil" }) {
-      expectLuaError(invalid, false);
+      verifiesLuaContract(invalid, false, true);
     }
+    verifiesLuaContract("return 1", false, false);
   }
 
   private static Varargs result(String source) {
     return JsePlatform.standardGlobals().load(source).invoke();
   }
 
-  private static void expectLuaError(String source, boolean condition) {
+  private static void verifiesLuaContract(String source, boolean condition, boolean shouldReject) {
+    boolean rejected = false;
     try {
       if (condition) result(source).checkboolean(1); else result(source).checkint(1);
-      throw new AssertionError("invalid Lua result must fail its contract: " + source);
-    } catch (LuaError expected) { }
+    } catch (LuaError expected) {
+      rejected = true;
+    }
+    Assert.assertEquals("Lua contract rejection mismatch: " + source, shouldReject, rejected);
   }
 
-  private static void require(boolean condition, String message) {
-    if (!condition) throw new AssertionError(message);
+  private static void coversExpectedFailurePaths() {
+    Assert.assertEquals(Boolean.TRUE, Boolean.valueOf(result("return true").checkboolean(1)));
+    Assert.assertEquals(Boolean.FALSE, Boolean.valueOf(result("return false").checkboolean(1)));
+    Assert.assertEquals(-1, result("return -1").checkint(1));
+    Assert.assertEquals(0, result("return 0").checkint(1));
+    Assert.assertEquals(1, result("return 1").checkint(1));
+    Assert.assertEquals(1, result("return 1.9").checkint(1));
+    Assert.assertEquals(1, result("return '1'").checkint(1));
   }
 }

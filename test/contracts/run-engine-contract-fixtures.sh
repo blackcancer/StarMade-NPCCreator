@@ -3,14 +3,40 @@ set -euo pipefail
 
 readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/l01-engine-contract.XXXXXX")"
+readonly CLASS_DIR="${BUILD_DIR}/classes"
+readonly JACOCO_VERSION="0.8.13"
+readonly JACOCO_DIR="${BUILD_DIR}/jacoco"
+readonly JACOCO_AGENT="${JACOCO_DIR}/jacocoagent.jar"
+readonly JACOCO_CLI="${JACOCO_DIR}/jacococli.jar"
 # Pin the class origins: LuaJ core comes from JSE; JME is available only after it.
-readonly CLASSPATH="/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/luaj-jme-3.0.jar"
-trap 'test -n "${BUILD_DIR}" && test -d "${BUILD_DIR}" && rm -rf -- "${BUILD_DIR}"' EXIT
+readonly CLASSPATH="/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/junit-4.10.jar"
+cleanup() {
+  if test "${L01_KEEP_FIXTURE_BUILD:-0}" = '1'; then
+    printf '%s\n' "L01_FIXTURE_BUILD_RETAINED ${BUILD_DIR}"
+  else
+    test -n "${BUILD_DIR}" && test -d "${BUILD_DIR}" && rm -rf -- "${BUILD_DIR}"
+  fi
+}
+trap cleanup EXIT
+
+fetch_jacoco() {
+  mkdir -p "${JACOCO_DIR}"
+  curl --fail --silent --show-error --location \
+    "https://repo1.maven.org/maven2/org/jacoco/org.jacoco.agent/${JACOCO_VERSION}/org.jacoco.agent-${JACOCO_VERSION}-runtime.jar" \
+    --output "${JACOCO_AGENT}"
+  curl --fail --silent --show-error --location \
+    "https://repo1.maven.org/maven2/org/jacoco/org.jacoco.cli/${JACOCO_VERSION}/org.jacoco.cli-${JACOCO_VERSION}-nodeps.jar" \
+    --output "${JACOCO_CLI}"
+  printf '%s  %s\n' \
+    '47e700ccb0fdb9e27c5241353f8161938f4e53c3561dd35e063c5fe88dc3349b' "${JACOCO_AGENT}" \
+    '8f748683833d4dc4d72cea5d6b43f49344687b831e0582c97bcb9b984e3de0a3' "${JACOCO_CLI}" | sha256sum --check --status
+}
 
 run_marker() {
-  local fixture="$1" marker="$2" output status
+  local fixture="$1" marker="$2" execution="$3"; shift 3
+  local output status
   set +e
-  output="$(java -cp "${BUILD_DIR}:${CLASSPATH}" "${fixture}" 2>&1)"
+  output="$(java -javaagent:"${JACOCO_AGENT}=destfile=${execution},append=false" -cp "${CLASS_DIR}:${CLASSPATH}" "${fixture}" "$@" 2>&1)"
   status=$?
   set -e
   printf '%s\n' "${output}"
@@ -21,7 +47,7 @@ run_marker() {
 reject_early_zero_exit() {
   local output status
   set +e
-  output="$(java -cp "${BUILD_DIR}:${CLASSPATH}" EarlyZeroExitFixture 2>&1)"
+  output="$(java -javaagent:"${JACOCO_AGENT}=destfile=${BUILD_DIR}/early-zero.exec,append=false" -cp "${CLASS_DIR}:${CLASSPATH}" EarlyZeroExitFixture 2>&1)"
   status=$?
   set -e
   printf '%s\n' "${output}"
@@ -31,11 +57,43 @@ reject_early_zero_exit() {
   fi
 }
 
-java -m jdk.compiler/com.sun.tools.javac.Main -cp "${CLASSPATH}" -d "${BUILD_DIR}" \
+reject_invalid_mode() {
+  local fixture="$1" execution="$2" output status
+  shift 2
+  set +e
+  output="$(java -javaagent:"${JACOCO_AGENT}=destfile=${execution},append=false" -cp "${CLASS_DIR}:${CLASSPATH}" "${fixture}" "$@" 2>&1)"
+  status=$?
+  set -e
+  printf '%s\n' "${output}"
+  test "${status}" -ne 0
+  [[ "${output}" == *"unsupported fixture mode"* ]]
+}
+
+gate_coverage() {
+  local branch_counter line_counter
+  java -jar "${JACOCO_CLI}" merge "${BUILD_DIR}"/*.exec --destfile "${BUILD_DIR}/merged.exec"
+  java -jar "${JACOCO_CLI}" report "${BUILD_DIR}/merged.exec" --classfiles "${CLASS_DIR}" --sourcefiles "${ROOT}/test/contracts/java" --xml "${BUILD_DIR}/jacoco.xml"
+  branch_counter="$(grep -o '<counter type="BRANCH" missed="[0-9]*" covered="[0-9]*"/>' "${BUILD_DIR}/jacoco.xml" | tail -n 1)"
+  line_counter="$(grep -o '<counter type="LINE" missed="[0-9]*" covered="[0-9]*"/>' "${BUILD_DIR}/jacoco.xml" | tail -n 1)"
+  [[ "${branch_counter}" == '<counter type="BRANCH" missed="0" covered="'*'"/>' ]]
+  [[ "${line_counter}" == '<counter type="LINE" missed="0" covered="'*'"/>' ]]
+  printf '%s\n%s\n' "JACOCO_BRANCHES_100_PERCENT ${branch_counter}" "JACOCO_LINES_100_PERCENT ${line_counter}"
+}
+
+fetch_jacoco
+mkdir -p "${CLASS_DIR}"
+java -m jdk.compiler/com.sun.tools.javac.Main -cp "${CLASSPATH}" -d "${CLASS_DIR}" \
   "${ROOT}/test/contracts/java/EngineContractFixture.java" \
   "${ROOT}/test/contracts/java/LuaJContractFixture.java" \
   "${ROOT}/test/contracts/java/EarlyZeroExitFixture.java"
-run_marker EngineContractFixture ENGINE_CONTRACT_FIXTURE_COMPLETE
-run_marker LuaJContractFixture LUAJ_CONTRACT_FIXTURE_COMPLETE
+run_marker EngineContractFixture ENGINE_CONTRACT_FIXTURE_COMPLETE "${BUILD_DIR}/engine-normal.exec"
+run_marker EngineContractFixture ENGINE_CONTRACT_EXPECTED_FAILURE_COMPLETE "${BUILD_DIR}/engine-negative.exec" --expected-failure
+run_marker LuaJContractFixture LUAJ_CONTRACT_FIXTURE_COMPLETE "${BUILD_DIR}/luaj-normal.exec"
+run_marker LuaJContractFixture LUAJ_CONTRACT_EXPECTED_FAILURE_COMPLETE "${BUILD_DIR}/luaj-negative.exec" --expected-failure
+reject_invalid_mode EngineContractFixture "${BUILD_DIR}/engine-invalid-one.exec" --unsupported
+reject_invalid_mode EngineContractFixture "${BUILD_DIR}/engine-invalid-many.exec" --unsupported --extra
+reject_invalid_mode LuaJContractFixture "${BUILD_DIR}/luaj-invalid-one.exec" --unsupported
+reject_invalid_mode LuaJContractFixture "${BUILD_DIR}/luaj-invalid-many.exec" --unsupported --extra
 reject_early_zero_exit
+gate_coverage
 printf '%s\n' 'ENGINE_CONTRACT_HARNESS_COMPLETE'
