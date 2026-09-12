@@ -18,7 +18,6 @@ public final class MissingTransitionNativeProbe {
       invokeNativeFatal("--native-real".equals(args[0])
           ? new JarHookCall(new InstalledHandleOperation(), true)
           : new JarHookCall(new FatalControlOperation(), true));
-      System.out.println("NATIVE_MISSING_TRANSITION_FATAL_CONTROL_RETURNED");
       return;
     }
     if ("--control-return".equals(args[0])) {
@@ -39,10 +38,16 @@ public final class MissingTransitionNativeProbe {
     System.out.println("NATIVE_MISSING_TRANSITION_POST_HANDLE_SENTINEL");
   }
 
-  /** This deliberately has no statement after the installed fatal call. */
+  /**
+   * The statement immediately after the installed call is the fatal-path oracle.
+   * The real installed hook catches FSMException and terminates this subprocess with
+   * status zero; if that behaviour ever changes to a normal return, this marker is
+   * emitted by the very same caller that made the installed call.
+   */
   private static void invokeNativeFatal(NativeHookFixture.InstalledHookCall call) {
     System.out.println("NATIVE_MISSING_TRANSITION_PROBE_ENTERED");
     NativeHookFixture.invokeActualInstalledHook(call);
+    System.out.println("NATIVE_MISSING_TRANSITION_FATAL_CONTROL_RETURNED");
   }
 
   /** A labelled double exercises the same caller's missing branch without System.exit. */

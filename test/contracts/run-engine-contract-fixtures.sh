@@ -14,7 +14,9 @@ cleanup() {
   if test "${L01_KEEP_FIXTURE_BUILD:-0}" = '1'; then
     printf '%s\n' "L01_FIXTURE_BUILD_RETAINED ${BUILD_DIR}"
   else
-    test -n "${BUILD_DIR}" && test -d "${BUILD_DIR}" && rm -rf -- "${BUILD_DIR}"
+    # BUILD_DIR is readonly and originates exclusively from mktemp above.  Keep
+    # cleanup as one command so the complete two-outcome guard is observable.
+    rm -rf -- "${BUILD_DIR}"
   fi
 }
 trap cleanup EXIT
@@ -83,11 +85,13 @@ assert_native_missing_transition_exit() {
   set -e
   cat "${output_file}"
   # The installed hook intentionally exits zero after catching FSMException. The
-  # dedicated post-handle sentinel would be printed only if the call returned.
+  # sentinel is immediately after that exact installed call in its real caller;
+  # it must therefore be absent.  The paired control below proves the assertion
+  # is live by returning through the same caller and requiring the sentinel.
   test "${status}" -eq 0
   grep -Fqx -- 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
-  grep -Fq -- 'L01_NATIVE_MISSING_TRANSITION_THROWN' "${output_file}"
-  ! grep -Fqx -- 'NATIVE_MISSING_TRANSITION_POST_HANDLE_SENTINEL' "${output_file}"
+  grep -Fqx -- 'org.schema.schine.ai.stateMachines.FSMException: L01_NATIVE_MISSING_TRANSITION_THROWN' "${output_file}"
+  ! grep -Fqx -- 'NATIVE_MISSING_TRANSITION_FATAL_CONTROL_RETURNED' "${output_file}"
 }
 
 assert_native_missing_transition_control() {
