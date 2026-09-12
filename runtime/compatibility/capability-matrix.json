@@ -1,5 +1,6 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
+  "contractVersion": "L01-2026-09-12",
   "evidenceBinding": {
     "kind": "external-immutable-manifest",
     "requiredFields": ["candidateSha", "contractFileSha256", "fixtureFileSha256"],
@@ -22,7 +23,8 @@
     "repository": "https://github.com/blackcancer/StarMade-Open",
     "revision": "decf3a1990f29b9505041f122188bf19489bcf7e",
     "kind": "fork",
-    "limitation": "This fork/revision is not proven to be the source of the installed binary and does not establish compatibility with a newer Schine upstream."
+    "limitation": "This fork/revision is not proven to be the source of the installed binary and does not establish compatibility with a newer Schine upstream.",
+    "deliveryInvariant": "The checkout is development evidence only. It is not a build input, runtime dependency, package file, deployment prerequisite, or fallback classpath. Delivered programs use only their declared API plus hash-qualified installed JAR runtime dependencies."
   },
   "classificationMeaning": {
     "supported-native": "Installed JAR behaviour exercised in isolated fixtures.",
@@ -50,10 +52,10 @@
     { "id": "normal-action-transition", "classification": "supported-native", "status": "PASS", "oracle": "NativeHookFixture observes installed handle invoking State.stateTransition(DIALOG_HOOK, integerReturn) on a faithful recording State double." },
     { "id": "missing-transition-exit-zero", "classification": "supported-native", "status": "PASS", "oracle": "Disposable MissingTransitionNativeProbe makes the installed handle catch fixture FSMException and terminate with its native zero-exit quirk, with exact pre-exit and thrown markers." },
     { "id": "cancel-action-transition", "classification": "supported-native", "status": "PASS", "oracle": "NativeHookFixture returns an allocated installed DialogCancelState; handle preserves start/end conversation calls and skips DIALOG_HOOK transition." },
-    { "id": "delayed-follow-up", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "The generator emits a delayed follow-up, but its AICreatureDialogAI queue/FSM target is not source-qualified. A faithful isolated double would need a target-specific scheduling contract; no such contract is presently available." },
-    { "id": "native-script-loading", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "Needs installed runtime script bindings." },
+    { "id": "delayed-follow-up", "classification": "unverified", "sourceStatus": "SOURCE_ONLY", "runtimeStatus": "NOT_RUN", "status": "BLOCKED", "exportBlocked": true, "blocker": "Installed queue/tick lifecycle is not exercised. Source-only J3/J5/J6 contract is head-only FIFO polling: an item remains until its boolean condition succeeds, then its integer follow-up executes; normal DIALOG_HOOK is skipped. No interval, timeout, cancellation, restart persistence, or retry guarantee was observed.", "fixtureSlot": "DelayedLifecycleFixture: construct two queued hooks, tick false/true, assert head-only ordering/removal and follow-up/no-DIALOG_HOOK; until a hash-qualified installed probe passes this is export-blocked." },
+    { "id": "native-script-loading", "classification": "unverified", "sourceStatus": "SOURCE_ONLY", "runtimeStatus": "NOT_RUN", "status": "BLOCKED", "exportBlocked": true, "blocker": "Installed bindings and assignment are not exercised. Source-only J4 contract loads ./<dataPath>/script/<scriptName>, obtains LuaJ, evaluates bindings, calls create(dialogObject, bindings), then coerces the result to DialogSystem.", "fixtureSlot": "NativeScriptLoaderFixture: disposable dataPath/script fixture must assert path, bindings, create arguments, coercion and assignment without a game world; no checkout is permitted at runtime." },
     { "id": "jdbc-hsqldb", "classification": "supported-native", "status": "PASS", "sourceSymbol": "org.hsqldb.jdbc.JDBCDriver", "targetEntity": "disposable in-memory HSQLDB", "argumentRanges": "INTEGER, VARCHAR and NULL", "sideEffects": "CREATE/INSERT/SELECT only in jdbc:hsqldb:mem:l01_contract", "result": "affected rows and JDBC values", "fixture": "HsqldbContractFixture" },
-    { "id": "compiler-limits", "classification": "supported-native", "status": "PASS", "oracle": "LuaJContractFixture performs an exponential search followed by binary search on this exact JsePlatform profile and asserts the printed last-success/first-failure local-variable boundary.", "fixture": "LuaJContractFixture" }
+    { "id": "compiler-local-variable-boundary", "classification": "supported-native", "status": "PASS", "scope": "Only the generated local-variable corpus on this exact JsePlatform profile: last success 200, first failure 201.", "notRun": ["registers", "upvalues", "constants", "function/code size", "nesting", "large graph construction"], "oracle": "LuaJContractFixture performs an exponential search followed by binary search and asserts the printed local-variable boundary.", "fixture": "LuaJContractFixture" }
   ],
   "exposedBuiltinBlocks": {
     "unverifiedGeneratorManaged": ["npc_custom_hook","npc_set_conv_state","npc_if_condition","npc_cooldown_set","npc_cooldown_clear","npc_get_cooldown_remaining","npc_check_cooldown","npc_greeting","npc_say","npc_say_menu","npc_choice","npc_goback","npc_cond_greeting","npc_say_value","npc_confirm","npc_cond_cooldown","npc_auto_sequence","npc_wait_until","npc_delayed_followup"],

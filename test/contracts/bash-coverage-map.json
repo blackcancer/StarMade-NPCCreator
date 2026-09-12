@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "source": "test/contracts/run-engine-contract-fixtures.sh",
   "sourceSha256": "a594aa61290501910fc77422aa5565b715f394a04bf43617d9d8db4871ad9e74",
   "commandLines": [2,4,5,6,7,8,9,10,12,14,15,19,22,25,26,29,32,34,38,39,40,41,42,43,44,45,46,47,48,52,53,54,55,60,61,62,63,68,69,70,71,72,73,74,75,76,80,81,82,83,84,85,86,91,92,93,94,98,99,100,101,102,103,104,105,106,107,111,112,113,114,115,116,117,118,119,120,124,125,126,127,128,129,130,131,132,133,137,138,139,140,141,142,143,144,147,148,149,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185],
@@ -9,15 +9,22 @@
     "32": [33],
     "149": [150,151,152,153,154,155,156]
   },
+  "scenarios": ["normal", "retain", "status-nonzero-control", "marker-missing-control", "nonzero-accepted-control", "invalid-message-control", "fatal-sentinel-control", "jacoco-branch-control", "jacoco-line-control", "early-accepted-control", "early-valid-control"],
   "branches": {
-    "14": {"trueLines": [15], "falseLines": [19]},
-    "46": {"trueReturn": true, "falseLines": [47,48]},
-    "47": {"trueReturn": true, "falseLines": [48]},
-    "53": {"trueLines": [54,55], "falseReturn": true},
-    "61": {"trueLines": [62,63], "falseReturn": true}
+    "14": {"trueScenarios": ["retain"], "falseScenarios": ["normal"]},
+    "46": {"trueScenarios": ["status-nonzero-control"], "falseScenarios": ["normal"]},
+    "47": {"trueScenarios": ["nonzero-accepted-control"], "falseScenarios": ["marker-missing-control"]},
+    "53": {"trueScenarios": ["early-accepted-control"], "falseScenarios": ["normal"]},
+    "61": {"trueScenarios": ["nonzero-accepted-control"], "falseScenarios": ["normal"]},
+    "76": {"trueScenarios": ["normal"], "falseScenarios": ["invalid-message-control"]},
+    "94": {"trueScenarios": ["normal"], "falseScenarios": ["fatal-sentinel-control"]},
+    "142": {"trueScenarios": ["normal"], "falseScenarios": ["jacoco-branch-control"]},
+    "143": {"trueScenarios": ["normal"], "falseScenarios": ["jacoco-line-control"]},
+    "175": {"trueScenarios": ["normal"], "falseScenarios": ["early-valid-control"]}
   },
   "invariants": {
     "continuations": "A physical continuation is part of its anchor command and is not an independently executable Bash command.",
-    "commandLines": "Every non-comment, non-blank runner command and every structured conditional is listed. Function declarations, else/fi delimiters and continuations are classified above rather than silently omitted."
+    "commandLines": "Every non-comment, non-blank runner command and every structured conditional is listed. Function declarations, else/fi delimiters and continuations are classified above rather than silently omitted.",
+    "branches": "Each syntactic decision has a success and a deliberately failing control scenario. A control is accepted only when Bash xtrace reaches the decision and the runner terminates at that guard (set -e); normal/retain supply the success observations."
   }
 }
