@@ -74,6 +74,22 @@ reject_invalid_mode() {
   [[ "${output}" == *"unsupported fixture mode"* ]]
 }
 
+assert_native_missing_transition_exit() {
+  local execution="$1" output_file status
+  output_file="${execution}.out"
+  set +e
+  timeout --preserve-status 30s java -javaagent:"${JACOCO_AGENT}=destfile=${execution},append=false" -cp "${CLASS_DIR}:${CLASSPATH}" MissingTransitionNativeProbe --native-real >"${output_file}" 2>&1
+  status=$?
+  set -e
+  cat "${output_file}"
+  # The installed hook intentionally exits zero after catching FSMException.  Exact
+  # pre-exit and thrown markers distinguish that native quirk from a premature zero.
+  test "${status}" -eq 0
+  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
+  grep -Fq -- 'L01_NATIVE_MISSING_TRANSITION_THROWN' "${output_file}"
+  ! grep -Fqx -- 'NATIVE_HOOK_FIXTURE_COMPLETE' "${output_file}"
+}
+
 gate_coverage() {
   local branch_counter line_counter
   java -jar "${JACOCO_CLI}" merge "${BUILD_DIR}"/*.exec --destfile "${BUILD_DIR}/merged.exec"
@@ -87,18 +103,29 @@ gate_coverage() {
 
 fetch_jacoco
 mkdir -p "${CLASS_DIR}"
-java -m jdk.compiler/com.sun.tools.javac.Main -cp "${CLASSPATH}" -d "${CLASS_DIR}" \
+java -m jdk.compiler/com.sun.tools.javac.Main -cp "${CLASSPATH}:${JACOCO_AGENT}" -d "${CLASS_DIR}" \
   "${ROOT}/test/contracts/java/EngineContractFixture.java" \
   "${ROOT}/test/contracts/java/LuaJContractFixture.java" \
   "${ROOT}/test/contracts/java/EarlyZeroExitFixture.java" \
   "${ROOT}/test/contracts/java/ClassOriginFixture.java" \
-  "${ROOT}/test/contracts/java/HsqldbContractFixture.java"
+  "${ROOT}/test/contracts/java/HsqldbContractFixture.java" \
+  "${ROOT}/test/contracts/java/NativeHookFixture.java" \
+  "${ROOT}/test/contracts/java/MissingTransitionNativeProbe.java"
 assert_complete_record EngineContractFixture ENGINE_CONTRACT_FIXTURE_COMPLETE ENGINE_CONTRACT_ASSERTIONS_COMPLETE "${BUILD_DIR}/engine-normal.exec"
 assert_complete_record EngineContractFixture ENGINE_CONTRACT_EXPECTED_FAILURE_COMPLETE ENGINE_CONTRACT_EXPECTED_FAILURE_ASSERTIONS_COMPLETE "${BUILD_DIR}/engine-negative.exec" --expected-failure
 assert_complete_record LuaJContractFixture LUAJ_CONTRACT_FIXTURE_COMPLETE LUAJ_CONTRACT_ASSERTIONS_COMPLETE "${BUILD_DIR}/luaj-normal.exec"
 assert_complete_record LuaJContractFixture LUAJ_CONTRACT_EXPECTED_FAILURE_COMPLETE LUAJ_CONTRACT_EXPECTED_FAILURE_ASSERTIONS_COMPLETE "${BUILD_DIR}/luaj-negative.exec" --expected-failure
 assert_complete_record ClassOriginFixture CLASS_ORIGIN_FIXTURE_COMPLETE CLASS_ORIGIN_ASSERTIONS_COMPLETE "${BUILD_DIR}/origins.exec"
 assert_complete_record HsqldbContractFixture HSQLDB_CONTRACT_FIXTURE_COMPLETE HSQLDB_CONTRACT_ASSERTIONS_COMPLETE "${BUILD_DIR}/hsqldb.exec"
+assert_complete_record NativeHookFixture NATIVE_HOOK_FIXTURE_COMPLETE NATIVE_HOOK_ASSERTIONS_COMPLETE "${BUILD_DIR}/native-hook.exec"
+assert_native_missing_transition_exit "${BUILD_DIR}/native-missing-transition.exec"
+assert_complete_record MissingTransitionNativeProbe NATIVE_MISSING_TRANSITION_COVERAGE_COMPLETE NATIVE_MISSING_TRANSITION_PROBE_ENTERED "${BUILD_DIR}/native-missing-coverage.exec" --coverage-only
+assert_complete_record MissingTransitionNativeProbe NATIVE_MISSING_TRANSITION_COVERAGE_COMPLETE NATIVE_MISSING_TRANSITION_PROBE_ENTERED "${BUILD_DIR}/native-missing-coverage-native.exec" --coverage-native
+assert_complete_record MissingTransitionNativeProbe NATIVE_MISSING_TRANSITION_COVERAGE_COMPLETE NATIVE_MISSING_TRANSITION_PROBE_ENTERED "${BUILD_DIR}/native-missing-coverage-empty.exec"
+assert_complete_record MissingTransitionNativeProbe NATIVE_MISSING_TRANSITION_COVERAGE_COMPLETE NATIVE_MISSING_TRANSITION_PROBE_ENTERED "${BUILD_DIR}/native-missing-coverage-two.exec" --coverage-only --extra
+assert_complete_record MissingTransitionNativeProbe NATIVE_MISSING_TRANSITION_COVERAGE_COMPLETE NATIVE_MISSING_TRANSITION_PROBE_ENTERED "${BUILD_DIR}/native-missing-coverage-other.exec" --other
+JAVA_TOOL_OPTIONS='-Dl01.native.coverageSafe=true' assert_complete_record MissingTransitionNativeProbe NATIVE_MISSING_TRANSITION_COVERAGE_COMPLETE NATIVE_MISSING_TRANSITION_PROBE_ENTERED "${BUILD_DIR}/native-missing-coverage-native-safe.exec" --native
+assert_complete_record MissingTransitionNativeProbe NATIVE_MISSING_TRANSITION_COVERAGE_COMPLETE NATIVE_MISSING_TRANSITION_PROBE_ENTERED "${BUILD_DIR}/native-missing-coverage-native-unset.exec" --native
 reject_invalid_mode EngineContractFixture "${BUILD_DIR}/engine-invalid-one.exec" --unsupported
 reject_invalid_mode EngineContractFixture "${BUILD_DIR}/engine-invalid-many.exec" --unsupported --extra
 reject_invalid_mode LuaJContractFixture "${BUILD_DIR}/luaj-invalid-one.exec" --unsupported
@@ -112,5 +139,6 @@ reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid.exec" --inv
 reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid-many.exec" --invalid --extra
 reject_invalid_mode ClassOriginFixture "${BUILD_DIR}/origins-invalid.exec" --invalid
 reject_invalid_mode HsqldbContractFixture "${BUILD_DIR}/hsqldb-invalid.exec" --invalid
+reject_invalid_mode NativeHookFixture "${BUILD_DIR}/native-hook-invalid.exec" --invalid
 gate_coverage
 printf '%s\n' 'ENGINE_CONTRACT_HARNESS_COMPLETE'
