@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly ROOT="$(realpath -e "$(dirname "${BASH_SOURCE[0]}")/../..")"
 readonly BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/l01-engine-contract.XXXXXX")"
 readonly CLASS_DIR="${BUILD_DIR}/classes"
 readonly JACOCO_VERSION="0.8.13"
