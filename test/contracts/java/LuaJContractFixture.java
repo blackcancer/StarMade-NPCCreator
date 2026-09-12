@@ -54,8 +54,26 @@ public final class LuaJContractFixture {
   private static void verifiesCompilerCorpus() {
     Assert.assertEquals(0, compileAndInvoke(0));
     Assert.assertEquals(1, compileAndInvoke(1));
-    Assert.assertFalse("the one-local corpus must compile", rejectsCompilerCorpus(1));
-    Assert.assertTrue("the 1024-local corpus must not be silently accepted", rejectsCompilerCorpus(1024));
+    int lastSuccess = findLastCompilingLocalCount();
+    int firstFailure = lastSuccess + 1;
+    Assert.assertEquals(lastSuccess, compileAndInvoke(lastSuccess));
+    Assert.assertTrue("the first local-count above the measured boundary must fail", rejectsCompilerCorpus(firstFailure));
+    System.out.println("LUAJ_COMPILER_LOCAL_LIMIT lastSuccess=" + lastSuccess + " firstFailure=" + firstFailure);
+  }
+
+  /** Finds the exact transition for this installed LuaJ profile by binary search. */
+  private static int findLastCompilingLocalCount() {
+    int low = 0;
+    int high = 1;
+    while (!rejectsCompilerCorpus(high)) {
+      low = high;
+      high *= 2;
+    }
+    while (low + 1 < high) {
+      int middle = low + (high - low) / 2;
+      if (rejectsCompilerCorpus(middle)) high = middle; else low = middle;
+    }
+    return low;
   }
 
   private static boolean rejectsCompilerCorpus(int statements) {

@@ -76,27 +76,20 @@ public final class NativeHookFixture {
     verifiesUnsafeLookupBranches();
   }
 
-  static void invokeMissingTransition(NativeInvocation invocation) {
-    invocation.invoke(fixtureAi(new RecordingState(true)));
-  }
-
   static void invokeActualInstalledHook(InstalledHookCall call) {
-    FixtureAi ai = fixtureAi(new RecordingState(true)); call.call(hook(new IntegerFunction(9), "missing-start", "missing-end"), ai);
+    invokeInstalledHook(hook(new IntegerFunction(9), "missing-start", "missing-end"), fixtureAi(new RecordingState(true)), call);
   }
 
-  interface NativeInvocation {
-    void invoke(FixtureAi ai);
+  static void invokeInstalledHook(DialogTextEntryHook hook, FixtureAi ai, InstalledHookCall call) {
+    call.call(hook, ai);
+  }
+
+  static FixtureAi fixtureAiForProbe(boolean missingTransition) {
+    return fixtureAi(new RecordingState(missingTransition));
   }
 
   interface InstalledHookCall {
     void call(DialogTextEntryHook hook, FixtureAi ai);
-  }
-
-  static final class InstalledFatalInvocation implements NativeInvocation {
-    private final boolean invoke;
-    private final Runnable action;
-    InstalledFatalInvocation(boolean invoke, Runnable action) { this.invoke = invoke; this.action = action; }
-    @Override public void invoke(FixtureAi ai) { if (invoke) action.run(); }
   }
 
   private static void verifiesUnsafeLookupBranches() {
