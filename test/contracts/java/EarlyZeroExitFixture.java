@@ -1,8 +1,18 @@
-/** Regression control: a clean exit without its marker must never be accepted. */
+/** Regression controls for exact completion-record validation. */
 public final class EarlyZeroExitFixture {
   private EarlyZeroExitFixture() { }
 
   public static void main(String[] args) {
-    // Intentionally return 0 without the completion marker.
+    if (args.length == 0) return;
+    if (args.length != 1) throw new IllegalArgumentException("unsupported fixture mode");
+    if ("--substring".equals(args[0])) {
+      System.out.println("diagnostic ENGINE_CONTRACT_FIXTURE_COMPLETE but execution stopped early");
+      return;
+    }
+    if ("--prefix".equals(args[0])) {
+      System.out.println("ENGINE_CONTRACT_FIXTURE_COMPLETE extra-data");
+      return;
+    }
+    throw new IllegalArgumentException("unsupported fixture mode");
   }
 }

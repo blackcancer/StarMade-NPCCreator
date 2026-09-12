@@ -8,8 +8,8 @@ readonly JACOCO_VERSION="0.8.13"
 readonly JACOCO_DIR="${BUILD_DIR}/jacoco"
 readonly JACOCO_AGENT="${JACOCO_DIR}/jacocoagent.jar"
 readonly JACOCO_CLI="${JACOCO_DIR}/jacococli.jar"
-# Pin the class origins: LuaJ core comes from JSE; JME is available only after it.
-readonly CLASSPATH="/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/junit-4.10.jar"
+# The installed StarMade manifest resolves LuaJ core from JME and JsePlatform from JSE.
+readonly CLASSPATH="/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar:/srv/StarMade/lib/junit-4.10.jar"
 cleanup() {
   if test "${L01_KEEP_FIXTURE_BUILD:-0}" = '1'; then
     printf '%s\n' "L01_FIXTURE_BUILD_RETAINED ${BUILD_DIR}"
@@ -32,27 +32,24 @@ fetch_jacoco() {
     '8f748683833d4dc4d72cea5d6b43f49344687b831e0582c97bcb9b984e3de0a3' "${JACOCO_CLI}" | sha256sum --check --status
 }
 
-run_marker() {
-  local fixture="$1" marker="$2" execution="$3"; shift 3
-  local output status
+assert_complete_record() {
+  local fixture="$1" marker="$2" assertions="$3" execution="$4"; shift 4
+  local output status output_file="${execution}.out"
   set +e
-  output="$(java -javaagent:"${JACOCO_AGENT}=destfile=${execution},append=false" -cp "${CLASS_DIR}:${CLASSPATH}" "${fixture}" "$@" 2>&1)"
+  timeout --preserve-status 30s java -javaagent:"${JACOCO_AGENT}=destfile=${execution},append=false" -cp "${CLASS_DIR}:${CLASSPATH}" "${fixture}" "$@" >"${output_file}" 2>&1
   status=$?
   set -e
+  output="$(<"${output_file}")"
   printf '%s\n' "${output}"
   test "${status}" -eq 0
-  [[ "${output}" == *"${marker}"* ]]
+  grep -Fqx -- "${assertions}" "${output_file}"
+  grep -Fqx -- "${marker}" "${output_file}"
 }
 
-reject_early_zero_exit() {
-  local output status
-  set +e
-  output="$(java -javaagent:"${JACOCO_AGENT}=destfile=${BUILD_DIR}/early-zero.exec,append=false" -cp "${CLASS_DIR}:${CLASSPATH}" EarlyZeroExitFixture 2>&1)"
-  status=$?
-  set -e
-  printf '%s\n' "${output}"
-  test "${status}" -eq 0
-  if [[ "${output}" == *"EARLY_ZERO_EXIT_FIXTURE_COMPLETE"* ]]; then
+reject_non_completion_record() {
+  local execution="$1"; shift
+  if assert_complete_record EarlyZeroExitFixture ENGINE_CONTRACT_FIXTURE_COMPLETE ENGINE_CONTRACT_ASSERTIONS_COMPLETE "${execution}" "$@"; then
+    printf '%s\n' 'unexpected accepted non-completion record' >&2
     return 1
   fi
 }
@@ -85,15 +82,25 @@ mkdir -p "${CLASS_DIR}"
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "${CLASSPATH}" -d "${CLASS_DIR}" \
   "${ROOT}/test/contracts/java/EngineContractFixture.java" \
   "${ROOT}/test/contracts/java/LuaJContractFixture.java" \
-  "${ROOT}/test/contracts/java/EarlyZeroExitFixture.java"
-run_marker EngineContractFixture ENGINE_CONTRACT_FIXTURE_COMPLETE "${BUILD_DIR}/engine-normal.exec"
-run_marker EngineContractFixture ENGINE_CONTRACT_EXPECTED_FAILURE_COMPLETE "${BUILD_DIR}/engine-negative.exec" --expected-failure
-run_marker LuaJContractFixture LUAJ_CONTRACT_FIXTURE_COMPLETE "${BUILD_DIR}/luaj-normal.exec"
-run_marker LuaJContractFixture LUAJ_CONTRACT_EXPECTED_FAILURE_COMPLETE "${BUILD_DIR}/luaj-negative.exec" --expected-failure
+  "${ROOT}/test/contracts/java/EarlyZeroExitFixture.java" \
+  "${ROOT}/test/contracts/java/ClassOriginFixture.java" \
+  "${ROOT}/test/contracts/java/HsqldbContractFixture.java"
+assert_complete_record EngineContractFixture ENGINE_CONTRACT_FIXTURE_COMPLETE ENGINE_CONTRACT_ASSERTIONS_COMPLETE "${BUILD_DIR}/engine-normal.exec"
+assert_complete_record EngineContractFixture ENGINE_CONTRACT_EXPECTED_FAILURE_COMPLETE ENGINE_CONTRACT_EXPECTED_FAILURE_ASSERTIONS_COMPLETE "${BUILD_DIR}/engine-negative.exec" --expected-failure
+assert_complete_record LuaJContractFixture LUAJ_CONTRACT_FIXTURE_COMPLETE LUAJ_CONTRACT_ASSERTIONS_COMPLETE "${BUILD_DIR}/luaj-normal.exec"
+assert_complete_record LuaJContractFixture LUAJ_CONTRACT_EXPECTED_FAILURE_COMPLETE LUAJ_CONTRACT_EXPECTED_FAILURE_ASSERTIONS_COMPLETE "${BUILD_DIR}/luaj-negative.exec" --expected-failure
+assert_complete_record ClassOriginFixture CLASS_ORIGIN_FIXTURE_COMPLETE CLASS_ORIGIN_ASSERTIONS_COMPLETE "${BUILD_DIR}/origins.exec"
+assert_complete_record HsqldbContractFixture HSQLDB_CONTRACT_FIXTURE_COMPLETE HSQLDB_CONTRACT_ASSERTIONS_COMPLETE "${BUILD_DIR}/hsqldb.exec"
 reject_invalid_mode EngineContractFixture "${BUILD_DIR}/engine-invalid-one.exec" --unsupported
 reject_invalid_mode EngineContractFixture "${BUILD_DIR}/engine-invalid-many.exec" --unsupported --extra
 reject_invalid_mode LuaJContractFixture "${BUILD_DIR}/luaj-invalid-one.exec" --unsupported
 reject_invalid_mode LuaJContractFixture "${BUILD_DIR}/luaj-invalid-many.exec" --unsupported --extra
-reject_early_zero_exit
+reject_non_completion_record "${BUILD_DIR}/early-zero.exec"
+reject_non_completion_record "${BUILD_DIR}/early-substring.exec" --substring
+reject_non_completion_record "${BUILD_DIR}/early-prefix.exec" --prefix
+reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid.exec" --invalid
+reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid-many.exec" --invalid --extra
+reject_invalid_mode ClassOriginFixture "${BUILD_DIR}/origins-invalid.exec" --invalid
+reject_invalid_mode HsqldbContractFixture "${BUILD_DIR}/hsqldb-invalid.exec" --invalid
 gate_coverage
 printf '%s\n' 'ENGINE_CONTRACT_HARNESS_COMPLETE'

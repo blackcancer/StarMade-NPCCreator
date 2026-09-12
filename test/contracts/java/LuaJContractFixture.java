@@ -12,11 +12,13 @@ public final class LuaJContractFixture {
     if (args.length == 0) {
       verifiesBooleanConditionContract();
       verifiesActionIntegerContract();
+      System.out.println("LUAJ_CONTRACT_ASSERTIONS_COMPLETE");
       System.out.println("LUAJ_CONTRACT_FIXTURE_COMPLETE");
       return;
     }
     if (args.length == 1 && "--expected-failure".equals(args[0])) {
       coversExpectedFailurePaths();
+      System.out.println("LUAJ_CONTRACT_EXPECTED_FAILURE_ASSERTIONS_COMPLETE");
       System.out.println("LUAJ_CONTRACT_EXPECTED_FAILURE_COMPLETE");
       return;
     }

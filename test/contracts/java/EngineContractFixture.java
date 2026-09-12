@@ -21,11 +21,13 @@ public final class EngineContractFixture {
       verifiesDescriptorAndIndependentReactionMaps();
       verifiesRuntimeArgumentDomain();
       verifiesNativeConditionAndTwoHookGraph();
+      System.out.println("ENGINE_CONTRACT_ASSERTIONS_COMPLETE");
       System.out.println("ENGINE_CONTRACT_FIXTURE_COMPLETE");
       return;
     }
     if (args.length == 1 && "--expected-failure".equals(args[0])) {
       coversExpectedFailurePaths();
+      System.out.println("ENGINE_CONTRACT_EXPECTED_FAILURE_ASSERTIONS_COMPLETE");
       System.out.println("ENGINE_CONTRACT_EXPECTED_FAILURE_COMPLETE");
       return;
     }
