@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "installation": "/srv/StarMade",
+    "starMadeJar": "StarMade.jar",
+    "starMadeSha256": "1710286889f68925839095a9373a262f2d181e38795a229ab3ef11ac95bf9274",
+    "luaJJar": "lib/luaj-jse-3.0.jar",
+    "luaJSha256": "884bb8a29c08152530547fb9e2a32e1c9ef02942e0e95c2f9b52ff9832a19e77"
+  },
+  "capabilities": [
+    {
+      "id": "descriptor-varargs",
+      "status": "PASS",
+      "oracle": "DialogTextEntryHookLua(String,Object...) accepts one Java Object[] argument array."
+    },
+    {
+      "id": "descriptor-argument-domain",
+      "status": "PASS",
+      "oracle": "DialogTextEntryHook accepts Integer, Boolean, Double and String; rejects other non-null values."
+    },
+    {
+      "id": "luaj-result-types",
+      "status": "PASS",
+      "oracle": "Conditions require checkboolean(1); actions use checkint(1), with fractional Lua numbers truncated by LuaJ and numeric strings accepted by this installed LuaJ."
+    },
+    {
+      "id": "hook-instance-isolation",
+      "status": "PASS",
+      "oracle": "Each DialogTextEntryHookLua owns an independent mutable reaction map."
+    },
+    {
+      "id": "normal-action-transition",
+      "status": "BLOCKED",
+      "blocker": "Requires a real AiEntityStateInterface/FSM state; no server, world0 or player data is permitted."
+    },
+    {
+      "id": "missing-transition-exit-zero",
+      "status": "BLOCKED",
+      "blocker": "Would call native System.exit(0); must only run in a subprocess with a completion marker after an isolated FSM fixture exists."
+    }
+  ]
+}
