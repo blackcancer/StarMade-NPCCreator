@@ -12,6 +12,7 @@ public final class LuaJContractFixture {
     if (args.length == 0) {
       verifiesBooleanConditionContract();
       verifiesActionIntegerContract();
+      verifiesCompilerCorpus();
       System.out.println("LUAJ_CONTRACT_ASSERTIONS_COMPLETE");
       System.out.println("LUAJ_CONTRACT_FIXTURE_COMPLETE");
       return;
@@ -48,6 +49,29 @@ public final class LuaJContractFixture {
 
   private static Varargs result(String source) {
     return JsePlatform.standardGlobals().load(source).invoke();
+  }
+
+  private static void verifiesCompilerCorpus() {
+    Assert.assertEquals(0, compileAndInvoke(0));
+    Assert.assertEquals(1, compileAndInvoke(1));
+    Assert.assertFalse("the one-local corpus must compile", rejectsCompilerCorpus(1));
+    Assert.assertTrue("the 1024-local corpus must not be silently accepted", rejectsCompilerCorpus(1024));
+  }
+
+  private static boolean rejectsCompilerCorpus(int statements) {
+    try {
+      compileAndInvoke(statements);
+      return false;
+    } catch (RuntimeException expected) {
+      return true;
+    }
+  }
+
+  private static int compileAndInvoke(int statements) {
+    StringBuilder source = new StringBuilder();
+    for (int index = 0; index < statements; index++) source.append("local v").append(index).append(" = ").append(index).append('\n');
+    source.append("return ").append(statements);
+    return JsePlatform.standardGlobals().load(source.toString()).invoke().checkint(1);
   }
 
   private static void verifiesLuaContract(String source, boolean condition, boolean shouldReject) {

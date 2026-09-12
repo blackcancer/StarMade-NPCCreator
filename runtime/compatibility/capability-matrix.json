@@ -1,6 +1,10 @@
 {
   "schemaVersion": 3,
-  "evidenceRevision": "54b9162ee7dc5e4726bd3286694badc589197e55",
+  "evidenceBinding": {
+    "kind": "external-immutable-manifest",
+    "requiredFields": ["candidateSha", "contractFileSha256", "fixtureFileSha256"],
+    "note": "The submitted candidate SHA is bound after commit in the external L01 evidence manifest; this repository file deliberately does not self-reference a Git revision."
+  },
   "target": {
     "installation": "/srv/StarMade",
     "installedBuild": "0.204.705#20260219_192621",
@@ -10,7 +14,8 @@
       { "path": "StarMade.jar", "sha256": "1710286889f68925839095a9373a262f2d181e38795a229ab3ef11ac95bf9274" },
       { "path": "lib/luaj-jme-3.0.jar", "sha256": "5562b043ca79d81a6be4618387137767dded40b305530374441ac6deaf7735cf", "classesExercised": ["org.luaj.vm2.Varargs", "org.luaj.vm2.LuaValue"] },
       { "path": "lib/luaj-jse-3.0.jar", "sha256": "884bb8a29c08152530547fb9e2a32e1c9ef02942e0e95c2f9b52ff9832a19e77", "classesExercised": ["org.luaj.vm2.lib.jse.JsePlatform"] },
-      { "path": "lib/hsqldb.jar", "sha256": "05d9db29e690dc84d4d359690a55eddd7cbbcc245334bccc9cc0d380e969f837" }
+      { "path": "lib/hsqldb.jar", "sha256": "05d9db29e690dc84d4d359690a55eddd7cbbcc245334bccc9cc0d380e969f837" },
+      { "path": "lib/junit-4.10.jar", "sha256": "5ccbfcf78fb3663d9bed8ce826934231f93ad40e9a4c6796ba4ccf8557a28d69", "classesExercised": ["org.junit.Assert"] }
     ]
   },
   "sourceProfile": {
@@ -39,21 +44,22 @@
     { "id": "descriptor-varargs", "classification": "supported-native", "status": "PASS", "oracle": "DialogTextEntryHookLua(String,Object...) preserves one Object[] argument table." },
     { "id": "descriptor-argument-domain", "classification": "supported-native", "status": "PASS", "oracle": "DialogTextEntryHook accepts Integer, Boolean, Double and String, and rejects unsupported/null values." },
     { "id": "condition-hook-result", "classification": "supported-native", "status": "PASS", "oracle": "DialogTextEntryHook.handleAsCondition invokes checkboolean(1): only Lua booleans pass." },
-    { "id": "action-hook-result", "classification": "supported-native", "status": "PASS", "oracle": "LuaJ checkint(1) represents -1/0/1, truncates 1.9, and accepts numeric string 1; export policy still requires explicit integers." },
+    { "id": "luaj-action-return", "classification": "supported-native", "status": "PASS", "oracle": "The installed LuaJ checkint(1) accepts and coerces the isolated corpus; the fixture records integer and wrong-type behaviour." },
+    { "id": "action-hook-result", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "DialogTextEntryHook.handle first requires a real AICreatureDialogAI/FSM and its transition target. The permitted isolated fixture cannot truthfully qualify an action transition." },
     { "id": "hook-instance-isolation", "classification": "supported-native", "status": "PASS", "oracle": "Two descriptors holding the same Lua function have independent reaction maps." },
-    { "id": "dialog-basic-construction", "classification": "supported-native", "status": "PASS", "oracle": "Descriptor construction, markers and reaction-map ownership are isolated." },
+    { "id": "dialog-basic-construction", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "Descriptors and entry graphs are constructed in EngineContractFixture, but a native dialogue root needs concrete state/FSM objects; no synthetic PASS is claimed." },
     { "id": "normal-action-transition", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "Requires real AiEntityStateInterface/FSM; server/world0 are prohibited." },
     { "id": "missing-transition-exit-zero", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "Native System.exit(0) requires a real FSM subprocess probe. Harness regression rejects an unmarked zero exit." },
     { "id": "cancel-action-transition", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "Requires DialogCancelState in a real FSM." },
     { "id": "delayed-follow-up", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "Requires AICreatureDialogAI queue/FSM; no native/world runtime fixture is permitted." },
     { "id": "native-script-loading", "classification": "unverified", "status": "BLOCKED", "exportBlocked": true, "blocker": "Needs installed runtime script bindings." },
     { "id": "jdbc-hsqldb", "classification": "supported-native", "status": "PASS", "sourceSymbol": "org.hsqldb.jdbc.JDBCDriver", "targetEntity": "disposable in-memory HSQLDB", "argumentRanges": "INTEGER, VARCHAR and NULL", "sideEffects": "CREATE/INSERT/SELECT only in jdbc:hsqldb:mem:l01_contract", "result": "affected rows and JDBC values", "fixture": "HsqldbContractFixture" },
-    { "id": "compiler-limits", "classification": "unverified", "status": "NOT_RUN", "exportBlocked": true, "blocker": "No target compiler execution was authorized." }
+    { "id": "compiler-limits", "classification": "supported-native", "status": "PASS", "oracle": "Installed LuaJ JsePlatform compiles and invokes 0 and 1 local statements, while the isolated 1024-local corpus throws. This is a reproducible boundary observation, not a claimed universal maximum.", "fixture": "LuaJContractFixture" }
   ],
   "exposedBuiltinBlocks": {
-    "generator-managed": ["npc_greeting","npc_cond_greeting","npc_say","npc_say_menu","npc_say_value","npc_confirm","npc_choice","npc_goback","npc_if_condition","npc_check_credits","npc_check_player_value","npc_check_flag","npc_check_custom_condition","npc_is_at_block","npc_check_cooldown","npc_get_cooldown_remaining","npc_cooldown_set","npc_cooldown_clear","npc_auto_sequence","npc_wait_until","npc_delayed_followup","npc_custom_hook","npc_set_conv_state"],
-    "extension-required": ["npc_sqlite_get","npc_sqlite_set","npc_sqlite_increment","npc_sqlite_table","npc_memory_set","npc_memory_increment","npc_flag_set","npc_quest_offer","npc_quest_offer_advanced","npc_quest_start","npc_quest_set_step","npc_quest_complete","npc_quest_fail","npc_quest_objective","npc_quest_reward","npc_quest_require_status","npc_quest_require_step","npc_rep_add","npc_rep_set","npc_rep_reset","npc_get_rep","npc_stock_init","npc_stock_add","npc_stock_reset","npc_stock_sell","npc_get_stock","npc_world_get","npc_get_world","npc_world_set"],
-    "unverified": ["npc_give_credits","npc_take_item","npc_give_type","npc_give_meta_item","npc_sell_item","npc_check_inventory","npc_send_message","npc_hire","npc_unhire","npc_spawn_crew","npc_move_to","npc_activate_block","npc_destroy_ship","npc_give_gravity","npc_call_tutorial","npc_get_info","npc_check_rep","npc_check_stock","npc_check_world","npc_check_flag_db","npc_cond_player_value","npc_cond_flag","npc_cond_is_at_block","npc_cond_custom","npc_cond_sqlite_value","npc_cond_sqlite_exists","npc_cond_sqlite_number","npc_cond_sqlite_text","npc_cond_memory_number","npc_cond_memory_text","npc_cond_memory_exists","npc_cond_quest_status","npc_cond_quest_step","npc_cond_rep","npc_cond_cooldown","npc_cond_stock","npc_cond_flag_db","npc_cond_world","npc_cond_and","npc_cond_or","npc_cond_not","npc_cond_conv_state"],
+    "generator-managed": ["npc_custom_hook","npc_set_conv_state","npc_if_condition","npc_cooldown_set","npc_cooldown_clear","npc_get_cooldown_remaining","npc_check_cooldown","npc_greeting","npc_say","npc_say_menu","npc_choice","npc_goback","npc_cond_greeting","npc_say_value","npc_confirm","npc_cond_cooldown","npc_auto_sequence","npc_wait_until","npc_delayed_followup"],
+    "extension-required": ["npc_cond_sqlite_value","npc_cond_sqlite_exists","npc_cond_sqlite_number","npc_cond_sqlite_text","npc_cond_memory_number","npc_cond_memory_text","npc_cond_memory_exists","npc_cond_quest_status","npc_cond_quest_step","npc_cond_rep","npc_cond_stock","npc_cond_world","npc_flag_set","npc_sqlite_table","npc_sqlite_get","npc_sqlite_set","npc_sqlite_increment","npc_memory_set","npc_memory_increment","npc_quest_offer_advanced","npc_quest_offer","npc_quest_start","npc_quest_set_step","npc_quest_require_status","npc_quest_require_step","npc_quest_objective","npc_quest_reward","npc_quest_complete","npc_quest_fail","npc_rep_add","npc_rep_set","npc_rep_reset","npc_get_rep","npc_check_rep","npc_stock_init","npc_stock_sell","npc_stock_add","npc_stock_reset","npc_get_stock","npc_check_stock","npc_world_set","npc_world_get","npc_get_world","npc_check_world"],
+    "unverified": ["npc_get_info","npc_cond_conv_state","npc_check_credits","npc_check_player_value","npc_check_custom_condition","npc_is_at_block","npc_hire","npc_unhire","npc_spawn_crew","npc_cond_player_value","npc_cond_flag","npc_cond_is_at_block","npc_cond_custom","npc_cond_flag_db","npc_cond_and","npc_cond_or","npc_cond_not","npc_check_flag","npc_check_flag_db","npc_give_credits","npc_check_inventory","npc_take_item","npc_sell_item","npc_give_type","npc_send_message","npc_give_meta_item","npc_lua_var","npc_var_ref","npc_activate_block","npc_move_to","npc_destroy_ship","npc_give_gravity","npc_call_tutorial"],
     "unsupported": []
   },
   "exportPolicy": "A capability is native-exportable only with its own supported-native PASS evidence. generator-managed records do not assert native compatibility. Every extension-required, unsupported and unverified record is export-blocked until an explicit target-specific adapter and proof are supplied."

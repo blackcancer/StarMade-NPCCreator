@@ -41,8 +41,8 @@ assert_complete_record() {
   set -e
   output="$(<"${output_file}")"
   printf '%s\n' "${output}"
-  test "${status}" -eq 0
-  grep -Fqx -- "${assertions}" "${output_file}"
+  if test "${status}" -ne 0; then return 1; fi
+  if ! grep -Fqx -- "${assertions}" "${output_file}"; then return 1; fi
   grep -Fqx -- "${marker}" "${output_file}"
 }
 
@@ -50,6 +50,14 @@ reject_non_completion_record() {
   local execution="$1"; shift
   if assert_complete_record EarlyZeroExitFixture ENGINE_CONTRACT_FIXTURE_COMPLETE ENGINE_CONTRACT_ASSERTIONS_COMPLETE "${execution}" "$@"; then
     printf '%s\n' 'unexpected accepted non-completion record' >&2
+    return 1
+  fi
+}
+
+reject_nonzero_completion_record() {
+  local execution="$1"
+  if assert_complete_record EarlyZeroExitFixture ENGINE_CONTRACT_FIXTURE_COMPLETE ENGINE_CONTRACT_ASSERTIONS_COMPLETE "${execution}" --nonzero; then
+    printf '%s\n' 'unexpected accepted nonzero completion record' >&2
     return 1
   fi
 }
@@ -99,6 +107,7 @@ reject_non_completion_record "${BUILD_DIR}/early-zero.exec"
 reject_non_completion_record "${BUILD_DIR}/early-substring.exec" --substring
 reject_non_completion_record "${BUILD_DIR}/early-prefix.exec" --prefix
 ! reject_non_completion_record "${BUILD_DIR}/early-valid.exec" --valid
+reject_nonzero_completion_record "${BUILD_DIR}/early-nonzero.exec"
 reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid.exec" --invalid
 reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid-many.exec" --invalid --extra
 reject_invalid_mode ClassOriginFixture "${BUILD_DIR}/origins-invalid.exec" --invalid

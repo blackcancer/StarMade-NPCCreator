@@ -71,6 +71,11 @@ public final class EngineContractFixture {
     DialogTextEntryHook conditionHook = new DialogTextEntryHook(
         trueCondition, new Object[0], "NONE", "NONE", null, null, new SimpleBindings());
     require(conditionHook.handleAsCondition(null), "native condition handler must return its Lua boolean");
+    DialogTextEntryHook falseConditionHook = new DialogTextEntryHook(
+        new FalseFunction(), new Object[0], "NONE", "NONE", null, null, new SimpleBindings());
+    Assert.assertFalse("native condition handler must preserve Lua false", falseConditionHook.handleAsCondition(null));
+    Assert.assertFalse("native condition handler must accept Lua booleans", rejectsCondition(new TrueFunction()));
+    Assert.assertTrue("native condition handler must reject integer results", rejectsCondition(new IntegerFunction()));
 
     DialogTextEntryHookLua firstHook = new DialogTextEntryHookLua("shared_function", new Object[0]);
     DialogTextEntryHookLua secondHook = new DialogTextEntryHookLua("shared_function", new Object[0]);
@@ -90,6 +95,15 @@ public final class EngineContractFixture {
     // failure. It proves only that the method is invoked, not a transition.
     conditionHook.handle(null, true);
     Assert.assertNull(new FixtureEntry().getState(null, null, null));
+  }
+
+  private static boolean rejectsCondition(LuaFunction function) {
+    try {
+      new DialogTextEntryHook(function, new Object[0], "NONE", "NONE", null, null, new SimpleBindings()).handleAsCondition(null);
+      return false;
+    } catch (org.luaj.vm2.LuaError expected) {
+      return true;
+    }
   }
 
   private static void coversExpectedFailurePaths() {
@@ -120,6 +134,14 @@ public final class EngineContractFixture {
 
   private static final class TrueFunction extends LuaFunction {
     @Override public Varargs invoke(Varargs ignored) { return TRUE; }
+  }
+
+  private static final class FalseFunction extends LuaFunction {
+    @Override public Varargs invoke(Varargs ignored) { return FALSE; }
+  }
+
+  private static final class IntegerFunction extends LuaFunction {
+    @Override public Varargs invoke(Varargs ignored) { return valueOf(1); }
   }
 
   private static void verifiesArgumentAcceptance(LuaFunction function, Object[] values, boolean accepted) {
