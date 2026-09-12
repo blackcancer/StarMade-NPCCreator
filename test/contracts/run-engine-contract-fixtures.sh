@@ -98,6 +98,7 @@ reject_invalid_mode LuaJContractFixture "${BUILD_DIR}/luaj-invalid-many.exec" --
 reject_non_completion_record "${BUILD_DIR}/early-zero.exec"
 reject_non_completion_record "${BUILD_DIR}/early-substring.exec" --substring
 reject_non_completion_record "${BUILD_DIR}/early-prefix.exec" --prefix
+! reject_non_completion_record "${BUILD_DIR}/early-valid.exec" --valid
 reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid.exec" --invalid
 reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid-many.exec" --invalid --extra
 reject_invalid_mode ClassOriginFixture "${BUILD_DIR}/origins-invalid.exec" --invalid

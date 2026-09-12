@@ -13,6 +13,11 @@ public final class EarlyZeroExitFixture {
       System.out.println("ENGINE_CONTRACT_FIXTURE_COMPLETE extra-data");
       return;
     }
+    if ("--valid".equals(args[0])) {
+      System.out.println("ENGINE_CONTRACT_ASSERTIONS_COMPLETE");
+      System.out.println("ENGINE_CONTRACT_FIXTURE_COMPLETE");
+      return;
+    }
     throw new IllegalArgumentException("unsupported fixture mode");
   }
 }
