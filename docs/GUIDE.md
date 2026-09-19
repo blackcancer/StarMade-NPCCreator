@@ -27,6 +27,13 @@ npm install starmade-npccreator
 
 The library is pure TypeScript with no runtime dependencies. It generates Lua strings — it does not execute Lua or connect to any game server.
 
+For a source checkout, the development test toolchain requires Node
+`^20.19.0 || >=22.12.0`; install it with `npm ci`. This is separate from the
+dependency-free library's Node 20+ runtime contract. Before release qualification,
+run `npm run test:security` as well as the coverage, browser, native and contract
+gates. The audit includes development dependencies and requires registry access;
+it does not inspect custom Lua or certify live game behavior.
+
 ### Lua import limits
 
 The browser importer recognizes a subset of generated dialogue Lua; it is not a

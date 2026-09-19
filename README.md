@@ -157,13 +157,24 @@ starmade-npccreator/
 
 ## Scripts
 
+Contributor tooling requires Node **20.19+ within 20.x, or 22.12+** (Mocha 12's
+supported range); this checkout is qualified on Node 20.20.2. Use `npm ci` to
+install the locked test/build dependencies. The dependency-free library retains
+its declared Node 20+ runtime requirement; these tools are development-only.
+
 ```bash
-npm test                     # Run the package TypeScript test suite
+npm test                     # Run the TypeScript and editor JavaScript tests
 npm run build                # Build the library and UI bundle
+npm run test:security        # Audit all dependencies; any advisory blocks
 npm run test:contracts:all   # L01 qualification in a development checkout/CI
 npm run test:contracts:coverage # Per-file 100% Node contract tooling coverage
 npm run test:contracts:engine   # Real Java fixtures plus Bash failure controls
 ```
+
+The security gate requires registry access and fails on an unavailable audit
+service as well as reported advisories; an offline run is not a clean audit.
+It is included in the existing prepublication validation pipeline. Passing it
+is not a general security certification or authorization to publish a package.
 
 `test:contracts:all` is development/CI qualification, not a consumer or tarball
 command. It requires the locally installed `/srv/StarMade` runtime and the

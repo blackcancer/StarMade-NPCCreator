@@ -25,6 +25,10 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Qualification and limitations
 
+- Update and lock Mocha 12.0.2 and tsx 4.23.13; refresh vulnerable transitive
+  dependencies without overrides. The complete development dependency audit
+  reports zero known advisories at this checkpoint. Add a blocking audit command
+  to the prepublication checks; contributor tools require Node 20.19+ or 22.12+.
 - Native Java/LuaJ fixtures use locally installed libraries without shipping
   proprietary source, JARs or class files. Coverage gates require 100% lines and
   branches per file in the corrected scope.
