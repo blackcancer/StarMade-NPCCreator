@@ -98,7 +98,7 @@ Blockly.Blocks['npc_send_message'] = {
     this.appendDummyInput()
       .appendField('📨 HUD Message')
       .appendField(new Blockly.FieldDropdown([
-        ['Info (white)', 'info'], ['Warning (orange)', 'warn'], ['Error (red)', 'error'],
+        ['Info', 'info'], ['Warning', 'warn'], ['Error', 'error'], ['Simple', 'simple'],
       ]), 'TYPE');
     this.appendDummyInput()
       .appendField('Text')
@@ -106,7 +106,7 @@ Blockly.Blocks['npc_send_message'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#6a0032');
-    this.setTooltip('SEND MESSAGE\nSend a server notification to the player.\nTypes: info (blue), warn (yellow), error (red).\nPlaceholders: {name} {partner} {faction} {owner} {self}.');
+    this.setTooltip('SEND MESSAGE\nSend a server notification to the player.\nNative types: simple=0, info=1, warning=2, error=3.\nPlaceholders: {name} {partner} {faction} {owner} {self} {entity}.');
   }
 };
 

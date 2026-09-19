@@ -11,6 +11,7 @@
  */
 
 import { _state } from './state.js';
+import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 import { buildConditionExpression } from './conditions.js';
 import {
   textExpr,
@@ -103,6 +104,7 @@ function makeNode(text, ms = 2000, opts = {}) {
     text,
     ms,
     hook: null,
+    hookArguments: [],
     reactions: [],
     choices: [],
     comment,
@@ -129,12 +131,15 @@ function getNode(vn) {
  * active block still references them.
  */
 function registerHook(funcName, bodyLines, opts = {}) {
-  const disabled = opts.disabled ?? _pendingBlockMeta.disabled ?? false;
-  const comment  = opts.comment  ?? _pendingBlockMeta.comment  ?? null;
+  const definition = { funcName, body: bodyLines, parameterNames: opts.parameterNames };
+  validateHookDefinition(definition);
+  const disabled = opts.disabled ?? _pendingBlockMeta.disabled;
+  const comment  = opts.comment  ?? _pendingBlockMeta.comment;
   if (!_state.hooks.has(funcName)) {
-    _state.hooks.set(funcName, { body: bodyLines, disabled, comment });
+    _state.hooks.set(funcName, { body: [...bodyLines], parameterNames: opts.parameterNames?.slice(), disabled, comment });
   } else {
     const hook = _state.hooks.get(funcName);
+    assertCompatibleHookDefinitions({ funcName, ...(Array.isArray(hook) ? { body: hook } : hook) }, definition);
     if (!Array.isArray(hook)) {
       hook.disabled = hook.disabled && disabled;
       if (!hook.comment && comment) hook.comment = comment;
@@ -145,25 +150,6 @@ function registerHook(funcName, bodyLines, opts = {}) {
 // =============================================================================
 // SHARED ACTION BUILDERS
 // =============================================================================
-
-/**
- * Build a hook-backed binary condition node with fixed success/failure text.
- *
- * @returns {string} Root wait-node variable name.
- */
-function makeBinaryConditionAction(hookFn, bodyLines, waitText, successText, failText) {
-  registerHook(hookFn, bodyLines);
-  const waitVn    = makeNode(waitText || 'Checking...');
-  const successVn = makeNode(successText || 'Condition met.');
-  const failVn    = makeNode(failText || 'Condition failed.');
-  const waitNode  = getNode(waitVn);
-  waitNode.hook = hookFn;
-  waitNode.reactions = [
-    { code: 0,  target: successVn },
-    { code: -1, target: failVn },
-  ];
-  return waitVn;
-}
 
 /**
  * Build a hook-backed branch action using Blockly THEN/ELSE inputs.
@@ -205,12 +191,20 @@ function processChoices(block, inputName, parentVarName) {
       // so that any action nodes generated inside also carry the disabled flag.
       // Also set _subtreeDisabled so all actions in the chain inherit it.
       const prevSubtree = _subtreeDisabled;
+      const previousMetadata = _pendingBlockMeta;
       if (choiceDisabled) {
         _subtreeDisabled = true;
         _pendingBlockMeta = { comment: _pendingBlockMeta.comment, disabled: true };
       }
-      const action = processActions(child, 'ACTIONS', parentVarName);
-      _subtreeDisabled = prevSubtree;
+      let action;
+      try {
+        action = processActions(child, 'ACTIONS', parentVarName);
+      } catch (error) {
+        _pendingBlockMeta = previousMetadata;
+        throw error;
+      } finally {
+        _subtreeDisabled = prevSubtree;
+      }
       choices.push({ label, targetVarName: action || makeNode(label), disabled: choiceDisabled });
     } else if (child.type === 'npc_goback') {
       const label = child.getFieldValue('LABEL');

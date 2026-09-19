@@ -12,6 +12,7 @@
  */
 
 import { assert } from 'chai';
+import { registerFlagsBlocks } from '../ui/src/blocks/flags.js';
 import {
   DialogBuilder, NodeBuilder,
   LuaEmitter, Hooks,
@@ -25,9 +26,9 @@ import {
 // ══════════════════════════════════════════════════════════════════════════════
 
 /**
- * Minimal in-process mock of the StarMade dialogObject passed to Lua hooks.
- * Used to verify that generated Lua hook bodies call the right methods
- * with the right signatures.
+ * Legacy in-process action model, tested directly rather than through Lua.
+ * Its results are not evidence of installed game behavior. Real Lua/JAR
+ * qualification is maintained separately under test/runtime and test/contracts.
  */
 class MockDialogObject {
   // Player state
@@ -46,34 +47,8 @@ class MockDialogObject {
   calls: string[] = [];
 
   // ── Conversation ──────────────────────────────────────────────────────────
-  getOwnName()                        { return 'Player1'; }
-  getConverationParterName()          { return 'TradingNPC'; }
-  getConverationPartnerFactionName()  { return 'Trading Guild'; }
-  getConverationPartnerAffinity()     { return 'neutral'; }
-  getConverationPartnerOwnerName()    { return 'Commander'; }
   setConversationState(s: string)     { this.conversationState = s; this.calls.push(`setConversationState(${s})`); return 0; }
   getConversationState()              { return this.conversationState; }
-  isConverationPartnerInTeam()        { return this.inTeam; }
-
-  // ── Entity proxy ──────────────────────────────────────────────────────────
-  getEntity() {
-    const self = this;
-    return {
-      getCredits()         { return self.credits; },
-      setCredits(v: number){ self.credits = v; self.calls.push(`setCredits(${v})`); },
-      getHealth()          { return self.health; },
-      getMaxHealth()       { return self.maxHealth; },
-      getFactionId()       { return self.factionId; },
-      getCurrentSectorId() { return self.sectorId; },
-      isCreativeModeEnabled() { return self.creative; },
-      getInventory() {
-        return {
-          canPutIn: () => !self.inventoryFull,
-          getFreeSlot: () => self.inventoryFull ? -1 : 0,
-        };
-      },
-    };
-  }
 
   // ── Crew actions ──────────────────────────────────────────────────────────
   hireConverationPartner() {
@@ -106,17 +81,6 @@ class MockDialogObject {
     return 0;
   }
   giveLaserWeapon(cost: number)        { return this._giveWeapon('giveLaserWeapon', cost); }
-  giveSniperRifle(cost: number)        { return this._giveWeapon('giveSniperRifle', cost); }
-  giveRocketLauncher(cost: number)     { return this._giveWeapon('giveRocketLauncher', cost); }
-  giveHelmet(cost: number)             { return this._giveWeapon('giveHelmet', cost); }
-  giveHealingBeam(cost: number)        { return this._giveWeapon('giveHealingBeam', cost); }
-  givePowerSupplyBeam(cost: number)    { return this._giveWeapon('givePowerSupplyBeam', cost); }
-  giveMarkerBeam(cost: number)         { return this._giveWeapon('giveMarkerBeam', cost); }
-  giveTransporterMarkerBeam(cost: number){ return this._giveWeapon('giveTransporterMarkerBeam', cost); }
-  giveGrappleBeam(cost: number)        { return this._giveWeapon('giveGrappleBeam', cost); }
-  giveTorchBeam(cost: number)          { return this._giveWeapon('giveTorchBeam', cost); }
-  giveBuildProhibiter(cost: number)    { return this._giveWeapon('giveBuildProhibiter', cost); }
-  giveFlashLight(cost: number)         { return this._giveWeapon('giveFlashLight', cost); }
 
   giveType(type: number, count: number) {
     this.calls.push(`giveType(${type}, ${count})`);
@@ -139,26 +103,6 @@ class MockDialogObject {
     return false; // default not at block
   }
 
-  callTutorial(name: string) {
-    this.calls.push(`callTutorial(${name})`);
-    return 0;
-  }
-
-  moveTo(x: number, y: number, z: number) {
-    this.calls.push(`moveTo(${x},${y},${z})`);
-    return 0;
-  }
-
-  activateBlock(x: number, y: number, z: number, active: boolean) {
-    this.calls.push(`activateBlock(${x},${y},${z},${active})`);
-    return 0;
-  }
-  activateBlockSwitch(x: number, y: number, z: number) {
-    this.calls.push(`activateBlockSwitch(${x},${y},${z})`);
-    return 0;
-  }
-
-  format(obj: any, ...args: any[]) { return [obj, ...args]; }
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -368,7 +312,7 @@ describe('SqliteState — unit', () => {
     const lines = db.linesSet('quests', 'player', 'player', 'step', '2');
     assert.isArray(lines);
     assert.isAbove(lines.length, 0);
-    assert.isTrue(lines.some(l => l.includes('_dbUpsert') || l.includes('_dbExec')));
+    assert.isTrue(lines.some(l => l.includes('_dbUpsert')), 'linesSet must invoke the upsert helper');
   });
 });
 
@@ -685,14 +629,14 @@ describe('Security — Lua injection and special characters', () => {
     assert.include(lua, 'function create('); // basic sanity
   });
 
-  it('newline in text is escaped to \\n', () => {
+  it('newline in text is escaped without a raw line break', () => {
     const s = new DialogBuilder({ name: 'nl' })
       .greeting('Line 1\nLine 2')
       .build();
     const lua = LuaEmitter.emit(s);
     const greetingLine = lua.split('\n').find(l => l.includes('Line 1'));
     assert.ok(greetingLine);
-    assert.include(greetingLine!, '\\n', 'newline should be escaped as \\n in Lua string');
+    assert.include(greetingLine!, '\\010', 'newline should be encoded inside the Lua literal');
   });
 
   it('Lua injection attempt in greeting is neutralised', () => {
@@ -714,15 +658,13 @@ describe('Security — Lua injection and special characters', () => {
     assert.include(h.body[0], 'os.execute');
   });
 
-  it('hook funcName with special characters is sanitised', () => {
-    // funcNames should only contain [a-zA-Z0-9_] — test that emitter handles it
+  it('rejects a custom hook name that would emit invalid Lua', () => {
     const h = Hooks.custom('my-hook-name!', ['return 0']);
     const s = new DialogBuilder({ name: 'sanitise' })
       .greeting('Hi')
       .build();
-    s.registerHook(h);
-    // Emitter should not crash even with a bad funcName
-    assert.doesNotThrow(() => LuaEmitter.emit(s));
+    assert.throws(() => s.registerHook(h), /Invalid Lua identifier/);
+    assert.notInclude(LuaEmitter.emit(s), 'my-hook-name!');
   });
 
   it('unicode in dialog text is preserved', () => {
@@ -995,13 +937,38 @@ describe('Regression — confirmed bug fixes', () => {
     mock.credits = 500;
     assert.equal(giveMetaItem(1000), -1, 'should fail — cost exceeds credits');
     assert.equal(mock.credits, 500,   'credits unchanged on failure');
+    assert.equal(giveMetaItem(200), 0, 'the local fixture also models the successful branch');
+    assert.equal(mock.credits, 300);
   });
 
   it('npc_check_flag EXPECT field closes dropdown correctly (no SyntaxError)', () => {
-    // Fixed: was missing ]), 'EXPECT') causing Unexpected token ';'
-    // Validate by checking that the block definition in source has the correct pattern
-    // (This is a build-time regression — verified by successful build)
-    assert.ok(true, 'build passes = fix confirmed');
+    // Execute the actual definition and check both dropdowns and branch sockets.
+    // This tests registration, not the browser renderer or native game behavior.
+    class Dropdown { constructor(public options: string[][]) {} }
+    const fields = new Map<string, Dropdown>();
+    const sockets: string[] = [];
+    const metadata: unknown[] = [];
+    const input = {
+      appendField(value: Dropdown | string, name?: string) {
+        if (name) fields.set(name, value as Dropdown);
+        return this;
+      },
+      setCheck(check: unknown) { assert.isNull(check); return this; },
+    };
+    const Blockly = { Blocks: {} as Record<string, { init: Function }>, FieldDropdown: Dropdown };
+    registerFlagsBlocks(Blockly);
+    Blockly.Blocks.npc_check_flag.init.call({
+      appendDummyInput: () => input,
+      appendStatementInput(name: string) { sockets.push(name); return input; },
+      setPreviousStatement(enabled: boolean, check: unknown) { metadata.push(enabled, check); },
+      setColour(colour: string) { metadata.push(colour); },
+      setTooltip(tooltip: string) { metadata.push(tooltip); },
+    });
+    assert.deepEqual(fields.get('FLAG')!.options, [['Player creative mode', 'creative'], ['NPC already in team', 'inTeam']]);
+    assert.deepEqual(fields.get('EXPECT')!.options, [['is ON', 'true'], ['is OFF', 'false']]);
+    assert.deepEqual(sockets, ['THEN', 'ELSE']);
+    assert.deepEqual(metadata.slice(0, 3), [true, null, '#2e7d32']);
+    assert.match(metadata[3] as string, /CHECK BOOLEAN FLAG/);
   });
 });
 
@@ -1086,8 +1053,12 @@ describe('Full round-trip — complex scripts', () => {
 
   it('generated Lua has balanced function/end pairs', () => {
     const lua = emitMerchant();
-    const functionCount = (lua.match(/\bfunction\b/g) || []).length;
-    const endCount      = (lua.match(/\bend\b/g)      || []).length;
+    const functions = lua.match(/\bfunction\b/g);
+    const ends = lua.match(/\bend\b/g);
+    assert.isNotNull(functions, 'generated code must contain functions');
+    assert.isNotNull(ends, 'generated code must contain closing ends');
+    const functionCount = functions!.length;
+    const endCount = ends!.length;
     // Each function has exactly one end — but ifs/fors also have end
     // At minimum: functionCount ends should be present
     assert.isAtLeast(endCount, functionCount,

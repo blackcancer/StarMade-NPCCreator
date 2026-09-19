@@ -1,0 +1,295 @@
+/** Real generated-Lua qualification, intentionally outside the Java-free unit glob. */
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, describe, it } from 'mocha';
+import { DialogNode } from '../../src/core/DialogNode.js';
+import { ScriptDefinition } from '../../src/core/ScriptDefinition.js';
+import { LuaEmitter } from '../../src/emitter/LuaEmitter.js';
+import { _state, resetState } from '../../ui/src/generator/state.js';
+import { getNode, makeNode, registerHook } from '../../ui/src/generator/core.js';
+import { emitLua } from '../../ui/src/generator/emitter.js';
+import { luaStringLiteral, textExpr } from '../../src/emitter/LuaText.js';
+import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
+import { buildConditionExpression } from '../../ui/src/generator/conditions.js';
+import { Hooks } from '../../src/core/Hook.js';
+import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
+
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const scratch = mkdtempSync(join(tmpdir(), 'starmade-hooks-native-'));
+const reports = resolve(root, 'coverage/hooks-native-java');
+const dependencies = join(scratch, 'dependencies');
+const classes = join(scratch, 'classes');
+const installed = '/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar:/srv/StarMade/lib/junit-4.10.jar';
+const classpath = classes + ':' + dependencies + ':' + installed;
+const agent = join(scratch, 'jacocoagent.jar');
+const cli = join(scratch, 'jacococli.jar');
+const executions: string[] = [];
+const scripts = new Map<string, string>();
+const body = ['-- native regression: keep this line comment separate', 'probe_seen = value', 'return probe_result'];
+
+function importedScript(lua: string): string {
+  // Strict adapter for this corpus: every requested statement input exists.
+  function block(data: any): any {
+    return { type: data.type, data: data.data, getFieldValue: (key: string) => data.fields[key],
+      getInputTargetBlock: (key: string) => block(data.inputs[key].block),
+      getNextBlock: () => data.next ? block(data.next.block) : null };
+  }
+  const greeting = parseLuaToBlocklyState(lua).blocks.blocks[0];
+  resetState();
+  processGreeting(block(greeting));
+  return emitLua('native-import-regenerated');
+}
+
+function messageScript(mutate = false, legacyReceiver = false): string {
+  const lines = [
+    'local MessageClass = luajava.bindClass("org.schema.schine.network.server.ServerMessage")',
+    'local received',
+    // Capture delivery at the boundary; the message object and formatter are native.
+    // This does not qualify network delivery or the PlayerState lifecycle.
+    'local ps = { getId = function() return 73 end, sendServerMessage = function(self, message) received = message end }',
+    'local dialogObject = { getEntity = function() return ps end, getOwnName = function() return "SELF" end, format = function(self, ...) return native:format(...) end }',
+    'local results = {}',
+  ];
+  for (const [type, code, constant] of [
+    ['simple', 0, 'SIMPLE'], ['info', 1, 'INFO'], ['warn', 2, 'WARNING'], ['error', 3, 'ERROR'],
+  ] as const) {
+    const text = '100% {self} {self}\n\\n';
+    resetState();
+    const fields = { TYPE: type, TEXT: text };
+    const uiNode = getNode(processActionBlock({ type: 'npc_send_message', getFieldValue: (key: keyof typeof fields) => fields[key] }, 'root'));
+    for (const definition of [Hooks.sendMessage(text, type), _state.hooks.get(uiNode.hook)]) {
+      let body = definition.body.join('\n');
+      if (mutate) body = body.replace(', 2)', ', 1)');
+      if (legacyReceiver) body = body.replace(new RegExp(', ' + code + '\\)'), ', ' + code + ', ps:getId())').replace('  message.receiverPlayerId = ps:getId()', '');
+      lines.push('do', 'local function send(dialogObject)', body, 'end', 'send(dialogObject)',
+        `assert(MessageClass.MESSAGE_TYPE_${constant} == ${code}, "native message constant mismatch")`,
+        `assert(received.type == ${code}, "server-message type mismatch")`,
+        'assert(received.receiverPlayerId == 73, "server-message receiver mismatch: " .. tostring(received.receiverPlayerId) .. " admin=" .. tostring(received.adminOnly))',
+        'assert(received.adminOnly == false, "server-message administrative flag mismatch")',
+        `results[#results + 1] = { received:getMessage(), ${luaStringLiteral('100% SELF SELF\n\\n')} }`, 'end');
+    }
+  }
+  lines.push('return results');
+  return lines.join('\n');
+}
+
+function conditionScript(mutate = false): string {
+  // This adapter covers the custom/not/and/or tree used by this truth-table corpus.
+  function block(data: any): any {
+    return { type: data.type, getFieldValue: (name: string) => data.fields[name],
+      getInputTargetBlock: (name: string) => block(data.inputs[name].block) };
+  }
+  const lines = ['local results = {}'];
+  for (const expression of ['not A and B or C', 'A or B and C', 'not (A or B) and C', '(A) and (B)', '(A or B) and C']) {
+    const script = new ScriptDefinition({ name: 'native-condition-round-trip' });
+    const check = new DialogNode('check', 'Check').setHook({ funcName: 'ifConditionHook_probe', body: [`if ${expression} then return 0 end`, 'return -1'] });
+    script.root = new DialogNode('root', 'Root').addChoice('Check', check);
+    const action = parseLuaToBlocklyState(LuaEmitter.emit(script)).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+    const regenerated = buildConditionExpression(block(action.inputs.COND.block));
+    for (const a of [false, true]) for (const b of [false, true]) for (const c of [false, true]) {
+      lines.push('do', `local A, B, C = ${a}, ${b}, ${c}`, `local expected = (${expression})`,
+        `local actual = ${mutate ? 'false' : regenerated}`,
+        'results[#results + 1] = { native:format(tostring(actual == expected)), "true" }', 'end');
+    }
+  }
+  lines.push('return results');
+  return lines.join('\n');
+}
+
+function textScript(): string {
+  const hostile = ']]\ninjected = true\n--[[ ]=] ]==]';
+  const api = new ScriptDefinition({ name: hostile, description: hostile });
+  api.root = new DialogNode('root', 'API "\\\r\n\0😀');
+  resetState();
+  _state.rootVar = makeNode('UI "\\\r\n\0😀');
+  const values = [
+    ['100% / %% / %s / %n', '100% / %% / %s / %n'],
+    ['100% {name} / %% / %s', '100% NAME / %% / %s'],
+    ['{entity}-{name}-{entity}', 'ENTITY-NAME-ENTITY'],
+    ['{self}/{owner}/{faction}/{partner}', 'SELF/OWNER/FACTION/PARTNER'],
+    ['"quoted"\\folder\r\n\0\u0001123\u007f é漢😀 {unknown}', '"quoted"\\folder\r\n\0\u0001123\u007f é漢😀 {unknown}'],
+    ['', ''],
+    ...Array.from({ length: 6 }, (_, count) => ['{name}'.repeat(count), 'NAME'.repeat(count)]),
+  ];
+  return [
+    LuaEmitter.emit(api), emitLua(hostile),
+    'local dialogObject = {',
+    '  format = function(self, ...) return native:format(...) end,',
+    '  getConverationParterName = function() return "NAME" end,',
+    '  getConverationPartnerAffinity = function() return "PARTNER" end,',
+    '  getConverationPartnerFactionName = function() return "FACTION" end,',
+    '  getConverationPartnerOwnerName = function() return "OWNER" end,',
+    '  getOwnName = function() return "SELF" end,',
+    '  getEntity = function() return {getName = function() return "ENTITY" end} end,',
+    '}', 'return {',
+    ...values.map(([source, expected]) => `  { ${textExpr(source)}, ${luaStringLiteral(expected)} },`),
+    '}',
+  ].join('\n');
+}
+
+function typescriptScript(): string {
+  const script = new ScriptDefinition({ name: 'native-two-hook-api' });
+  const node = (name: string) => new DialogNode(name, 'probe ' + name, 1);
+  const rootNode = node('root');
+  for (const [name, value] of [['first', '11'], ['second', '22']]) {
+    const action = node(name).setHook(script.registerHook({ funcName: 'shared', body, parameterNames: ['value'], params: [value] }));
+    action.addReaction(0, node(name + '_yes')).addReaction(-1, node(name + '_no'));
+    rootNode.addChoice('choose ' + name, action);
+  }
+  script.root = rootNode;
+  return LuaEmitter.emit(script);
+}
+
+function blocklyScript(): string {
+  resetState();
+  registerHook('shared', body, { parameterNames: ['value'] });
+  const rootNode = getNode(makeNode('probe root', 1));
+  _state.rootVar = rootNode.varName;
+  for (const [name, value] of [['first', '11'], ['second', '22']]) {
+    const action = getNode(makeNode('probe ' + name, 1));
+    action.hook = 'shared';
+    action.hookArguments = [value];
+    action.reactions = [
+      { code: 0, target: makeNode('probe ' + name + '_yes', 1) },
+      { code: -1, target: makeNode('probe ' + name + '_no', 1) }
+    ];
+    rootNode.choices.push({ label: 'choose ' + name, targetVarName: action.varName });
+  }
+  return emitLua('native-two-hook-blockly');
+}
+
+function run(command: string, args: string[]) {
+  const result = spawnSync(command, args, { cwd: scratch, encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
+  assert.equal(result.error, undefined);
+  return result;
+}
+
+function runOk(command: string, args: string[]) {
+  const result = run(command, args);
+  assert.equal(result.status, 0, result.stderr);
+  return result;
+}
+
+function javaCase(name: string, args: string[], status: number, diagnostic: RegExp,
+  fixture = 'GeneratedHookGraphFixture', completion = 'GENERATED_HOOK_GRAPH_FIXTURE_COMPLETE') {
+  const execution = join(scratch, name + '.exec');
+  executions.push(execution);
+  const result = run('java', ['-ea', '-javaagent:' + agent + '=destfile=' + execution + ',append=false', '-cp', classpath, fixture, ...args]);
+  writeFileSync(join(reports, name + '.stdout'), result.stdout);
+  writeFileSync(join(reports, name + '.stderr'), result.stderr);
+  assert.equal(result.status, status, result.stderr);
+  assert.match(result.stdout + result.stderr, diagnostic);
+  assert.equal(result.stdout.includes(completion), status === 0);
+}
+
+describe('Generated hooks: installed-JAR qualification', function () {
+  this.timeout(180000);
+  before(() => {
+    for (const directory of [reports, classes, dependencies]) mkdirSync(directory, { recursive: true });
+    for (const [path, artifact, sha256] of [
+      [agent, 'org.jacoco.agent/0.8.13/org.jacoco.agent-0.8.13-runtime.jar', '47e700ccb0fdb9e27c5241353f8161938f4e53c3561dd35e063c5fe88dc3349b'],
+      [cli, 'org.jacoco.cli/0.8.13/org.jacoco.cli-0.8.13-nodeps.jar', '8f748683833d4dc4d72cea5d6b43f49344687b831e0582c97bcb9b984e3de0a3']
+    ]) {
+      runOk('curl', ['--fail', '--silent', '--show-error', '--location', '--max-time', '60', 'https://repo1.maven.org/maven2/org/jacoco/' + artifact, '--output', path]);
+      assert.equal(createHash('sha256').update(readFileSync(path)).digest('hex'), sha256);
+    }
+    // Legacy support is compiled separately and is NOT part of the new-file report.
+    // Its existing contract-runner gate remains independently required.
+    runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', installed, '-d', dependencies, resolve(root, 'test/contracts/java/NativeHookFixture.java')]);
+    runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', dependencies + ':' + installed, '-d', classes,
+      resolve(root, 'test/runtime/java/GeneratedHookGraphFixture.java'), resolve(root, 'test/runtime/java/GeneratedLuaTextFixture.java')]);
+    scripts.set('typescript', typescriptScript());
+    scripts.set('blockly', blocklyScript());
+    scripts.set('typescript-roundtrip', importedScript(scripts.get('typescript')!));
+    scripts.set('blockly-roundtrip', importedScript(scripts.get('blockly')!));
+  });
+  after(() => { rmSync(scratch, { recursive: true, force: true }); });
+
+  for (const name of ['typescript', 'blockly', 'typescript-roundtrip', 'blockly-roundtrip']) {
+    it(name + ': preserves the real graph, independent reactions and bound arguments', () => {
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, scripts.get(name)!);
+      javaCase(name, [path], 0, /^GENERATED_HOOK_GRAPH_ASSERTIONS_COMPLETE nodes=7 reactions=4 arguments=11,22 results=0,-1$/m);
+    });
+    it(name + ': detects an intentionally shared descriptor', () => {
+      const path = join(reports, name + '-shared.lua');
+      writeFileSync(path, scripts.get(name)!.replaceAll('hook_instance_2', 'hook_instance_1'));
+      javaCase(name + '-shared', [path], 1, /AssertionError: expected:<7> but was:<5>/);
+    });
+    it(name + ': detects an intentionally changed bound argument', () => {
+      const path = join(reports, name + '-argument.lua');
+      writeFileSync(path, scripts.get(name)!.replace('{22}', '{11}'));
+      javaCase(name + '-argument', [path], 1, /AssertionError: expected:<22> but was:<11>/);
+    });
+  }
+  it('rejects a fixture invocation without an input path', () => {
+    javaCase('missing-input', [], 1, /IllegalArgumentException: expected one generated Lua path/);
+  });
+  it('compiles hostile literals and headers and renders text using the installed downstream formatters', () => {
+    const path = join(reports, 'text.lua');
+    writeFileSync(path, textScript());
+    javaCase('text', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('detects intentionally corrupted percent handling', () => {
+    const path = join(reports, 'text-percent-mutant.lua');
+    writeFileSync(path, textScript().replace('dialogObject:format("100% /', 'dialogObject:format("100%% /'));
+    javaCase('text-percent-mutant', [path], 1, /ComparisonFailure: conversation case 1/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('rejects a text fixture invocation without input', () => {
+    javaCase('text-missing-input', [], 1, /IllegalArgumentException: expected one generated Lua path/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('rejects an empty text corpus instead of reporting vacuous success', () => {
+    const path = join(reports, 'text-empty.lua');
+    writeFileSync(path, 'return {}');
+    javaCase('text-empty', [path], 1, /AssertionError: the generated text corpus must not be empty/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('preserves condition truth tables after import and regeneration in real LuaJ', () => {
+    const path = join(reports, 'conditions.lua');
+    writeFileSync(path, conditionScript());
+    javaCase('conditions', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('detects a mutation changing regenerated conditions to false', () => {
+    const path = join(reports, 'conditions-mutant.lua');
+    writeFileSync(path, conditionScript(true));
+    javaCase('conditions-mutant', [path], 1, /ComparisonFailure: conversation case/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('constructs native notifications with verified type, receiver and formatted text for both generators', () => {
+    const path = join(reports, 'messages.lua');
+    writeFileSync(path, messageScript());
+    javaCase('messages', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('detects the historical mutation using INFO for a warning', () => {
+    const path = join(reports, 'messages-mutant.lua');
+    writeFileSync(path, messageScript(true));
+    javaCase('messages-mutant', [path], 1, /server-message type mismatch/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('detects the historical overloaded constructor losing the receiver and selecting admin-only', () => {
+    const path = join(reports, 'messages-receiver-mutant.lua');
+    writeFileSync(path, messageScript(false, true));
+    javaCase('messages-receiver-mutant', [path], 1, /server-message receiver mismatch: 0 admin=true/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('requires 100% lines and branches on every new Java source file', () => {
+    const merged = join(scratch, 'merged.exec');
+    const xml = join(reports, 'jacoco.xml');
+    runOk('java', ['-jar', cli, 'merge', ...executions, '--destfile', merged]);
+    runOk('java', ['-jar', cli, 'report', merged, '--classfiles', classes, '--sourcefiles', resolve(root, 'test/runtime/java'), '--xml', xml]);
+    const report = readFileSync(xml, 'utf8');
+    assert.equal([...report.matchAll(/<sourcefile name=/g)].length, 2);
+    for (const file of ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java']) {
+      const source = new RegExp('<sourcefile name="' + file + '">([\\s\\S]*?)<\\/sourcefile>').exec(report);
+      assert.ok(source, 'new Java fixture must appear in the coverage denominator');
+      for (const type of ['LINE', 'BRANCH']) {
+      const counter = new RegExp('<counter type="' + type + '" missed="(\\d+)" covered="(\\d+)"/>').exec(source[1]);
+      assert.ok(counter, 'missing ' + type + ' counter');
+      assert.equal(Number(counter[1]), 0, type + ' coverage must be 100%');
+      assert.ok(Number(counter[2]) > 0, type + ' coverage denominator must be positive');
+        console.log(file + '_' + type + '_100_PERCENT ' + counter[2] + '/' + counter[2]);
+      }
+    }
+  });
+});

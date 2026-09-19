@@ -6,6 +6,7 @@
  * @author InitSysRev
  * @version 1.0.0
  */
+import { readBlockData } from '../helpers.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -40,8 +41,9 @@ export function genAdvancedAction(block, ctx) {
         credits: 'ps:getCredits()', health: 'math.floor(ps:getHealth())', maxHealth: 'math.floor(ps:getMaxHealth())',
         factionId: 'ps:getFactionId()', creative: 'tostring(ps:isCreativeModeEnabled())', sectorId: 'ps:getCurrentSectorId()',
       };
+      if (!Object.hasOwn(exprMap, type)) throw new Error('Unsupported player information type: ' + type);
       const hookFn = `getInfoHook_${type}_${Math.abs(hashCode(text))}`;
-      registerHook(hookFn, ['local ps = dialogObject:getEntity()', 'if ps == nil then return 0 end', `local val = ${exprMap[type] || 'ps:getCredits()'}`, 'return 0']);
+      registerHook(hookFn, ['local ps = dialogObject:getEntity()', 'if ps == nil then return 0 end', `local val = ${exprMap[type]}`, 'return 0']);
       const waitVn = makeNode(text.replace('%s', '...'));
       const node = getNode(waitVn);
       node.hook = hookFn;
@@ -52,9 +54,11 @@ export function genAdvancedAction(block, ctx) {
 
       const name = block.getFieldValue('NAME');
       const body = block.getFieldValue('BODY');
-      registerHook(name, [body]);
-      const waitVn = makeNode('Please wait...');
+      const metadata = readBlockData(block);
+      registerHook(name, [body], { parameterNames: metadata.parameterNames });
+      const waitVn = makeNode(metadata.waitText ?? 'Please wait...', metadata.waitMs ?? 2000);
       const n = getNode(waitVn); n.hook = name;
+      n.hookArguments = metadata.hookArguments ?? [];
       n.reactions = [
         { code:  0, target: processActions(block, 'SUCCESS', waitVn) || makeNode('Done!') },
         { code: -1, target: processActions(block, 'FAIL',    waitVn) || makeNode('Something went wrong.') },

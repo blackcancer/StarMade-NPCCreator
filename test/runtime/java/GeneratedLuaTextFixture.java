@@ -1,0 +1,41 @@
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import org.junit.Assert;
+import org.luaj.vm2.Globals;
+import org.luaj.vm2.LuaValue;
+import org.luaj.vm2.lib.jse.CoerceJavaToLua;
+import org.luaj.vm2.lib.jse.CoerceLuaToJava;
+import org.luaj.vm2.lib.jse.JsePlatform;
+import org.schema.common.util.StringTools;
+import org.schema.game.common.data.player.dialog.PlayerConversation;
+
+/** Original API-only checks; no StarMade source implementation is embedded. */
+public final class GeneratedLuaTextFixture {
+  private GeneratedLuaTextFixture() { }
+
+  public static void main(String[] args) throws Exception {
+    if (args.length != 1) throw new IllegalArgumentException("expected one generated Lua path");
+    new GeneratedLuaTextFixture().verify(args[0]);
+    System.out.println("GENERATED_LUA_TEXT_FIXTURE_COMPLETE");
+  }
+
+  private void verify(String path) throws Exception {
+    Globals lua = JsePlatform.standardGlobals();
+    lua.set("native", CoerceJavaToLua.coerce(NativeHookFixture.fixtureAiForProbe(false)));
+    LuaValue cases = lua.load(new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8), "generated-text.lua").call();
+    Assert.assertTrue("header content must never execute", lua.get("injected").isnil());
+    Assert.assertTrue("the generated text corpus must not be empty", cases.length() > 0);
+    for (int index = 1; index <= cases.length(); index++) {
+      LuaValue row = cases.get(index);
+      Object[] message = (Object[]) CoerceLuaToJava.coerce(row.get(1), Object[].class);
+      String expected = row.get(2).checkjstring();
+      Assert.assertEquals("conversation case " + index, expected, PlayerConversation.getFormatedMessage(message.clone()));
+      Assert.assertEquals("server message case " + index, expected, StringTools.getFormatedMessage(message.clone()));
+    }
+    Object[] empty = (Object[]) CoerceLuaToJava.coerce(lua.load("return native:format()", "empty-arity").call(), Object[].class);
+    Assert.assertArrayEquals(new Object[] { null }, empty);
+    Object[] overflow = (Object[]) CoerceLuaToJava.coerce(lua.load("return native:format('text', 'A', 'B', 'C', 'D', 'E', 'F')", "overflow-arity").call(), Object[].class);
+    Assert.assertArrayEquals(new Object[] { "text", "A", "B", "C", "D", "E" }, overflow);
+  }
+}

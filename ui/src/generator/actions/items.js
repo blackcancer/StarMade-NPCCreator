@@ -8,6 +8,7 @@
  * @author InitSysRev
  * @version 1.0.0
  */
+import { textExpr } from '../helpers.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -43,7 +44,8 @@ export function genItemAction(block, ctx) {
         transporter:'giveTransporterMarkerBeam', grapple:'giveGrappleBeam', torch:'giveTorchBeam',
         prohibiter:'giveBuildProhibiter', flashlight:'giveFlashLight' };
       const hookFn = 'give_' + item + '_' + sanitizeIdentPart(price) + '_Hook';
-      registerHook(hookFn, ['return dialogObject:' + (methods[item] || 'giveLaserWeapon') + '(' + price + ');']);
+      if (!Object.hasOwn(methods, item)) throw new Error('Unknown sellable item: ' + item);
+      registerHook(hookFn, ['return dialogObject:' + methods[item] + '(' + price + ');']);
       const waitVn = makeNode('Please wait...');
       const node   = getNode(waitVn);
       node.hook    = hookFn;
@@ -165,16 +167,18 @@ export function genItemAction(block, ctx) {
     }
     case 'npc_send_message': {
       const msgType = block.getFieldValue('TYPE') || 'info';
-      const text    = block.getFieldValue('TEXT') || 'Quest updated!';
+      const text    = block.getFieldValue('TEXT') ?? 'Quest updated!';
       const hookFn  = `sendMsgHook_${Math.abs(hashCode(text + msgType))}`;
-      const typeMap = { info: '0', warn: '1', error: '2' };
-      const typeCode = typeMap[msgType] || '0';
+      const typeMap = { simple: 0, info: 1, warn: 2, error: 3 };
+      if (!Object.hasOwn(typeMap, msgType)) throw new Error('Unsupported server message type: ' + msgType);
+      const typeCode = typeMap[msgType];
       registerHook(hookFn, [
         `local ps = dialogObject:getEntity()`,
         `if ps ~= nil then`,
-        `  local ServerMessage = luajava.bindClass("org.schema.schine.network.server.ServerMessage")`,
-        `  ps:sendServerMessage(luajava.newInstance("org.schema.schine.network.server.ServerMessage",`,
-        `    dialogObject:format(${luaStringLiteral(text)}), ${typeCode}, ps:getId()))`,
+        `  local message = luajava.newInstance("org.schema.schine.network.server.ServerMessage",`,
+        `    ${textExpr(text)}, ${typeCode})`,
+        `  message.receiverPlayerId = ps:getId()`,
+        `  ps:sendServerMessage(message)`,
         `end`,
         `return 0`,
       ]);

@@ -66,6 +66,7 @@ export class DialogNode {
 
   /** Attach a hook to this node. */
   setHook(hook: HookDefinition): this {
+    if (this.hook && this.hook !== hook) throw new Error('Dialog node already has a hook; use a separate action node');
     this.hook = hook;
     return this;
   }

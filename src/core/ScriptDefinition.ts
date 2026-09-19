@@ -12,6 +12,7 @@
 import { DialogNode } from './DialogNode.js';
 import { HookDefinition } from './Hook.js';
 import { SqliteState } from '../db/SqliteState.js';
+import { assertCompatibleHookDefinitions, validateHookDefinition } from './HookContract.js';
 
 export interface ScriptOptions {
   /**
@@ -49,6 +50,12 @@ export class ScriptDefinition {
 
   /** All hook definitions collected during build. */
   readonly hooks = new Map<string, HookDefinition>();
+  private nodeCounter = 0;
+
+  /** Allocate identifiers within this script, independently of other builders. */
+  nextNodeName(prefix = 'entry'): string {
+    return `${prefix}${++this.nodeCounter}`;
+  }
 
   constructor(options: ScriptOptions) {
     this.name = options.name;
@@ -58,11 +65,16 @@ export class ScriptDefinition {
   }
 
   /**
-   * Register a hook definition (deduplicates by funcName).
-   * Returns the hook for chaining.
+   * Share only identical function definitions, not attachment arguments.
+   * Conflicting bodies or formal names are rejected instead of overwritten.
+   * Returns the incoming attachment so its bound arguments stay independent.
    */
   registerHook(hook: HookDefinition): HookDefinition {
-    if (!this.hooks.has(hook.funcName)) {
+    validateHookDefinition(hook);
+    const existing = this.hooks.get(hook.funcName);
+    if (existing) {
+      assertCompatibleHookDefinitions(existing, hook);
+    } else {
       this.hooks.set(hook.funcName, hook);
     }
     return hook;

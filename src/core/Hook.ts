@@ -8,6 +8,8 @@
  * @version 1.0.0
  */
 
+import { luaStringLiteral, textExpr } from '../emitter/LuaText.js';
+
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
  *
@@ -42,6 +44,13 @@ export interface HookDefinition {
    * @example `['price', '50000']` → `{price, 50000}` bound parameters
    */
   params?: string[];
+
+  /**
+   * Formal names after dialogObject, separate from the bound params expressions.
+   * Omit to emit a variadic function; use [] to declare no extra arguments.
+   * When supplied, every attachment must bind exactly this many arguments.
+   */
+  parameterNames?: string[];
 }
 
 /** Built-in hooks for common dialogObject actions. */
@@ -148,7 +157,7 @@ export const Hooks = {
   callTutorial(name: string): HookDefinition {
     return {
       funcName: `callTutorialHookFunc_${name.replace(/\W/g, '_')}`,
-      body: [`return dialogObject:callTutorial("${name}");`],
+      body: [`return dialogObject:callTutorial(${luaStringLiteral(name)});`],
     };
   },
 
@@ -156,7 +165,7 @@ export const Hooks = {
   setConversationState(stateName: string): HookDefinition {
     return {
       funcName: `setStateHookFunc_${stateName.replace(/\W/g, '_')}`,
-      body: [`return dialogObject:setConversationState("${stateName}");`],
+      body: [`return dialogObject:setConversationState(${luaStringLiteral(stateName)});`],
     };
   },
 
@@ -187,7 +196,7 @@ export const Hooks = {
   destroyShip(uid: string): HookDefinition {
     return {
       funcName: `destroyShipHook_${uid.replace(/\W/g, '_')}`,
-      body: [`return dialogObject:destroyShip("${uid}");`],
+      body: [`return dialogObject:destroyShip(${luaStringLiteral(uid)});`],
     };
   },
 
@@ -243,15 +252,15 @@ export const Hooks = {
   ): HookDefinition {
     const typeMap = { simple: 0, info: 1, warn: 2, error: 3 };
     const typeCode = typeMap[type] ?? 1;
-    const escaped  = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const smClass  = 'org.schema.schine.network.server.ServerMessage';
     return {
       funcName: `sendMsgHook_${type}_${Math.abs(text.split('').reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0))}`,
       body: [
         `local ps = dialogObject:getEntity()`,
         `if ps ~= nil then`,
-        `  local SM = luajava.bindClass("${smClass}")`,
-        `  ps:sendServerMessage(luajava.newInstance("${smClass}", dialogObject:format("${escaped}"), ${typeCode}, ps:getId()))`,
+        `  local message = luajava.newInstance("${smClass}", ${textExpr(text)}, ${typeCode})`,
+        `  message.receiverPlayerId = ps:getId()`,
+        `  ps:sendServerMessage(message)`,
         `end`,
         `return 0`,
       ],

@@ -27,6 +27,49 @@ npm install starmade-npccreator
 
 The library is pure TypeScript with no runtime dependencies. It generates Lua strings — it does not execute Lua or connect to any game server.
 
+### Lua import limits
+
+The browser importer recognizes a subset of generated dialogue Lua; it is not a
+general Lua interpreter or a lossless arbitrary-source converter. It never runs
+imported Lua to discover its graph. Native qualification is a separate developer
+test using locally installed game libraries, not a product dependency.
+
+The importer rejects inputs above 2,097,152 UTF-16 code units, helper expansion
+above 8,388,608 accumulated code units, or more than 50,000 processing lines.
+Helper recursion is rejected; helper nesting is limited to 64 calls. Graphs are
+limited to 10,000 node declarations, 10,000 materialized choices, and 128 levels
+including the root. The choice limit also bounds duplication of shared subgraphs.
+These are safety limits, not a throughput or browser responsiveness guarantee.
+
+Duplicate declarations, duplicate reaction results, missing nodes or hook
+functions, mismatched hook bindings and unresolved graph references are errors.
+Straight-line declaration helpers preserve call order, scoped local identifiers,
+short-string contents and positional arguments. Unsupported executable content
+and complete editor recovery are not yet qualified; keep the original Lua file
+and export a workspace backup before using import.
+
+Recognized text entries require an explicit nonnegative safe-integer duration.
+Literal brackets and empty text are preserved. Recognized stock reset operations
+must contain matching insert/update bindings; malformed prices, item grants and
+typed checks produce diagnostics instead of guessed values. These checks do not
+qualify the underlying economy or persistence operations.
+
+Imported custom hooks retain their body, formal parameters, per-attachment
+arguments and supported success/failure paths. This is not a guarantee of
+lossless conversion of arbitrary Lua control flow or all native result codes.
+
+### Native notification qualification
+
+Both generators use the installed `ServerMessage` codes: simple `0`, info `1`,
+warning `2`, error `3`. Construction uses the two-argument Java constructor and
+an explicit `receiverPlayerId` assignment: the legacy overloaded constructor
+was observed to select its boolean admin-only variant through LuaJ.
+
+The isolated native tests verify construction, type, receiver and text formatting
+for both generators, including regression mutations. They do not certify network
+delivery or the real player lifecycle. Native tests use local game JARs; neither
+those libraries nor their source implementations are included in the package.
+
 ```ts
 import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 

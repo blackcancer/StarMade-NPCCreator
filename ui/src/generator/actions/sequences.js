@@ -65,8 +65,7 @@ export function genSequenceAction(block, ctx) {
       const condHookFn   = `delayedCondHook_${Math.abs(hashCode(condExpr))}`;
       registerHook(condHookFn, [
         `local _c = ${condExpr}`,
-        `if _c then return 0 end`,
-        `return -1`,
+        `return not not _c`,
       ]);
       registerHook(followupHook, [followupBody]);
       const waitVn   = makeNode('...');

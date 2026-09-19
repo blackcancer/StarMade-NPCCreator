@@ -13,33 +13,26 @@ import { HookDefinition, Hooks } from './Hook.js';
 import { ScriptDefinition, ScriptOptions } from './ScriptDefinition.js';
 import { HOOK_RESULT, MetaObjectType } from './DialogObject.js';
 
-/** Counter for unique variable names. */
-let _nodeCounter = 0;
-function nextVar(prefix = 'entry'): string {
-  return `${prefix}${++_nodeCounter}`;
-}
-function resetCounter(): void { _nodeCounter = 0; }
-
 // ── Standard reaction nodes (shared) ─────────────────────────────────────────
 
 /** Creates the standard "not enough credits" failure node. */
 function makeFailed(script: ScriptDefinition): DialogNode {
-  return new DialogNode(nextVar('entryFailed'), 'You don\'t have enough money!');
+  return new DialogNode(script.nextNodeName('entryFailed'), 'You don\'t have enough money!');
 }
 
 /** Creates the standard "inventory full" failure node. */
 function makeFailed2(script: ScriptDefinition): DialogNode {
-  return new DialogNode(nextVar('entryFailed2'), 'Sorry, your inventory is full!');
+  return new DialogNode(script.nextNodeName('entryFailed2'), 'Sorry, your inventory is full!');
 }
 
 /** Creates the standard "NPC refuses" failure node. */
 function makeFailed3(script: ScriptDefinition): DialogNode {
-  return new DialogNode(nextVar('entryFailed3'), 'I\'m not doing that.');
+  return new DialogNode(script.nextNodeName('entryFailed3'), 'I\'m not doing that.');
 }
 
 /** Creates the standard "success" confirmation node. */
 function makeSuccess(script: ScriptDefinition, text = 'Here you go!'): DialogNode {
-  return new DialogNode(nextVar('entrySuccess'), text);
+  return new DialogNode(script.nextNodeName('entrySuccess'), text);
 }
 
 // ── NodeBuilder ───────────────────────────────────────────────────────────────
@@ -74,7 +67,7 @@ export class NodeBuilder {
    * @param build  Builder callback that configures the target node
    */
   addChoice(label: string, build: (b: NodeBuilder) => void): this {
-    const child = new NodeBuilder(this._script, nextVar(), label, 2000, this);
+    const child = new NodeBuilder(this._script, this._script.nextNodeName(), label, 2000, this);
     build(child);
     this._node.addChoice(label, child.node);
     return this;
@@ -135,7 +128,7 @@ export class NodeBuilder {
       body: [`return dialogObject:unhireConverationPartner();`],
     });
     const success = makeSuccess(this._script, successText);
-    const failed  = new DialogNode(nextVar('entryUnhireFailed'), failText);
+    const failed  = new DialogNode(this._script.nextNodeName('entryUnhireFailed'), failText);
 
     this._node
       .setHook(hook)
@@ -210,7 +203,7 @@ export class NodeBuilder {
   /** Activate a block when this node is entered. */
   activateBlock(x: number, y: number, z: number, active = true): this {
     const hook = this._script.registerHook(Hooks.activateBlock(x, y, z, active));
-    const success = new DialogNode(nextVar(), 'Done!');
+    const success = new DialogNode(this._script.nextNodeName(), 'Done!');
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS, success);
@@ -220,7 +213,7 @@ export class NodeBuilder {
   /** Toggle a block state. */
   activateBlockSwitch(x: number, y: number, z: number): this {
     const hook = this._script.registerHook(Hooks.activateBlockSwitch(x, y, z));
-    const success = new DialogNode(nextVar(), 'Done!');
+    const success = new DialogNode(this._script.nextNodeName(), 'Done!');
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS, success);
@@ -246,8 +239,8 @@ export class NodeBuilder {
     failText    = 'Entity not found.',
   ): this {
     const hook    = this._script.registerHook(Hooks.destroyShip(uid));
-    const success = new DialogNode(nextVar('entryDestroyed'), successText);
-    const fail    = new DialogNode(nextVar('entryDestroyFail'), failText);
+    const success = new DialogNode(this._script.nextNodeName('entryDestroyed'), successText);
+    const fail    = new DialogNode(this._script.nextNodeName('entryDestroyFail'), failText);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.DESTROY_SUCCESS, success)   // 1 = success
@@ -266,9 +259,9 @@ export class NodeBuilder {
     failText = 'Could not change gravity.',
   ): this {
     const hook      = this._script.registerHook(Hooks.giveGravity(active));
-    const success   = new DialogNode(nextVar('entryGravOk'),   successText);
-    const alreadySet= new DialogNode(nextVar('entryGravSet'),  alreadySetText);
-    const fail      = new DialogNode(nextVar('entryGravFail'), failText);
+    const success   = new DialogNode(this._script.nextNodeName('entryGravOk'),   successText);
+    const alreadySet= new DialogNode(this._script.nextNodeName('entryGravSet'),  alreadySetText);
+    const fail      = new DialogNode(this._script.nextNodeName('entryGravFail'), failText);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS,            success)
@@ -283,7 +276,7 @@ export class NodeBuilder {
    */
   callTutorial(name: string, successText = 'Tutorial started!'): this {
     const hook    = this._script.registerHook(Hooks.callTutorial(name));
-    const success = new DialogNode(nextVar('entryTutorial'), successText);
+    const success = new DialogNode(this._script.nextNodeName('entryTutorial'), successText);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS, success);
@@ -301,9 +294,9 @@ export class NodeBuilder {
     crewFullText   = "You can't have more crew!",
   ): this {
     const hook     = this._script.registerHook(Hooks.spawnCrew(cost));
-    const success  = new DialogNode(nextVar('entrySpawnOk'),   successText);
-    const noCredit = new DialogNode(nextVar('entrySpawnNoC'),  noCreditsText);
-    const crewFull = new DialogNode(nextVar('entrySpawnFull'), crewFullText);
+    const success  = new DialogNode(this._script.nextNodeName('entrySpawnOk'),   successText);
+    const noCredit = new DialogNode(this._script.nextNodeName('entrySpawnNoC'),  noCreditsText);
+    const crewFull = new DialogNode(this._script.nextNodeName('entrySpawnFull'), crewFullText);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS,            success)
@@ -329,8 +322,8 @@ export class NodeBuilder {
   ): this {
     const hook     = this._script.registerHook(Hooks.giveMetaItem(metaType, subType, cost));
     const success  = makeSuccess(this._script, successText);
-    const noCredit = new DialogNode(nextVar('entryMetaNoC'),  noCreditsText);
-    const invFull  = new DialogNode(nextVar('entryMetaFull'), invFullText);
+    const noCredit = new DialogNode(this._script.nextNodeName('entryMetaNoC'),  noCreditsText);
+    const invFull  = new DialogNode(this._script.nextNodeName('entryMetaFull'), invFullText);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS,         success)
@@ -363,8 +356,8 @@ export class NodeBuilder {
     failText    = 'Could not set state.',
   ): this {
     const hook    = this._script.registerHook(Hooks.setConversationState(state));
-    const success = new DialogNode(nextVar('entryConvOk'),   successText);
-    const fail    = new DialogNode(nextVar('entryConvFail'), failText);
+    const success = new DialogNode(this._script.nextNodeName('entryConvOk'),   successText);
+    const fail    = new DialogNode(this._script.nextNodeName('entryConvFail'), failText);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS,   success)
@@ -384,8 +377,8 @@ export class NodeBuilder {
     notThereText    = 'You need to go to the marker.',
   ): this {
     const hook        = this._script.registerHook(Hooks.isAtBlock(x, y, z));
-    const inPosition  = new DialogNode(nextVar('entryAtBlock'),  inPositionText);
-    const notThere    = new DialogNode(nextVar('entryNotThere'), notThereText);
+    const inPosition  = new DialogNode(this._script.nextNodeName('entryAtBlock'),  inPositionText);
+    const notThere    = new DialogNode(this._script.nextNodeName('entryNotThere'), notThereText);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS,   inPosition)
@@ -443,10 +436,11 @@ export class NodeBuilder {
 export class DialogBuilder {
   private readonly _script: ScriptDefinition;
   private _root: NodeBuilder | null = null;
+  private _built = false;
+  private _buildStarted = false;
   private readonly _choices: Array<{ label: string; build: (b: NodeBuilder) => void }> = [];
 
   constructor(options: ScriptOptions) {
-    resetCounter();
     this._script = new ScriptDefinition(options);
   }
 
@@ -456,6 +450,8 @@ export class DialogBuilder {
    * {faction} → faction name, {owner} → owner name.
    */
   greeting(text: string, displayMs = 2000): this {
+    if (this._built) throw new Error('DialogBuilder is already built');
+    if (this._buildStarted) throw new Error('DialogBuilder construction already started');
     this._root = new NodeBuilder(this._script, 'entry', text, displayMs, null);
     return this;
   }
@@ -466,28 +462,36 @@ export class DialogBuilder {
    * @param build  Optional builder callback for the target node
    */
   addChoice(label: string, build?: (b: NodeBuilder) => void): this {
+    if (this._built) throw new Error('DialogBuilder is already built');
+    if (this._buildStarted) throw new Error('DialogBuilder construction already started');
     this._choices.push({ label, build: build ?? (() => {}) });
     return this;
   }
 
   /**
-   * Build the ScriptDefinition from the current configuration.
+   * Build once; subsequent calls return the same script without re-running callbacks.
+   * Construction locks the builder, including during callbacks and after failure.
+   * Failed callbacks are never retried; create a new builder to try again.
    */
   build(): ScriptDefinition {
+    if (this._built) return this._script;
+    if (this._buildStarted) throw new Error('DialogBuilder construction already started');
     if (!this._root) {
       throw new Error('DialogBuilder: call greeting() before build()');
     }
+    this._buildStarted = true;
 
     // Attach top-level choices to root
     for (const { label, build } of this._choices) {
       const child = new NodeBuilder(
-        this._script, nextVar(), `[${label}]`, 2000, this._root
+        this._script, this._script.nextNodeName(), `[${label}]`, 2000, this._root
       );
       build(child);
       this._root.node.addChoice(label, child.node);
     }
 
     this._script.root = this._root.node;
+    this._built = true;
     return this._script;
   }
 }

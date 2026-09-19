@@ -10,6 +10,9 @@
  */
 
 import { _state } from './state.js';
+import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
+export { resolvePlaceholders, formatArgs, textExpr, luaStringLiteral } from '../../../src/emitter/LuaText.ts';
+import { luaStringLiteral } from '../../../src/emitter/LuaText.ts';
 
 // =============================================================================
 // NODE HELPERS
@@ -23,7 +26,7 @@ export function nextVar(prefix = 'entry') {
 /** Create a basic dialog node in generator state. */
 export function makeNode(text, ms = 2000) {
   const vn = nextVar();
-  _state.nodes.push({ varName: vn, text, ms, hook: null, reactions: [], choices: [] });
+  _state.nodes.push({ varName: vn, text, ms, hook: null, hookArguments: [], reactions: [], choices: [] });
   return vn;
 }
 
@@ -32,52 +35,21 @@ export function getNode(vn) {
   return _state.nodes.find(n => n.varName === vn);
 }
 
-/** Register a Lua hook body if it has not been registered yet. */
-export function registerHook(funcName, bodyLines) {
+/** Register a validated Lua definition; reject conflicting bodies or formals. */
+export function registerHook(funcName, bodyLines, opts = {}) {
+  const definition = { funcName, body: bodyLines, parameterNames: opts.parameterNames };
+  validateHookDefinition(definition);
   if (!_state.hooks.has(funcName)) {
-    _state.hooks.set(funcName, bodyLines);
+    _state.hooks.set(funcName, { body: [...bodyLines], parameterNames: opts.parameterNames?.slice() });
+  } else {
+    const existing = _state.hooks.get(funcName);
+    assertCompatibleHookDefinitions({ funcName, ...(Array.isArray(existing) ? { body: existing } : existing) }, definition);
   }
 }
 
 // =============================================================================
 // TEXT / LUA LITERAL HELPERS
 // =============================================================================
-
-/** Convert editor placeholders into Lua format-string placeholders. */
-export function resolvePlaceholders(text) {
-  return text
-    .replace(/\{name\}/g,    '%s')
-    .replace(/\{partner\}/g, '%s')
-    .replace(/\{faction\}/g, '%s')
-    .replace(/\{owner\}/g,   '%s')
-    .replace(/\{self\}/g,    '%s')
-    .replace(/\{entity\}/g,  '%s');
-}
-
-/** Build dialogObject arguments required by placeholders in text. */
-export function formatArgs(text) {
-  const args = [];
-  if (/\{name\}/.test(text))    args.push('dialogObject:getConverationParterName()');
-  if (/\{partner\}/.test(text)) args.push('dialogObject:getConverationPartnerAffinity()');
-  if (/\{faction\}/.test(text)) args.push('dialogObject:getConverationPartnerFactionName()');
-  if (/\{owner\}/.test(text))   args.push('dialogObject:getConverationPartnerOwnerName()');
-  if (/\{self\}/.test(text))    args.push('dialogObject:getOwnName()');
-  if (/\{entity\}/.test(text))  args.push('dialogObject:getEntity():getName()');
-  return args;
-}
-
-/** Convert editor text into a dialogObject:format(...) Lua expression. */
-export function textExpr(text) {
-  const resolved = resolvePlaceholders(text).replace(/"/g, '\\"').replace(/\n/g, '\\n');
-  const args = formatArgs(text);
-  if (args.length === 0) return `dialogObject:format("${resolved}")`;
-  return `dialogObject:format("${resolved}", ${args.join(', ')})`;
-}
-
-/** Escape a JavaScript value as a Lua string literal. */
-export function luaStringLiteral(s) {
-  return `"${String(s ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
-}
 
 /** Sanitize arbitrary text into a safe Lua identifier segment. */
 export function sanitizeIdentPart(value) {

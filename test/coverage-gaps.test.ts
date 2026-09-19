@@ -100,6 +100,29 @@ function roundTrip(action) {
   return ch?.inputs?.ACTIONS?.block ?? ch;
 }
 
+describe('Ordinary greeting and terminal choice helpers', () => {
+  it('uses the default greeting duration when it is absent', () => {
+    const lua = gen(m('npc_greeting', { TEXT: 'Hello' }));
+    assert.include(lua, 'function create(dialogObject, bindings)');
+    assert.include(lua, 'factory:setRootEntry(entry)');
+    assert.match(lua, /dialogObject:format\("Hello"\), 2000\)/);
+    assert.notInclude(lua, 'undefined');
+  });
+
+  it('preserves a terminal choice without an invented action', () => {
+    const parsed = roundTrip(null);
+    assert.equal(parsed.type, 'npc_goback');
+    assert.equal(parsed.fields.LABEL, 'Test');
+    assert.notProperty(parsed, 'inputs');
+  });
+
+  it('returns a real action when the choice contains a hook', () => {
+    const parsed = roundTrip(b('npc_hire', { PRICE: 73 }));
+    assert.equal(parsed.type, 'npc_hire');
+    assert.equal(parsed.fields.PRICE, 73);
+  });
+});
+
 // =============================================================================
 // CONDITIONAL GREETING (npc_cond_greeting)
 // =============================================================================
@@ -156,8 +179,12 @@ describe('Generator → npc_cond_greeting (conditional root)', () => {
   it('different conditions produce different hook names (hash)', () => {
     const lua1 = gen(condGreet('true', 'A', 'B'), true);
     const lua2 = gen(condGreet('false', 'A', 'B'), true);
-    const hook1 = (lua1.match(/condGreetingHook_(\d+)/) || [])[1];
-    const hook2 = (lua2.match(/condGreetingHook_(\d+)/) || [])[1];
+    const match1 = lua1.match(/condGreetingHook_(\d+)/);
+    const match2 = lua2.match(/condGreetingHook_(\d+)/);
+    assert.isNotNull(match1, 'first condition must declare a hook');
+    assert.isNotNull(match2, 'second condition must declare a hook');
+    const hook1 = match1[1];
+    const hook2 = match2[1];
     assert.notEqual(hook1, hook2, 'different conditions must produce different hook names');
   });
 
@@ -180,38 +207,47 @@ describe('Generator → npc_delayed_followup', () => {
       { CONDITION: cond });
   }
 
-  it('emits two hook functions: condition hook + followup hook', () => {
-    const lua = genAction(delayedBlock('true', 'myFollowup', 'return 0'));
-    assert.match(lua, /function delayedCondHook_/, 'should emit delayedCondHook_ function');
-    assert.match(lua, /function myFollowup\(dialogObject\)/, 'should emit followup hook function');
+  function draft(block) {
+    resetState();
+    const variable = processActionBlock(block, 'root');
+    assert.throws(() => emitLua('unqualified'), /UNQUALIFIED_DELAYED_FOLLOWUP/,
+      'unqualified delayed lifecycle must not become a hook_null export');
+    return _state.nodes.find(node => node.varName === variable);
+  }
+
+  it('retains two draft definitions but blocks unqualified export', () => {
+    const node = draft(delayedBlock('true', 'myFollowup', 'return 0'));
+    assert.equal(_state.hooks.size, 2);
+    assert.match(node._delayedFollowup.condHookFn, /^delayedCondHook_/);
+    assert.equal(node._delayedFollowup.followupHook, 'myFollowup');
+    assert.deepEqual(_state.hooks.get('myFollowup').body, ['return 0']);
   });
 
-  it('condition hook body evaluates expression and returns 0 or -1', () => {
-    const lua = genAction(delayedBlock('x > 5', 'onDone', 'return 0'));
-    assert.match(lua, /local _c = \(x > 5\)/, 'condition body must evaluate expression');
-    assert.match(lua, /if _c then return 0 end/, 'condition hook must return 0 on true');
-    assert.match(lua, /return -1/, 'condition hook must return -1 on false');
+  it('condition draft evaluates its expression and returns a Lua boolean', () => {
+    const node = draft(delayedBlock('x > 5', 'onDone', 'return 0'));
+    const body = _state.hooks.get(node._delayedFollowup.condHookFn).body;
+    assert.deepEqual(body, ['local _c = (x > 5)', 'return not not _c']);
+    assert.notMatch(body.join('\n'), /return (?:0|-1)/, 'a native delayed condition is not an integer action hook');
   });
 
-  it('followup hook body appears verbatim', () => {
+  it('retains the followup draft body verbatim while blocking export', () => {
     const body = 'dialogObject:hireConverationPartner()';
-    const lua  = genAction(delayedBlock('true', 'hireOnComplete', body));
-    assert.match(lua, new RegExp(body.replace('(', '\\(').replace(')', '\\)')),
-      'followup body must appear verbatim in hook');
+    draft(delayedBlock('true', 'hireOnComplete', body));
+    assert.deepEqual(_state.hooks.get('hireOnComplete').body, [body]);
   });
 
   it('different condition expressions produce different delayedCondHook_ names', () => {
-    const lua1 = genAction(delayedBlock('a', 'h1', 'return 0'));
-    const lua2 = genAction(delayedBlock('b', 'h2', 'return 0'));
-    const hook1 = (lua1.match(/delayedCondHook_(\d+)/) || [])[1];
-    const hook2 = (lua2.match(/delayedCondHook_(\d+)/) || [])[1];
+    const hook1 = draft(delayedBlock('a', 'h1', 'return 0'))._delayedFollowup.condHookFn;
+    const hook2 = draft(delayedBlock('b', 'h2', 'return 0'))._delayedFollowup.condHookFn;
     assert.notEqual(hook1, hook2, 'different conditions must produce different hook names');
   });
 
-  it('wait node is created for the followup sequence', () => {
-    const lua = genAction(delayedBlock('true', 'myFn', 'return 0'));
-    // The wait node itself is an entry with text '...'
-    assert.match(lua, /newInstance.*TextEntry.*format\("\.\.\."\)/, 'delayed followup wait node must exist');
+  it('retains a wait-node draft with condition and followup metadata', () => {
+    const node = draft(delayedBlock('true', 'myFn', 'return 0'));
+    assert.equal(node.text, '...');
+    assert.equal(node.hook, null);
+    assert.equal(node._delayedFollowup.followupHook, 'myFn');
+    assert.equal(_state.nodes.find(target => target.varName === node.reactions[0].target).text, 'Done.');
   });
 });
 
@@ -615,9 +651,9 @@ describe('textExpr — placeholder resolution', () => {
     // assert.doesNotMatch not available in this chai version; escaping verified by matching escaped pattern above
   });
 
-  it('newlines in text are escaped as \\n', () => {
+  it('newlines in text use an unambiguous Lua escape', () => {
     const e = textExpr('Line 1\nLine 2');
-    assert.match(e, /\\n/, 'newline must be escaped as \\n');
+    assert.match(e, /\\010/, 'newline must be escaped inside one Lua literal');
   });
 
   it('{entity} resolves to getName()', () => {
@@ -709,7 +745,7 @@ describe('Generator → Comment round-trip (Blockly comment → Lua → import)'
     // There should be no comment line immediately before the hook function
     const lines = lua.split('\n');
     const fnIdx = lines.findIndex(l => l.includes('function hireHookFunc_'));
-    const prevLine = fnIdx > 0 ? lines[fnIdx - 1].trim() : '';
+    assert.isAbove(fnIdx, 0, 'hook function must exist after the header');
     // Previous line is either empty or the hook section header
     // '-- Hook functions' is an emitter section header, not a user comment.
     // Verify the block comment text (empty string) did NOT produce an extra comment line.

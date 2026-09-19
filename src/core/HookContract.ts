@@ -1,0 +1,58 @@
+/** Shared hook definition rules used by the API and browser compiler. */
+export interface HookFunctionShape {
+  funcName: string;
+  body: readonly string[];
+  /** Absent means variadic; an explicit array declares exact formal names. */
+  parameterNames?: readonly string[];
+}
+
+const reservedWords = new Set([
+  'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function',
+  'goto', 'if', 'in', 'local', 'nil', 'not', 'or', 'repeat', 'return',
+  'then', 'true', 'until', 'while',
+]);
+
+/** Reject names that would change Lua syntax rather than identify a symbol. */
+export function validateLuaIdentifier(name: unknown): asserts name is string {
+  if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || reservedWords.has(name)) {
+    throw new Error('Invalid Lua identifier: ' + String(name));
+  }
+}
+
+/** Validate a definition independently of any attachment's bound values. */
+export function validateHookDefinition(definition: HookFunctionShape): void {
+  validateLuaIdentifier(definition.funcName);
+  if (definition.funcName === 'create') throw new Error('Hook name create is reserved for the script entry point');
+  if (!Array.isArray(definition.body) || definition.body.length === 0 || definition.body.some((line) => typeof line !== 'string')) {
+    throw new Error('Hook body must be a nonempty array of Lua source lines');
+  }
+  if (definition.parameterNames !== undefined) {
+    if (!Array.isArray(definition.parameterNames)) throw new Error('Hook parameterNames must be an array');
+    const names = new Set(['dialogObject']);
+    for (const name of definition.parameterNames) {
+      validateLuaIdentifier(name);
+      if (names.has(name)) throw new Error('Duplicate hook parameter: ' + name);
+      names.add(name);
+    }
+  }
+}
+
+/** Bound values may differ; two definitions of the same symbol may not. */
+export function assertCompatibleHookDefinitions(existing: HookFunctionShape, incoming: HookFunctionShape): void {
+  validateHookDefinition(existing);
+  validateHookDefinition(incoming);
+  if (existing.funcName !== incoming.funcName || existing.body.join('\n') !== incoming.body.join('\n')
+      || JSON.stringify(existing.parameterNames ?? null) !== JSON.stringify(incoming.parameterNames ?? null)) {
+    throw new Error('Conflicting hook definition: ' + incoming.funcName);
+  }
+}
+
+/** Legacy bound arguments are trusted Lua expressions, never formal names. */
+export function validateHookArguments(definition: HookFunctionShape, args: readonly string[]): void {
+  if (!Array.isArray(args) || args.some((argument) => typeof argument !== 'string' || argument.trim() === '')) {
+    throw new Error('Hook arguments must be nonempty Lua expressions');
+  }
+  if (definition.parameterNames !== undefined && args.length !== definition.parameterNames.length) {
+    throw new Error('Hook argument count differs from parameterNames: ' + definition.funcName);
+  }
+}

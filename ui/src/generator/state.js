@@ -4,9 +4,10 @@
 export function createState() {
   return {
     nodeCounter: 0,
-    // funcName → { body: string[], disabled: boolean, comment: string }
+    // funcName → { body: string[], parameterNames?: string[], disabled, comment }
     hooks: new Map(),
-    // { varName, text, ms, hook, reactions[], choices[], comment, disabled }
+    // Each node owns hookArguments[] and its own emitted hook instance/reactions.
+    // { varName, text, ms, hook, hookArguments[], reactions[], choices[], comment, disabled }
     nodes: [],
     rootVar: 'entry',
     dbTables: new Map(),    // table → { cols }

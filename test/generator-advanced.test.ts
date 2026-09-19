@@ -96,6 +96,15 @@ function roundTrip(action) {
   return choice?.inputs?.ACTIONS?.block ?? choice;
 }
 
+describe('Terminal choice round-trip', () => {
+  it('preserves an actionless choice as a terminal navigation block', () => {
+    const parsed = roundTrip(null);
+    assert.equal(parsed.type, 'npc_goback');
+    assert.equal(parsed.fields.LABEL, 'Test');
+    assert.notProperty(parsed, 'inputs');
+  });
+});
+
 /**
  * Assert a round-trip returns the expected block type with given field values.
  *
@@ -121,18 +130,6 @@ function assertRoundTrip(action, expectedType, expectedFields = {}) {
 function assertLuaContains(action, pattern, msg) {
   const lua = gen(inChoice(action));
   assert.match(lua, pattern, msg);
-}
-
-/**
- * Assert the generated Lua does NOT contain a pattern.
- *
- * @param {Object} action Action mock block.
- * @param {RegExp} pattern Pattern that must not appear.
- * @param {string} msg Assertion message.
- */
-function assertLuaNotContains(action, pattern, msg) {
-  const lua = gen(inChoice(action));
-  assert.notMatch(lua, pattern, msg);
 }
 
 // =============================================================================
@@ -400,12 +397,13 @@ describe('Generator → Item blocks', () => {
       'npc_send_message', { TEXT: 'Quest done!', TYPE: 'info' });
   });
 
-  it('npc_send_message warn uses type code 1', () => {
+  it('npc_send_message warn uses native type code 2', () => {
     assertLuaContains(b('npc_send_message', { TYPE: 'warn', TEXT: 'Warning!' }),
       /dialogObject:format\(.*Warning/, 'warn message text must appear');
     const lua = gen(inChoice(b('npc_send_message', { TYPE: 'warn', TEXT: 'Warning!' })));
-    // type 1 = warn
-    assert.match(lua, /format\([^)]+\),\s*1,/, 'warn type code must be 1');
+    // ServerMessage.MESSAGE_TYPE_WARNING is 2; INFO is 1.
+    assert.match(lua, /format\([^)]+\),\s*2\)/, 'warn type code must be 2');
+    assert.include(lua, 'message.receiverPlayerId = ps:getId()', 'receiver assignment must avoid the boolean constructor overload');
   });
 });
 
@@ -669,7 +667,7 @@ describe('Generator → Stock blocks', () => {
 
   it('npc_stock_reset round-trips', () => {
     assertRoundTrip(b('npc_stock_reset', { SHOP_ID: 'shop1', ITEM_TYPE: 12, QTY: 10, SUCCESS: 'Done.' }),
-      'npc_stock_reset', { SHOP_ID: 'shop1', ITEM_TYPE: 12 });
+      'npc_stock_reset', { SHOP_ID: 'shop1', ITEM_TYPE: 12, QTY: 10 });
   });
 
   it('npc_stock_sell emits _stockTake and credit deduction', () => {
@@ -771,7 +769,7 @@ describe('Generator → Advanced & Dialog blocks', () => {
   it('npc_custom_hook emits named hook with raw body', () => {
     assertLuaContains(
       b('npc_custom_hook', { NAME: 'myCustomHook', BODY: 'return dialogObject:hireConverationPartner();' }),
-      /function myCustomHook\(dialogObject\)/, 'hook function must use NAME field');
+      /function myCustomHook\(dialogObject, \.\.\.\)/, 'hook function must use NAME field and the legacy variadic signature');
     assertLuaContains(
       b('npc_custom_hook', { NAME: 'myCustomHook', BODY: 'return dialogObject:hireConverationPartner();' }),
       /hireConverationPartner/, 'body must appear verbatim');
@@ -979,7 +977,9 @@ describe('Generator → Lua structural integrity', () => {
     // to avoid HSQLDB helper if-blocks inflating the 'end' count.
     const lua = gen(inChoice(b('npc_hire', { PRICE: 50000 })));
     // Count top-level function declarations (hook fn + create fn = 2)
-    const fns = (lua.match(/^function\s+\w+/mg) || []).length;
+    const declarations = lua.match(/^function\s+\w+/mg);
+    assert.isNotNull(declarations, 'generated Lua must declare its functions');
+    const fns = declarations.length;
     assert.equal(fns, 2, 'npc_hire must have exactly 2 top-level functions (hook + create)');
     // Verify last non-empty line is "end"
     const lastLine = lua.trimEnd().split('\n').at(-1)?.trim();
