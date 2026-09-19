@@ -84,6 +84,27 @@ need the planned scalable lowering; they are not silently truncated.
 These checks do not yet infer arbitrary hook return sets or qualify every custom
 Lua body, register/constant limit, game effect, or follow-up lifecycle.
 
+### Position hook bindings
+
+`activateBlock`, `activateBlockSwitch`, `moveTo` and `isAtBlock` share their
+definition logic between the TypeScript API and Blockly. Each method has a stable
+function name, while each node binds its own coordinates and optional boolean.
+Negative coordinates and opposite activation states therefore do not introduce
+invalid identifiers or conflicting bodies. Generated function names are compiler
+details and should not be hard-coded by external scripts.
+
+Literal coordinates must be integers in `[-2147483648, 2147483647]`. Blockly
+accepts decimal numeric fields or an explicit variable-reference socket, not an
+arbitrary expression in a numeric field. The importer resolves the actual bound
+arguments and preserves variable-reference sockets. A negated position predicate
+is retained as custom Lua rather than silently converted to a positive check.
+
+The binding recipe invokes real native descriptors, including signed boundary
+values and both booleans, with **STUBBED world methods** and explicit fixture
+result destinations. It does not certify world effects, movement completion,
+native position quirks or the complete built-in result routing. Variable runtime
+values also require their separate declaration/runtime validation.
+
 ### Native notification qualification
 
 Both generators use the installed `ServerMessage` codes: simple `0`, info `1`,

@@ -205,16 +205,16 @@ describe('Hooks — built-in factory', () => {
 
   it('moveTo hook includes coordinates', () => {
     const h = Hooks.moveTo(10, 20, 30);
-    assert.include(h.body[0], '10');
-    assert.include(h.body[0], '20');
-    assert.include(h.body[0], '30');
-    assert.include(h.body[0], 'moveTo');
+    assert.deepEqual(h.params, ['10', '20', '30']);
+    assert.deepEqual(h.parameterNames, ['x', 'y', 'z']);
+    assert.equal(h.body[0], 'return dialogObject:moveTo(x, y, z);');
   });
 
   it('activateBlock hook includes state', () => {
     const h = Hooks.activateBlock(1, 2, 3, true);
     assert.include(h.body[0], 'activateBlock');
-    assert.include(h.body[0], 'true');
+    assert.deepEqual(h.params, ['1', '2', '3', 'true']);
+    assert.deepEqual(h.parameterNames, ['x', 'y', 'z', 'active']);
   });
 
   it('custom hook preserves body lines', () => {

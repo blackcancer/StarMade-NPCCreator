@@ -9,6 +9,7 @@
  */
 
 import { luaStringLiteral, textExpr } from '../emitter/LuaText.js';
+import { createPositionHook } from './PositionHook.js';
 
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
@@ -28,7 +29,8 @@ export interface HookDefinition {
 
   /**
    * Lua function body lines (without `function` declaration).
-   * The parameters are always `(dialogObject, ...)`.
+   * Parameters start with dialogObject, followed by parameterNames when declared
+   * or a variadic tail when parameterNames is omitted.
    * Must end with a `return <int>` statement.
    *
    * @example
@@ -129,28 +131,31 @@ export const Hooks = {
     };
   },
 
-  /** Activate a block. */
+  /**
+   * Activate a block using independently bound int32 coordinates and a boolean.
+   * @returns A reusable function definition with attachment-specific arguments.
+   * @throws Error for non-integer/out-of-range coordinates or non-boolean state.
+   */
   activateBlock(x: number, y: number, z: number, active: boolean): HookDefinition {
-    return {
-      funcName: `activateBlockHookFunc_${x}_${y}_${z}`,
-      body: [`return dialogObject:activateBlock(${x}, ${y}, ${z}, ${active});`],
-    };
+    return createPositionHook('activateBlock', [x, y, z], active);
   },
 
-  /** Toggle a block. */
+  /**
+   * Toggle a block; coordinates are bound arguments, never parts of its name.
+   * @returns A reusable definition with three signed Java int arguments.
+   * @throws Error for non-integer or out-of-range coordinates.
+   */
   activateBlockSwitch(x: number, y: number, z: number): HookDefinition {
-    return {
-      funcName: `activateSwitchHookFunc_${x}_${y}_${z}`,
-      body: [`return dialogObject:activateBlockSwitch(${x}, ${y}, ${z});`],
-    };
+    return createPositionHook('activateBlockSwitch', [x, y, z]);
   },
 
-  /** Move NPC to coordinates. */
+  /**
+   * Request native movement; completion is not established by this definition.
+   * @returns A reusable definition with three signed Java int arguments.
+   * @throws Error for non-integer or out-of-range coordinates.
+   */
   moveTo(x: number, y: number, z: number): HookDefinition {
-    return {
-      funcName: `moveToHookFunc_${x}_${y}_${z}`,
-      body: [`return dialogObject:moveTo(${x}, ${y}, ${z});`],
-    };
+    return createPositionHook('moveTo', [x, y, z]);
   },
 
   /** Trigger a tutorial. */
@@ -278,15 +283,11 @@ export const Hooks = {
    * Check if the player is standing at block coordinates.
    * Returns 0 if at block, -1 if not.
    * Note: isAtBlock() returns boolean in Java; we convert to int.
+   * @returns A reusable predicate with independently bound int32 coordinates.
+   * @throws Error for non-integer or out-of-range coordinates.
    */
   isAtBlock(x: number, y: number, z: number): HookDefinition {
-    return {
-      funcName: `isAtBlockHook_${x}_${y}_${z}`,
-      body: [
-        `if dialogObject:isAtBlock(${x}, ${y}, ${z}) then return 0 end`,
-        `return -1`,
-      ],
-    };
+    return createPositionHook('isAtBlock', [x, y, z]);
   },
 
 };

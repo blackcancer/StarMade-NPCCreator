@@ -8,6 +8,7 @@
  * @author InitSysRev
  * @version 1.0.0
  */
+import { createPositionHook, positionCoordinate } from '../../../../src/core/PositionHook.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -34,29 +35,28 @@ export function genWorldAction(block, ctx) {
 
   switch (block.type) {
     case 'npc_activate_block': {
-      const x = getOptionalVarName(block, 'X_VAR') || block.getFieldValue('X');
-      const y = getOptionalVarName(block, 'Y_VAR') || block.getFieldValue('Y');
-      const z = getOptionalVarName(block, 'Z_VAR') || block.getFieldValue('Z');
+      const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), getOptionalVarName(block, axis + '_VAR')));
       const st = block.getFieldValue('STATE');
-      const hookFn = `activateBlockHook_${sanitizeIdentPart(x)}_${sanitizeIdentPart(y)}_${sanitizeIdentPart(z)}`;
-      registerHook(hookFn, [st === 'toggle'
-        ? `return dialogObject:activateBlockSwitch(${x}, ${y}, ${z});`
-        : `return dialogObject:activateBlock(${x}, ${y}, ${z}, ${st});`]);
+      if (!['true', 'false', 'toggle'].includes(st)) throw new Error('Invalid block state');
+      const definition = st === 'toggle' ? createPositionHook('activateBlockSwitch', coordinates) : createPositionHook('activateBlock', coordinates, st === 'true');
+      const hookFn = definition.funcName;
+      registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('Please wait...');
       const node = getNode(waitVn);
       node.hook = hookFn;
+      node.hookArguments = definition.params;
       node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
       return waitVn;
     }
     case 'npc_move_to': {
-      const x = getOptionalVarName(block, 'X_VAR') || block.getFieldValue('X');
-      const y = getOptionalVarName(block, 'Y_VAR') || block.getFieldValue('Y');
-      const z = getOptionalVarName(block, 'Z_VAR') || block.getFieldValue('Z');
-      const hookFn = `moveToHook_${sanitizeIdentPart(x)}_${sanitizeIdentPart(y)}_${sanitizeIdentPart(z)}`;
-      registerHook(hookFn, [`return dialogObject:moveTo(${x}, ${y}, ${z});`]);
+      const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), getOptionalVarName(block, axis + '_VAR')));
+      const definition = createPositionHook('moveTo', coordinates);
+      const hookFn = definition.funcName;
+      registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('Moving...');
       const node = getNode(waitVn);
       node.hook = hookFn;
+      node.hookArguments = definition.params;
       node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
       return waitVn;
     }

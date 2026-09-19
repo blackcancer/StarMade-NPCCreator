@@ -8,6 +8,7 @@
  * @author InitSysRev
  * @version 1.0.0
  */
+import { createPositionHook, positionCoordinate } from '../../../../src/core/PositionHook.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -67,21 +68,18 @@ export function genBranchAction(block, ctx) {
       return makeBranchAction(`ifConditionHook_${Math.abs(hashCode(expr))}`, [`if ${expr} then return 0 end`, 'return -1'], block, 'Checking...');
     }
     case 'npc_is_at_block': {
-      const x = getOptionalVarName(block, 'X_VAR') || block.getFieldValue('X');
-      const y = getOptionalVarName(block, 'Y_VAR') || block.getFieldValue('Y');
-      const z = getOptionalVarName(block, 'Z_VAR') || block.getFieldValue('Z');
+      const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), getOptionalVarName(block, axis + '_VAR')));
       const success = block.getFieldValue('SUCCESS');
       const fail    = block.getFieldValue('FAIL');
-      const hookFn  = `isAtBlockHook_${sanitizeIdentPart(x)}_${sanitizeIdentPart(y)}_${sanitizeIdentPart(z)}`;
-      registerHook(hookFn, [
-        `if dialogObject:isAtBlock(${x}, ${y}, ${z}) then return 0 end`,
-        `return -1`,
-      ]);
+      const definition = createPositionHook('isAtBlock', coordinates);
+      const hookFn = definition.funcName;
+      registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('Checking position...');
       const successVn = processActions(block, 'THEN', waitVn) || makeNode(success || 'You are here.');
       const failVn    = processActions(block, 'ELSE', waitVn) || makeNode(fail || 'Not there yet.');
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
+      waitNode.hookArguments = definition.params;
       waitNode.reactions = [{ code: 0, target: successVn }, { code: -1, target: failVn }];
       return waitVn;
     }

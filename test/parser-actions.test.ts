@@ -327,4 +327,11 @@ describe('Import action argument fidelity', () => {
     assert.deepEqual(grant.fields, { TYPE_ID: 12, COUNT: 3, FREE: 'TRUE' });
     assert.throws(() => importAction('return dialogObject:moveTo(x, 2, 3)', { formals: ', x, ...' }), /Unbound imported coordinate/);
   });
+
+  it('does not turn a negated position predicate into an affirmative position check', () => {
+    const body = 'if not dialogObject:isAtBlock(-1, 2, -3) then return 0 end\nreturn -1';
+    const action = importAction(body);
+    assert.equal(action.type, 'npc_custom_hook');
+    assert.equal(action.fields.BODY, body);
+  });
 });

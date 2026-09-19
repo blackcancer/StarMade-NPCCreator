@@ -174,8 +174,9 @@ describe('Generator → Crew blocks', () => {
 
 describe('Generator → World blocks', () => {
   it('npc_activate_block emits activateBlock with coordinates', () => {
-    assertLuaContains(b('npc_activate_block', { X: 10, Y: 20, Z: 30, STATE: 'true' }),
-      /activateBlock\(10, 20, 30, true\)/, 'activateBlock with coords and state');
+    const lua = gen(inChoice(b('npc_activate_block', { X: 10, Y: 20, Z: 30, STATE: 'true' })));
+    assert.match(lua, /activateBlock\(x, y, z, active\)/);
+    assert.include(lua, '"position_activateBlock", {10, 20, 30, true}');
   });
 
   it('npc_activate_block toggle emits activateBlockSwitch', () => {
@@ -188,8 +189,9 @@ describe('Generator → World blocks', () => {
   });
 
   it('npc_move_to emits moveTo', () => {
-    assertLuaContains(b('npc_move_to', { X: 3, Y: 4, Z: 5 }),
-      /moveTo\(3, 4, 5\)/, 'should call moveTo');
+    const lua = gen(inChoice(b('npc_move_to', { X: 3, Y: 4, Z: 5 })));
+    assert.match(lua, /moveTo\(x, y, z\)/);
+    assert.include(lua, '"position_moveTo", {3, 4, 5}');
   });
 
   it('npc_move_to round-trips', () => {
@@ -326,8 +328,9 @@ describe('Generator → Branch blocks', () => {
   });
 
   it('npc_is_at_block emits isAtBlock with coordinates', () => {
-    assertLuaContains(b('npc_is_at_block', { X: 10, Y: 11, Z: 12 }),
-      /isAtBlock\(10, 11, 12\)/, 'should call isAtBlock');
+    const lua = gen(inChoice(b('npc_is_at_block', { X: 10, Y: 11, Z: 12 })));
+    assert.match(lua, /isAtBlock\(x, y, z\)/);
+    assert.include(lua, '"position_isAtBlock", {10, 11, 12}');
   });
 
   it('npc_is_at_block round-trips', () => {

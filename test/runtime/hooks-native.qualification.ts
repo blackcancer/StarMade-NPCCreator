@@ -17,6 +17,7 @@ import { luaStringLiteral, textExpr } from '../../src/emitter/LuaText.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
 import { buildConditionExpression } from '../../ui/src/generator/conditions.js';
 import { Hooks } from '../../src/core/Hook.js';
+import type { PositionMethod } from '../../src/core/PositionHook.js';
 import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -182,6 +183,62 @@ function compilerBoundaryScript(adapter: string, mutate: boolean): string {
   return source + '\nlocal graph = create(native, luajava.newInstance("javax.script.SimpleBindings"))\nassert(graph:getMainState() ~= nil, "native boundary graph missing")\nreturn { {native:format("boundary graph constructed"), "boundary graph constructed"} }';
 }
 
+/** Native descriptors and graph; world methods/result destinations are STUBBED. */
+function positionBindingScript(adapter: string, method: PositionMethod, mutation = ''): string {
+  // Execute the real generated call against a recording Lua receiver. No world
+  // action is invoked; this qualifies argument marshalling, not game effects.
+  const capture = [
+    '-- STUBBED world-effect boundary; descriptor invocation remains native',
+    'dialogObject = {',
+    `  ${method} = function(self, a, b, c, ...)`,
+    '    assert(a == x and b == y and c == z, "position argument order mismatch")',
+    '    assert(b == -2147483648 and c == 2147483647, "position coordinate payload mismatch")',
+    method === 'activateBlock'
+      ? '    assert(select("#", ...) == 1 and type((...)) == "boolean" and (...) == (a == -22), "position boolean payload mismatch")'
+      : '    assert(select("#", ...) == 0, "position argument count mismatch")',
+    '    probe_seen = -a',
+    method === 'isAtBlock' ? '    return probe_result == 0' : '    return probe_result',
+    '  end',
+    '}',
+  ];
+  let source: string;
+  if (adapter === 'typescript') {
+    const script = new ScriptDefinition({ name: 'native-position-bindings' });
+    script.root = new DialogNode('root', 'probe root', 1);
+    for (const [name, x] of [['first', -11], ['second', -22]] as const) {
+      const definition = method === 'activateBlock' ? Hooks.activateBlock(x, -2147483648, 2147483647, x === -22) : Hooks[method](x, -2147483648, 2147483647);
+      definition.body = [...capture, ...definition.body];
+      const action = new DialogNode(name, 'probe ' + name, 1).setHook(script.registerHook(definition));
+      action.addReaction(0, new DialogNode(name + '_yes', 'probe ' + name + '_yes', 1));
+      action.addReaction(-1, new DialogNode(name + '_no', 'probe ' + name + '_no', 1));
+      script.root.addChoice(name, action);
+    }
+    source = LuaEmitter.emit(script);
+  } else {
+    resetState(); _state.rootVar = makeNode('probe root', 1);
+    for (const [name, x] of [['first', -11], ['second', -22]] as const) {
+      const fields = { X: x, Y: -2147483648, Z: 2147483647, STATE: method === 'activateBlockSwitch' ? 'toggle' : String(x === -22) };
+      const type = method === 'isAtBlock' ? 'npc_is_at_block' : method === 'moveTo' ? 'npc_move_to' : 'npc_activate_block';
+      const action = getNode(processActionBlock({ type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => null }, _state.rootVar));
+      action.text = 'probe ' + name;
+      getNode(action.reactions[0].target).text = 'probe ' + name + '_yes';
+      if (action.reactions.length === 1) action.reactions.push({ code: -1, target: makeNode('probe ' + name + '_no', 1) });
+      else getNode(action.reactions[1].target).text = 'probe ' + name + '_no';
+      getNode(_state.rootVar).choices.push({ label: name, targetVarName: action.varName });
+    }
+    for (const definition of _state.hooks.values()) definition.body = [...capture, ...definition.body];
+    source = emitLua('native-position-bindings');
+  }
+  if (mutation === 'coordinate') {
+    const changed = source.replace('{-11, -2147483648, 2147483647', '{-11, -2147483647, 2147483647');
+    assert.notEqual(changed, source); source = changed;
+  } else if (mutation === 'boolean') {
+    const changed = source.replace('{-11, -2147483648, 2147483647, false}', '{-11, -2147483648, 2147483647, true}');
+    assert.notEqual(changed, source); source = changed;
+  }
+  return source;
+}
+
 function run(command: string, args: string[]) {
   const result = spawnSync(command, args, { cwd: scratch, encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
   assert.equal(result.error, undefined);
@@ -293,6 +350,22 @@ describe('Generated hooks: installed-JAR qualification', function () {
     javaCase('messages-receiver-mutant', [path], 1, /server-message receiver mismatch: 0 admin=true/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const adapter of ['typescript', 'blockly']) {
+    for (const method of ['activateBlock', 'activateBlockSwitch', 'moveTo', 'isAtBlock'] as const) {
+      it(adapter + ': native position bindings for ' + method + ' with STUBBED world methods', () => {
+        const name = adapter + '-position-' + method;
+        const path = join(reports, name + '.lua');
+        writeFileSync(path, positionBindingScript(adapter, method));
+        javaCase(name, [path], 0, /GENERATED_HOOK_GRAPH_ASSERTIONS_COMPLETE nodes=7 reactions=4 arguments=11,22 results=0,-1/);
+      });
+    }
+    for (const mutation of ['coordinate', 'boolean']) {
+      it(adapter + ': detects mutated position ' + mutation + ' bindings', () => {
+        const name = adapter + '-position-' + mutation + '-mutant';
+        const path = join(reports, name + '.lua');
+        writeFileSync(path, positionBindingScript(adapter, 'activateBlock', mutation));
+        javaCase(name, [path], 1, new RegExp('position ' + mutation + ' payload mismatch'));
+      });
+    }
     it(adapter + ': compiles and constructs the boundary graph with exactly 200 create locals', () => {
       const path = join(reports, adapter + '-compiler-boundary.lua');
       writeFileSync(path, compilerBoundaryScript(adapter, false));

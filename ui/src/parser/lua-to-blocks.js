@@ -831,8 +831,9 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   }
 
   // ── World actions ─────────────────────────────────────────────────────────
-  const positionCall = /dialogObject:(activateBlockSwitch|activateBlock|moveTo)\s*\(/.exec(body);
-  if (positionCall) {
+  const positionCall = /dialogObject:(activateBlockSwitch|activateBlock|moveTo|isAtBlock)\s*\(/.exec(body);
+  const simplePositionCheck = /^if\s+\(?dialogObject:isAtBlock\([\s\S]*\)\)?\s+then\s+return\s+0\s+end\s+return\s+-1;?$/.test(body.trim());
+  if (positionCall && (positionCall[1] !== 'isAtBlock' || (simplePositionCheck && !/^ifConditionHook_/.test(funcName)))) {
     const tokens = readCallArguments(body.slice(positionCall.index + positionCall[0].length - 1))
       .map(token => Object.hasOwn(namedArgs, token) ? namedArgs[token] : token);
     const method = positionCall[1];
@@ -848,8 +849,12 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     });
     if (method === 'activateBlock' && !['true', 'false'].includes(tokens[3])) throw new Error('Imported block state must be a boolean');
     const fields = { X: values[0], Y: values[1], Z: values[2] };
-    if (method !== 'moveTo') fields.STATE = method === 'activateBlockSwitch' ? 'toggle' : tokens[3];
-    let block = { type: method === 'moveTo' ? 'npc_move_to' : 'npc_activate_block', fields };
+    if (method === 'activateBlock' || method === 'activateBlockSwitch') fields.STATE = method === 'activateBlockSwitch' ? 'toggle' : tokens[3];
+    if (method === 'isAtBlock') {
+      fields.SUCCESS = reactionText(reactionMeta, 0, 'You are in position!');
+      fields.FAIL = reactionText(reactionMeta, -1, 'You need to go to the marker.');
+    }
+    let block = { type: method === 'moveTo' ? 'npc_move_to' : method === 'isAtBlock' ? 'npc_is_at_block' : 'npc_activate_block', fields };
     for (const [index, input] of ['X_VAR', 'Y_VAR', 'Z_VAR'].entries()) {
       block = attachVarRefInput(block, input, Object.hasOwn(constVals, tokens[index]) ? tokens[index] : '');
     }
@@ -1000,20 +1005,6 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
         }
       };
     }
-  }
-
-  const atBlockM = body.match(/dialogObject:isAtBlock\(\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/);
-  if (atBlockM && /return\s+-1/.test(body)) {
-    return {
-      type: 'npc_is_at_block',
-      fields: {
-        X: parseInt(atBlockM[1]),
-        Y: parseInt(atBlockM[2]),
-        Z: parseInt(atBlockM[3]),
-        SUCCESS: 'You are in position!',
-        FAIL: 'You need to go to the marker.',
-      }
-    };
   }
 
   const customCondM = body.match(/^if\s*\((.+)\)\s*then\s*return\s+0\s+end\s*\n\s*return\s+-1\s*$/s);

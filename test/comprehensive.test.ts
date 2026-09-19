@@ -206,10 +206,9 @@ describe('Hooks — unit', () => {
 
   it('activateBlock encodes coordinates', () => {
     const h = Hooks.activateBlock(1, 2, 3, true);
-    assert.include(h.body.join('\n'), '1');
-    assert.include(h.body.join('\n'), '2');
-    assert.include(h.body.join('\n'), '3');
-    assert.include(h.body.join('\n'), 'true');
+    assert.deepEqual(h.params, ['1', '2', '3', 'true']);
+    assert.deepEqual(h.parameterNames, ['x', 'y', 'z', 'active']);
+    assert.deepEqual(h.body, ['return dialogObject:activateBlock(x, y, z, active);']);
   });
 
   it('activateBlockSwitch encodes coordinates', () => {
@@ -1270,7 +1269,8 @@ describe('NodeBuilder — new methods (full API parity)', () => {
       .addChoice('Check position', b => b.isAtBlock(10, 5, 8))
       .build();
     const lua = LuaEmitter.emit(s);
-    assert.include(lua, 'isAtBlock(10, 5, 8)');
+    assert.include(lua, 'isAtBlock(x, y, z)');
+    assert.include(lua, '"position_isAtBlock", {10, 5, 8}');
   });
 
   it('isAtBlock() has reactions for 0 (in position) and -1 (not there)', () => {
