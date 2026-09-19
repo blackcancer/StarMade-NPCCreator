@@ -199,9 +199,12 @@ export const Hooks = {
    * Returns 1 on success (Java source confirmed — NOT 0), -1 if not found.
    */
   destroyShip(uid: string): HookDefinition {
+    if (typeof uid !== 'string' || uid.trim() === '') throw new Error('Destruction requires a nonempty UID prefix');
     return {
-      funcName: `destroyShipHook_${uid.replace(/\W/g, '_')}`,
-      body: [`return dialogObject:destroyShip(${luaStringLiteral(uid)});`],
+      funcName: 'destroyShipHook',
+      parameterNames: ['uidPrefix'],
+      params: [luaStringLiteral(uid)],
+      body: ['return dialogObject:destroyShip(uidPrefix);'],
     };
   },
 
@@ -210,6 +213,7 @@ export const Hooks = {
    * Returns 0 (success), 1 (already in target state), -1 (failed).
    */
   giveGravity(active: boolean): HookDefinition {
+    if (typeof active !== 'boolean') throw new Error('Gravity state must be a boolean');
     return {
       funcName: `giveGravityHook_${active ? 'on' : 'off'}`,
       body: [`return dialogObject:giveGravity(${active});`],

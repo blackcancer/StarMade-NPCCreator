@@ -62,7 +62,7 @@ describe('API builder and emitter boundaries', () => {
     const toggle = node('toggle').activateBlockSwitch(1, 2, 3);
     expect(toggle.node.hook!.body).to.deep.equal(['return dialogObject:activateBlockSwitch(x, y, z);']);
     expect(toggle.node.hook!.params).to.deep.equal(['1', '2', '3']);
-    expect(toggle.node.reactions[0].target.text).to.equal('Done!');
+    expect(toggle.node.reactions[0].target.text).to.equal('Activation queued.');
     const moved = node('moved').moveTo(1, 2, 3);
     expect(moved.node.hook!.body).to.deep.equal(['return dialogObject:moveTo(x, y, z);']);
     expect(moved.node.hook!.params).to.deep.equal(['1', '2', '3']);
@@ -81,8 +81,9 @@ describe('API builder and emitter boundaries', () => {
     for (const [hook, method] of [
       [Hooks.callTutorial(text), 'callTutorial'],
       [Hooks.setConversationState(text), 'setConversationState'],
-      [Hooks.destroyShip(text), 'destroyShip'],
     ] as const) expect(hook.body).to.deep.equal([`return dialogObject:${method}("\\"\\\\\\013\\010\\000漢");`]);
+    expect(Hooks.destroyShip(text).body).to.deep.equal(['return dialogObject:destroyShip(uidPrefix);']);
+    expect(Hooks.destroyShip(text).params).to.deep.equal(['"\\"\\\\\\013\\010\\000漢"']);
     expect(Hooks.sendMessage('100% {self} {self}').body.join('\n')).to.include('format("100%% %s %s", dialogObject:getOwnName(), dialogObject:getOwnName())');
   });
 

@@ -27,7 +27,7 @@ Blockly.Blocks['npc_activate_block'] = {
 Blockly.Blocks['npc_move_to'] = {
   init() {
     this.appendDummyInput()
-      .appendField('🚶 Move NPC to X')
+      .appendField('🚶 Request NPC movement X')
       .appendField(new Blockly.FieldNumber(0), 'X')
       .appendField('Y').appendField(new Blockly.FieldNumber(0), 'Y')
       .appendField('Z').appendField(new Blockly.FieldNumber(0), 'Z');
@@ -37,20 +37,20 @@ Blockly.Blocks['npc_move_to'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#283593');
-    this.setTooltip('MOVE NPC TO\nMove the NPC to block coordinates X, Y, Z.');
+    this.setTooltip('REQUEST NPC MOVEMENT\nRequest a path to block coordinates X, Y, Z.\nThe native method returns -1 even after scheduling. The next action runs immediately; arrival is not confirmed.');
   }
 };
 
 Blockly.Blocks['npc_destroy_ship'] = {
   init() {
     this.appendDummyInput()
-      .appendField('💥 Destroy Entity UID')
+      .appendField('💥 DANGER: Delete Entity UID Prefix')
       .appendField(new Blockly.FieldTextInput('ENTITY_SHIP_target'), 'UID');
     this.appendStatementInput('SUCCESS').setCheck(null).appendField('✅ Destroyed →');
     this.appendStatementInput('FAIL')   .setCheck(null).appendField('❌ Not found →');
     this.setPreviousStatement(true, null);
     this.setColour('#283593');
-    this.setTooltip('DESTROY SHIP\nDestroy the ship with the given entity UID.\nFormat: ENTITY_SHIP_<name>.');
+    this.setTooltip('DANGEROUS PREFIX DELETION\nRequest permanent deletion of the first matching entity in the player sector.\nThe selector is a nonempty UID prefix, NOT an exact ID. A successful return is 1, not 0.');
   }
 };
 

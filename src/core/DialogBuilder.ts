@@ -200,30 +200,36 @@ export class NodeBuilder {
 
   // ── World interaction ──────────────────────────────────────────────────────
 
-  /** Activate a block when this node is entered. */
+  /** Request activation; route queued (0), already set (1) and failure (-1). */
   activateBlock(x: number, y: number, z: number, active = true): this {
     const hook = this._script.registerHook(Hooks.activateBlock(x, y, z, active));
-    const success = new DialogNode(this._script.nextNodeName(), 'Done!');
+    const success = new DialogNode(this._script.nextNodeName(), 'Activation queued.');
     this._node
       .setHook(hook)
-      .addReaction(HOOK_RESULT.SUCCESS, success);
+      .addReaction(HOOK_RESULT.SUCCESS, success)
+      .addReaction(1, new DialogNode(this._script.nextNodeName(), 'Already in that state.'))
+      .addReaction(-1, new DialogNode(this._script.nextNodeName(), 'Could not activate the block.'));
     return this;
   }
 
   /** Toggle a block state. */
   activateBlockSwitch(x: number, y: number, z: number): this {
     const hook = this._script.registerHook(Hooks.activateBlockSwitch(x, y, z));
-    const success = new DialogNode(this._script.nextNodeName(), 'Done!');
+    const success = new DialogNode(this._script.nextNodeName(), 'Activation queued.');
     this._node
       .setHook(hook)
-      .addReaction(HOOK_RESULT.SUCCESS, success);
+      .addReaction(HOOK_RESULT.SUCCESS, success)
+      .addReaction(-1, new DialogNode(this._script.nextNodeName(), 'Could not toggle the block.'));
     return this;
   }
 
-  /** Move the NPC to coordinates. */
+  /**
+   * Request a path; the source profile always returns -1, even after scheduling.
+   * The terminal acknowledgement does not prove scheduling or arrival.
+   */
   moveTo(x: number, y: number, z: number): this {
     const hook = this._script.registerHook(Hooks.moveTo(x, y, z));
-    this._node.setHook(hook);
+    this._node.setHook(hook).addReaction(-1, new DialogNode(this._script.nextNodeName(), 'Movement request returned; arrival is unconfirmed.'));
     return this;
   }
 
@@ -231,11 +237,12 @@ export class NodeBuilder {
 
   /**
    * Destroy an entity by UID prefix.
-   * SUCCESS returns code 1 (Java confirmed), -1 = not found.
+   * Returns code 1 when marked for deletion, -1 when no match is found.
+   * Prefix selection can affect a different entity than an exact-ID lookup.
    */
   destroyShip(
     uid: string,
-    successText = 'Done!',
+    successText = 'Deletion requested for a matching UID prefix.',
     failText    = 'Entity not found.',
   ): this {
     const hook    = this._script.registerHook(Hooks.destroyShip(uid));
@@ -254,7 +261,7 @@ export class NodeBuilder {
    */
   giveGravity(
     active: boolean,
-    successText = active ? 'Gravity enabled.' : 'Gravity disabled.',
+    successText = active ? 'Gravity enable requested.' : 'Gravity disable requested.',
     alreadySetText = 'Already in that state.',
     failText = 'Could not change gravity.',
   ): this {
@@ -274,7 +281,7 @@ export class NodeBuilder {
    * Start a tutorial sequence.
    * Always returns 0.
    */
-  callTutorial(name: string, successText = 'Tutorial started!'): this {
+  callTutorial(name: string, successText = 'Tutorial requested.'): this {
     const hook    = this._script.registerHook(Hooks.callTutorial(name));
     const success = new DialogNode(this._script.nextNodeName('entryTutorial'), successText);
     this._node

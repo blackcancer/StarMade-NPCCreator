@@ -1084,7 +1084,8 @@ describe('NodeBuilder — new methods (full API parity)', () => {
       .addChoice('Destroy', b => b.destroyShip('ENTITY_SHIP_enemy'))
       .build();
     const lua = LuaEmitter.emit(s);
-    assert.include(lua, 'destroyShip("ENTITY_SHIP_enemy")');
+    assert.include(lua, 'destroyShip(uidPrefix)');
+    assert.include(lua, '"__npc_result_1", {"ENTITY_SHIP_enemy"}');
   });
 
   it('destroyShip() reacts to code 1 (success) and -1 (not found)', () => {

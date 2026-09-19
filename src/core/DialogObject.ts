@@ -151,7 +151,9 @@ export interface DialogObject {
   // ── World interaction ─────────────────────────────────────────────────────────
 
   /**
-   * Check whether the player is at the given block coordinate.
+   * Check the conversation partner creature's block coordinate relative to its
+   * segment-controller affinity. Invalid native context may return true with
+   * assertions disabled; this is not an independently qualified arrival check.
    * @param x Local X
    * @param y Local Y
    * @param z Local Z
@@ -159,29 +161,33 @@ export interface DialogObject {
   isAtBlock(x: number, y: number, z: number): boolean;
 
   /**
-   * Move the NPC to the given block coordinate.
-   * Returns: 0=success, -1=unreachable
+   * Request a path for the conversation partner creature.
+   * The selected source profile always returns -1, including after scheduling.
+   * Neither scheduling success nor arrival can be inferred from this result.
    */
   moveTo(x: number, y: number, z: number): number;
 
   /**
    * Activate or deactivate a block at the given coordinate.
    * @param active true=activate, false=deactivate
+   * Returns 0 when queued, 1 when already set, -1 on failure with assertions
+   * disabled; invalid contexts can assert instead when assertions are enabled.
    */
   activateBlock(x: number, y: number, z: number, active: boolean): number;
 
-  /** Toggle a block's activation state at the given coordinate. */
+  /** Queue a block toggle: 0 when queued, -1 on failure. */
   activateBlockSwitch(x: number, y: number, z: number): number;
 
   /**
    * Set or remove gravity for the player.
    * @param enabled true=normal gravity, false=zero-g
+   * Returns 0 when scheduled, 1 when already set, -1 on failure.
    */
   giveGravity(enabled: boolean): number;
 
   /**
-   * Destroy a ship entity by its unique ID string.
-   * Returns: 0=success, -1=entity not found
+   * DANGEROUS: mark the first matching entity in the player's sector for deletion
+   * using a UID prefix, not an exact ID. Returns 1 when marked, -1 if not found.
    */
   destroyShip(uniqueId: string): number;
 
@@ -189,7 +195,7 @@ export interface DialogObject {
 
   /**
    * Trigger a tutorial step by name.
-   * Returns: 0=success, -1=unknown tutorial
+   * Returns 0 after the native request; this does not prove tutorial completion.
    */
   callTutorial(tutorialName: string): number;
 

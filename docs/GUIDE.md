@@ -134,6 +134,34 @@ result destinations. It does not certify world effects, movement completion,
 native position quirks or the complete built-in result routing. Variable runtime
 values also require their separate declaration/runtime validation.
 
+### World action result routing
+
+Both adapters now wire the source-profile results below. Native graph fixtures
+construct the actual descriptors and result edges, but **STUB the world effect**;
+they qualify routing, not in-game completion or destructive-action safety.
+
+| Method | Result destinations |
+| --- | --- |
+| `activateBlock` | `0`: queued; `1`: already set; `-1`: failure |
+| `activateBlockSwitch` | `0`: queued; `-1`: failure |
+| `giveGravity` | `0`: requested; `1`: already set; `-1`: failure |
+| `destroyShip` | `1`: marked for deletion; `-1`: no match |
+| `moveTo` | `-1`: call returned; scheduling and arrival remain unconfirmed |
+| `callTutorial` | `0`: call returned; tutorial completion remains unconfirmed |
+
+Blockly continues after `0`/`1` for activation/gravity but keeps failures off the
+next-action path. Movement continues immediately after `-1`; it does **not** wait
+for arrival. Its native method returns the same code whether it schedules a path
+or does nothing. A real no-partner fixture confirms `-1` for move/toggle only;
+successful world effects still require an isolated in-game recipe.
+
+Destruction selects the first matching **UID prefix** in the player's sector,
+not an exact ship ID. Empty/whitespace-only prefixes are rejected; the API and UI
+share an escaped, separately bound prefix argument. The editor explicitly marks
+this action dangerous. This does not qualify target authorization, live-world
+effects or recovery. Gravity fields require actual booleans in the API and the
+exact `true`/`false` dropdown values in Blockly.
+
 ### Native notification qualification
 
 Both generators use the installed `ServerMessage` codes: simple `0`, info `1`,

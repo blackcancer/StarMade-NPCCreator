@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'mocha';
 import { DialogNode } from '../../src/core/DialogNode.js';
+import { DialogBuilder } from '../../src/core/DialogBuilder.js';
 import { ScriptDefinition } from '../../src/core/ScriptDefinition.js';
 import { LuaEmitter } from '../../src/emitter/LuaEmitter.js';
 import { _state, resetState } from '../../ui/src/generator/state.js';
@@ -189,6 +190,28 @@ function resultGuardScript(adapter: string): string {
   return emitLua('native-result-policy');
 }
 
+/** Real factory edges and hook dispatch; only the world effect is STUBBED. */
+function worldRoutingScript(adapter: string, method: string): string {
+  const capture = ['-- STUBBED world effect, independent native result routing',
+    `dialogObject = { ${method} = function() probe_calls = probe_calls + 1; return probe_result end }`];
+  if (adapter === 'typescript') {
+    const args = { activateBlock: [1, 2, 3, true], activateBlockSwitch: [1, 2, 3], moveTo: [1, 2, 3],
+      giveGravity: [true], destroyShip: ['ENTITY_SHIP_fixture'], callTutorial: ['intro'] };
+    const script = new DialogBuilder({ name: 'world-routing' }).greeting('Root').addChoice('World action', node => node[method](...args[method])).build();
+    script.root = script.root!.choices[0].target;
+    script.root.hook!.body = [...capture, ...script.root.hook!.body];
+    return LuaEmitter.emit(script);
+  }
+  resetState();
+  const types = { activateBlock: 'npc_activate_block', activateBlockSwitch: 'npc_activate_block', moveTo: 'npc_move_to',
+    giveGravity: 'npc_give_gravity', destroyShip: 'npc_destroy_ship', callTutorial: 'npc_call_tutorial' };
+  const fields = { X: 1, Y: 2, Z: 3, STATE: method === 'activateBlockSwitch' ? 'toggle' : 'true', UID: 'ENTITY_SHIP_fixture', NAME: 'intro' };
+  _state.rootVar = processActionBlock({ type: types[method], getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
+  const definition = _state.hooks.get(getNode(_state.rootVar).hook);
+  definition.body = [...capture, ...definition.body];
+  return emitLua('world-routing');
+}
+
 /** Exercise actual create() compilation and native construction at 200 locals. */
 function compilerBoundaryScript(adapter: string, mutate: boolean): string {
   let source: string;
@@ -247,8 +270,11 @@ function positionBindingScript(adapter: string, method: PositionMethod, mutation
       const action = getNode(processActionBlock({ type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => null }, _state.rootVar));
       action.text = 'probe ' + name;
       getNode(action.reactions[0].target).text = 'probe ' + name + '_yes';
-      if (action.reactions.length === 1) action.reactions.push({ code: -1, target: makeNode('probe ' + name + '_no', 1) });
-      else getNode(action.reactions[1].target).text = 'probe ' + name + '_no';
+      const failure = action.reactions.find(reaction => reaction.code === -1 && reaction.target !== action.reactions[0].target);
+      const failureTarget = failure ? failure.target : makeNode('probe ' + name + '_no', 1);
+      getNode(failureTarget).text = 'probe ' + name + '_no';
+      // Binding-only recipe: normalize its explicitly STUBBED result destinations.
+      action.reactions = [{ code: 0, target: action.reactions[0].target }, { code: -1, target: failureTarget }];
       getNode(_state.rootVar).choices.push({ label: name, targetVarName: action.varName });
     }
     for (const definition of _state.hooks.values()) definition.body = [...capture, ...definition.body];
@@ -303,7 +329,7 @@ describe('Generated hooks: installed-JAR qualification', function () {
     // Its existing contract-runner gate remains independently required.
     runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', installed, '-d', dependencies, resolve(root, 'test/contracts/java/NativeHookFixture.java')]);
     runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', dependencies + ':' + installed, '-d', classes,
-      resolve(root, 'test/runtime/java/GeneratedHookGraphFixture.java'), resolve(root, 'test/runtime/java/GeneratedLuaTextFixture.java'), resolve(root, 'test/runtime/java/HookResultGuardFixture.java')]);
+      resolve(root, 'test/runtime/java/GeneratedHookGraphFixture.java'), resolve(root, 'test/runtime/java/GeneratedLuaTextFixture.java'), resolve(root, 'test/runtime/java/HookResultGuardFixture.java'), resolve(root, 'test/runtime/java/WorldResultRoutingFixture.java')]);
     scripts.set('typescript', typescriptScript());
     scripts.set('blockly', blocklyScript());
     scripts.set('typescript-roundtrip', importedScript(scripts.get('typescript')!));
@@ -375,6 +401,20 @@ describe('Generated hooks: installed-JAR qualification', function () {
     javaCase('messages-receiver-mutant', [path], 1, /server-message receiver mismatch: 0 admin=true/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const adapter of ['typescript', 'blockly']) {
+    for (const method of ['activateBlock', 'activateBlockSwitch', 'moveTo', 'giveGravity', 'destroyShip', 'callTutorial']) {
+      it(adapter + ': native graph routes every ' + method + ' result with STUBBED world effects', () => {
+        const path = join(reports, adapter + '-world-' + method + '.lua');
+        writeFileSync(path, worldRoutingScript(adapter, method));
+        javaCase(adapter + '-world-' + method, [path, method], 0, /WORLD_RESULT_ROUTING_FIXTURE_COMPLETE/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');
+      });
+    }
+    it(adapter + ': detects the historical destroy-success code 0 mutation', () => {
+      const path = join(reports, adapter + '-world-destroy-mutant.lua');
+      const source = worldRoutingScript(adapter, 'destroyShip');
+      const mutant = source.replace(':addReaction(hook_instance_1, 1,', ':addReaction(hook_instance_1, 0,');
+      assert.notEqual(mutant, source); writeFileSync(path, mutant);
+      javaCase(adapter + '-world-destroy-mutant', [path, 'destroyShip'], 1, /FSMException:[\s\S]*DIALOG_HOOK[\s\S]*not found/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');
+    });
     it(adapter + ': accepts mapped int32 results and prevents native transitions for invalid results and exceptions', () => {
       const path = join(reports, adapter + '-result-guard.lua');
       writeFileSync(path, resultGuardScript(adapter));
@@ -421,14 +461,23 @@ describe('Generated hooks: installed-JAR qualification', function () {
   it('rejects a guard fixture invocation without input', () => {
     javaCase('result-guard-missing-input', [], 1, /IllegalArgumentException: expected one guarded Lua path/, 'HookResultGuardFixture', 'HOOK_RESULT_GUARD_FIXTURE_COMPLETE');
   });
+  it('rejects invalid world fixture invocations', () => {
+    javaCase('world-missing-input', [], 1, /IllegalArgumentException: expected Lua path and world method/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');
+    javaCase('world-invalid-method', ['unused.lua', 'unknown'], 1, /IllegalArgumentException: unknown fixture world method/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');
+  });
+  it('qualifies actual move/toggle failure returns without a conversation partner or world effects', () => {
+    const path = join(reports, 'world-no-partner.lua');
+    writeFileSync(path, 'return { { native:format(tostring(native:moveTo(-1, 0, 1))), "-1" }, { native:format(tostring(native:activateBlockSwitch(-1, 0, 1))), "-1" } }');
+    javaCase('world-no-partner', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
   it('requires 100% lines and branches on every new Java source file', () => {
     const merged = join(scratch, 'merged.exec');
     const xml = join(reports, 'jacoco.xml');
     runOk('java', ['-jar', cli, 'merge', ...executions, '--destfile', merged]);
     runOk('java', ['-jar', cli, 'report', merged, '--classfiles', classes, '--sourcefiles', resolve(root, 'test/runtime/java'), '--xml', xml]);
     const report = readFileSync(xml, 'utf8');
-    assert.equal([...report.matchAll(/<sourcefile name=/g)].length, 3);
-    for (const file of ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java']) {
+    assert.equal([...report.matchAll(/<sourcefile name=/g)].length, 4);
+    for (const file of ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java', 'WorldResultRoutingFixture.java']) {
       const source = new RegExp('<sourcefile name="' + file + '">([\\s\\S]*?)<\\/sourcefile>').exec(report);
       assert.ok(source, 'new Java fixture must appear in the coverage denominator');
       for (const type of ['LINE', 'BRANCH']) {

@@ -9,6 +9,7 @@
  * @version 1.0.0
  */
 import { createPositionHook, positionCoordinate } from '../../../../src/core/PositionHook.ts';
+import { Hooks } from '../../../../src/core/Hook.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -33,6 +34,16 @@ export function genWorldAction(block, ctx) {
     processActionBlock,
   } = ctx;
 
+  // A next block means immediate continuation after the native call returns,
+  // never an implicit wait for path completion or a queued world effect.
+  const continuation = (parent, terminalText) => {
+    const next = block.getNextBlock();
+    if (!next) return makeNode(terminalText);
+    const target = processActionBlock(next, parent);
+    if (!target) throw new Error('Unsupported world action continuation');
+    return target;
+  };
+
   switch (block.type) {
     case 'npc_activate_block': {
       const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), getOptionalVarName(block, axis + '_VAR')));
@@ -45,7 +56,10 @@ export function genWorldAction(block, ctx) {
       const node = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
-      node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
+      const next = continuation(waitVn, 'Activation queued or already set.');
+      node.reactions = [{ code: 0, target: next }];
+      if (st !== 'toggle') node.reactions.push({ code: 1, target: next });
+      node.reactions.push({ code: -1, target: makeNode('Could not change the block activation.') });
       return waitVn;
     }
     case 'npc_move_to': {
@@ -57,30 +71,34 @@ export function genWorldAction(block, ctx) {
       const node = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
-      node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
+      node.reactions = [{ code: -1, target: continuation(waitVn, 'Movement request returned; arrival is unconfirmed.') }];
       return waitVn;
     }
     case 'npc_destroy_ship': {
       const uid    = block.getFieldValue('UID');
-      const hookFn = 'destroyShipHook_' + sanitizeIdentPart(uid);
-      registerHook(hookFn, ['return dialogObject:destroyShip("' + String(uid).replace(/"/g, '\\"') + '");']);
+      const definition = Hooks.destroyShip(uid);
+      const hookFn = definition.funcName;
+      registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('...');
       const node   = getNode(waitVn);
       node.hook = hookFn;
+      node.hookArguments = definition.params;
       node.reactions = [
-        { code: 0,  target: processActions(block, 'SUCCESS', waitVn) || makeNode('Done!') },
+        { code: 1,  target: processActions(block, 'SUCCESS', waitVn) || makeNode('Deletion requested for a matching UID prefix.') },
         { code: -1, target: processActions(block, 'FAIL',    waitVn) || makeNode('Entity not found.') },
       ];
       return waitVn;
     }
     case 'npc_give_gravity': {
-      const state = block.getFieldValue('STATE') || 'true';
+      const state = block.getFieldValue('STATE') ?? 'true';
+      if (!['true', 'false'].includes(state)) throw new Error('Invalid gravity state');
       const hookFn = `gravityHook_${state}`;
       registerHook(hookFn, [`return dialogObject:giveGravity(${state});`]);
       const waitVn = makeNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;
-      node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
+      const next = continuation(waitVn, 'Gravity change requested or already set.');
+      node.reactions = [{ code: 0, target: next }, { code: 1, target: next }, { code: -1, target: makeNode('Could not change gravity.') }];
       return waitVn;
     }
     case 'npc_call_tutorial': {
@@ -90,7 +108,7 @@ export function genWorldAction(block, ctx) {
       const waitVn = makeNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;
-      node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
+      node.reactions = [{ code: 0, target: continuation(waitVn, 'Tutorial requested.') }];
       return waitVn;
     }
     default:

@@ -1,0 +1,102 @@
+/** @fileoverview Source-backed world result routing; game effects remain separate. */
+import assert from 'node:assert/strict';
+import { DialogBuilder } from '../src/core/DialogBuilder.js';
+import { Hooks } from '../src/core/Hook.js';
+import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
+import { _state, resetState } from '../ui/src/generator/state.js';
+import { getNode, makeNode, processActionBlock } from '../ui/src/generator/core.js';
+import { emitLua } from '../ui/src/generator/emitter.js';
+import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
+import { registerWorldBlocks } from '../ui/src/blocks/world.js';
+
+function block(type: string, fields: Record<string, unknown> = {}, next: unknown = null) {
+  return { type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => next };
+}
+
+describe('World action native result routing', () => {
+  it('registers the real world blocks with explicit movement and dangerous-prefix warnings', () => {
+    class Field { constructor(public value: unknown) {} }
+    const Blockly = { Blocks: {} as Record<string, { init: Function }>, FieldNumber: Field, FieldDropdown: Field, FieldTextInput: Field };
+    registerWorldBlocks(Blockly);
+    const expected = { npc_activate_block: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_move_to: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_destroy_ship: ['SUCCESS', 'FAIL'], npc_give_gravity: [], npc_call_tutorial: [] };
+    assert.deepEqual(Object.keys(Blockly.Blocks), Object.keys(expected));
+    const tooltips: Record<string, string> = {};
+    for (const [id, definition] of Object.entries(Blockly.Blocks)) {
+      const fields = new Map<string, Field>(); const sockets: string[] = [];
+      const input = { appendField(value: Field | string, name?: string) { if (name) fields.set(name, value as Field); return this; }, setCheck(value: unknown) { assert.equal(value, null); return this; } };
+      definition.init.call({ appendDummyInput: () => input,
+        appendValueInput(name: string) { sockets.push(name); return input; }, appendStatementInput(name: string) { sockets.push(name); return input; },
+        setPreviousStatement(enabled: boolean, check: unknown) { assert.deepEqual([enabled, check], [true, null]); },
+        setNextStatement(enabled: boolean, check: unknown) { assert.deepEqual([enabled, check], [true, null]); },
+        setColour(colour: string) { assert.equal(colour, '#283593'); }, setTooltip(text: string) { tooltips[id] = text; },
+      });
+      assert.deepEqual(sockets, expected[id]); assert.ok(fields.size > 0);
+    }
+    assert.match(tooltips.npc_move_to, /next action runs immediately; arrival is not confirmed/);
+    assert.match(tooltips.npc_destroy_ship, /DANGEROUS PREFIX DELETION/);
+    assert.match(tooltips.npc_destroy_ship, /NOT an exact ID/);
+  });
+  it('gives every source-declared API world outcome an explicit destination', () => {
+    const source = new DialogBuilder({ name: 'world-results' }).greeting('Root')
+      .addChoice('Set', b => b.activateBlock(1, 2, 3))
+      .addChoice('Toggle', b => b.activateBlockSwitch(1, 2, 3))
+      .addChoice('Move', b => b.moveTo(1, 2, 3))
+      .addChoice('Gravity', b => b.giveGravity(true))
+      .addChoice('Destroy', b => b.destroyShip('ENTITY_SHIP_test'))
+      .addChoice('Tutorial', b => b.callTutorial('intro')).build();
+    assert.deepEqual(source.root!.choices.map(choice => choice.target.reactions.map(r => r.code)), [[0, 1, -1], [0, -1], [-1], [0, 1, -1], [1, -1], [0]]);
+    assert.match(source.root!.choices[2].target.reactions[0].target.text, /arrival.*unconfirmed/i);
+    assert.match(LuaEmitter.emit(source), /_result == -1/);
+  });
+
+  it('keeps native failure off the Blockly continuation and treats movement as unconfirmed', () => {
+    for (const [type, state, codes, continuations] of [
+      ['npc_activate_block', 'true', [0, 1, -1], [0, 1]],
+      ['npc_activate_block', 'false', [0, 1, -1], [0, 1]],
+      ['npc_activate_block', 'toggle', [0, -1], [0]],
+      ['npc_move_to', '', [-1], [-1]],
+      ['npc_give_gravity', 'true', [0, 1, -1], [0, 1]],
+      ['npc_give_gravity', 'false', [0, 1, -1], [0, 1]],
+      ['npc_call_tutorial', '', [0], [0]],
+    ] as const) {
+      resetState(); _state.rootVar = makeNode('Root');
+      const action = getNode(processActionBlock(block(type, { X: 1, Y: 2, Z: 3, STATE: state, NAME: 'intro' }, block('npc_say', { TEXT: 'Next', MS: 1 })), _state.rootVar));
+      assert.deepEqual(action.reactions.map(r => r.code), codes);
+      assert.deepEqual(action.reactions.filter(r => getNode(r.target).text === 'Next').map(r => r.code), continuations);
+    }
+    resetState();
+    const move = getNode(processActionBlock(block('npc_move_to', { X: 1, Y: 2, Z: 3 }), 'root'));
+    assert.match(getNode(move.reactions[0].target).text, /arrival.*unconfirmed/i);
+  });
+
+  it('rejects unsupported continuations and malformed gravity state instead of dropping/injecting them', () => {
+    for (const type of ['npc_activate_block', 'npc_move_to', 'npc_give_gravity', 'npc_call_tutorial']) {
+      resetState();
+      assert.throws(() => processActionBlock(block(type, { X: 1, Y: 2, Z: 3, STATE: 'true', NAME: 'intro' }, block('unknown')), 'root'), /Unsupported world action continuation/);
+    }
+    for (const state of ['invalid', 'true); injected()', 1, 0, false, '']) {
+      resetState();
+      assert.throws(() => processActionBlock(block('npc_give_gravity', { STATE: state }), 'root'), /Invalid gravity state/);
+    }
+    for (const state of ['false', 0, null]) assert.throws(() => Hooks.giveGravity(state as boolean), /Gravity state must be a boolean/);
+  });
+
+  it('uses destroy code 1, binds UID prefixes safely and rejects an empty destructive selector', () => {
+    const prefix = 'ENTITY_SHIP_quote"\\line\n';
+    resetState(); _state.rootVar = makeNode('Root');
+    const action = getNode(processActionBlock(block('npc_destroy_ship', { UID: prefix }), _state.rootVar));
+    getNode(_state.rootVar).choices.push({ label: 'Dangerous prefix deletion', targetVarName: action.varName });
+    assert.deepEqual(action.reactions.map(r => r.code), [1, -1]);
+    const definition = _state.hooks.get(action.hook);
+    assert.deepEqual(definition.body, Hooks.destroyShip(prefix).body);
+    assert.deepEqual(action.hookArguments, Hooks.destroyShip(prefix).params);
+    assert.equal(Hooks.destroyShip('a-b').funcName, Hooks.destroyShip('a_b').funcName);
+    assert.deepEqual(Hooks.destroyShip('a-b').body, Hooks.destroyShip('a_b').body);
+    const imported = parseLuaToBlocklyState(emitLua('prefix')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+    assert.equal(imported.fields.UID, prefix);
+    for (const invalid of ['', ' \n ', null, 1]) {
+      assert.throws(() => Hooks.destroyShip(invalid as string), /nonempty UID prefix/);
+      assert.throws(() => processActionBlock(block('npc_destroy_ship', { UID: invalid }), 'root'), /nonempty UID prefix/);
+    }
+  });
+});

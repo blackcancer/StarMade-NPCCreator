@@ -224,8 +224,9 @@ describe('Generator → World blocks', () => {
   });
 
   it('npc_destroy_ship emits destroyShip with UID', () => {
-    assertLuaContains(b('npc_destroy_ship', { UID: 'ENTITY_SHIP_target' }),
-      /destroyShip\(.*ENTITY_SHIP_target.*\)/, 'should call destroyShip');
+    const lua = gen(inChoice(b('npc_destroy_ship', { UID: 'ENTITY_SHIP_target' })));
+    assert.include(lua, 'destroyShip(uidPrefix)');
+    assert.include(lua, '"__npc_result_1", {"ENTITY_SHIP_target"}');
   });
 
   it('npc_destroy_ship round-trips', () => {

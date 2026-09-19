@@ -11,6 +11,8 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 - Guard native hook results per attachment; reject hooks without reactions and
   prevent invalid/missing results or action exceptions from reaching transitions.
 - Add explicit notification continuations and preserve intact guards on import.
+- Route all source-declared world-action outcomes; movement no longer implies
+  arrival, and destruction uses code 1 with a validated, escaped UID prefix.
 - Validate graph references, numeric bounds, automatic cycles and the qualified
   native compiler local limit; bound Lua import and preserve text/bindings.
 
