@@ -4,3 +4,8 @@ coverage/
 *.js.map
 .DS_Store
 *.log
+# External/private qualification inputs must never enter the repository.
+*.jar
+*.class
+/StarMade/
+/StarMade-Open/

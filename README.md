@@ -113,16 +113,49 @@ starmade-npccreator/
 ## Scripts
 
 ```bash
-npm test              # Run 406 tests
-node ui/build.mjs     # Build ui/index.html
+npm test                     # Run the package TypeScript test suite
+npm run build                # Build the library and UI bundle
+npm run test:contracts:all   # L01 qualification in a development checkout/CI
+npm run test:contracts:coverage # Per-file 100% Node contract tooling coverage
+npm run test:contracts:engine   # Real Java fixtures plus Bash failure controls
 ```
+
+`test:contracts:all` is development/CI qualification, not a consumer or tarball
+command. It requires the locally installed `/srv/StarMade` runtime and the
+development-only `/srv/dev/StarMade-Open` source reference; neither is imported,
+packaged, or required by the published library.
+StarMade source implementations, JARs and compiled classes must never be added
+to Git or release archives. The qualification ledger stores only provenance,
+checksums and symbol locations; project-authored fixtures call external APIs
+without redistributing their implementation. Do not vendor or decompile the
+installed game to satisfy a test.
+
+The Node gate includes every `.mjs` file under `test/contracts` and
+`runtime/compatibility`, including the tests, with blocking 100% line and branch
+thresholds per file (also functions and statements). Reports are written to
+`coverage/node-contracts`. This is not a coverage claim for the legacy editor or
+TypeScript library; their qualification remains separate and incomplete.
+
+The engine campaign runs the normal and retained-build scenarios against the
+installed Java libraries. Fault-injection scenarios use explicitly labelled
+`L01_CONTROL_DOUBLE` processes and do not constitute runtime qualification.
+The real JaCoCo report must contain no missed fixture lines or branches. Bash
+coverage uses a dedicated xtrace descriptor, separated from fixture output;
+each `if` must have explicit nonempty `then` and `else` arms. The generated,
+hash-bound map enumerates all commands and both arm targets. A witness must be
+the next event at the same call depth and process, not a later invocation or a
+callee. Unsupported control-flow syntax fails the inventory rather than being
+silently omitted. Continuation lines are attributed to their executed command.
+Raw scenario traces and outputs are retained under `coverage/bash-contracts`;
+temporary fixture builds are removed after the campaign.
 
 ---
 
 ## Requirements
 
-- **Node.js** 18+
-- **StarMade** r106.0.1+ (HSQLDB bundled in lib/hsqldb.jar)
+- **Node.js** 20+
+- Consumers need no StarMade or Java installation. The local StarMade runtime and
+  source reference above are qualification-only CI prerequisites.
 - No external runtime dependencies — Blockly loads from CDN
 
 ---

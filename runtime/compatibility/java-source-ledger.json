@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 3,
+  "repository": "https://github.com/blackcancer/StarMade-Open",
+  "revision": "decf3a1990f29b9505041f122188bf19489bcf7e",
+  "role": "read-only development evidence; never a build, runtime, package or deployment dependency",
+  "anchors": {
+    "J1": {
+      "path": "src/main/java/org/schema/game/common/data/player/dialog/DialogStateMachineFactoryEntry.java",
+      "sha256": "646b3ee7b5001b268eddceeb7ad194860da41544df90ea07f3e9549f37a9826a",
+      "entries": [
+        {
+          "kind": "class",
+          "symbol": "DialogStateMachineFactoryEntry",
+          "line": 18,
+          "lineSha256": "1c515e9a8eb921e6e7ce1937be7738f94c5718f5497ad27d0ce2cd2e7742b1d9"
+        }
+      ]
+    },
+    "J2": {
+      "path": "src/main/java/org/schema/game/common/data/player/dialog/DialogTextEntryHookLua.java",
+      "sha256": "ffe596786afca41d557e3ce1c2ed47b9de8dd557b1399e8a5be2b81412a6cd99",
+      "entries": [
+        {
+          "kind": "class",
+          "symbol": "DialogTextEntryHookLua",
+          "line": 7,
+          "lineSha256": "44b06303418456d7e5b6e5bc473f84d562325edbb925d3aac0c89e11b46e13e3"
+        }
+      ]
+    },
+    "J3": {
+      "path": "src/main/java/org/schema/game/common/data/player/dialog/AICreatureDialogAI.java",
+      "sha256": "0c0ea6cfd74bd5fd17858535b2023069d5d5bcd96ab21eb1f83e943bb65905cf",
+      "entries": [
+        {
+          "kind": "method",
+          "symbol": "updateAIServer",
+          "line": 50,
+          "lineSha256": "e13dd4ea1c30fadfd8a3ffa6c5145cc0631b26a22e6bb5fa1a4ae9d1d2bd0ba9"
+        },
+        {
+          "kind": "call",
+          "symbol": "DelayedFollowUpHook.execute",
+          "line": 56,
+          "lineSha256": "1c0a49a59507246a073c2732b7f573f9bcadac554862ed927112f1acaa0f0598"
+        },
+        {
+          "kind": "call",
+          "symbol": "delayedFollowUpHooks.remove",
+          "line": 57,
+          "lineSha256": "c9ce037b2a7cc12d83a5de2a2d6eb32402a2c977aadc09153a9b1dbdb075b361"
+        },
+        {
+          "kind": "method",
+          "symbol": "format",
+          "line": 253,
+          "lineSha256": "a474bd70ff5477d4ded32cbe85300a0b212a93ee631932b0d01dfe8a8d73d35e"
+        },
+        {
+          "kind": "method",
+          "symbol": "addDelayedConditionFollowUpHook",
+          "line": 484,
+          "lineSha256": "e92d739927bb5529a4e05badcd397c3de727e424a78eadc4c5f917ea48893c80"
+        }
+      ]
+    },
+    "J4": {
+      "path": "src/main/java/org/schema/game/common/data/player/dialog/DialogSystem.java",
+      "sha256": "14ff87d084e2b72aab64a530998e1a795d933d54f2c0c32cda42b636514083d1",
+      "entries": [
+        {
+          "kind": "method",
+          "symbol": "load",
+          "line": 42,
+          "lineSha256": "bd9812475db7d5e81addfcb4cc1376d2eb23ddd755407b2e0c117e36442eff74"
+        },
+        {
+          "kind": "call",
+          "symbol": "CoerceLuaToJava.coerce",
+          "line": 63,
+          "lineSha256": "5b2548fd48ebe15f2b4a573869dcbba6f7dac7e2d7bfd1f2b12c8a1726b6d8e2"
+        }
+      ]
+    },
+    "J5": {
+      "path": "src/main/java/org/schema/game/common/data/player/dialog/DialogTextEntryHook.java",
+      "sha256": "ec322b0d68f86729cae3c85f9d66f16f03f230bb7850ea8ccf4d4211df4442c0",
+      "entries": [
+        {
+          "kind": "method",
+          "symbol": "handleAsCondition",
+          "line": 52,
+          "lineSha256": "8faf26b7aaaf205693fe3d98f77c7c6f60315ee3eb8f2486bfa0abf9089edcb1"
+        },
+        {
+          "kind": "method",
+          "symbol": "handle",
+          "line": 61,
+          "lineSha256": "48b13c807e436a91fc04f0a04f1afa4db116633bbfcda1f453212eb9e722ec73"
+        },
+        {
+          "kind": "call",
+          "symbol": "checkint",
+          "line": 76,
+          "lineSha256": "7acbc6094b9ccd81b96253847ae7e2a033e2ed2587747c796f254fee88aa8a3b"
+        },
+        {
+          "kind": "call",
+          "symbol": "stateTransition",
+          "line": 80,
+          "lineSha256": "e06d3ea17cbe7b5f9fdf6210b06ca592b388ac49fe31d5926999f6bdebe72f4b"
+        },
+        {
+          "kind": "call",
+          "symbol": "System.exit",
+          "line": 84,
+          "lineSha256": "e2885679f14579ee02c03b9e3853a86415140dd9cb839e9aa0dba1523db47910"
+        }
+      ]
+    },
+    "J6": {
+      "path": "src/main/java/org/schema/game/common/data/player/dialog/DelayedFollowUpHook.java",
+      "sha256": "31a550b436937261ff64bea1ef0136dbd74ff8de362395509e89c6680d2c8ead",
+      "entries": [
+        {
+          "kind": "method",
+          "symbol": "isSatisfied",
+          "line": 29,
+          "lineSha256": "cbdd33fecdc25976bd77f777397e07994dbdb3b3ee0944fb304325750a5f5f81"
+        },
+        {
+          "kind": "method",
+          "symbol": "execute",
+          "line": 33,
+          "lineSha256": "48aacb6d77ec4e5b43d05e248c2af20bf0c5dd93265996b9d456259e86008257"
+        }
+      ]
+    }
+  }
+}

@@ -11,22 +11,30 @@ readonly JACOCO_CLI="${JACOCO_DIR}/jacococli.jar"
 # The installed StarMade manifest resolves LuaJ core from JME and JsePlatform from JSE.
 readonly CLASSPATH="/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar:/srv/StarMade/lib/junit-4.10.jar"
 cleanup() {
+  local original_status=$?
+  # An EXIT trap must not turn a failed qualification into success merely because
+  # its best-effort cleanup succeeded (or because the build is retained).
+  trap - EXIT
   if test "${L01_KEEP_FIXTURE_BUILD:-0}" = '1'; then
     printf '%s\n' "L01_FIXTURE_BUILD_RETAINED ${BUILD_DIR}"
   else
-    # BUILD_DIR is readonly and originates exclusively from mktemp above.  Keep
-    # cleanup as one command so the complete two-outcome guard is observable.
-    rm -rf -- "${BUILD_DIR}"
+    # BUILD_DIR is readonly and originates exclusively from mktemp above.
+    if rm -rf -- "${BUILD_DIR}"; then
+      printf '%s\n' 'L01_FIXTURE_BUILD_REMOVED'
+    else
+      printf '%s\n' 'L01_FIXTURE_BUILD_REMOVE_FAILED' >&2
+    fi
   fi
+  exit "${original_status}"
 }
 trap cleanup EXIT
 
 fetch_jacoco() {
   mkdir -p "${JACOCO_DIR}"
-  curl --fail --silent --show-error --location \
+  curl --fail --silent --show-error --location --max-time 60 \
     "https://repo1.maven.org/maven2/org/jacoco/org.jacoco.agent/${JACOCO_VERSION}/org.jacoco.agent-${JACOCO_VERSION}-runtime.jar" \
     --output "${JACOCO_AGENT}"
-  curl --fail --silent --show-error --location \
+  curl --fail --silent --show-error --location --max-time 60 \
     "https://repo1.maven.org/maven2/org/jacoco/org.jacoco.cli/${JACOCO_VERSION}/org.jacoco.cli-${JACOCO_VERSION}-nodeps.jar" \
     --output "${JACOCO_CLI}"
   printf '%s  %s\n' \
@@ -43,9 +51,35 @@ assert_complete_record() {
   set -e
   output="$(<"${output_file}")"
   printf '%s\n' "${output}"
-  if test "${status}" -ne 0; then return 1; fi
-  if ! grep -Fqx -- "${assertions}" "${output_file}"; then return 1; fi
-  grep -Fqx -- "${marker}" "${output_file}"
+  if test "${status}" -ne 0; then
+    return 1
+  else
+    :
+  fi
+  if grep -Fqx -- "${assertions}" "${output_file}"; then
+    :
+  else
+    printf '%s\n' 'L01_ASSERTIONS_MARKER_MISSING' >&2
+    return 1
+  fi
+  require_marker "${marker}" "${output_file}"
+}
+
+require_marker() {
+  if grep -Fqx -- "$1" "$2"; then
+    :
+  else
+    printf '%s\n' "L01_REQUIRED_MARKER_MISSING $1" >&2
+    return 1
+  fi
+}
+
+require_zero_status() {
+  if test "$1" -eq 0; then
+    :
+  else
+    return 1
+  fi
 }
 
 reject_non_completion_record() {
@@ -53,6 +87,8 @@ reject_non_completion_record() {
   if assert_complete_record EarlyZeroExitFixture ENGINE_CONTRACT_FIXTURE_COMPLETE ENGINE_CONTRACT_ASSERTIONS_COMPLETE "${execution}" "$@"; then
     printf '%s\n' 'unexpected accepted non-completion record' >&2
     return 1
+  else
+    :
   fi
 }
 
@@ -61,6 +97,8 @@ reject_nonzero_completion_record() {
   if assert_complete_record EarlyZeroExitFixture ENGINE_CONTRACT_FIXTURE_COMPLETE ENGINE_CONTRACT_ASSERTIONS_COMPLETE "${execution}" --nonzero; then
     printf '%s\n' 'unexpected accepted nonzero completion record' >&2
     return 1
+  else
+    :
   fi
 }
 
@@ -68,12 +106,20 @@ reject_invalid_mode() {
   local fixture="$1" execution="$2" output status
   shift 2
   set +e
-  output="$(java -javaagent:"${JACOCO_AGENT}=destfile=${execution},append=false" -cp "${CLASS_DIR}:${CLASSPATH}" "${fixture}" "$@" 2>&1)"
+  output="$(timeout --preserve-status 30s java -javaagent:"${JACOCO_AGENT}=destfile=${execution},append=false" -cp "${CLASS_DIR}:${CLASSPATH}" "${fixture}" "$@" 2>&1)"
   status=$?
   set -e
   printf '%s\n' "${output}"
-  test "${status}" -ne 0
-  [[ "${output}" == *"unsupported fixture mode"* ]]
+  if test "${status}" -ne 0; then
+    :
+  else
+    return 1
+  fi
+  if [[ "${output}" == *"unsupported fixture mode"* ]]; then
+    :
+  else
+    return 1
+  fi
 }
 
 assert_native_missing_transition_exit() {
@@ -88,10 +134,15 @@ assert_native_missing_transition_exit() {
   # sentinel is immediately after that exact installed call in its real caller;
   # it must therefore be absent.  The paired control below proves the assertion
   # is live by returning through the same caller and requiring the sentinel.
-  test "${status}" -eq 0
-  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
-  grep -Fqx -- 'org.schema.schine.ai.stateMachines.FSMException: L01_NATIVE_MISSING_TRANSITION_THROWN' "${output_file}"
-  ! grep -Fqx -- 'NATIVE_MISSING_TRANSITION_FATAL_CONTROL_RETURNED' "${output_file}"
+  require_zero_status "${status}"
+  require_marker 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
+  require_marker 'org.schema.schine.ai.stateMachines.FSMException: L01_NATIVE_MISSING_TRANSITION_THROWN' "${output_file}"
+  if grep -Fqx -- 'NATIVE_MISSING_TRANSITION_FATAL_CONTROL_RETURNED' "${output_file}"; then
+    printf '%s\n' 'L01_UNEXPECTED_FATAL_SENTINEL' >&2
+    return 1
+  else
+    :
+  fi
 }
 
 assert_native_missing_transition_control() {
@@ -102,9 +153,9 @@ assert_native_missing_transition_control() {
   status=$?
   set -e
   cat "${output_file}"
-  test "${status}" -eq 0
-  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
-  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_POST_HANDLE_SENTINEL' "${output_file}"
+  require_zero_status "${status}"
+  require_marker 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
+  require_marker 'NATIVE_MISSING_TRANSITION_POST_HANDLE_SENTINEL' "${output_file}"
 }
 
 assert_native_missing_branch_control() {
@@ -115,9 +166,9 @@ assert_native_missing_branch_control() {
   status=$?
   set -e
   cat "${output_file}"
-  test "${status}" -eq 0
-  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
-  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_POST_HANDLE_SENTINEL' "${output_file}"
+  require_zero_status "${status}"
+  require_marker 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
+  require_marker 'NATIVE_MISSING_TRANSITION_POST_HANDLE_SENTINEL' "${output_file}"
 }
 
 assert_native_fatal_caller_control() {
@@ -128,9 +179,9 @@ assert_native_fatal_caller_control() {
   status=$?
   set -e
   cat "${output_file}"
-  test "${status}" -eq 0
-  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
-  grep -Fqx -- 'NATIVE_MISSING_TRANSITION_FATAL_CONTROL_RETURNED' "${output_file}"
+  require_zero_status "${status}"
+  require_marker 'NATIVE_MISSING_TRANSITION_PROBE_ENTERED' "${output_file}"
+  require_marker 'NATIVE_MISSING_TRANSITION_FATAL_CONTROL_RETURNED' "${output_file}"
 }
 
 gate_coverage() {
@@ -139,8 +190,16 @@ gate_coverage() {
   java -jar "${JACOCO_CLI}" report "${BUILD_DIR}/merged.exec" --classfiles "${CLASS_DIR}" --sourcefiles "${ROOT}/test/contracts/java" --xml "${BUILD_DIR}/jacoco.xml"
   branch_counter="$(grep -o '<counter type="BRANCH" missed="[0-9]*" covered="[0-9]*"/>' "${BUILD_DIR}/jacoco.xml" | tail -n 1)"
   line_counter="$(grep -o '<counter type="LINE" missed="[0-9]*" covered="[0-9]*"/>' "${BUILD_DIR}/jacoco.xml" | tail -n 1)"
-  [[ "${branch_counter}" == '<counter type="BRANCH" missed="0" covered="'*'"/>' ]]
-  [[ "${line_counter}" == '<counter type="LINE" missed="0" covered="'*'"/>' ]]
+  if [[ "${branch_counter}" == '<counter type="BRANCH" missed="0" covered="'*'"/>' ]]; then
+    :
+  else
+    return 1
+  fi
+  if [[ "${line_counter}" == '<counter type="LINE" missed="0" covered="'*'"/>' ]]; then
+    :
+  else
+    return 1
+  fi
   printf '%s\n%s\n' "JACOCO_BRANCHES_100_PERCENT ${branch_counter}" "JACOCO_LINES_100_PERCENT ${line_counter}"
 }
 
@@ -172,7 +231,12 @@ reject_invalid_mode LuaJContractFixture "${BUILD_DIR}/luaj-invalid-many.exec" --
 reject_non_completion_record "${BUILD_DIR}/early-zero.exec"
 reject_non_completion_record "${BUILD_DIR}/early-substring.exec" --substring
 reject_non_completion_record "${BUILD_DIR}/early-prefix.exec" --prefix
-! reject_non_completion_record "${BUILD_DIR}/early-valid.exec" --valid
+if reject_non_completion_record "${BUILD_DIR}/early-valid.exec" --valid; then
+  printf '%s\n' 'L01_VALID_RECORD_REJECTED' >&2
+  exit 1
+else
+  :
+fi
 reject_nonzero_completion_record "${BUILD_DIR}/early-nonzero.exec"
 reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid.exec" --invalid
 reject_invalid_mode EarlyZeroExitFixture "${BUILD_DIR}/early-invalid-many.exec" --invalid --extra

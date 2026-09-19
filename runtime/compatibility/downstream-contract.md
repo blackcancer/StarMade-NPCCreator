@@ -16,7 +16,7 @@ it never means the installed JAR has been qualified.
 | `dialog.graph.two-hook` | `BLOCKED`, fixture slot | L02 fixture must call installed `factory.create()` with two nodes sharing a function and distinct success/failure destinations; assert root/child/reaction topology, duplicate/dangling/cycle behavior and repeated construction. No graph claim is currently exportable. |
 | `format.arity-1-to-6` | `SOURCE_ONLY` J3 `AICreatureDialogAI.format:253-284`, fixture slot | Exactly overloads 1–6 Objects are observed. L02/L12 must bound/lower arity. Runtime fixture must cover 1–6, overflow, repeated/reordered placeholders and literal `%`; until then blocked. |
 | `identity.conversation` | `SOURCE_ONLY` J3 + `AIGameEntityState.getEntity`, fixture slot | `getEntity()` is PlayerState. `getOwnName()` and `getConverationParterName()` both yield partner/NPC name: neither is player identity. AIPlayer holds conversation state keyed by PlayerState; missing state is `"none"`; `setConversationState` returns 0 only for AIPlayer partner, else -1. Candidate PlayerState accessors: name, UID, dbId, id; stability and Lua accessibility are unqualified. L03 must choose no durable key from this packet without its own profile. |
-| `delayed.lifecycle` | `SOURCE_ONLY` J3/J5/J6, fixture slot | In-memory FIFO, poll index 0 only; retain head on false condition; on true remove then execute integer follow-up; no normal action transition. No timeout/cancel/restart persistence was observed. |
+| `delayed.lifecycle` | `SOURCE_ONLY` J3/J5/J6, fixture slot | In-memory FIFO, poll index 0 only; retain head on false condition; on true execute the integer follow-up and remove index 0 only after `execute` returns; no normal action transition. A non-returning or uncaught follow-up can retain the head. No timeout/cancel/restart persistence was observed. |
 | `effect.inventory-crew` | `SOURCE_ONLY` J3, fixture slot | `giveType(short,int)` => 0/-1 with inventory sync. `giveMetaItem(enum,short,int)` => 0/-1/-2 and charges after insertion. `spawnCrew(int)` => 0/-1/-2. Hire => 0/-2/-3 and native price is ignored; unhire => 0/-1. UI-string-to-enum coercion, atomicity and network behavior remain unproven. |
 | `effect.world` | `SOURCE_ONLY` J3, fixture slot | activate/gravity => 0/1/-1; destroyShip => 1 for prefix match/same-sector deletion else -1; `moveTo` may schedule but always returns -1; invalid `isAtBlock` can fall back true with assertions disabled; tutorial => 0. L04/L13 must treat these as safety hazards, not success contracts. |
 | `native.loader` | `SOURCE_ONLY` J4, fixture slot | Read `./<dataPath>/script/<scriptName>`, obtain LuaJ, evaluate bindings, invoke `create(dialogObject, bindings)`, coerce to DialogSystem. Installed runtime package/assignment remains blocked. |
@@ -27,8 +27,11 @@ it never means the installed JAR has been qualified.
 
 Each record has an independent export decision. `native:none` is deliberate:
 it is not a missing value and cannot be promoted by a category-level policy.
-`helper:*` denotes an external generator/provider requirement, not a StarMade
-native feature.
+`helper:*` denotes a generator/provider requirement, not a StarMade native
+feature. A helper may be embedded in generated Lua; the projection alone does
+not imply an external server extension. Cooldown helpers are currently emitted
+with HSQLDB access and a `java.lang.System.currentTimeMillis()` clock dependency,
+neither of which qualifies their identity, persistence or failure contract.
 
 | Blocks | Projection | status / diagnostic |
 | --- | --- | --- |
@@ -43,12 +46,17 @@ native feature.
 | `npc_cond_rep`, `npc_rep_add`, `npc_rep_set`, `npc_rep_reset`, `npc_get_rep`, `npc_check_rep` | `helper:reputation-provider` | `BLOCKED`: provider scope/result/failure/replay required. |
 | `npc_cond_stock`, `npc_stock_init`, `npc_stock_sell`, `npc_stock_add`, `npc_stock_reset`, `npc_get_stock`, `npc_check_stock` | `helper:stock-provider` | `BLOCKED`: provider scope/result/failure/replay required. |
 | `npc_cond_world`, `npc_world_set`, `npc_world_get`, `npc_get_world`, `npc_check_world` | `helper:world-state-provider` | `BLOCKED`: provider scope/result/failure/replay required. |
-| `npc_flag_set`, `npc_cond_flag`, `npc_cond_flag_db`, `npc_check_flag`, `npc_check_flag_db` | `helper:flag-provider` | `BLOCKED`: memory/DB scope is not native identity scope. |
-| `npc_get_info`, `npc_check_credits`, `npc_check_player_value`, `npc_cond_player_value`, `npc_check_custom_condition`, `npc_cond_custom`, `npc_lua_var`, `npc_var_ref` | `native:none` | `BLOCKED`: target, coercion and result contract unqualified. |
+| `npc_flag_set`, `npc_cond_flag_db`, `npc_check_flag_db` | `helper:flag-provider` | `BLOCKED`: memory/DB scope is not native identity scope. |
+| `npc_cond_flag`, `npc_check_flag` | `native:player.flags`; Java `PlayerState.isCreativeModeEnabled` / `AICreatureDialogAI.isConverationPartnerInTeam` | `SOURCE_ONLY`, `BLOCKED`: the generator selects creative/team predicates; target/coercion/result remain unqualified. |
+| `npc_check_credits`, `npc_give_credits` | `native:player.credits`; Java `PlayerState.getCredits` / `setCredits` | `SOURCE_ONLY`, `BLOCKED`: generated amount uses an unqualified numeric field; long range, overflow, atomicity and native result are not proven. |
+| `npc_check_inventory` | `native:player.inventory.inspection`; Java `Inventory.getActiveSlotsMax/getType/getCount` | `SOURCE_ONLY`, `BLOCKED`: slot iteration, type/count coercion and synchronisation require an operation fixture. |
+| `npc_take_item` | `native:player.inventory.removal`; Java `Inventory.decrementOrUpdateSlot` plus inspection methods | `SOURCE_ONLY`, `BLOCKED`: partial removal, synchronisation and failure/replay contract are unproved. |
+| `npc_send_message` | `native:player.server-message`; Java `ServerMessage` / `PlayerState.sendServerMessage` | `SOURCE_ONLY`, `BLOCKED`: message constructor/type/cible/delivery failure are unqualified. |
+| `npc_get_info`, `npc_check_player_value`, `npc_cond_player_value`, `npc_check_custom_condition`, `npc_cond_custom`, `npc_lua_var`, `npc_var_ref` | `native:none` | `BLOCKED`: target, coercion and result contract unqualified. |
 | `npc_cond_and`, `npc_cond_or`, `npc_cond_not` | `native:dialog.condition.boolean` | `BLOCKED`: generator expression semantics are not a separately qualified native condition contract. |
 | `npc_is_at_block`, `npc_cond_is_at_block` | `native:effect.world`; Java `AICreatureDialogAI.isAtBlock` | `SOURCE_ONLY`, `BLOCKED`: assertion-disabled true fallback. |
 | `npc_hire`, `npc_unhire`, `npc_spawn_crew` | `native:effect.inventory-crew`; Java `AICreatureDialogAI` | `SOURCE_ONLY`, `BLOCKED`: observed result sets; hire price ignored. |
-| `npc_give_credits`, `npc_check_inventory`, `npc_take_item`, `npc_sell_item`, `npc_give_type`, `npc_send_message`, `npc_give_meta_item` | `native:effect.inventory-crew`; Java `PlayerState`/Inventory | `SOURCE_ONLY`, `BLOCKED`: representative effect fixture required; enum/UI coercion unproven. |
+| `npc_sell_item`, `npc_give_type`, `npc_give_meta_item` | `native:effect.inventory-crew`; Java `PlayerState`/Inventory | `SOURCE_ONLY`, `BLOCKED`: representative effect fixture required; enum/UI coercion unproven. |
 | `npc_activate_block`, `npc_move_to`, `npc_destroy_ship`, `npc_give_gravity`, `npc_call_tutorial` | `native:effect.world`; Java `AICreatureDialogAI` | `SOURCE_ONLY`, `BLOCKED`: observed source quirks above; no installed effect proof. |
 
 The table is lossless with the 96 IDs in `capability-matrix.json`: each ID occurs
