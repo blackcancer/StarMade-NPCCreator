@@ -185,6 +185,10 @@ export function genItemAction(block, ctx) {
       const waitVn   = makeNode('Sending message...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      const nextBlock = block.getNextBlock();
+      const nextVn = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
+      if (nextBlock && !nextVn) throw new Error('Unsupported notification continuation');
+      waitNode.reactions = [{ code: 0, target: nextVn || makeNode('Message processed.') }];
       return waitVn;
     }
     default:

@@ -23,6 +23,7 @@ import { JAVA_CLASSES } from '../core/DialogObject.js';
 import { assertCompatibleHookDefinitions, validateHookArguments, validateHookDefinition } from '../core/HookContract.js';
 import { validateCreateLocalCount, validateDialogGraph } from '../core/GraphContract.js';
 import { textExpr, luaStringLiteral, luaLongComment } from './LuaText.js';
+import { emitResultGuard, RESULT_GUARD_PREFIX } from './HookResultGuard.js';
 
 // ── Emitter ────────────────────────────────────────────────────────────────────
 
@@ -86,12 +87,12 @@ export class LuaEmitter {
     // Also include all registered hooks (for preamble-level hooks)
     for (const hook of script.hooks.values()) registerDefinition(hook);
 
-    const attachments = new Map<DialogNode, { name: string; hook: HookDefinition; args: string[] }>();
+    const attachments = new Map<DialogNode, { name: string; guard: string; hook: HookDefinition; args: string[] }>();
     for (const node of allNodes.values()) {
       if (!node.hook) continue;
       const args = node.hook.params ?? [];
       validateHookArguments(node.hook, args);
-      attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, hook: node.hook, args });
+      attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, guard: RESULT_GUARD_PREFIX + (attachments.size + 1), hook: node.hook, args });
     }
     // dialogObject, bindings, dSys and factory share the create() local scope.
     validateCreateLocalCount(4 + allNodes.size + attachments.size);
@@ -110,6 +111,10 @@ export class LuaEmitter {
       }
     }
 
+    for (const [node, attachment] of attachments) {
+      lines.push(...emitResultGuard(attachment.guard, attachment.hook.funcName, node.reactions.map(reaction => reaction.code)));
+    }
+
     // Main create() function
     lines.push(`function create(dialogObject, bindings)`);
     lines.push(``);
@@ -121,8 +126,8 @@ export class LuaEmitter {
     // Instantiate hook objects
     if (attachments.size > 0) {
       lines.push(`  -- Hook instances`);
-      for (const { name, hook, args } of attachments.values()) {
-        lines.push(`  local ${name} = luajava.newInstance("${JAVA_CLASSES.DialogTextEntryHookLua}", "${hook.funcName}", {${args.join(', ')}})`);
+      for (const { name, guard, args } of attachments.values()) {
+        lines.push(`  local ${name} = luajava.newInstance("${JAVA_CLASSES.DialogTextEntryHookLua}", "${guard}", {${args.join(', ')}})`);
       }
       lines.push(``);
     }

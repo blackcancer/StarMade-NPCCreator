@@ -38,8 +38,8 @@ describe('Custom hook import preservation', () => {
     assert.equal(_state.hooks.size, 1);
     const lua = emitLua('custom-regenerated');
     assert.match(lua, /function shared\(dialogObject, value\)/);
-    assert.match(lua, /"shared", \{11\}/);
-    assert.match(lua, /"shared", \{22\}/);
+    assert.match(lua, /"__npc_result_1", \{11\}/);
+    assert.match(lua, /"__npc_result_2", \{22\}/);
     assert.match(lua, /-- a comment must not swallow the next statement\n  probe_seen = value\n  return probe_result/);
     assert.deepEqual(_state.nodes.filter(node => node.hook === 'shared').map(node => [node.text, node.ms]), [['first', 1], ['second', 1]]);
     assert.deepEqual(_state.nodes.filter(node => node.text.endsWith(' yes') || node.text.endsWith(' no')).map(node => node.text), ['first yes', 'first no', 'second yes', 'second no']);

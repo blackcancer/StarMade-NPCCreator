@@ -1270,7 +1270,7 @@ describe('NodeBuilder — new methods (full API parity)', () => {
       .build();
     const lua = LuaEmitter.emit(s);
     assert.include(lua, 'isAtBlock(x, y, z)');
-    assert.include(lua, '"position_isAtBlock", {10, 5, 8}');
+    assert.include(lua, '"__npc_result_1", {10, 5, 8}');
   });
 
   it('isAtBlock() has reactions for 0 (in position) and -1 (not there)', () => {

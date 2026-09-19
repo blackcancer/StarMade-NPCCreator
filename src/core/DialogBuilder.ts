@@ -335,14 +335,15 @@ export class NodeBuilder {
   /**
    * Send a HUD message to the player (outside the dialog).
    * Uses org.schema.schine.network.server.ServerMessage (correct package).
-   * Always returns 0 — no branch needed, chain with next node below.
+   * Routes the hook's zero result to a terminal acknowledgement node.
+   * This acknowledges processing, not independently verified network delivery.
    */
   sendMessage(
     text: string,
     type: 'simple' | 'info' | 'warn' | 'error' = 'info',
   ): this {
     const hook = this._script.registerHook(Hooks.sendMessage(text, type));
-    this._node.setHook(hook);
+    this._node.setHook(hook).addReaction(0, new DialogNode(this._script.nextNodeName('entryMessageDone'), 'Message processed.'));
     return this;
   }
 

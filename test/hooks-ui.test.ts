@@ -31,7 +31,7 @@ describe('UI hook definitions and independent attachments', () => {
     const { first, second } = twoAttachments();
     const lua = emitLua('independent');
     assert.equal([...lua.matchAll(/^function shared\(/gm)].length, 1);
-    assert.deepEqual([...lua.matchAll(/local (hook_instance_\d+) = luajava.newInstance\(HookLua, "shared", \{\}\)/g)].map((match) => match[1]), ['hook_instance_1', 'hook_instance_2']);
+    assert.deepEqual([...lua.matchAll(/local (hook_instance_\d+) = luajava.newInstance\(HookLua, "__npc_result_\d+", \{\}\)/g)].map((match) => match[1]), ['hook_instance_1', 'hook_instance_2']);
     assert.ok(lua.includes(`${first.varName}:setHook(hook_instance_1)`));
     assert.ok(lua.includes(`${second.varName}:setHook(hook_instance_2)`));
     assert.ok(lua.includes(`${first.varName}:addReaction(hook_instance_1, 0, ${first.reactions[0].target})`));
@@ -48,8 +48,8 @@ describe('UI hook definitions and independent attachments', () => {
     second.hookArguments = ['22'];
     const lua = emitLua('bound');
     assert.match(lua, /^function shared\(dialogObject, value\)$/m);
-    assert.match(lua, /hook_instance_1 = .*"shared", \{11\}\)/);
-    assert.match(lua, /hook_instance_2 = .*"shared", \{22\}\)/);
+    assert.match(lua, /hook_instance_1 = .*"__npc_result_1", \{11\}\)/);
+    assert.match(lua, /hook_instance_2 = .*"__npc_result_2", \{22\}\)/);
     assert.doesNotMatch(lua, /function shared\(dialogObject, (11|22)\)/);
   });
 

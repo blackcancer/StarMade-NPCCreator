@@ -84,6 +84,35 @@ need the planned scalable lowering; they are not silently truncated.
 These checks do not yet infer arbitrary hook return sets or qualify every custom
 Lua body, register/constant limit, game effect, or follow-up lifecycle.
 
+### Hook result failure policy
+
+Each active hook attachment must have at least one reaction. Otherwise export
+fails with `HOOK_WITHOUT_REACTIONS`, before the action can execute. Each native
+descriptor invokes its own generated `__npc_result_*` wrapper, which calls the
+original action once. Only a numeric value exactly equal to one of that node's
+declared int32 reaction codes can reach the native transition mechanism.
+Nil, booleans, numeric strings, fractions, non-finite values, out-of-range values
+and unmapped integers fail with `HOOK_RESULT_UNMAPPED`. Action exceptions fail
+with `HOOK_EXECUTION_FAILED`, retaining the original diagnostic. Neither case
+is converted into success or automatically retried.
+
+The installed native handler catches these Lua errors before its transition and
+end-state assignment. Its start-state assignment still occurs. Effects already
+performed by the action are **not** rolled back; repeating a dialogue may repeat
+them. Economy/reward reconciliation remains separate work. These guards are not
+a sandbox for arbitrary custom Lua or preamble code, nor a proof that the chosen
+success/failure codes match every built-in operation's semantics.
+
+Import recognizes only intact generated guards matching the actual attachment's
+reaction set, then restores the original function and bound arguments. A modified
+guard is rejected, not silently downgraded to an unguarded action.
+
+The legacy live-value blocks `npc_get_info`, `npc_say_value`, `npc_get_rep`,
+`npc_get_cooldown_remaining`, `npc_get_stock` and `npc_get_world` still lack a
+qualified display/continuation implementation. Their unconnected drafts now fail
+export instead of producing a hook with no transition. Parser-only fixtures do
+not qualify these features. They remain corrective work, not completed features.
+
 ### Position hook bindings
 
 `activateBlock`, `activateBlockSwitch`, `moveTo` and `isAtBlock` share their
@@ -117,6 +146,10 @@ for both generators, including regression mutations. They do not certify network
 delivery or the real player lifecycle. Native tests use local game JARs; neither
 those libraries nor their source implementations are included in the package.
 
+Notification hooks now have a zero-result continuation: the API supplies a
+terminal acknowledgement; Blockly uses the next supported action or a terminal
+acknowledgement. "Message processed" does not certify network delivery.
+
 ```ts
 import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
@@ -124,7 +157,7 @@ const script = new DialogBuilder({ name: 'my_npc' })
   .greeting('Hello {name}!')
   .addChoice('Hire me', b => b.hire(50_000))
   .addChoice('Goodbye.', b => b.goBack())
-  .done();
+  .build();
 
 const lua = LuaEmitter.emit(script);
 // Write lua to a file, send it via SSH, or log it for copy-paste.
@@ -182,7 +215,7 @@ const script = new DialogBuilder({ name: 'simple_merchant' })
   .addChoice("Hire me (50 000 cr)", b => b.hire(50_000))
   .addChoice("Buy a laser (100 000 cr)", b => b.sell('laser', 100_000))
   .addChoice("Goodbye.", b => b.goBack("Safe travels!"))
-  .done();
+  .build();
 
 process.stdout.write(LuaEmitter.emit(script));
 ```
@@ -649,7 +682,7 @@ function buildScript(): string {
     .greeting('Hello {name}!')
     .addChoice('Hire me', b => b.hire(50_000))
     .addChoice('Goodbye.', b => b.goBack())
-    .done();
+    .build();
 
   return LuaEmitter.emit(script);
 }
@@ -676,7 +709,7 @@ function buildShopScript(name: string, greeting: string, items: ShopItem[]): str
   }
   builder.addChoice('Goodbye.', b => b.goBack());
 
-  return LuaEmitter.emit(builder.done());
+  return LuaEmitter.emit(builder.build());
 }
 
 const lua = buildShopScript(

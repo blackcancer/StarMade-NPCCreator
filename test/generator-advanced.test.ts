@@ -28,7 +28,7 @@
 
 import { assert } from 'chai';
 import { _state, resetState } from '../ui/src/generator/state.js';
-import { processGreeting } from '../ui/src/generator/core.js';
+import { processGreeting, makeNode } from '../ui/src/generator/core.js';
 import { emitLua } from '../ui/src/generator/emitter.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 
@@ -132,6 +132,31 @@ function assertLuaContains(action, pattern, msg) {
   assert.match(lua, pattern, msg);
 }
 
+/**
+ * Legacy live-value blocks have no result transition and do not display val.
+ * Assert that production export rejects the draft. Add a TEST-ONLY terminal
+ * edge solely to keep the original definition/parser corpus independently
+ * exercised. This is not a qualification of the live-value feature.
+ */
+function unqualifiedDraftFixture(action) {
+  resetState(); processGreeting(inChoice(action));
+  assert.throws(() => emitLua('unsupported-live-value'), /HOOK_WITHOUT_REACTIONS/);
+  const node = _state.nodes.find(node => node.hook);
+  assert.deepEqual(node.reactions, []);
+  node.reactions.push({ code: 0, target: makeNode('TEST-ONLY terminal') });
+  return emitLua('parser-fixture-not-a-live-value-qualification');
+}
+
+function assertUnqualifiedDraftContains(action, pattern, msg) {
+  assert.match(unqualifiedDraftFixture(action), pattern, msg);
+}
+
+function assertUnqualifiedDraftRoundTrip(action, expectedType, expectedFields) {
+  const parsed = parseLuaToBlocklyState(unqualifiedDraftFixture(action)).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+  assert.equal(parsed.type, expectedType);
+  for (const [key, value] of Object.entries(expectedFields)) assert.deepEqual(parsed.fields[key], value);
+}
+
 // =============================================================================
 // CREW
 // =============================================================================
@@ -176,7 +201,7 @@ describe('Generator → World blocks', () => {
   it('npc_activate_block emits activateBlock with coordinates', () => {
     const lua = gen(inChoice(b('npc_activate_block', { X: 10, Y: 20, Z: 30, STATE: 'true' })));
     assert.match(lua, /activateBlock\(x, y, z, active\)/);
-    assert.include(lua, '"position_activateBlock", {10, 20, 30, true}');
+    assert.include(lua, '"__npc_result_1", {10, 20, 30, true}');
   });
 
   it('npc_activate_block toggle emits activateBlockSwitch', () => {
@@ -191,7 +216,7 @@ describe('Generator → World blocks', () => {
   it('npc_move_to emits moveTo', () => {
     const lua = gen(inChoice(b('npc_move_to', { X: 3, Y: 4, Z: 5 })));
     assert.match(lua, /moveTo\(x, y, z\)/);
-    assert.include(lua, '"position_moveTo", {3, 4, 5}');
+    assert.include(lua, '"__npc_result_1", {3, 4, 5}');
   });
 
   it('npc_move_to round-trips', () => {
@@ -330,7 +355,7 @@ describe('Generator → Branch blocks', () => {
   it('npc_is_at_block emits isAtBlock with coordinates', () => {
     const lua = gen(inChoice(b('npc_is_at_block', { X: 10, Y: 11, Z: 12 })));
     assert.match(lua, /isAtBlock\(x, y, z\)/);
-    assert.include(lua, '"position_isAtBlock", {10, 11, 12}');
+    assert.include(lua, '"__npc_result_1", {10, 11, 12}');
   });
 
   it('npc_is_at_block round-trips', () => {
@@ -561,13 +586,13 @@ describe('Generator → Reputation blocks', () => {
       'npc_check_rep', { NPC_ID: 'guild', OP: '>=', VALUE: 100 });
   });
 
-  it('npc_get_rep emits _repGet hook', () => {
-    assertLuaContains(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }),
+  it('npc_get_rep rejects export; the parser-only fixture contains _repGet hook', () => {
+    assertUnqualifiedDraftContains(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }),
       /_repGet\(player, "guild"\)/, 'should read reputation');
   });
 
-  it('npc_get_rep round-trips', () => {
-    assertRoundTrip(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }), 'npc_get_rep', { NPC_ID: 'guild' });
+  it('npc_get_rep rejects export and preserves parser-only fixture fields', () => {
+    assertUnqualifiedDraftRoundTrip(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }), 'npc_get_rep', { NPC_ID: 'guild' });
   });
 });
 
@@ -597,13 +622,13 @@ describe('Generator → Cooldown blocks', () => {
       'npc_check_cooldown', { ACTION_ID: 'daily', STATE: 'expired' });
   });
 
-  it('npc_get_cooldown_remaining emits _cooldownRemaining', () => {
-    assertLuaContains(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
+  it('npc_get_cooldown_remaining rejects export; the parser-only fixture contains _cooldownRemaining', () => {
+    assertUnqualifiedDraftContains(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
       /_cooldownRemaining\(player, "daily"\)/, 'should call _cooldownRemaining');
   });
 
-  it('npc_get_cooldown_remaining round-trips', () => {
-    assertRoundTrip(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
+  it('npc_get_cooldown_remaining rejects export and preserves parser-only fixture fields', () => {
+    assertUnqualifiedDraftRoundTrip(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
       'npc_get_cooldown_remaining', { ACTION_ID: 'daily' });
   });
 
@@ -657,13 +682,13 @@ describe('Generator → Stock blocks', () => {
       'npc_check_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12 });
   });
 
-  it('npc_get_stock emits _stockGet hook', () => {
-    assertLuaContains(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
+  it('npc_get_stock rejects export; the parser-only fixture contains _stockGet hook', () => {
+    assertUnqualifiedDraftContains(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
       /_stockGet\("shop1", 12\)/, 'should call _stockGet');
   });
 
-  it('npc_get_stock round-trips', () => {
-    assertRoundTrip(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
+  it('npc_get_stock rejects export and preserves parser-only fixture fields', () => {
+    assertUnqualifiedDraftRoundTrip(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
       'npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12 });
   });
 
@@ -745,13 +770,13 @@ describe('Generator → Flags & World State blocks', () => {
       'npc_check_world', { KEY: 'event_active' });
   });
 
-  it('npc_get_world emits _worldGet hook', () => {
-    assertLuaContains(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
+  it('npc_get_world rejects export; the parser-only fixture contains _worldGet hook', () => {
+    assertUnqualifiedDraftContains(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
       /_worldGet\("event", "peace"\)/, 'should call _worldGet in hook');
   });
 
-  it('npc_get_world round-trips', () => {
-    assertRoundTrip(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
+  it('npc_get_world rejects export and preserves parser-only fixture fields', () => {
+    assertUnqualifiedDraftRoundTrip(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
       'npc_get_world', { KEY: 'event' });
   });
 });
@@ -761,15 +786,15 @@ describe('Generator → Flags & World State blocks', () => {
 // =============================================================================
 
 describe('Generator → Advanced & Dialog blocks', () => {
-  it('npc_get_info emits getInfoHook_ with ps:getCredits()', () => {
-    assertLuaContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
+  it('npc_get_info rejects export; the parser-only fixture contains getInfoHook_ with ps:getCredits()', () => {
+    assertUnqualifiedDraftContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
       /getInfoHook_credits_/, 'should emit getInfoHook_ with type prefix');
-    assertLuaContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
+    assertUnqualifiedDraftContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
       /ps:getCredits\(\)/, 'should read credits');
   });
 
-  it('npc_get_info round-trips', () => {
-    assertRoundTrip(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
+  it('npc_get_info rejects export and preserves parser-only fixture fields', () => {
+    assertUnqualifiedDraftRoundTrip(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
       'npc_get_info', { INFO_TYPE: 'credits' });
   });
 
@@ -797,15 +822,15 @@ describe('Generator → Advanced & Dialog blocks', () => {
     assertRoundTrip(b('npc_set_conv_state', { STATE: 'hired' }), 'npc_set_conv_state', { STATE: 'hired' });
   });
 
-  it('npc_say_value emits sayValueHook_ with stat type', () => {
-    assertLuaContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
+  it('npc_say_value rejects export; the parser-only fixture contains sayValueHook_ with stat type', () => {
+    assertUnqualifiedDraftContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
       /sayValueHook_health_/, 'hook must include type key');
-    assertLuaContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
+    assertUnqualifiedDraftContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
       /ps:getHealth\(\)/, 'should read health stat');
   });
 
-  it('npc_say_value round-trips', () => {
-    assertRoundTrip(b('npc_say_value', { VALUE_TYPE: 'credits', TEXT: '%s credits', MS: 2000 }),
+  it('npc_say_value rejects export and preserves parser-only fixture fields', () => {
+    assertUnqualifiedDraftRoundTrip(b('npc_say_value', { VALUE_TYPE: 'credits', TEXT: '%s credits', MS: 2000 }),
       'npc_say_value', { VALUE_TYPE: 'credits' });
   });
 
@@ -988,11 +1013,11 @@ describe('Generator → Lua structural integrity', () => {
     // Use a simple block without HSQLDB preamble (npc_hire has no if/end blocks)
     // to avoid HSQLDB helper if-blocks inflating the 'end' count.
     const lua = gen(inChoice(b('npc_hire', { PRICE: 50000 })));
-    // Count top-level function declarations (hook fn + create fn = 2)
+    // Count the hook, per-attachment result guard and create function.
     const declarations = lua.match(/^function\s+\w+/mg);
     assert.isNotNull(declarations, 'generated Lua must declare its functions');
     const fns = declarations.length;
-    assert.equal(fns, 2, 'npc_hire must have exactly 2 top-level functions (hook + create)');
+    assert.equal(fns, 3, 'npc_hire must have hook + result guard + create functions');
     // Verify last non-empty line is "end"
     const lastLine = lua.trimEnd().split('\n').at(-1)?.trim();
     assert.equal(lastLine, 'end', 'Lua must end with "end"');

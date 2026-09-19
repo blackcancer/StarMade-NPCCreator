@@ -5,6 +5,7 @@ import { textExpr, luaStringLiteral } from './helpers.js';
 import { validateHookDefinition, validateHookArguments } from '../../../src/core/HookContract.ts';
 import { luaLongComment } from '../../../src/emitter/LuaText.ts';
 import { validateCreateLocalCount, validateDialogGraph } from '../../../src/core/GraphContract.ts';
+import { emitResultGuard, RESULT_GUARD_PREFIX } from '../../../src/emitter/HookResultGuard.ts';
 
 /**
  * Emit the complete Lua script for the current generator state.
@@ -32,7 +33,7 @@ export function emitLua(scriptName) {
     if (!definition) throw new Error(`UI hook attachment references missing definition ${node.hook}`);
     const args = node.hookArguments === undefined ? [] : node.hookArguments;
     validateHookArguments(definition, args);
-    attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, args });
+    attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, guard: RESULT_GUARD_PREFIX + (attachments.size + 1), args });
   }
   const targetId = (target, kind) => {
     const id = typeof target === 'string' ? target : target?.varName;
@@ -134,6 +135,10 @@ export function emitLua(scriptName) {
     }
   }
 
+  for (const node of nodesWithHooks) {
+    if (!node.disabled) lines.push(...emitResultGuard(attachments.get(node).guard, node.hook, node.reactions.map(reaction => reaction.code)));
+  }
+
   // create()
   lines.push('function create(dialogObject, bindings)');
   lines.push('');
@@ -151,7 +156,7 @@ export function emitLua(scriptName) {
     lines.push('  -- Hook instances');
     for (const node of nodesWithHooks) {
       const attachment = attachments.get(node);
-      const line = `local ${attachment.name} = luajava.newInstance(HookLua, "${node.hook}", {${attachment.args.join(', ')}})`;
+      const line = `local ${attachment.name} = luajava.newInstance(HookLua, "${node.disabled ? node.hook : attachment.guard}", {${attachment.args.join(', ')}})`;
       if (node.disabled || isHookDisabled(node.hook)) lines.push(disabledLine(line));
       else lines.push(`  ${line}`);
     }

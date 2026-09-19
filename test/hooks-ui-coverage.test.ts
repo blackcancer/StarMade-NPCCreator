@@ -223,7 +223,9 @@ describe('UI emitter whole-file boundaries', () => {
     _state.hooks.set('legacy', ['return 0']);
     const root = getNode(makeNode('Root')); _state.rootVar = root.varName;
     root.hook = 'legacy'; delete root.hookArguments;
-    assert.match(emitLua('legacy'), /hook_instance_1 = .*"legacy", \{\}/);
+    root.reactions = [{ code: 0, target: makeNode('Done') }];
+    assert.match(emitLua('legacy'), /hook_instance_1 = .*"__npc_result_1", \{\}/);
+    assert.match(emitLua('legacy'), /pcall\(legacy, dialogObject, \.\.\.\)/);
     root.hook = null; root.reactions.push({ code: 0, target: root.varName });
     assert.throws(() => emitLua('orphan'), /Reactions require an attached hook/);
   });

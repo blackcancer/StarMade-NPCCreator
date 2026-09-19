@@ -71,7 +71,13 @@ describe('Quest offer structural import', () => {
     assert.throws(() => importOffer(wrongQuest), /Incomplete imported advanced quest offer/);
     const missingResult = offer(true);
     missingResult.start.reactions.length = 0;
-    assert.throws(() => importOffer(missingResult), /Incomplete imported advanced quest offer/);
+    assert.throws(() => importOffer(missingResult), /HOOK_WITHOUT_REACTIONS/);
+    // Legacy files may predate guards. Their incomplete offers must still fail
+    // during import, independently of the current emitter's earlier rejection.
+    const legacy = LuaEmitter.emit(offer(true).script)
+      .replace(/"__npc_result_2", \{\}/, '"questOfferHook_test", {}')
+      .replace('start:addReaction(hook_instance_2, 0, accepted)', '');
+    assert.throws(() => parseLuaToBlocklyState(legacy), /Incomplete imported advanced quest offer/);
     const wrongResult = offer(true);
     wrongResult.start.reactions[0].code = 1;
     assert.throws(() => importOffer(wrongResult), /Incomplete imported advanced quest offer/);

@@ -2,6 +2,7 @@
 import { enrichSerializedBlock, reactionText, attachVarRefInput, resolveLuaNumeric } from '../generator/core.js';
 import { decodeLuaStringContent } from '../../../src/emitter/LuaText.ts';
 import { validateLuaIdentifier } from '../../../src/core/HookContract.ts';
+import { resultGuardBody, RESULT_GUARD_PREFIX } from '../../../src/emitter/HookResultGuard.ts';
 import { decodeStringExpression, extractDialogText, readCallArguments } from './lua-text.js';
 
 
@@ -280,6 +281,25 @@ function parseLuaToBlocklyState(lua) {
       codes.add(reaction.code);
     }
   }
+
+  // Unwrap only canonical compiler guards matching this attachment's reactions.
+  // Modified guards must never silently turn into an unguarded custom action.
+  const unwrapped = new Map();
+  for (const [node, hook] of Object.entries(hookOf)) {
+    const instance = hookInsts[hook];
+    if (!instance.funcName.startsWith(RESULT_GUARD_PREFIX)) continue;
+    const body = hookBodies[instance.funcName];
+    const original = /^local _ok, _result = pcall\((\w+), dialogObject, \.\.\.\)/.exec(body)?.[1];
+    const codes = (reactionMap[node] || []).map(reaction => reaction.code);
+    if (!original || original.startsWith(RESULT_GUARD_PREFIX) || !Object.hasOwn(hookBodies, original) || codes.length === 0
+        || JSON.stringify(hookArgDefs[instance.funcName]) !== '["..."]'
+        || body.split('\n').map(line => line.trim()).join('\n') !== resultGuardBody(original, codes).map(line => line.trim()).join('\n')) {
+      throw new Error('Invalid imported result guard: ' + instance.funcName);
+    }
+    if (!hookArgDefs[original].includes('...') && hookArgDefs[original].length !== instance.params.length) throw new Error('Imported guarded hook argument count differs from function parameters');
+    unwrapped.set(hook, { ...instance, funcName: original });
+  }
+  for (const [hook, instance] of unwrapped) hookInsts[hook] = instance;
 
   // ── Step 4: Build choice map ───────────────────────────────────────────────
   const choiceMap = Object.create(null);

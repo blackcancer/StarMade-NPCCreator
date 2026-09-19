@@ -7,6 +7,19 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 - **Visual editor** — drag-and-drop Blockly workspace → live Lua output
 - **TypeScript API** — fluent programmatic builder for scripts and tooling
 
+## Corrective development status
+
+The corrective branch is not yet a stabilized release. Native hook bindings,
+result guards, graph checks and bounded import have focused qualification;
+economy, persistence, complete editor recovery and real in-game acceptance remain
+incomplete. Per-file 100% line/branch gates apply to the corrected scope, not yet
+the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
+
+Before new feature work begins, complete corrective acceptance, choose the
+appropriate release version, update the changelog/documentation/README, and push
+the versioned corrective release to `main` as `InitSysRev-Agent`. Do not push an
+intermediate checkpoint or publish an npm package under this release instruction.
+
 ---
 
 ## Documentation
@@ -70,9 +83,9 @@ const script = new DialogBuilder({ name: 'trading_npc' })
   .addChoice('Hire me (50 000 cr)', b => b.hire(50_000))
   .addChoice('Buy a laser (100 000 cr)', b => b.sell('laser', 100_000))
   .addChoice('Goodbye.', b => b.goBack())
-  .done();
+  .build();
 
-console.log(new LuaEmitter().emit(script));
+console.log(LuaEmitter.emit(script));
 ```
 
 ---

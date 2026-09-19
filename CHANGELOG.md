@@ -2,6 +2,27 @@
 
 All notable changes to StarMade-NPCCreator are documented in this file.
 
+## [Unreleased] — corrective work in progress
+
+### Fixed
+
+- Separate native hook instances and bound arguments for every dialogue node.
+- Share validated position-hook definitions between the API and Blockly.
+- Guard native hook results per attachment; reject hooks without reactions and
+  prevent invalid/missing results or action exceptions from reaching transitions.
+- Add explicit notification continuations and preserve intact guards on import.
+- Validate graph references, numeric bounds, automatic cycles and the qualified
+  native compiler local limit; bound Lua import and preserve text/bindings.
+
+### Qualification and limitations
+
+- Native Java/LuaJ fixtures use locally installed libraries without shipping
+  proprietary source, JARs or class files. Coverage gates require 100% lines and
+  branches per file in the corrected scope.
+- Incomplete legacy live-value drafts are export-blocked, not certified working.
+  World effects, economy, persistence, complete editor recovery and in-game
+  stabilization remain unfinished. No corrective release has been published.
+
 ## [1.0.1] - 2026-05-12
 
 ### Added

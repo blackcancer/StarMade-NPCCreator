@@ -69,6 +69,7 @@ export function validateDialogGraph(nodes: readonly GraphNodeShape[], rootId: st
   for (const node of nodes) {
     if (node.reactions.length && !node.hook) throw new Error('Reactions require an attached hook: ' + node.id);
     if (!node.disabled && node.hookDisabled) throw new Error('Disabled hook on active node: ' + node.id);
+    if (!node.disabled && node.hook && node.reactions.length === 0) throw new Error('HOOK_WITHOUT_REACTIONS: ' + node.id);
     const results = new Set<number>();
     for (const reaction of node.reactions) {
       if (!Number.isInteger(reaction.code) || reaction.code < -2147483648 || reaction.code > 2147483647) throw new Error('Invalid reaction result: ' + node.id);

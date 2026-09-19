@@ -62,7 +62,7 @@ function messageScript(mutate = false, legacyReceiver = false): string {
     const text = '100% {self} {self}\n\\n';
     resetState();
     const fields = { TYPE: type, TEXT: text };
-    const uiNode = getNode(processActionBlock({ type: 'npc_send_message', getFieldValue: (key: keyof typeof fields) => fields[key] }, 'root'));
+    const uiNode = getNode(processActionBlock({ type: 'npc_send_message', getFieldValue: (key: keyof typeof fields) => fields[key], getNextBlock: () => null }, 'root'));
     for (const definition of [Hooks.sendMessage(text, type), _state.hooks.get(uiNode.hook)]) {
       let body = definition.body.join('\n');
       if (mutate) body = body.replace(', 2)', ', 1)');
@@ -89,6 +89,7 @@ function conditionScript(mutate = false): string {
   for (const expression of ['not A and B or C', 'A or B and C', 'not (A or B) and C', '(A) and (B)', '(A or B) and C']) {
     const script = new ScriptDefinition({ name: 'native-condition-round-trip' });
     const check = new DialogNode('check', 'Check').setHook({ funcName: 'ifConditionHook_probe', body: [`if ${expression} then return 0 end`, 'return -1'] });
+    check.addReaction(0, new DialogNode('yes', 'Yes')).addReaction(-1, new DialogNode('no', 'No'));
     script.root = new DialogNode('root', 'Root').addChoice('Check', check);
     const action = parseLuaToBlocklyState(LuaEmitter.emit(script)).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
     const regenerated = buildConditionExpression(block(action.inputs.COND.block));
@@ -162,6 +163,30 @@ function blocklyScript(): string {
     rootNode.choices.push({ label: 'choose ' + name, targetVarName: action.varName });
   }
   return emitLua('native-two-hook-blockly');
+}
+
+/** Real native result/exception handling; no world effects are simulated here. */
+function resultGuardScript(adapter: string): string {
+  const definition = ['probe_calls = probe_calls + 1', 'probe_seen = value', 'if probe_error then error("action failed") end', 'return probe_result'];
+  const resultSets = [[0, -1], [7, -2147483648, 2147483647]];
+  if (adapter === 'typescript') {
+    const script = new ScriptDefinition({ name: 'native-result-policy' });
+    script.root = new DialogNode('root', 'Root');
+    for (let index = 0; index < resultSets.length; index++) {
+      const action = new DialogNode('action' + index, 'Action').setHook({ funcName: 'shared', body: definition, parameterNames: ['value'], params: ['11'] });
+      for (const code of resultSets[index]) action.addReaction(code, new DialogNode('result_' + index + '_' + String(code).replace('-', 'minus'), 'Result'));
+      script.root.addChoice('Action', action);
+    }
+    return LuaEmitter.emit(script);
+  }
+  resetState(); _state.rootVar = makeNode('Root');
+  registerHook('shared', definition, { parameterNames: ['value'] });
+  for (const codes of resultSets) {
+    const action = getNode(makeNode('Action')); action.hook = 'shared'; action.hookArguments = ['11'];
+    for (const code of codes) action.reactions.push({ code, target: makeNode('Result') });
+    getNode(_state.rootVar).choices.push({ label: 'Action', targetVarName: action.varName });
+  }
+  return emitLua('native-result-policy');
 }
 
 /** Exercise actual create() compilation and native construction at 200 locals. */
@@ -252,7 +277,7 @@ function runOk(command: string, args: string[]) {
 }
 
 function javaCase(name: string, args: string[], status: number, diagnostic: RegExp,
-  fixture = 'GeneratedHookGraphFixture', completion = 'GENERATED_HOOK_GRAPH_FIXTURE_COMPLETE') {
+  fixture = 'GeneratedHookGraphFixture', completion = 'GENERATED_HOOK_GRAPH_FIXTURE_COMPLETE', completes = status === 0) {
   const execution = join(scratch, name + '.exec');
   executions.push(execution);
   const result = run('java', ['-ea', '-javaagent:' + agent + '=destfile=' + execution + ',append=false', '-cp', classpath, fixture, ...args]);
@@ -260,7 +285,7 @@ function javaCase(name: string, args: string[], status: number, diagnostic: RegE
   writeFileSync(join(reports, name + '.stderr'), result.stderr);
   assert.equal(result.status, status, result.stderr);
   assert.match(result.stdout + result.stderr, diagnostic);
-  assert.equal(result.stdout.includes(completion), status === 0);
+  assert.equal(result.stdout.includes(completion), completes);
 }
 
 describe('Generated hooks: installed-JAR qualification', function () {
@@ -278,7 +303,7 @@ describe('Generated hooks: installed-JAR qualification', function () {
     // Its existing contract-runner gate remains independently required.
     runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', installed, '-d', dependencies, resolve(root, 'test/contracts/java/NativeHookFixture.java')]);
     runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', dependencies + ':' + installed, '-d', classes,
-      resolve(root, 'test/runtime/java/GeneratedHookGraphFixture.java'), resolve(root, 'test/runtime/java/GeneratedLuaTextFixture.java')]);
+      resolve(root, 'test/runtime/java/GeneratedHookGraphFixture.java'), resolve(root, 'test/runtime/java/GeneratedLuaTextFixture.java'), resolve(root, 'test/runtime/java/HookResultGuardFixture.java')]);
     scripts.set('typescript', typescriptScript());
     scripts.set('blockly', blocklyScript());
     scripts.set('typescript-roundtrip', importedScript(scripts.get('typescript')!));
@@ -350,6 +375,20 @@ describe('Generated hooks: installed-JAR qualification', function () {
     javaCase('messages-receiver-mutant', [path], 1, /server-message receiver mismatch: 0 admin=true/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const adapter of ['typescript', 'blockly']) {
+    it(adapter + ': accepts mapped int32 results and prevents native transitions for invalid results and exceptions', () => {
+      const path = join(reports, adapter + '-result-guard.lua');
+      writeFileSync(path, resultGuardScript(adapter));
+      javaCase(adapter + '-result-guard', [path], 0, /HOOK_RESULT_UNMAPPED:shared/, 'HookResultGuardFixture', 'HOOK_RESULT_GUARD_FIXTURE_COMPLETE');
+      assert.match(readFileSync(join(reports, adapter + '-result-guard.stderr'), 'utf8'), /HOOK_EXECUTION_FAILED:shared/);
+    });
+    it(adapter + ': detects a removed result check by the real premature zero-exit path', () => {
+      const path = join(reports, adapter + '-result-guard-mutant.lua');
+      const source = resultGuardScript(adapter);
+      const mutant = source.replace(/if type\(_result\)[^\n]+ then/g, 'if false then');
+      assert.notEqual(mutant, source);
+      writeFileSync(path, mutant);
+      javaCase(adapter + '-result-guard-mutant', [path], 0, /L01_NATIVE_MISSING_TRANSITION_THROWN/, 'HookResultGuardFixture', 'HOOK_RESULT_GUARD_FIXTURE_COMPLETE', false);
+    });
     for (const method of ['activateBlock', 'activateBlockSwitch', 'moveTo', 'isAtBlock'] as const) {
       it(adapter + ': native position bindings for ' + method + ' with STUBBED world methods', () => {
         const name = adapter + '-position-' + method;
@@ -379,14 +418,17 @@ describe('Generated hooks: installed-JAR qualification', function () {
       javaCase(adapter + '-compiler-excess', [path], 1, /LuaError: load generated-text.lua: java.lang.NullPointerException.*LuaC\.pushfstring/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
     });
   }
+  it('rejects a guard fixture invocation without input', () => {
+    javaCase('result-guard-missing-input', [], 1, /IllegalArgumentException: expected one guarded Lua path/, 'HookResultGuardFixture', 'HOOK_RESULT_GUARD_FIXTURE_COMPLETE');
+  });
   it('requires 100% lines and branches on every new Java source file', () => {
     const merged = join(scratch, 'merged.exec');
     const xml = join(reports, 'jacoco.xml');
     runOk('java', ['-jar', cli, 'merge', ...executions, '--destfile', merged]);
     runOk('java', ['-jar', cli, 'report', merged, '--classfiles', classes, '--sourcefiles', resolve(root, 'test/runtime/java'), '--xml', xml]);
     const report = readFileSync(xml, 'utf8');
-    assert.equal([...report.matchAll(/<sourcefile name=/g)].length, 2);
-    for (const file of ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java']) {
+    assert.equal([...report.matchAll(/<sourcefile name=/g)].length, 3);
+    for (const file of ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java']) {
       const source = new RegExp('<sourcefile name="' + file + '">([\\s\\S]*?)<\\/sourcefile>').exec(report);
       assert.ok(source, 'new Java fixture must appear in the coverage denominator');
       for (const type of ['LINE', 'BRANCH']) {

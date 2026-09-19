@@ -19,8 +19,9 @@ describe('Hook attachment isolation', () => {
     const lua = LuaEmitter.emit(script);
     expect(lua.match(/^function shared\(/gm)).to.have.length(1);
     expect(lua).to.include('function shared(dialogObject, amount)');
-    expect(lua).to.include('local hook_instance_1 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "shared", {11})');
-    expect(lua).to.include('local hook_instance_2 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "shared", {22})');
+    expect(lua).to.include('local hook_instance_1 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_1", {11})');
+    expect(lua).to.include('local hook_instance_2 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_2", {22})');
+    expect(lua).to.include('pcall(shared, dialogObject, ...)');
     expect(lua).to.include('a:setHook(hook_instance_1)');
     expect(lua).to.include('b:setHook(hook_instance_2)');
     expect(lua).to.include('a:addReaction(hook_instance_1, 0, aOk)');
@@ -41,6 +42,7 @@ describe('Hook attachment isolation', () => {
   it('keeps legacy bound expressions out of the formal parameter list', () => {
     const script = new ScriptDefinition({ name: 'variadic' });
     script.root = new DialogNode('root', 'Root').setHook({ funcName: 'shared', body: ['return 0'], params: ['11'] });
+    script.root.addReaction(0, new DialogNode('done', 'Done'));
     expect(LuaEmitter.emit(script)).to.include('function shared(dialogObject, ...)');
     expect(LuaEmitter.emit(script)).not.to.include('function shared(dialogObject, 11)');
   });

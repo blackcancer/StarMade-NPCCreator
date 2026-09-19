@@ -129,10 +129,11 @@ describe('Export graph invariants', () => {
 
   it('validates long acyclic reaction chains iteratively without overflowing the JavaScript stack', () => {
     const nodes: GraphNodeShape[] = Array.from({ length: 20000 }, (_, index) => ({
-      id: 'node' + index, text: '', duration: 0, hook: 'action', choices: [],
+      id: 'node' + index, text: '', duration: 0, hook: index === 19999 ? undefined : 'action', choices: [],
       reactions: index === 19999 ? [] : [{ code: 0, target: 'node' + (index + 1) }],
     }));
     assert.equal(validateDialogGraph(nodes, 'node0').size, 20000);
+    nodes[19999].hook = 'action';
     nodes[19999].reactions = [{ code: 0, target: 'node0' }];
     assert.throws(() => validateDialogGraph(nodes, 'node0'), /UNQUALIFIED_REACTION_CYCLE/);
   });
@@ -143,6 +144,7 @@ describe('Export graph invariants', () => {
     for (let index = 1; index < 196; index++) script.root.addChoice(String(index), new DialogNode('node' + index, 'Node'));
     assert.match(LuaEmitter.emit(script), /local node195 =/);
     script.root.setHook(hook);
+    script.root.addReaction(0, script.root.choices[0].target);
     assert.throws(() => LuaEmitter.emit(script), /NATIVE_CREATE_LOCAL_LIMIT.*201/);
     script.root.choices.pop();
     assert.match(LuaEmitter.emit(script), /local hook_instance_1 =/);
@@ -151,6 +153,7 @@ describe('Export graph invariants', () => {
     for (let index = 1; index < 194; index++) makeNode('Node');
     assert.match(emitLua('ui-local-boundary'), /local entry194 =/);
     registerHook(hook.funcName, hook.body); getNode(_state.rootVar).hook = hook.funcName;
+    getNode(_state.rootVar).reactions = [{ code: 0, target: 'entry2' }];
     assert.throws(() => emitLua('ui-extra-hook'), /NATIVE_CREATE_LOCAL_LIMIT.*201/);
     getNode('entry194').disabled = true;
     assert.match(emitLua('disabled-node-does-not-use-a-local'), /local hook_instance_1 =/);
