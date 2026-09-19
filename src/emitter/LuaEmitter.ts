@@ -21,6 +21,7 @@ import { DialogNode } from '../core/DialogNode.js';
 import { HookDefinition } from '../core/Hook.js';
 import { JAVA_CLASSES } from '../core/DialogObject.js';
 import { assertCompatibleHookDefinitions, validateHookArguments, validateHookDefinition } from '../core/HookContract.js';
+import { validateCreateLocalCount, validateDialogGraph } from '../core/GraphContract.js';
 import { textExpr, luaStringLiteral, luaLongComment } from './LuaText.js';
 
 // ── Emitter ────────────────────────────────────────────────────────────────────
@@ -52,16 +53,24 @@ export class LuaEmitter {
     }
 
     // Collect all nodes (DFS)
-    const allNodes = new Map<string, DialogNode>();
+    const collected: DialogNode[] = [];
     const visited = new Set<DialogNode>();
-    const collectNodes = (node: DialogNode) => {
-      if (visited.has(node)) return;
+    const pending = [script.root];
+    while (pending.length) {
+      const node = pending.pop()!;
+      if (!(node instanceof DialogNode)) throw new Error('Invalid dialog node reference');
+      if (visited.has(node)) continue;
       visited.add(node);
-      allNodes.set(node.varName, node);
-      for (const { target } of node.choices) collectNodes(target);
-      for (const r of node.reactions) collectNodes(r.target);
-    };
-    collectNodes(script.root);
+      collected.push(node);
+      for (let i = node.reactions.length - 1; i >= 0; i--) pending.push(node.reactions[i].target);
+      for (let i = node.choices.length - 1; i >= 0; i--) pending.push(node.choices[i].target);
+    }
+    validateDialogGraph(collected.map(node => ({
+      id: node.varName, text: node.text, duration: node.displayMs, marking: node.marking, hook: node.hook?.funcName,
+      reactions: node.reactions.map(reaction => ({ code: reaction.code, target: reaction.target.varName })),
+      choices: node.choices.map(choice => ({ label: choice.label, target: choice.target.varName })),
+    })), script.root.varName);
+    const allNodes = new Map(collected.map(node => [node.varName, node]));
 
     // Collect all hooks referenced by any node
     const usedHooks = new Map<string, HookDefinition>();
@@ -72,7 +81,6 @@ export class LuaEmitter {
       else usedHooks.set(hook.funcName, hook);
     };
     for (const node of allNodes.values()) {
-      if (node.reactions.length && !node.hook) throw new Error('Reactions require an attached hook: ' + node.varName);
       if (node.hook) registerDefinition(node.hook);
     }
     // Also include all registered hooks (for preamble-level hooks)
@@ -85,6 +93,8 @@ export class LuaEmitter {
       validateHookArguments(node.hook, args);
       attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, hook: node.hook, args });
     }
+    // dialogObject, bindings, dSys and factory share the create() local scope.
+    validateCreateLocalCount(4 + allNodes.size + attachments.size);
 
     // Emit hook functions
     if (usedHooks.size > 0) {

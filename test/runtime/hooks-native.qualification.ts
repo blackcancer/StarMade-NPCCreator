@@ -163,6 +163,25 @@ function blocklyScript(): string {
   return emitLua('native-two-hook-blockly');
 }
 
+/** Exercise actual create() compilation and native construction at 200 locals. */
+function compilerBoundaryScript(adapter: string, mutate: boolean): string {
+  let source: string;
+  if (adapter === 'typescript') {
+    const script = new ScriptDefinition({ name: 'native-compiler-boundary' });
+    script.root = new DialogNode('root', 'Root');
+    for (let index = 1; index < 196; index++) script.root.addChoice('Choice', new DialogNode('node' + index, 'Node'));
+    source = LuaEmitter.emit(script);
+  } else {
+    resetState(); _state.rootVar = makeNode('Root');
+    const root = getNode(_state.rootVar);
+    for (let index = 1; index < 194; index++) root.choices.push({ label: 'Choice', targetVarName: makeNode('Node') });
+    source = emitLua('native-compiler-boundary');
+  }
+  if (mutate) source = source.replace('function create(dialogObject, bindings)', 'function create(dialogObject, bindings)\n  local excessLocal = 0');
+  assert.equal([...source.matchAll(/^  local \w+\s+=/gm)].length + 2, mutate ? 201 : 200);
+  return source + '\nlocal graph = create(native, luajava.newInstance("javax.script.SimpleBindings"))\nassert(graph:getMainState() ~= nil, "native boundary graph missing")\nreturn { {native:format("boundary graph constructed"), "boundary graph constructed"} }';
+}
+
 function run(command: string, args: string[]) {
   const result = spawnSync(command, args, { cwd: scratch, encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
   assert.equal(result.error, undefined);
@@ -273,6 +292,20 @@ describe('Generated hooks: installed-JAR qualification', function () {
     writeFileSync(path, messageScript(false, true));
     javaCase('messages-receiver-mutant', [path], 1, /server-message receiver mismatch: 0 admin=true/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
+  for (const adapter of ['typescript', 'blockly']) {
+    it(adapter + ': compiles and constructs the boundary graph with exactly 200 create locals', () => {
+      const path = join(reports, adapter + '-compiler-boundary.lua');
+      writeFileSync(path, compilerBoundaryScript(adapter, false));
+      javaCase(adapter + '-compiler-boundary', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+    it(adapter + ': native compiler rejects a mutation adding the 201st create local', () => {
+      const path = join(reports, adapter + '-compiler-excess.lua');
+      writeFileSync(path, compilerBoundaryScript(adapter, true));
+      // This exact installed LuaJ throws while formatting its limit diagnostic.
+      // The pair differs by one verified local; generic runtime failures do not pass.
+      javaCase(adapter + '-compiler-excess', [path], 1, /LuaError: load generated-text.lua: java.lang.NullPointerException.*LuaC\.pushfstring/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
   it('requires 100% lines and branches on every new Java source file', () => {
     const merged = join(scratch, 'merged.exec');
     const xml = join(reports, 'jacoco.xml');

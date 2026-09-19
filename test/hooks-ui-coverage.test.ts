@@ -183,7 +183,8 @@ describe('UI generator whole-file boundaries', () => {
 });
 
 describe('UI emitter whole-file boundaries', () => {
-  beforeEach(resetState);
+  function validRoot() { resetState(); _state.rootVar = makeNode('Root'); }
+  beforeEach(validRoot);
 
   it('emits each requested persistence subsystem and custom tables', () => {
     _state.usesHsqlMemory = true; _state.usesQuestTable = true; _state.usesReputation = true;
@@ -197,12 +198,12 @@ describe('UI emitter whole-file boundaries', () => {
 
   it('enables database initialization for each independent subsystem', () => {
     for (const flag of ['usesHsqlMemory', 'usesQuestTable', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesWorldState']) {
-      resetState(); _state[flag] = true;
+      validRoot(); _state[flag] = true;
       assert.match(emitLua(flag), /local _npcDb/);
     }
-    resetState(); _state.dbTables.set('custom', { cols: 'id INTEGER' });
+    validRoot(); _state.dbTables.set('custom', { cols: 'id INTEGER' });
     assert.match(emitLua('only-table'), /CREATE CACHED TABLE IF NOT EXISTS custom/);
-    resetState(); assert.doesNotMatch(emitLua('empty'), /local _npcDb/);
+    validRoot(); assert.doesNotMatch(emitLua('empty'), /local _npcDb/);
   });
 
   it('emits variable modes including explicit empty/default values', () => {
@@ -224,25 +225,28 @@ describe('UI emitter whole-file boundaries', () => {
     root.hook = 'legacy'; delete root.hookArguments;
     assert.match(emitLua('legacy'), /hook_instance_1 = .*"legacy", \{\}/);
     root.hook = null; root.reactions.push({ code: 0, target: root.varName });
-    assert.throws(() => emitLua('orphan'), /reactions require an attached hook/);
+    assert.throws(() => emitLua('orphan'), /Reactions require an attached hook/);
   });
 
-  it('retains fully disabled hooks, roots, comments, choices and object targets', () => {
+  it('retains disabled drafts and comments but refuses disabled native entry points', () => {
     registerHook('disabled', ['return 0'], { disabled: true, comment: 'first\nsecond' });
     const root = getNode(makeNode('Root')); _state.rootVar = root.varName;
     const target = getNode(makeNode('Target')); target.disabled = true;
     root.hook = 'disabled'; root.disabled = true; root.comment = 'root\ncomment';
     root.reactions = [{ code: 0, target }];
     root.choices = [{ label: 'Object', targetVarName: target }, { label: 'String', targetVarName: target.varName }];
+    assert.throws(() => emitLua('disabled-root'), /Disabled dialog root/);
+    _state.rootVar = makeNode('Active root');
     const lua = emitLua('disabled');
     assert.match(lua, /--\[\[ DISABLED\nfunction disabled\(dialogObject, \.\.\.\)/);
     assert.ok(lua.includes('-- first\n-- second'));
     assert.ok(lua.includes('-- root\n  -- comment'));
-    assert.ok(lua.includes('-- [DISABLED] factory:setRootEntry(' + root.varName + ')'));
+    assert.ok(lua.includes('  factory:setRootEntry(' + _state.rootVar + ')'));
+    assert.doesNotMatch(lua, /-- \[DISABLED\] factory:setRootEntry/);
     assert.ok(lua.includes(`-- [DISABLED] ${root.varName}:addReaction(hook_instance_1, 0, ${target.varName})`));
     assert.ok(lua.includes(`-- [DISABLED] ${root.varName}:add(${target.varName},`));
     root.disabled = false;
-    assert.ok(emitLua('disabled-function').includes(`-- [DISABLED] ${root.varName}:setHook(hook_instance_1)`));
+    assert.throws(() => emitLua('disabled-function'), /Disabled hook on active node/);
   });
 
   it('rejects malformed reaction and choice targets instead of emitting raw objects', () => {

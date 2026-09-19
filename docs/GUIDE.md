@@ -58,6 +58,32 @@ Imported custom hooks retain their body, formal parameters, per-attachment
 arguments and supported success/failure paths. This is not a guarantee of
 lossless conversion of arbitrary Lua control flow or all native result codes.
 
+### Graph validation before native export
+
+Both emitters reject duplicate node IDs, invalid Lua node identifiers, compiler
+local-name collisions, missing references, invalid durations and reaction codes,
+duplicate reaction codes, and reactions without hooks. Explicit API markings must
+be unique. The native entry point must exist and be enabled; an active reaction
+must not target a disabled node or depend on a disabled hook. Re-enable or repair
+such a chain before exporting it.
+
+Player-selected menu back-links remain supported. Automatic reaction cycles and
+polling waits are rejected (`UNQUALIFIED_REACTION_CYCLE`, `UNQUALIFIED_POLLING`)
+until their scheduler/lifecycle is qualified. Polling and delayed-follow-up drafts
+remain editable but cannot bypass the export guard by being disabled.
+
+The current flat `create()` layout is limited to 200 simultaneous Lua locals on
+the qualified installed LuaJ profile. This includes its two formal parameters,
+compiler setup, active node declarations and active hook descriptors. Overflow
+produces `NATIVE_CREATE_LOCAL_LIMIT`; disabled commented declarations do not
+consume locals. Native boundary tests compile and construct each emitter's
+200-local graph and reject a one-local mutation at 201. On the selected JAR, the
+compiler itself throws while formatting its overflow diagnostic. Larger graphs
+need the planned scalable lowering; they are not silently truncated.
+
+These checks do not yet infer arbitrary hook return sets or qualify every custom
+Lua body, register/constant limit, game effect, or follow-up lifecycle.
+
 ### Native notification qualification
 
 Both generators use the installed `ServerMessage` codes: simple `0`, info `1`,

@@ -27,7 +27,7 @@
  */
 
 import { assert } from 'chai';
-import { resetState } from '../ui/src/generator/state.js';
+import { _state, resetState } from '../ui/src/generator/state.js';
 import { processGreeting } from '../ui/src/generator/core.js';
 import { emitLua } from '../ui/src/generator/emitter.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
@@ -246,17 +246,21 @@ describe('Generator → Sequence blocks', () => {
       { NAME: 'gateOpen' });
   });
 
-  it('npc_wait_until emits waitUntilHook_ with condition and self-loop reaction -1', () => {
+  it('npc_wait_until preserves the condition in draft state but rejects unqualified polling export', () => {
     const condBlock = b('npc_cond_custom', { EXPR: 'true' });
     const action    = b('npc_wait_until', { WAIT: 'Waiting...' }, { COND: condBlock });
-    assertLuaContains(action, /waitUntilHook_/, 'should have waitUntilHook_');
-    const lua = gen(inChoice(action));
-    assert.match(lua, /addReaction.*-1,/, 'self-loop reaction -1 must be present');
+    assert.throws(() => gen(inChoice(action)), /UNQUALIFIED_POLLING/);
+    const draft = _state.nodes.find(node => node._unqualifiedPolling);
+    assert.ok(draft);
+    assert.match(_state.hooks.get(draft.hook).body.join('\n'), /local _c = \(true\)/);
+    assert.deepEqual(draft.reactions[1], { code: -1, target: draft.varName });
   });
 
-  it('npc_wait_until round-trips', () => {
+  it('npc_wait_until cannot bypass the export guard when disabled', () => {
     const condBlock = b('npc_cond_custom', { EXPR: 'true' });
-    assertRoundTrip(b('npc_wait_until', { WAIT: 'Waiting...' }, { COND: condBlock }), 'npc_wait_until');
+    assert.throws(() => gen(inChoice(b('npc_wait_until', { WAIT: 'Waiting...' }, { COND: condBlock }))), /UNQUALIFIED_POLLING/);
+    _state.nodes.find(node => node._unqualifiedPolling).disabled = true;
+    assert.throws(() => emitLua('disabled-wait'), /UNQUALIFIED_POLLING/);
   });
 });
 
@@ -856,13 +860,18 @@ describe('Generator → Multi-block sequences', () => {
     assert.match(lua, /_cooldownSet\(player, "daily"/, 'cooldown set must appear');
   });
 
-  it('disabled action mid-chain does not break active chain', () => {
+  it('rejects a disabled reaction target instead of exporting a broken active chain', () => {
     const quest   = b('npc_quest_start', { QUEST_ID: 'q1', STEP: 1 });
     const credits = mockBlock('npc_give_credits', { AMOUNT: 100 }, false, {}, quest); // disabled
     const say     = b('npc_say', { TEXT: 'Chain start', MS: 2000 }, {}, credits);
+    assert.throws(() => gen(inChoice(say)), /Disabled reaction target/);
+    const disabled = _state.nodes.find(node => node.disabled && node.hook);
+    assert.ok(disabled);
+    assert.ok(_state.nodes.some(node => !node.disabled && node.reactions.some(reaction => reaction.target === disabled.varName)));
+    credits.isEnabled = () => true;
     const lua = gen(inChoice(say));
     assert.match(lua, /Chain start/, 'say node must appear');
-    assert.match(lua, /-- \[DISABLED\].*giveCreditsHook/, 'disabled credits hook instance must be commented');
+    assert.notMatch(lua, /-- \[DISABLED\]/, 'restoring the action must restore the complete active chain');
     assert.match(lua, /_questSet.*q1.*active/, 'quest start after disabled must still be emitted');
   });
 });

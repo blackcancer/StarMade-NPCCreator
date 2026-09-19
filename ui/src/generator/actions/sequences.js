@@ -51,6 +51,7 @@ export function genSequenceAction(block, ctx) {
       const waitVn = makeNode(block.getFieldValue('WAIT') || 'Please wait...');
       const node = getNode(waitVn);
       node.hook = hookFn;
+      node._unqualifiedPolling = true;
       node.reactions = [
         { code: 0,  target: processActions(block, 'DONE', waitVn) || makeNode('Done!') },
         { code: -1, target: waitVn },

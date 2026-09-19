@@ -743,7 +743,7 @@ describe('Security — placeholder handling', () => {
 
 describe('Performance — large graphs', () => {
 
-  it('builds and emits a 50-node dialog in < 200ms', function() {
+  it('builds 50 sales and diagnoses their 255-local native overflow in < 200ms', function() {
     this.timeout(500);
     const start = Date.now();
 
@@ -752,7 +752,8 @@ describe('Performance — large graphs', () => {
       b = b.addChoice(`Option ${i}`, cb => cb.sell('laser', i * 1000));
     }
     const s = b.build();
-    LuaEmitter.emit(s);
+    assert.equal(s.root!.choices.length, 50);
+    assert.throws(() => LuaEmitter.emit(s), /NATIVE_CREATE_LOCAL_LIMIT: 255 locals/);
 
     const elapsed = Date.now() - start;
     assert.isBelow(elapsed, 200, `took ${elapsed}ms, expected < 200ms`);
@@ -780,7 +781,7 @@ describe('Performance — large graphs', () => {
     assert.isBelow(elapsed, 100, `took ${elapsed}ms, expected < 100ms`);
   });
 
-  it('emitting 100 distinct hooks completes in < 300ms', function() {
+  it('builds 100 distinct hooks and diagnoses their native overflow in < 300ms', function() {
     this.timeout(500);
     const start = Date.now();
 
@@ -789,21 +790,25 @@ describe('Performance — large graphs', () => {
       b = b.addChoice(`Buy item ${i}`, cb => cb.giveType(i, 1));
     }
     const s = b.build();
-    LuaEmitter.emit(s);
+    assert.equal(s.hooks.size, 100);
+    assert.throws(() => LuaEmitter.emit(s), /NATIVE_CREATE_LOCAL_LIMIT: 505 locals/);
 
     const elapsed = Date.now() - start;
     assert.isBelow(elapsed, 300, `took ${elapsed}ms, expected < 300ms`);
   });
 
-  it('generated Lua for a large script (100 choices) stays under 150 KB', () => {
+  it('rejects the complete 100-choice corpus without mutating the graph or returning uncompileable Lua', () => {
     let b = new DialogBuilder({ name: 'size-test' }).greeting('Start');
     for (let i = 0; i < 100; i++) {
       b = b.addChoice(`Option ${i}`, cb => cb.sell('laser', i * 1000));
     }
-    const lua = LuaEmitter.emit(b.build());
-    const sizeBytes = Buffer.byteLength(lua, 'utf8');
-    console.log(`      Script size: ${Math.round(sizeBytes/1024)} KB`);
-    assert.isBelow(sizeBytes, 150_000, `Lua size: ${sizeBytes} bytes`);
+    const script = b.build();
+    assert.throws(() => LuaEmitter.emit(script), /NATIVE_CREATE_LOCAL_LIMIT: 505 locals/);
+    assert.equal(script.root!.choices.length, 100);
+    for (const [index, choice] of script.root!.choices.entries()) {
+      assert.equal(choice.label, `Option ${index}`);
+      assert.deepEqual(choice.target.hook!.body, [`return dialogObject:giveLaserWeapon(${index * 1000});`]);
+    }
   });
 });
 
