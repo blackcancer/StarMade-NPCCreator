@@ -10,8 +10,9 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 ## Corrective development status
 
 The corrective branch is not yet a stabilized release. Native hook bindings,
-result guards, graph checks and bounded import have focused qualification;
-economy, persistence, complete editor recovery and real in-game acceptance remain
+result guards, graph checks, bounded import and transactional editor replacement
+have focused qualification; economy, persistence, durable editor checkpoints,
+full import conversion reporting and real in-game acceptance remain
 incomplete. Per-file 100% line/branch gates apply to the corrected scope, not yet
 the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
 
@@ -34,7 +35,8 @@ intermediate checkpoint or publish an npm package under this release instruction
 
 ## Quick start — Visual Editor
 
-The editor is a single self-contained HTML file. No server, no install.
+The editor opens as a single HTML file without a server. The current build still
+loads Blockly 10.4.3 from a CDN, so it is not yet a fully offline distribution.
 
 ```bash
 # Open directly in any browser
@@ -57,6 +59,36 @@ node ui/build.mjs           # → ui/index.html
 3. **Attach actions** — quests, crew, items, reputation, cooldowns…
 4. **Read the Lua output** on the right — updates live.
 5. **Download Lua** and deploy to your StarMade server.
+
+### Import and export safety
+
+JSON/Lua files are bounded to 2 MiB and loaded into a temporary Blockly workspace
+before replacing your work. Imports and examples ask before replacing a nonempty
+workspace. Invalid input, cancellation and failed loading preserve the current
+name, output and undo/redo history. A file read that overlaps later edits is
+rejected; import it again when ready. Imported Lua is parsed, never executed.
+
+Lua generation requires exactly one enabled top-level Greeting or Conditional
+Greeting. Copy/download refuse invalid generation; deleting the root displays a
+diagnostic, and automatic regeneration keeps the active tab. An editable JSON
+draft may import successfully but remain unexportable as Lua until fixed.
+
+If both replacement and rollback fail, **Export** downloads the retained original
+workspace. Save that file before reloading the editor; this emergency snapshot is
+in memory, not durable autosave. Lua export and further replacement are blocked
+until reload. Unknown Lua/Blockly constructs and conversion fidelity still need
+the remaining import work; no general Lua round-trip guarantee is claimed.
+
+The isolated browser regression uses the installed Blockly version without network
+access; it does not certify offline packaging:
+
+```bash
+npm ci
+npx playwright install chromium
+npm run build
+npm run test:coverage:runtime
+npm run test:browser
+```
 
 ### Deploy to StarMade
 

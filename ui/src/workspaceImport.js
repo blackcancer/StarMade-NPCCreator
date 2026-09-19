@@ -1,0 +1,99 @@
+/** @fileoverview Bounded, staged Blockly replacement and emergency recovery. */
+
+export const WORKSPACE_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, objects: 50000, depth: 512 });
+const recovery = new WeakMap();
+
+/** Return the last pre-replacement snapshot if rollback itself failed. */
+export function getFailedRecovery(workspace) {
+  return recovery.get(workspace);
+}
+
+/** Reject malformed, recursive or excessive state before invoking Blockly. */
+export function validateWorkspaceState(Blockly, state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) {
+    throw new Error('INVALID_WORKSPACE: Expected a workspace object.');
+  }
+  const serializers = Blockly.registry.getAllItems(Blockly.registry.Type.SERIALIZER, true);
+  for (const key of Object.keys(state)) {
+    if (!Object.hasOwn(serializers, key)) throw new Error(`UNSUPPORTED_WORKSPACE_SECTION: ${key}`);
+  }
+  if (Object.hasOwn(state, 'blocks')) {
+    const blocks = state.blocks;
+    if (!blocks || typeof blocks !== 'object' || Array.isArray(blocks) || !Array.isArray(blocks.blocks)) {
+      throw new Error('INVALID_WORKSPACE: Expected blocks.blocks to be an array.');
+    }
+    if (Object.hasOwn(blocks, 'languageVersion') && blocks.languageVersion !== 0) {
+      throw new Error('UNSUPPORTED_WORKSPACE_VERSION: Expected Blockly languageVersion 0.');
+    }
+  }
+  const pending = [[state, 0]];
+  const seen = new Set();
+  while (pending.length) {
+    const [value, depth] = pending.pop();
+    if (!value || typeof value !== 'object') continue;
+    if (seen.has(value)) throw new Error('RECURSIVE_WORKSPACE: Repeated object reference.');
+    seen.add(value);
+    if (seen.size > WORKSPACE_LIMITS.objects || depth > WORKSPACE_LIMITS.depth) {
+      throw new Error('WORKSPACE_LIMIT: Object count or nesting exceeds the import budget.');
+    }
+    for (const child of Object.values(value)) pending.push([child, depth + 1]);
+  }
+  if (new TextEncoder().encode(JSON.stringify(state)).length > WORKSPACE_LIMITS.bytes) {
+    throw new Error('WORKSPACE_LIMIT: Input exceeds 2 MiB.');
+  }
+}
+
+/** Run a load with events suppressed and restore Blockly's global event context. */
+function silentLoad(Blockly, state, workspace) {
+  const group = Blockly.Events.getGroup();
+  const recordUndo = Blockly.Events.getRecordUndo();
+  Blockly.Events.disable();
+  try {
+    Blockly.serialization.workspaces.load(state, workspace);
+  } finally {
+    Blockly.Events.setGroup(group);
+    Blockly.Events.setRecordUndo(recordUndo);
+    Blockly.Events.enable();
+  }
+}
+
+/**
+ * Validate in an isolated headless workspace before asking to replace the editor.
+ * Existing undo/redo events survive failed replacement; success starts new history.
+ * @param {object} Blockly The same Blockly runtime used by the editor.
+ * @param {import('blockly').Workspace} workspace Current editor workspace.
+ * @param {object} state Parsed workspace state, never executable Lua.
+ * @param {() => boolean} confirmReplace User approval for replacing existing blocks.
+ * @returns {boolean} False on cancellation; true after successful replacement.
+ * @throws {Error} Invalid input or load failure; emergency snapshot retained if needed.
+ */
+export function replaceWorkspace(Blockly, workspace, state, confirmReplace) {
+  if (recovery.has(workspace)) {
+    throw new Error('WORKSPACE_RECOVERY_REQUIRED: Export the recovery workspace, then reload the editor before importing again.');
+  }
+  validateWorkspaceState(Blockly, state);
+  const staging = new Blockly.Workspace();
+  try {
+    silentLoad(Blockly, state, staging);
+  } finally {
+    staging.dispose();
+  }
+  if (workspace.getAllBlocks(false).length && !confirmReplace()) return false;
+
+  const previous = Blockly.serialization.workspaces.save(workspace);
+  recovery.set(workspace, previous);
+  try {
+    silentLoad(Blockly, state, workspace);
+  } catch (error) {
+    try {
+      silentLoad(Blockly, previous, workspace);
+      recovery.delete(workspace);
+    } catch (restoreError) {
+      throw new Error(`WORKSPACE_RECOVERY_FAILED: ${error.message}; ${restoreError.message}. Export the recovery workspace before continuing.`);
+    }
+    throw error;
+  }
+  recovery.delete(workspace);
+  workspace.clearUndo();
+  return true;
+}

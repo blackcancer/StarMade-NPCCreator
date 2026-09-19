@@ -750,3 +750,37 @@ const lua = buildShopScript(
   ]
 );
 ```
+## Editor replacement and recovery
+
+The editor validates JSON structure and stages Blockly loading in a temporary
+workspace before asking to replace existing blocks. Lua imports use the bounded
+parser and never execute the imported script. File text is limited to 2 MiB;
+serialized state is limited to 50,000 objects and 512 nesting levels. These are
+resource limits, not a promise that every accepted graph can compile natively.
+
+Cancellation, parse failures and staging failures leave the current project
+untouched. A failed final load restores the previous serialized workspace with
+the existing undo/redo context. If rollback itself fails, **Export** saves the
+retained original JSON snapshot; reload the editor only after saving it. This
+snapshot is memory-only. Further replacement and Lua generation are blocked
+until reload to avoid overwriting the last recovery copy.
+
+Slow file reads are rejected when the workspace or script name has changed in the
+meantime. A newer import or a confirmed clear supersedes older pending reads.
+Successful replacement starts a fresh undo history. Editable JSON drafts may be
+loaded without a valid greeting, but validated Lua copy/download require exactly
+one enabled top-level greeting and successful graph validation.
+
+Regeneration preserves the selected help/output tab and shows a diagnostic after
+root deletion. Copy reports success only after clipboard acceptance; the fallback
+also checks the browser result. Download resources are released on browser errors.
+
+Run `npm run test:coverage:runtime` for per-file 100% lines/branches on the corrected
+scope and `npm run test:browser` for real Chromium regression. The latter checks
+failed/cancelled imports, commit-time rollback, usable undo, successful import,
+disabled-root rejection, root deletion and retained help context. Its pinned
+Blockly CDN request is fulfilled from the local dependency with networking off;
+this is not certification of the still-unfinished offline distribution.
+
+Durable editing checkpoints, complete opaque conversion reporting, all imported
+field/schema semantics and full application-wide legacy coverage remain open.

@@ -1,171 +1,191 @@
-// ui.js — UI actions: import/export/copy/download/tabs/clear/examples
-// All functions receive workspace + Blockly + generateLua as parameters
-
-import { highlight }              from './highlight.js';
+/** @fileoverview Editor actions; failed validation never reports successful export. */
+import { highlight } from './highlight.js';
 import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
-import { examples }               from './examples/index.js';
+import { examples } from './examples/index.js';
 import { localizeWorkspaceState, t } from './i18n.js';
+import { getFailedRecovery, replaceWorkspace, WORKSPACE_LIMITS } from './workspaceImport.js';
 
-// ── Tabs ──────────────────────────────────────────────────────────────────────
+const pendingImports = new WeakMap();
+const element = id => document.getElementById(id);
+const scriptName = () => element('scriptName').value || 'my-npc';
+const status = message => { element('statusBar').textContent = message; };
+const errorStatus = error => status(t('✗ Error: {message}', { message: String(error.message) }));
 
-/** Activate one of the right-panel tabs. */
+/** Activate a tab only at the user's request, never during regeneration. */
 export function showTab(id) {
-  document.querySelectorAll('.tab').forEach((t, i) => {
-    t.classList.toggle('active', ['lua', 'help'][i] === id);
+  document.querySelectorAll('.tab').forEach((tab, i) => {
+    tab.classList.toggle('active', ['lua', 'help'][i] === id);
   });
-  document.querySelectorAll('.tab-content').forEach(c => {
-    c.classList.toggle('active', c.id === 'tab-' + id);
+  document.querySelectorAll('.tab-content').forEach(tab => {
+    tab.classList.toggle('active', tab.id === 'tab-' + id);
   });
 }
 
-// ── Generate & display ────────────────────────────────────────────────────────
-
-/** Run Lua generation and render highlighted output/status. */
+/** Render generated Lua or a blocking diagnostic; return success explicitly. */
 export function generateAndShow(generateLua) {
-  const name = document.getElementById('scriptName').value || 'my-npc';
   try {
-    const lua = generateLua(name);
-    document.getElementById('luaOutput').innerHTML = highlight(lua);
-    showTab('lua');
-    const nodeCount = window._npcState?.nodes?.length ?? 0;
-    const hookCount = window._npcState?.hooks?.size   ?? 0;
-    document.getElementById('statusBar').textContent =
-      t('✓ Generated — {nodes} nodes, {hooks} hooks, {lines} lines', {
-        nodes: nodeCount,
-        hooks: hookCount,
-        lines: lua.split('\n').length,
-      });
-  } catch (e) {
-    document.getElementById('luaOutput').textContent = t('-- ERROR: {message}', { message: e.message });
-    document.getElementById('statusBar').textContent = t('✗ Error: {message}', { message: e.message });
+    const lua = generateLua(scriptName());
+    element('luaOutput').innerHTML = highlight(lua);
+    status(t('✓ Generated — {nodes} nodes, {hooks} hooks, {lines} lines', {
+      nodes: window._npcState?.nodes?.length ?? 0,
+      hooks: window._npcState?.hooks?.size ?? 0,
+      lines: lua.split('\n').length,
+    }));
+    return true;
+  } catch (error) {
+    element('luaOutput').textContent = t('-- ERROR: {message}', { message: error.message });
+    errorStatus(error);
+    return false;
   }
 }
 
-// ── Copy ──────────────────────────────────────────────────────────────────────
-
-/** Copy the current generated Lua script to the clipboard. */
-export function copyLua(generateLua) {
-  const name = document.getElementById('scriptName').value || 'my-npc';
-  const lua  = generateLua(name);
-  navigator.clipboard.writeText(lua).then(() => {
-    const badge = document.getElementById('copyBadge');
+/** Copy validated Lua; unavailable/denied clipboard uses a checked fallback. */
+export async function copyLua(generateLua) {
+  try {
+    const lua = generateLua(scriptName());
+    let fallback = false;
+    try {
+      await navigator.clipboard.writeText(lua);
+    } catch {
+      fallback = true;
+      const field = document.createElement('textarea');
+      field.value = lua;
+      document.body.appendChild(field);
+      try {
+        field.select();
+        if (!document.execCommand('copy')) throw new Error('CLIPBOARD_FAILED: Copy was refused.');
+      } finally {
+        field.remove();
+      }
+    }
+    const badge = element('copyBadge');
     badge.style.display = 'block';
     setTimeout(() => { badge.style.display = 'none'; }, 2000);
-    document.getElementById('statusBar').textContent = t('✓ Lua copied to clipboard');
-  }).catch(() => {
-    const el = document.createElement('textarea');
-    el.value = lua;
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand('copy');
-    document.body.removeChild(el);
-    document.getElementById('statusBar').textContent = t('✓ Lua copied (fallback)');
-  });
+    status(t(fallback ? '✓ Lua copied (fallback)' : '✓ Lua copied to clipboard'));
+    return true;
+  } catch (error) {
+    errorStatus(error);
+    return false;
+  }
 }
 
-// ── Download ──────────────────────────────────────────────────────────────────
+/** Release temporary download resources even if browser activation fails. */
+function download(contents, name, type) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  try {
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = name;
+    anchor.click();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
-/** Download the current generated Lua script as a .lua file. */
+/** Download Lua only after successful compilation. */
 export function downloadLua(generateLua) {
-  const name = document.getElementById('scriptName').value || 'my-npc';
-  const lua  = generateLua(name);
-  const blob = new Blob([lua], { type: 'text/plain' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href = url; a.download = name + '.lua'; a.click();
-  URL.revokeObjectURL(url);
+  try {
+    const name = scriptName();
+    download(generateLua(name), name + '.lua', 'text/plain');
+    return true;
+  } catch (error) {
+    errorStatus(error);
+    return false;
+  }
 }
 
-// ── Export workspace ──────────────────────────────────────────────────────────
-
-/** Export the Blockly workspace as editable JSON. */
+/** Export editable JSON, including emergency recovery after a failed rollback. */
 export function exportWorkspace(Blockly, workspace) {
-  const state = Blockly.serialization.workspaces.save(workspace);
-  const name  = (document.getElementById('scriptName').value || 'my-npc') + '.workspace.json';
-  const blob  = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-  const url   = URL.createObjectURL(blob);
-  const a     = document.createElement('a');
-  a.href = url; a.download = name; a.click();
-  URL.revokeObjectURL(url);
-  document.getElementById('statusBar').textContent = t('✓ Workspace exported as {name}', { name });
+  try {
+    const state = getFailedRecovery(workspace) ?? Blockly.serialization.workspaces.save(workspace);
+    const name = scriptName() + '.workspace.json';
+    download(JSON.stringify(state, null, 2), name, 'application/json');
+    status(t('✓ Workspace exported as {name}', { name }));
+    return true;
+  } catch (error) {
+    errorStatus(error);
+    return false;
+  }
 }
-
-// ── Import workspace / Lua ────────────────────────────────────────────────────
 
 /** Open the hidden Import file input. */
 export function triggerImportInput() {
-  document.getElementById('fileInput').click();
+  element('fileInput').click();
 }
 
-/** Import a .json Blockly workspace or .lua script file. */
+/** Ask before replacing an existing project, including when loading examples. */
+function confirmReplacement() {
+  return confirm(t('Replace the current workspace? Export it first to keep a copy.'));
+}
+
+/**
+ * Read bounded JSON/Lua without executing Lua, then stage Blockly loading.
+ * Slow/obsolete reads cannot overwrite later edits or newer imports.
+ * @returns {void} FileReader callbacks report the eventual result.
+ */
 export function onFileLoad(event, Blockly, workspace, generateLua) {
   const file = event.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-
-  if (file.name.endsWith('.lua')) {
-    reader.onload = (e) => {
-      const lua      = e.target.result;
-      const baseName = file.name.replace(/\.lua$/, '');
-      if (baseName) document.getElementById('scriptName').value = baseName;
+  const token = Symbol('import');
+  pendingImports.set(workspace, token);
+  const current = () => pendingImports.get(workspace) === token;
+  try {
+    if (file.size > WORKSPACE_LIMITS.bytes) throw new Error('IMPORT_LIMIT: Input exceeds 2 MiB.');
+    if (!/\.(lua|json)$/i.test(file.name)) throw new Error('IMPORT_TYPE: Select a Lua or JSON file.');
+    const before = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
+    const oldName = element('scriptName').value;
+    const reader = new FileReader();
+    reader.onerror = reader.onabort = () => {
+      if (current()) errorStatus(new Error('IMPORT_READ_FAILED: File could not be read.'));
+    };
+    reader.onload = () => {
+      if (!current()) return;
       try {
-        const state = parseLuaToBlocklyState(lua);
-        workspace.clear();
-        Blockly.serialization.workspaces.load(state, workspace);
-        workspace.scrollCenter();
-        generateAndShow(generateLua);
-        document.getElementById('statusBar').textContent = t('✓ Lua imported: {name}', { name: file.name });
-      } catch (parseErr) {
-        document.getElementById('luaOutput').innerHTML = highlight(lua);
-        showTab('lua');
-        document.getElementById('statusBar').textContent = t('⚠ Parse warning: {message} — showing Lua source', { message: parseErr.message });
+        if (before !== JSON.stringify(Blockly.serialization.workspaces.save(workspace)) || oldName !== element('scriptName').value) {
+          throw new Error('IMPORT_STALE: The workspace changed while reading. Import again.');
+        }
+        const source = reader.result;
+        if (typeof source !== 'string' || new TextEncoder().encode(source).length > WORKSPACE_LIMITS.bytes) {
+          throw new Error('IMPORT_LIMIT: Invalid or oversized text.');
+        }
+        const isLua = /\.lua$/i.test(file.name);
+        const state = isLua ? parseLuaToBlocklyState(source) : JSON.parse(source);
+        if (!replaceWorkspace(Blockly, workspace, state, confirmReplacement)) return;
+        element('scriptName').value = file.name.replace(/(?:\.workspace)?\.(?:json|lua)$/i, '') || oldName;
+        if (generateAndShow(generateLua)) {
+          status(t(isLua ? '✓ Lua imported: {name}' : '✓ Workspace imported: {name}', { name: file.name }));
+        }
+      } catch (error) {
+        errorStatus(error);
       }
     };
     reader.readAsText(file);
+  } catch (error) {
+    errorStatus(error);
+  } finally {
     event.target.value = '';
-    return;
   }
-
-  reader.onload = (e) => {
-    try {
-      const state = JSON.parse(e.target.result);
-      workspace.clear();
-      Blockly.serialization.workspaces.load(state, workspace);
-      workspace.scrollCenter();
-      generateAndShow(generateLua);
-      const baseName = file.name.replace(/\.workspace\.json$/, '').replace(/\.json$/, '');
-      if (baseName) document.getElementById('scriptName').value = baseName;
-      document.getElementById('statusBar').textContent = t('✓ Workspace imported: {name}', { name: file.name });
-    } catch (err) {
-      document.getElementById('statusBar').textContent = t('✗ Import error: {message}', { message: err.message });
-      alert(t('Failed to import workspace:\n{message}', { message: err.message }));
-    }
-  };
-  reader.readAsText(file);
-  event.target.value = '';
 }
 
-// ── Clear ─────────────────────────────────────────────────────────────────────
-
-/** Clear all blocks after user confirmation. */
+/** Cancellation leaves blocks, output, status and pending reads untouched. */
 export function clearWorkspace(workspace) {
-  if (confirm(t('Clear all blocks?'))) workspace.clear();
-  document.getElementById('luaOutput').textContent = t('-- Workspace cleared.');
-  document.getElementById('statusBar').textContent = t('Workspace cleared.');
+  if (!confirm(t('Clear all blocks?'))) return false;
+  pendingImports.delete(workspace);
+  workspace.clear();
+  element('luaOutput').textContent = t('-- Workspace cleared.');
+  status(t('Workspace cleared.'));
+  return true;
 }
 
-// ── Load example ──────────────────────────────────────────────────────────────
-
-/** Load a built-in example workspace by name. */
+/** Stage examples just like imported projects; never silently choose another. */
 export function loadExample(name, Blockly, workspace, generateLua) {
-  workspace.clear();
-  const state = examples[name] || examples['merchant'];
   try {
-    Blockly.serialization.workspaces.load(localizeWorkspaceState(state), workspace);
-  } catch (e) {
-    document.getElementById('statusBar').textContent = t('Could not load example: {message}', { message: e.message });
-    return;
+    if (!Object.hasOwn(examples, name)) throw new Error('UNKNOWN_EXAMPLE: ' + name);
+    if (!replaceWorkspace(Blockly, workspace, localizeWorkspaceState(examples[name]), confirmReplacement)) return false;
+    pendingImports.delete(workspace);
+    return generateAndShow(generateLua);
+  } catch (error) {
+    errorStatus(error);
+    return false;
   }
-  workspace.scrollCenter();
-  generateAndShow(generateLua);
 }

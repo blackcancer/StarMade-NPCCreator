@@ -2,9 +2,8 @@
 // Blockly is loaded from CDN as window.Blockly
 
 import { registerAllBlocks }                          from './blocks/index.js';
-import { resetState, _state }                         from './generator/state.js';
-import { emitLua }                                    from './generator/emitter.js';
-import { getMissingConnectedVariables }               from './varSync.js';
+import { _state }                                    from './generator/state.js';
+import { generateWorkspaceLua }                       from './compileWorkspace.js';
 import { syncVariableDisplays,
          updateVariableReferenceWarnings }             from './varSync.js';
 import { showTab, generateAndShow, copyLua, downloadLua,
@@ -12,16 +11,8 @@ import { showTab, generateAndShow, copyLua, downloadLua,
          clearWorkspace, loadExample }                from './ui.js';
 import { initHelpPanel }                              from './help.js';
 import { createToolboxElement }                       from './toolbox.js';
-import { applyStaticI18n, installBlocklyI18n, t,
+import { applyStaticI18n, installBlocklyI18n,
          wireLocaleSelector }                         from './i18n.js';
-
-// ── Inline the core generator functions from the monolith ─────────────────────
-// (processGreeting, processActionBlock, buildConditionExpression are in core.js)
-import {
-  processGreeting,
-  processActionBlock,
-  buildConditionExpression,
-} from './generator/core.js';
 
 // ── Globals ───────────────────────────────────────────────────────────────────
 
@@ -59,78 +50,11 @@ const workspace = Blockly.inject('blocklyDiv', {
 
 // ── Core generate function ────────────────────────────────────────────────────
 
-/**
- * Generate Lua from the current Blockly workspace.
- *
- * @param {string} scriptName Script name used in the Lua header.
- * @returns {string} Generated Lua or a user-facing error string.
- */
+/** Compile the current workspace and publish counts only after success. */
 function generateLua(scriptName) {
-  resetState();
-
-  const allBlocks = workspace.getAllBlocks(false);
-
-  // Validate variable references
-  const missingVars = getMissingConnectedVariables(allBlocks);
-  if (missingVars.length > 0)
-    throw new Error(t('Undefined variable references: {vars}. Add matching Variable block(s).', { vars: missingVars.join(', ') }));
-
-  // Collect standalone lua vars + sqlite tables
-  for (const b of allBlocks) {
-    if (b.type === 'npc_lua_var') {
-      const name = String(b.getFieldValue('NAME') || '').trim();
-      if (!name) continue;
-      _state.luaVars.push({
-        name,
-        mode:  b.getFieldValue('MODE')  || 'raw',
-        value: b.getFieldValue('VALUE') || '',
-      });
-    }
-    if (b.type === 'npc_sqlite_table') {
-      _state.dbTables.set(b.getFieldValue('TABLE'), { cols: b.getFieldValue('COLS') });
-    }
-  }
-
-  // Detect DB subsystems
-  const uses = (...types) => allBlocks.some(b => types.includes(b.type));
-
-  if (uses('npc_memory_set','npc_memory_increment','npc_cond_memory_number','npc_cond_memory_text',
-           'npc_cond_memory_exists','npc_quest_start','npc_quest_set_step','npc_quest_complete',
-           'npc_quest_fail','npc_quest_offer','npc_quest_offer_advanced','npc_quest_require_status',
-           'npc_quest_require_step','npc_cond_quest_status','npc_cond_quest_step'))
-    { _state.usesHsqlMemory = true; _state.usesQuestTable = true; }
-
-  if (uses('npc_rep_add','npc_rep_set','npc_cond_rep','npc_check_rep','npc_get_rep','npc_rep_reset'))
-    _state.usesReputation = true;
-
-  if (uses('npc_cooldown_set','npc_cooldown_clear','npc_cond_cooldown','npc_check_cooldown','npc_get_cooldown_remaining'))
-    _state.usesCooldowns = true;
-
-  if (uses('npc_stock_init','npc_stock_sell','npc_stock_add','npc_stock_reset','npc_get_stock','npc_check_stock','npc_cond_stock'))
-    _state.usesShopStock = true;
-
-  if (uses('npc_world_set','npc_world_get','npc_get_world','npc_check_world','npc_cond_world'))
-    _state.usesWorldState = true;
-
-  if (uses('npc_flag_set','npc_check_flag_db','npc_cond_flag_db'))
-    _state.usesHsqlMemory = true;
-
-  // Find greeting and process (supports both npc_greeting and npc_cond_greeting)
-  const greetings = allBlocks.filter(b =>
-    b.type === 'npc_greeting' || b.type === 'npc_cond_greeting'
-  );
-  if (greetings.length === 0)
-    return t('-- ERROR: Add a "💬 Greeting" or "🔀 Conditional Greeting" block to start your dialog.');
-
-  // Both processGreeting and processCondGreeting are dispatched via processActionBlock
-  if (greetings[0].type === 'npc_cond_greeting') {
-    processActionBlock(greetings[0], null);
-  } else {
-    processGreeting(greetings[0]);
-  }
-
+  const lua = generateWorkspaceLua(workspace, scriptName);
   window._npcState = _state;
-  return emitLua(scriptName);
+  return lua;
 }
 
 // ── Expose to HTML onclick attributes ────────────────────────────────────────
@@ -149,19 +73,18 @@ window.loadExample    = (n) => loadExample(n, Blockly, workspace, generateLua);
 workspace.addChangeListener(() => {
   syncVariableDisplays(workspace);
   updateVariableReferenceWarnings(workspace);
-  if (workspace.getAllBlocks(false).some(b => b.type === 'npc_greeting' || b.type === 'npc_cond_greeting')) {
-    generateAndShow(generateLua);
-  }
+  generateAndShow(generateLua);
 });
+
+document.getElementById('scriptName').addEventListener('input', () => generateAndShow(generateLua));
 
 // ── Load example on startup ───────────────────────────────────────────────────
 
 window.addEventListener('load', () => {
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    try {
+    // Do not overwrite work created while the initial layout was pending.
+    if (workspace.getAllBlocks(false).length === 0) {
       loadExample('welcome_kiosk', Blockly, workspace, generateLua);
-    } catch (e) {
-      setTimeout(() => loadExample('welcome_kiosk', Blockly, workspace, generateLua), 500);
     }
   }));
 });
