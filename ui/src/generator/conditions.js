@@ -10,6 +10,7 @@
  */
 
 import { getOptionalVarName, luaStringLiteral } from './helpers.js';
+import { _state } from './state.js';
 
 // =============================================================================
 // CONDITION EXPRESSION DISPATCH
@@ -23,6 +24,7 @@ import { getOptionalVarName, luaStringLiteral } from './helpers.js';
  */
 export function buildConditionExpression(block) {
   if (!block) return 'false';
+  _state.visitedBlocks.add(block);
   switch (block.type) {
     case 'npc_cond_player_value': {
       const valueType = block.getFieldValue('VALUE_TYPE');
@@ -65,12 +67,12 @@ export function buildConditionExpression(block) {
       const op    = block.getFieldValue('OP') || '==';
       const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE') || '1';
       const def   = getOptionalVarName(block, 'DEFAULT_VAR') || block.getFieldValue('DEFAULT') || '0';
-      return `(_dbGetPlayerValue("${table}", "${col}", dialogObject:getOwnName(), ${def}) ${op} ${value})`;
+      return `(_dbGetPlayerValue("${table}", "${col}", _playerKey(dialogObject), ${def}) ${op} ${value})`;
     }
     case 'npc_cond_sqlite_exists': {
       const table  = String(block.getFieldValue('TABLE') || 'quest_state').replace(/"/g, '\\"');
       const expect = block.getFieldValue('EXPECT') === 'false' ? 'false' : 'true';
-      return `(_dbHasPlayerRow("${table}", dialogObject:getOwnName()) == ${expect})`;
+      return `(_dbHasPlayerRow("${table}", _playerKey(dialogObject)) == ${expect})`;
     }
     case 'npc_cond_sqlite_number': {
       const table = String(block.getFieldValue('TABLE') || 'quest_state').replace(/"/g, '\\"');
@@ -78,7 +80,7 @@ export function buildConditionExpression(block) {
       const op    = block.getFieldValue('OP') || '==';
       const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE') || 0;
       const def   = getOptionalVarName(block, 'DEFAULT_VAR') || block.getFieldValue('DEFAULT') || 0;
-      return `(_dbGetPlayerNumber("${table}", "${col}", dialogObject:getOwnName(), ${def}) ${op} ${value})`;
+      return `(_dbGetPlayerNumber("${table}", "${col}", _playerKey(dialogObject), ${def}) ${op} ${value})`;
     }
     case 'npc_cond_sqlite_text': {
       const table = String(block.getFieldValue('TABLE') || 'quest_state').replace(/"/g, '\\"');
@@ -88,14 +90,14 @@ export function buildConditionExpression(block) {
       const defVar   = getOptionalVarName(block, 'DEFAULT_VAR');
       const value = valueVar || luaStringLiteral(block.getFieldValue('VALUE') || 'done');
       const def   = defVar || luaStringLiteral(block.getFieldValue('DEFAULT') || '');
-      return `(_dbGetPlayerText("${table}", "${col}", dialogObject:getOwnName(), ${def}) ${op} ${value})`;
+      return `(_dbGetPlayerText("${table}", "${col}", _playerKey(dialogObject), ${def}) ${op} ${value})`;
     }
     case 'npc_cond_memory_number': {
       const key   = String(block.getFieldValue('KEY') || 'quest_step').replace(/"/g, '\\"');
       const op    = block.getFieldValue('OP') || '==';
       const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE') || 0;
       const def   = getOptionalVarName(block, 'DEFAULT_VAR') || block.getFieldValue('DEFAULT') || 0;
-      return `(_memGetNumber(dialogObject:getOwnName(), "${key}", ${def}) ${op} ${value})`;
+      return `(_memGetNumber(_playerKey(dialogObject), "${key}", ${def}) ${op} ${value})`;
     }
     case 'npc_cond_memory_text': {
       const key   = String(block.getFieldValue('KEY') || 'quest_state').replace(/"/g, '\\"');
@@ -104,35 +106,35 @@ export function buildConditionExpression(block) {
       const defVar   = getOptionalVarName(block, 'DEFAULT_VAR');
       const value = valueVar || luaStringLiteral(block.getFieldValue('VALUE') || 'done');
       const def   = defVar || luaStringLiteral(block.getFieldValue('DEFAULT') || '');
-      return `(_memGetText(dialogObject:getOwnName(), "${key}", ${def}) ${op} ${value})`;
+      return `(_memGetText(_playerKey(dialogObject), "${key}", ${def}) ${op} ${value})`;
     }
     case 'npc_cond_memory_exists': {
       const key    = String(block.getFieldValue('KEY') || 'quest_state').replace(/"/g, '\\"');
       const expect = block.getFieldValue('EXPECT') === 'false' ? 'false' : 'true';
-      return `(_memHas(dialogObject:getOwnName(), "${key}") == ${expect})`;
+      return `(_memHas(_playerKey(dialogObject), "${key}") == ${expect})`;
     }
     case 'npc_cond_quest_status': {
       const questId = String(block.getFieldValue('QUEST_ID') || 'intro_delivery').replace(/"/g, '\\"');
       const status  = block.getFieldValue('STATUS') ?? 'active';
-      return `(_questStatus(dialogObject:getOwnName(), ${luaStringLiteral(questId)}) == ${luaStringLiteral(status || 'none')})`;
+      return `(_questStatus(_playerKey(dialogObject), ${luaStringLiteral(questId)}) == ${luaStringLiteral(status || 'none')})`;
     }
     case 'npc_cond_quest_step': {
       const questId = String(block.getFieldValue('QUEST_ID') || 'intro_delivery').replace(/"/g, '\\"');
       const op      = block.getFieldValue('OP') || '==';
       const step    = block.getFieldValue('STEP') || 0;
-      return `(_questStep(dialogObject:getOwnName(), ${luaStringLiteral(questId)}) ${op} ${step})`;
+      return `(_questStep(_playerKey(dialogObject), ${luaStringLiteral(questId)}) ${op} ${step})`;
     }
     case 'npc_cond_rep': {
       const npcId = String(block.getFieldValue('NPC_ID') || 'trading_guild').replace(/"/g, '\\"');
       const op    = block.getFieldValue('OP') || '>=';
       const value = block.getFieldValue('VALUE') || 0;
-      return `(_repGet(dialogObject:getOwnName(), "${npcId}") ${op} ${value})`;
+      return `(_repGet(_playerKey(dialogObject), "${npcId}") ${op} ${value})`;
     }
     case 'npc_cond_cooldown': {
       const actionId = String(block.getFieldValue('ACTION_ID') || 'daily_delivery').replace(/"/g, '\\"');
       const state    = block.getFieldValue('STATE') || 'active';
-      if (state === 'active') return `(_cooldownActive(dialogObject:getOwnName(), "${actionId}") == true)`;
-      return `(_cooldownActive(dialogObject:getOwnName(), "${actionId}") == false)`;
+      if (state === 'active') return `(_cooldownActive(_playerKey(dialogObject), "${actionId}") == true)`;
+      return `(_cooldownActive(_playerKey(dialogObject), "${actionId}") == false)`;
     }
     case 'npc_cond_stock': {
       const shopId   = String(block.getFieldValue('SHOP_ID') || 'guild_shop').replace(/"/g, '\\"');
@@ -144,7 +146,7 @@ export function buildConditionExpression(block) {
     case 'npc_cond_flag_db': {
       const flagName = String(block.getFieldValue('FLAG_NAME') || 'first_visit').replace(/"/g, '\\"');
       const value    = block.getFieldValue('VALUE') || 'true';
-      return `(_flagGet(dialogObject:getOwnName(), "${flagName}") == ${value})`;
+      return `(_flagGet(_playerKey(dialogObject), "${flagName}") == ${value})`;
     }
     case 'npc_cond_world': {
       const key   = String(block.getFieldValue('KEY') || 'guild_event_active').replace(/"/g, '\\"');

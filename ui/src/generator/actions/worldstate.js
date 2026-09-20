@@ -39,7 +39,7 @@ export function genWorldStateAction(block, ctx) {
       const success  = block.getFieldValue('SUCCESS') || 'Flag updated.';
       const hookFn   = `flagSetHook_${sanitizeIdentPart(flagName)}_${value ? 't' : 'f'}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `_flagSet(player, ${luaStringLiteral(flagName)}, ${value})`,
         `return 0`,
       ]);
@@ -90,7 +90,7 @@ export function genWorldStateAction(block, ctx) {
       const value    = block.getFieldValue('VALUE') || 'true';
       const hookFn   = `checkFlagDbHook_${sanitizeIdentPart(flagName)}_${value}`;
       return makeBranchAction(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `if _flagGet(player, ${luaStringLiteral(flagName)}) == ${value} then return 0 end`,
         `return -1`,
       ], block, 'Checking flag...');

@@ -23,6 +23,7 @@ public final class GeneratedLuaTextFixture {
   private void verify(String path) throws Exception {
     Globals lua = JsePlatform.standardGlobals();
     lua.set("native", CoerceJavaToLua.coerce(NativeHookFixture.fixtureAiForProbe(false)));
+    lua.set("nativeOther", CoerceJavaToLua.coerce(NativeHookFixture.fixtureAiForProbe(false)));
     LuaValue cases = lua.load(new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8), "generated-text.lua").call();
     Assert.assertTrue("header content must never execute", lua.get("injected").isnil());
     Assert.assertTrue("the generated text corpus must not be empty", cases.length() > 0);

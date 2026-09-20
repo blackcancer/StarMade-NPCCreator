@@ -82,14 +82,14 @@ function gen(rootBlock, isCond = false) {
   resetState();
   if (isCond) processCondGreeting(rootBlock);
   else processGreeting(rootBlock);
-  return emitLua('test');
+  return emitLua('test', { projectId: 'fixture', moduleId: 'main' });
 }
 
 /** Generate Lua from action wrapped in greeting → choice. */
 function genAction(action, scriptName = 'test') {
   resetState();
   processGreeting(inChoice(action));
-  return emitLua(scriptName);
+  return emitLua(scriptName, { projectId: 'fixture', moduleId: 'main' });
 }
 
 /** Round-trip: generate then parse, return first action block. */
@@ -210,7 +210,7 @@ describe('Generator → npc_delayed_followup', () => {
   function draft(block) {
     resetState();
     const variable = processActionBlock(block, 'root');
-    assert.throws(() => emitLua('unqualified'), /UNQUALIFIED_DELAYED_FOLLOWUP/,
+    assert.throws(() => emitLua('unqualified', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_DELAYED_FOLLOWUP/,
       'unqualified delayed lifecycle must not become a hook_null export');
     return _state.nodes.find(node => node.varName === variable);
   }
@@ -445,7 +445,7 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
     resetState();
     _state.luaVars.push({ name: 'priceLaser', mode: 'number', value: '100000' });
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test');
+    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /priceLaser = 100000/, 'number variable must be emitted as numeric literal');
     // Must appear before create()
     const varPos    = lua.indexOf('priceLaser = 100000');
@@ -457,7 +457,7 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
     resetState();
     _state.luaVars.push({ name: 'npcTitle', mode: 'text', value: 'Commander' });
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test');
+    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /npcTitle = "Commander"/, 'text variable must be emitted as string literal');
   });
 
@@ -465,7 +465,7 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
     resetState();
     _state.luaVars.push({ name: 'myRef', mode: 'raw', value: 'someGlobal.value' });
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test');
+    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /myRef = someGlobal\.value/, 'raw variable must be emitted verbatim');
   });
 
@@ -483,7 +483,7 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
     _state.luaVars.push({ name: 'varB', mode: 'number', value: '2' });
     _state.luaVars.push({ name: 'varC', mode: 'number', value: '3' });
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test');
+    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     const posA = lua.indexOf('varA = 1');
     const posB = lua.indexOf('varB = 2');
     const posC = lua.indexOf('varC = 3');
@@ -669,14 +669,14 @@ describe('emitLua — script name in header', () => {
   it('script name appears in Lua header comment', () => {
     resetState();
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('My Trading NPC');
+    const lua = emitLua('My Trading NPC', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /NPC Dialog Script: My Trading NPC/, 'script name must appear in header');
   });
 
   it('header is always the first comment block', () => {
     resetState();
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua  = emitLua('Test Script');
+    const lua  = emitLua('Test Script', { projectId: 'fixture', moduleId: 'main' });
     const lines = lua.split('\n').filter(l => l.trim());
     assert.equal(lines[0], '--[[', 'Lua must start with --[[');
     assert.match(lines[1], /NPC Dialog Script/, 'second line must be the header');
@@ -685,7 +685,7 @@ describe('emitLua — script name in header', () => {
   it('special characters in script name do not break the header', () => {
     resetState();
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('NPC "Guild Master" — v1.0');
+    const lua = emitLua('NPC "Guild Master" — v1.0', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /NPC "Guild Master"/, 'special chars must appear literally in comment');
   });
 });
@@ -798,9 +798,9 @@ describe('Generator → npc_sqlite_table DDL', () => {
     resetState();
     _state.dbTables.set('my_custom', { cols: 'player VARCHAR(255) NOT NULL PRIMARY KEY, score INTEGER NOT NULL DEFAULT 0' });
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test');
-    assert.match(lua, /my_custom/, 'custom table name must appear in Lua');
-    assert.match(lua, /score INTEGER/, 'custom column definition must appear');
+    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    assert.match(lua, /\\"MY_CUSTOM\\"/, 'quoted custom table name must appear in Lua');
+    assert.match(lua, /\\"SCORE\\" INTEGER/, 'quoted custom column definition must appear');
     assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS/, 'DDL must use CREATE CACHED TABLE IF NOT EXISTS');
   });
 
@@ -809,16 +809,16 @@ describe('Generator → npc_sqlite_table DDL', () => {
     _state.dbTables.set('tbl_a', { cols: 'id VARCHAR(255) PRIMARY KEY' });
     _state.dbTables.set('tbl_b', { cols: 'val INTEGER' });
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test');
-    assert.match(lua, /tbl_a/, 'first custom table must appear');
-    assert.match(lua, /tbl_b/, 'second custom table must appear');
+    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    assert.match(lua, /\\"TBL_A\\"/, 'first custom table must appear');
+    assert.match(lua, /\\"TBL_B\\"/, 'second custom table must appear');
   });
 
   it('custom table triggers _dbGet / _dbExec helper emission', () => {
     resetState();
     _state.dbTables.set('my_tbl', { cols: 'player VARCHAR(255) PRIMARY KEY' });
     processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test');
+    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /function _dbGet/, '_dbGet helper must be emitted');
     assert.match(lua, /function _dbExec/, '_dbExec helper must be emitted');
   });

@@ -21,6 +21,8 @@ import { Hooks } from '../../src/core/Hook.js';
 import { ITEM_METHODS, META_TYPES } from '../../src/core/NativeItemHook.js';
 import type { PositionMethod } from '../../src/core/PositionHook.js';
 import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
+import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemScript } from './persistence-corpus.js';
+import { qualifyLegacyMigration } from './migration-corpus.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'starmade-hooks-native-'));
@@ -389,6 +391,70 @@ describe('Generated hooks: installed-JAR qualification', function () {
     scripts.set('blockly-roundtrip', importedScript(scripts.get('blockly')!));
   });
   after(() => { rmSync(scratch, { recursive: true, force: true }); });
+
+  for (const file of [false, true]) {
+    it('executes generated HSQLDB schemas, typed values and atomic helpers in ' + (file ? 'isolated files' : 'memory'), () => {
+      const name = 'jdbc-' + (file ? 'file' : 'memory');
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, persistenceScript(file));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  it('qualifies offline legacy migration backup, dry-run, quarantine and interruption recovery', function () {
+    this.timeout(360000);
+    qualifyLegacyMigration(reports);
+  });
+  for (const mutate of [false, true]) {
+    it('qualifies required-only HSQLDB subsystem combinations; mutation=' + mutate, () => {
+      const name = 'jdbc-subsystems-' + mutate;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, subsystemScript(mutate));
+      javaCase(name, [path], mutate ? 1 : 0, mutate ? /unexpected subsystem table/ : /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/,
+        'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  it('isolates generated HSQLDB projects/modules/worlds and preserves versioned progress across disk reopen', () => {
+    const path = join(reports, 'jdbc-scopes.lua');
+    writeFileSync(path, persistenceScopeScript());
+    javaCase('jdbc-scopes', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('closes all acquired JDBC resources after every injected failure, preserving primary and cleanup errors', () => {
+    const path = join(reports, 'jdbc-faults.lua');
+    writeFileSync(path, jdbcFaultScript());
+    javaCase('jdbc-faults', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const [name, original, replacement] of [
+    ['module', 'return _moduleId .. ":" .. key', 'return key'],
+    ['project', '"NPC_P_" .. _projectId:upper()', '"NPC_P_SHARED"'],
+  ]) {
+    it('rejects the HSQLDB scope regression mutant: ' + name, () => {
+      const source = persistenceScopeScript();
+      assert.ok(source.includes(original));
+      const path = join(reports, 'jdbc-scope-mutant-' + name + '.lua');
+      writeFileSync(path, source.replaceAll(original, replacement));
+      javaCase('jdbc-scope-mutant-' + name, [path], 1, /LuaError/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [name, original, replacement] of [
+    ['false-default', 'if value == nil then return fallback end', 'if not value then return fallback end'],
+    ['nil-binding', 'for i = 1, count do', 'for i in ipairs(args) do'],
+    ['stock-predicate', 'AND quantity>=?', 'AND ? IS NOT NULL'],
+    ['shared-player-key', 'return key\nend', 'return "ENTITY_PLAYERSTATE_shared"\nend'],
+    ['legacy-ownership', '_dbGet("SELECT COUNT(*) FROM PUBLIC." .. _dbIdentifier(name)) > 0 then', '_dbGet("SELECT COUNT(*) FROM PUBLIC." .. _dbIdentifier(name)) < 0 then'],
+  ]) {
+    it('rejects the persistence regression mutant: ' + name, () => {
+      const path = join(reports, 'jdbc-mutant-' + name + '.lua');
+      const source = persistenceScript(false);
+      assert.ok(source.includes(original));
+      writeFileSync(path, source.replace(original, replacement));
+      javaCase('jdbc-mutant-' + name, [path], 1, /LuaError/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  it('rejects a mutant that leaks the JDBC result set on failure', () => {
+    const path = join(reports, 'jdbc-mutant-leak.lua');
+    writeFileSync(path, jdbcFaultScript().replace('resources[#resources + 1] = rs', '-- result intentionally leaked'));
+    javaCase('jdbc-mutant-leak', [path], 1, /cleanup order for next/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
 
   for (const name of ['typescript', 'blockly', 'typescript-roundtrip', 'blockly-roundtrip']) {
     it(name + ': preserves the real graph, independent reactions and bound arguments', () => {

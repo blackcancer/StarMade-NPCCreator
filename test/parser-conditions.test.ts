@@ -46,6 +46,8 @@ describe('Condition import preserves the executable predicate', () => {
       assert.deepEqual(action.inputs.COND.block, { type, fields });
       assert.equal(action.inputs.THEN.block.fields.TEXT, 'Accepted');
       assert.equal(action.inputs.ELSE.block.fields.TEXT, 'Rejected');
+      const current = importedCondition(expression.replaceAll('dialogObject:getOwnName()', '_playerKey(dialogObject)'));
+      assert.deepEqual(current.inputs.COND.block, { type, fields });
     });
   }
 

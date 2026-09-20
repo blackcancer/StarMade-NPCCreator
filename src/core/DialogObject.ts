@@ -35,7 +35,7 @@ export interface DialogObject {
   /** Name of the NPC's current owner / commander. */
   getConverationPartnerOwnerName(): string;
 
-  /** Name of the player character initiating the conversation. */
+  /** Conversation partner / NPC name, never a player identity key. */
   getOwnName(): string;
 
   /** Lua script name used to load this NPC's dialog. */

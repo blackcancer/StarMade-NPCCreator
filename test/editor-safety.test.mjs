@@ -4,6 +4,7 @@ import Blockly from "blockly";
 import { JSDOM } from "jsdom";
 import { registerAllBlocks } from "../ui/src/blocks/index.js";
 import { generateWorkspaceLua } from "../ui/src/compileWorkspace.js";
+import { parseLuaToBlocklyState } from "../ui/src/parser/lua-to-blocks.js";
 import { _state } from "../ui/src/generator/state.js";
 import { getFailedRecovery, replaceWorkspace, validateWorkspaceState, WORKSPACE_LIMITS } from "../ui/src/workspaceImport.js";
 import * as ui from "../ui/src/ui.js";
@@ -24,6 +25,17 @@ describe("Editor safety with Blockly 10.4.3", () => {
   let confirmations;
   const el = (id) => dom.window.document.getElementById(id);
   const compile = (name) => generateWorkspaceLua(workspace, name);
+  function connectAction(root, action) {
+    const choice = workspace.newBlock("npc_choice");
+    choice.getInput("ACTIONS").connection.connect(action.previousConnection);
+    let tail = root.getInputTargetBlock("CHOICES");
+    if (!tail) root.getInput("CHOICES").connection.connect(choice.previousConnection);
+    else {
+      while (tail.getNextBlock()) tail = tail.getNextBlock();
+      tail.nextConnection.connect(choice.previousConnection);
+    }
+    return choice;
+  }
   function patch(object, key, value) {
     const descriptor = Object.getOwnPropertyDescriptor(object, key);
     Object.defineProperty(object, key, { configurable: true, writable: true, value });
@@ -114,7 +126,8 @@ describe("Editor safety with Blockly 10.4.3", () => {
     }
   });
   it("collects declarations, subsystems and missing variables from real blocks", () => {
-    workspace.newBlock("npc_greeting");
+    const root = workspace.newBlock("npc_greeting");
+    root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
     const variable = workspace.newBlock("npc_lua_var");
     variable.setFieldValue("price", "NAME");
     variable.setFieldValue("7", "VALUE");
@@ -125,8 +138,11 @@ describe("Editor safety with Blockly 10.4.3", () => {
     buy.getInput("PRICE_VAR").connection.connect(ref.outputConnection);
     assert.throws(() => compile("missing"), /Undefined variable references: missing/);
     ref.setFieldValue("price", "NAME");
-    const types = ["npc_sqlite_table", "npc_memory_set", "npc_rep_set", "npc_cooldown_set", "npc_stock_init", "npc_world_set", "npc_flag_set"];
-    for (const type of types) workspace.newBlock(type);
+    const types = ["npc_sqlite_table", "npc_memory_set", "npc_quest_start", "npc_rep_set", "npc_cooldown_set", "npc_stock_init", "npc_world_set", "npc_flag_set"];
+    for (const type of types) {
+      const block = workspace.newBlock(type);
+      if (type !== "npc_sqlite_table") connectAction(root, block);
+    }
     compile("subsystems");
     assert.equal(_state.dbTables.size, 1);
     for (const key of ["usesHsqlMemory", "usesQuestTable", "usesReputation", "usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(_state[key], true);
@@ -142,6 +158,110 @@ describe("Editor safety with Blockly 10.4.3", () => {
     patch(variable, "getFieldValue", () => null);
     compile("missing-name");
     assert.equal(_state.luaVars.length, 0);
+  });
+  it("keeps quest and generic memory table dependencies independent", () => {
+    const root = workspace.newBlock("npc_greeting");
+    root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
+    const memory = workspace.newBlock("npc_memory_set");
+    const choice = connectAction(root, memory);
+    const memoryLua = compile("memory-only");
+    assert.equal(_state.usesHsqlMemory, true);
+    assert.equal(_state.usesQuestTable, false);
+    assert.doesNotMatch(memoryLua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_QUESTS\\"/);
+    memory.dispose();
+    choice.getInput("ACTIONS").connection.connect(workspace.newBlock("npc_quest_start").previousConnection);
+    const questLua = compile("quest-only");
+    assert.equal(_state.usesQuestTable, true);
+    assert.equal(_state.usesHsqlMemory, false);
+    assert.doesNotMatch(questLua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_MEMORY\\"/);
+  });
+  it("exposes explicit persistent scopes on both greeting types and keeps dialog blocks constructible", () => {
+    for (const type of ["npc_greeting", "npc_cond_greeting", "npc_say", "npc_say_menu", "npc_choice", "npc_goback", "npc_say_value", "npc_confirm"]) {
+      const block = workspace.newBlock(type);
+      assert.ok(block.getTooltip()); assert.ok(block.previousConnection);
+      if (type === "npc_greeting" || type === "npc_cond_greeting") {
+        assert.equal(block.getFieldValue("PROJECT_ID"), ""); assert.equal(block.getFieldValue("MODULE_ID"), "");
+      }
+      block.dispose();
+    }
+    const root = workspace.newBlock("npc_greeting");
+    connectAction(root, workspace.newBlock("npc_memory_set"));
+    assert.throws(() => compile("not-a-storage-id"), /INVALID_PERSISTENCE_SCOPE/);
+    root.setFieldValue("campaign", "PROJECT_ID"); root.setFieldValue("chapter", "MODULE_ID");
+    const lua = compile("renamable-file");
+    assert.match(lua, /NPCC_PERSISTENCE_SCOPE_V1 campaign chapter/);
+    const state = parseLuaToBlocklyState(lua);
+    assert.equal(state.blocks.blocks[0].fields.PROJECT_ID, "campaign");
+    assert.equal(state.blocks.blocks[0].fields.MODULE_ID, "chapter");
+  });
+  it("activates only consumed, enabled persistence blocks and explicit declarations", () => {
+    const root = workspace.newBlock("npc_greeting");
+    const actions = ["npc_memory_set", "npc_quest_start", "npc_rep_set", "npc_cooldown_set", "npc_stock_init", "npc_world_set", "npc_flag_set", "npc_quest_reward"];
+    for (const type of actions) workspace.newBlock(type);
+    workspace.newBlock("npc_cond_quest_status");
+    assert.doesNotMatch(compile("floating-drafts"), /jdbc:hsqldb|CREATE CACHED TABLE/);
+    const nestedRoot = workspace.newBlock("npc_greeting");
+    nestedRoot.setEnabled(false);
+    connectAction(nestedRoot, workspace.newBlock("npc_memory_set"));
+    const reward = workspace.newBlock("npc_quest_reward");
+    reward.setFieldValue("guild", "NPC_ID"); reward.setFieldValue("2", "REP_DELTA"); reward.setFieldValue("paid", "FLAG_NAME");
+    const disabledChoice = connectAction(root, reward);
+    disabledChoice.setEnabled(false);
+    const quest = workspace.newBlock("npc_quest_start");
+    connectAction(root, quest); quest.setEnabled(false);
+    const table = workspace.newBlock("npc_sqlite_table"); table.setEnabled(false);
+    const variable = workspace.newBlock("npc_lua_var"); variable.setEnabled(false);
+    assert.doesNotMatch(compile("disabled-drafts"), /jdbc:hsqldb|CREATE CACHED TABLE|-- User variables/);
+    root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
+    disabledChoice.setEnabled(true);
+    const lua = compile("reward-dependencies");
+    assert.equal(_state.usesReputation, true); assert.equal(_state.usesHsqlMemory, true);
+    for (const key of ["usesQuestTable", "usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(_state[key], false);
+    assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_REPUTATION\\"/);
+    assert.doesNotMatch(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_QUESTS\\"/);
+    reward.setFieldValue("0", "REP_DELTA"); reward.setFieldValue("", "FLAG_NAME");
+    assert.doesNotMatch(compile("reward-without-storage"), /jdbc:hsqldb/);
+    reward.setFieldValue("", "NPC_ID"); reward.setFieldValue("2", "REP_DELTA");
+    assert.doesNotMatch(compile("reward-without-reputation-id"), /jdbc:hsqldb/);
+    table.setEnabled(true);
+    assert.match(compile("explicit-table"), /CREATE CACHED TABLE IF NOT EXISTS \\"MY_TABLE\\"/);
+    assert.equal(_state.usesQuestTable, false);
+  });
+  it("uses nested conditions, rejects disabled expressions and ignores unconsumed successors", () => {
+    const root = workspace.newBlock("npc_greeting");
+    root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
+    const branch = workspace.newBlock("npc_if_condition"); connectAction(root, branch);
+    const and = workspace.newBlock("npc_cond_and"); branch.getInput("COND").connection.connect(and.outputConnection);
+    const quest = workspace.newBlock("npc_cond_quest_status"); and.getInput("A").connection.connect(quest.outputConnection);
+    const memory = workspace.newBlock("npc_cond_memory_exists"); and.getInput("B").connection.connect(memory.outputConnection);
+    compile("nested-conditions");
+    assert.equal(_state.usesQuestTable, true); assert.equal(_state.usesHsqlMemory, true);
+    quest.setEnabled(false);
+    assert.throws(() => compile("disabled-expression"), /DISABLED_CONDITION/);
+    branch.setEnabled(false);
+    assert.doesNotMatch(compile("disabled-condition-parent"), /jdbc:hsqldb/);
+    const memoryAction = workspace.newBlock("npc_memory_set"); connectAction(root, memoryAction);
+    memoryAction.nextConnection.connect(workspace.newBlock("npc_stock_init").previousConnection);
+    // Legacy memory actions do not dispatch a successor; it is not a stock consumer.
+    assert.doesNotMatch(compile("unconsumed-next"), /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_SHOP_STOCK\\"/);
+    assert.equal(_state.usesShopStock, false); assert.equal(_state.usesHsqlMemory, true);
+  });
+  it("requires enabled custom HSQLDB declarations for active readers and writers", () => {
+    const root = workspace.newBlock("npc_greeting");
+    root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
+    const write = workspace.newBlock("npc_sqlite_set"); connectAction(root, write);
+    assert.throws(() => compile("undeclared-table"), /UNDECLARED_PERSISTENCE_TABLE.*quest_state/);
+    const table = workspace.newBlock("npc_sqlite_table"); table.setFieldValue("QUEST_STATE", "TABLE");
+    assert.match(compile("declared-table"), /CREATE CACHED TABLE IF NOT EXISTS \\"QUEST_STATE\\"/);
+    table.setEnabled(false);
+    assert.throws(() => compile("disabled-table"), /UNDECLARED_PERSISTENCE_TABLE/);
+    write.setEnabled(false);
+    assert.doesNotMatch(compile("disabled-writer"), /jdbc:hsqldb/);
+    const branch = workspace.newBlock("npc_if_condition"); connectAction(root, branch);
+    const read = workspace.newBlock("npc_cond_sqlite_exists"); branch.getInput("COND").connection.connect(read.outputConnection);
+    assert.throws(() => compile("undeclared-reader"), /UNDECLARED_PERSISTENCE_TABLE/);
+    table.setEnabled(true);
+    assert.match(compile("declared-reader"), /_dbHasPlayerRow/);
   });
   it("keeps help selected, renders errors and never copies or downloads invalid Lua", async () => {
     assert.equal(ui.generateAndShow(compile), false);

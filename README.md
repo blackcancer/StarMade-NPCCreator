@@ -22,6 +22,22 @@ Native hiring and block gifts are free: nonzero prices on those operations are
 explicitly rejected pending qualified payment semantics. Their game effects are
 not certified by the stubbed native routing tests.
 
+Quest storage in the visual editor remains **HSQLDB**, using StarMade's installed
+`lib/hsqldb.jar`; it is not being migrated to SQLite. The legacy TypeScript
+`SqliteState` class is a separate SQLite provider, despite earlier documentation
+incorrectly describing it as HSQLDB. Its SQLite driver is not bundled here.
+The HSQLDB correction qualifies generated schemas, typed JDBC values, resource
+cleanup, native player keys, explicit project/module isolation and conditional
+stock updates. Set stable **Persistent project ID** and **module ID** fields on
+the greeting before exporting persistent dialogs; script/NPC display names are
+not storage IDs. Existing unclassified tables stop initialization and remain
+untouched. Only dispatched, enabled storage operations and explicit enabled
+table declarations activate persistence; detached and disabled drafts do not.
+A separate [offline quarantine tool](docs/GUIDE.md#offline-legacy-quarantine-and-recovery)
+provides dry-run fingerprints, native backups and a resumable migration journal.
+It never infers player/project ownership. Explicit legacy-data reconciliation and
+reward replay safety still prevent persistence from being release-ready.
+
 Before new feature work begins, complete corrective acceptance, choose the
 appropriate release version, update the changelog/documentation/README, and push
 the versioned corrective release to `main` as `InitSysRev-Agent`. Do not push an
@@ -141,7 +157,7 @@ starmade-npccreator/
 │   │   ├── Hook.ts             Hook definitions + built-in factory
 │   │   └── ScriptDefinition.ts Script container
 │   ├── db/
-│   │   └── SqliteState.ts      HSQLDB/SQLite persistent state helpers
+│   │   └── SqliteState.ts      Separate legacy SQLite provider (unqualified)
 │   └── emitter/
 │       └── LuaEmitter.ts       Lua code generator
 │

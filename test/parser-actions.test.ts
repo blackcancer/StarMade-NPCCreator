@@ -234,6 +234,9 @@ describe('Import action argument fidelity', () => {
   });
 
   it('checks both stock reset statements and their complete positional bindings', () => {
+    for (const [item, quantity] of [['9007199254740992', '1'], ['1', '9007199254740992']]) {
+      assert.throws(() => importAction(`_stockSet("shop", ${item}, ${quantity})`, { name: 'stockResetHook_fixture' }), /stock reset numbers/);
+    }
     const insert = '"INSERT INTO npc_shop_stock(shop_id,item_type,quantity) VALUES(?,?,?)", "shop", 12, 10';
     const update = '"UPDATE npc_shop_stock SET quantity=? WHERE shop_id=? AND item_type=?", 10, "shop", 12';
     const reset = (first: string, second: string) => importAction(`_dbExec(${first})\n_dbExec(${second})\nreturn 0`, { name: 'stockResetHook_fixture' });
@@ -265,6 +268,11 @@ describe('Import action argument fidelity', () => {
     assert.throws(() => importAction('_stockTake("shop", 12, 4); if ps:getCredits() < 1.5 then return -1 end', { name: 'stockSellHook_fixture' }), /stock price/);
   });
 
+  it('imports legacy cooldown deletion without losing escaped action IDs', () => {
+    const action = importAction(String.raw`_dbExec("DELETE FROM npc_cooldowns WHERE player=? AND action_id=?", player, "daily\"special")`, { name: 'legacyDeletion' });
+    assert.equal(action.type, 'npc_cooldown_clear');
+    assert.equal(action.fields.ACTION_ID, 'daily"special');
+  });
   it('retains absent reaction paths instead of creating synthetic dialog nodes', () => {
     const action = importAction('if _questStatus(player, "q") == "complete" then return 0 end\nreturn -1', { reactions: false });
     assert.equal(action.type, 'npc_quest_require_status');

@@ -38,7 +38,7 @@ export function genCooldownAction(block, ctx) {
       const actionId = block.getFieldValue('ACTION_ID');
       const durMs    = Number(block.getFieldValue('DURATION_SEC') || 86400) * 1000;
       const hookFn   = 'cooldownSetHook_' + sanitizeIdentPart(actionId);
-      registerHook(hookFn, ['local player = dialogObject:getOwnName()', '_cooldownSet(player, ' + luaStringLiteral(actionId) + ', ' + durMs + ')', 'return 0']);
+      registerHook(hookFn, ['local player = _playerKey(dialogObject)', '_cooldownSet(player, ' + luaStringLiteral(actionId) + ', ' + durMs + ')', 'return 0']);
       const waitVn = makeNode('Starting cooldown...');
       const n = getNode(waitVn); n.hook = hookFn;
       const nextBlock = block.getNextBlock();
@@ -55,7 +55,7 @@ export function genCooldownAction(block, ctx) {
         ? `not _cooldownActive(player, ${luaStringLiteral(actionId)})`
         : `_cooldownActive(player, ${luaStringLiteral(actionId)})`;
       return makeBranchAction(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `if ${cond} then return 0 end`,
         `return -1`,
       ], block, 'Checking cooldown...');
@@ -66,7 +66,7 @@ export function genCooldownAction(block, ctx) {
       const text     = block.getFieldValue('TEXT') || 'Come back in %s seconds.';
       const hookFn   = `getCooldownHook_${sanitizeIdentPart(actionId)}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `local rem = math.ceil(_cooldownRemaining(player, ${luaStringLiteral(actionId)}) / 1000)`,
         `return 0`,
       ]);
@@ -81,8 +81,8 @@ export function genCooldownAction(block, ctx) {
       const success  = block.getFieldValue('SUCCESS') || 'Cooldown cleared.';
       const hookFn   = `cooldownClearHook_${sanitizeIdentPart(actionId)}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
-        `_dbExec("DELETE FROM npc_cooldowns WHERE player=? AND action_id=?", player, ${luaStringLiteral(actionId)})`,
+        `local player = _playerKey(dialogObject)`,
+        `_cooldownClear(player, ${luaStringLiteral(actionId)})`,
         `return 0`,
       ]);
       const waitVn    = makeNode('Clearing cooldown...');

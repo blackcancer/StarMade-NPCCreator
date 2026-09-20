@@ -38,7 +38,7 @@ export function genReputationAction(block, ctx) {
       const npcId  = block.getFieldValue('NPC_ID');
       const delta  = Number(block.getFieldValue('DELTA') || 10);
       const hookFn = 'repAddHook_' + sanitizeIdentPart(npcId) + '_' + (delta < 0 ? 'n' + Math.abs(delta) : delta);
-      registerHook(hookFn, ['local player = dialogObject:getOwnName()', '_repAdd(player, ' + luaStringLiteral(npcId) + ', ' + delta + ')', 'return 0']);
+      registerHook(hookFn, ['local player = _playerKey(dialogObject)', '_repAdd(player, ' + luaStringLiteral(npcId) + ', ' + delta + ')', 'return 0']);
       const waitVn = makeNode('Updating reputation...');
       const n = getNode(waitVn); n.hook = hookFn;
       const nextBlock = block.getNextBlock();
@@ -52,7 +52,7 @@ export function genReputationAction(block, ctx) {
       const npcId  = block.getFieldValue('NPC_ID');
       const value  = Number(block.getFieldValue('VALUE') || 0);
       const hookFn = 'repSetHook_' + sanitizeIdentPart(npcId) + '_' + value;
-      registerHook(hookFn, ['local player = dialogObject:getOwnName()', '_repSet(player, ' + luaStringLiteral(npcId) + ', ' + value + ')', 'return 0']);
+      registerHook(hookFn, ['local player = _playerKey(dialogObject)', '_repSet(player, ' + luaStringLiteral(npcId) + ', ' + value + ')', 'return 0']);
       const waitVn = makeNode('Setting reputation...');
       const n = getNode(waitVn); n.hook = hookFn;
       const nextBlock = block.getNextBlock();
@@ -67,7 +67,7 @@ export function genReputationAction(block, ctx) {
       const value  = Number(block.getFieldValue('VALUE') || 0);
       const hookFn = `checkRepHook_${sanitizeIdentPart(npcId)}_${String(op).replace(/\W/g,'_')}_${value}`;
       return makeBranchAction(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `if _repGet(player, ${luaStringLiteral(npcId)}) ${op} ${value} then return 0 end`,
         `return -1`,
       ], block, 'Checking reputation...');
@@ -78,7 +78,7 @@ export function genReputationAction(block, ctx) {
       const text   = block.getFieldValue('TEXT') || 'Your reputation: %s';
       const hookFn = `getRepHook_${sanitizeIdentPart(npcId)}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `local val = _repGet(player, ${luaStringLiteral(npcId)})`,
         `return 0`,
       ]);
@@ -93,7 +93,7 @@ export function genReputationAction(block, ctx) {
       const success = block.getFieldValue('SUCCESS') || 'Reputation reset.';
       const hookFn  = `repResetHook_${sanitizeIdentPart(npcId)}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `_repSet(player, ${luaStringLiteral(npcId)}, 0)`,
         `return 0`,
       ]);

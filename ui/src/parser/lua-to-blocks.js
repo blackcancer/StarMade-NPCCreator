@@ -6,6 +6,7 @@ import { resultGuardBody, RESULT_GUARD_PREFIX } from '../../../src/emitter/HookR
 import { blockGrantField } from '../../../src/core/BlockGrantHook.ts';
 import { createMetaItemHook, itemNumberField } from '../../../src/core/NativeItemHook.ts';
 import { decodeStringExpression, extractDialogText, readCallArguments } from './lua-text.js';
+import { validatePersistenceScope } from '../../../src/db/PersistenceScope.ts';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -317,6 +318,15 @@ function parseLuaToBlocklyState(lua) {
     type: 'npc_greeting', x: 30, y: 40 + (globalVars.length * 88) + (globalVars.length ? 40 : 0),
     fields: { TEXT: rootNode.text, MS: rootNode.ms }
   };
+  const scopes = [...beforeCreate.matchAll(/^-- NPCC_PERSISTENCE_SCOPE_V1 ([^\r\n]*)$/gm)];
+  if (scopes.length > 1) throw new Error('AMBIGUOUS_PERSISTENCE_SCOPE');
+  if (scopes.length === 1) {
+    const [projectId, moduleId, extra] = scopes[0][1].split(' ');
+    if (extra !== undefined) throw new Error('INVALID_PERSISTENCE_SCOPE');
+    const scope = validatePersistenceScope({ projectId, moduleId });
+    greetingBlock.fields.PROJECT_ID = scope.projectId;
+    greetingBlock.fields.MODULE_ID = scope.moduleId;
+  }
 
   const rootChoices = choiceMap[rootVar] || [];
   if (rootChoices.length > 0) {
@@ -470,7 +480,7 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
     };
   }
 
-  m = expr.match(/^_dbGetPlayerValue\("([^"]+)",\s*"([^"]+)",\s*dialogObject:getOwnName\(\),\s*(.+?)\)\s*(>=|<=|==|~=|>|<)\s*(.+)$/);
+  m = expr.match(/^_dbGetPlayerValue\("([^"]+)",\s*"([^"]+)",\s*(?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*(.+?)\)\s*(>=|<=|==|~=|>|<)\s*(.+)$/);
   if (m) {
     return {
       type: 'npc_cond_sqlite_value',
@@ -484,7 +494,7 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
     };
   }
 
-  m = expr.match(/^_dbGetPlayerNumber\("([^"]+)",\s*"([^"]+)",\s*dialogObject:getOwnName\(\),\s*(-?\d+(?:\.\d+)?)\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
+  m = expr.match(/^_dbGetPlayerNumber\("([^"]+)",\s*"([^"]+)",\s*(?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*(-?\d+(?:\.\d+)?)\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
   if (m) {
     return {
       type: 'npc_cond_sqlite_number',
@@ -498,7 +508,7 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
     };
   }
 
-  m = expr.match(/^_dbGetPlayerText\("([^"]+)",\s*"([^"]+)",\s*dialogObject:getOwnName\(\),\s*"([^"]*)"\)\s*(==|~=)\s*"([^"]*)"$/);
+  m = expr.match(/^_dbGetPlayerText\("([^"]+)",\s*"([^"]+)",\s*(?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]*)"\)\s*(==|~=)\s*"([^"]*)"$/);
   if (m) {
     return {
       type: 'npc_cond_sqlite_text',
@@ -512,7 +522,7 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
     };
   }
 
-  m = expr.match(/^_dbHasPlayerRow\("([^"]+)",\s*dialogObject:getOwnName\(\)\)\s*==\s*(true|false)$/);
+  m = expr.match(/^_dbHasPlayerRow\("([^"]+)",\s*(?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\))\)\s*==\s*(true|false)$/);
   if (m) {
     return {
       type: 'npc_cond_sqlite_exists',
@@ -524,15 +534,15 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
   }
 
   // Quest-specific legacy keys must be recognized before generic memory keys.
-  m = expr.match(/^_questStatus\(dialogObject:getOwnName\(\),\s*"([^"]+)"\)\s*==\s*"([^"]*)"$/) ||
-       expr.match(/^_memGetText\(dialogObject:getOwnName\(\),\s*"quest:([^":]+):status",\s*""\)\s*==\s*"([^"]*)"$/);
+  m = expr.match(/^_questStatus\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)"\)\s*==\s*"([^"]*)"$/) ||
+       expr.match(/^_memGetText\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"quest:([^":]+):status",\s*""\)\s*==\s*"([^"]*)"$/);
   if (m) return { type: 'npc_cond_quest_status', fields: { QUEST_ID: m[1], STATUS: m[2] } };
 
-  m = expr.match(/^_questStep\(dialogObject:getOwnName\(\),\s*"([^"]+)"\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/) ||
-       expr.match(/^_memGetNumber\(dialogObject:getOwnName\(\),\s*"quest:([^":]+):step",\s*0\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
+  m = expr.match(/^_questStep\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)"\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/) ||
+       expr.match(/^_memGetNumber\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"quest:([^":]+):step",\s*0\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
   if (m) return { type: 'npc_cond_quest_step', fields: { QUEST_ID: m[1], OP: m[2], STEP: Number(m[3]) } };
 
-  m = expr.match(/^_memGetNumber\(dialogObject:getOwnName\(\),\s*"([^"]+)",\s*(-?\d+(?:\.\d+)?)\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
+  m = expr.match(/^_memGetNumber\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)",\s*(-?\d+(?:\.\d+)?)\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
   if (m) {
     return {
       type: 'npc_cond_memory_number',
@@ -545,7 +555,7 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
     };
   }
 
-  m = expr.match(/^_memGetText\(dialogObject:getOwnName\(\),\s*"([^"]+)",\s*"([^"]*)"\)\s*(==|~=)\s*"([^"]*)"$/);
+  m = expr.match(/^_memGetText\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)",\s*"([^"]*)"\)\s*(==|~=)\s*"([^"]*)"$/);
   if (m) {
     return {
       type: 'npc_cond_memory_text',
@@ -558,7 +568,7 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
     };
   }
 
-  m = expr.match(/^_memHas\(dialogObject:getOwnName\(\),\s*"([^"]+)"\)\s*==\s*(true|false)$/);
+  m = expr.match(/^_memHas\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)"\)\s*==\s*(true|false)$/);
   if (m) {
     return {
       type: 'npc_cond_memory_exists',
@@ -1109,11 +1119,11 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const durSec = Number(coolSetM[2]) / 1000;
     return enrichSerializedBlock({ type: 'npc_cooldown_set', fields: { ACTION_ID: coolSetM[1], DURATION_SEC: durSec } }, reactionMeta);
   }
-  const coolClearM = body.match(/DELETE FROM npc_cooldowns WHERE player=\?.*action_id=\?.*?\)/);
+  const coolClearM = body.match(/_cooldownClear\(player,\s*"((?:[^"\\]|\\.)*)"\)/)
+    || body.match(/_dbExec\("DELETE FROM npc_cooldowns WHERE player=\? AND action_id=\?",\s*player,\s*"((?:[^"\\]|\\.)*)"\)/);
   if (coolClearM || /cooldownClearHook_/.test(funcName)) {
-    const idM = body.match(/_dbExec\("DELETE FROM npc_cooldowns WHERE player=\? AND action_id=\?",\s*player,\s*"((?:[^"\\]|\\.)*)"\)/);
-    if (!idM) throw new Error('Unsupported imported cooldown deletion');
-    const actionId = decodeLuaStringContent(idM[1]);
+    if (!coolClearM) throw new Error('Unsupported imported cooldown deletion');
+    const actionId = decodeLuaStringContent(coolClearM[1]);
     return enrichSerializedBlock({ type: 'npc_cooldown_clear', fields: { ACTION_ID: actionId, SUCCESS: reactionText(reactionMeta, 0, 'Cooldown cleared.') } }, reactionMeta);
   }
   const coolRemM = body.match(/_cooldownRemaining\(player,\s*"([^"]+)"/);
@@ -1143,6 +1153,12 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     return enrichSerializedBlock({ type: 'npc_stock_add', fields: { SHOP_ID: decodeLuaStringContent(stockAddM[1]), ITEM_TYPE: Number(stockAddM[2]), QTY: Number(stockAddM[3]), SUCCESS: reactionText(reactionMeta, 0, 'Stock restocked.') } }, reactionMeta);
   }
   if (/stockResetHook_/.test(funcName)) {
+    const set = body.match(/_stockSet\("((?:[^"\\]|\\.)*)",\s*(\d+),\s*(\d+)\)/);
+    if (set) {
+      const item = Number(set[2]), quantity = Number(set[3]);
+      if (!Number.isSafeInteger(item) || !Number.isSafeInteger(quantity)) throw new Error('Invalid imported stock reset numbers');
+      return enrichSerializedBlock({ type: 'npc_stock_reset', fields: { SHOP_ID: decodeLuaStringContent(set[1]), ITEM_TYPE: item, QTY: quantity, SUCCESS: reactionText(reactionMeta, 0, 'Stock reset.') } }, reactionMeta);
+    }
     const calls = Array.from(body.matchAll(/\b_dbExec\s*\(/g), match => readCallArguments(body.slice(match.index + match[0].length - 1)));
     if (calls.length !== 2 || calls.some(args => args.length !== 4)) throw new Error('Unsupported imported stock reset calls');
     const [insert, update] = calls;

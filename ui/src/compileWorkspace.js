@@ -5,6 +5,7 @@ import { processActionBlock } from './generator/core.js';
 import { getMissingConnectedVariables } from './varSync.js';
 import { t } from './i18n.js';
 import { getFailedRecovery } from './workspaceImport.js';
+import { sqlIdentifier } from '../../src/db/SqlSchema.ts';
 
 /**
  * Compile a Blockly workspace; invalid graphs throw, never return success text.
@@ -30,13 +31,14 @@ export function generateWorkspaceLua(workspace, scriptName) {
       : 'MISSING_ROOT: Add an enabled top-level greeting.');
   }
 
-  // Validate variable references
-  const missingVars = getMissingConnectedVariables(allBlocks);
+  const enabledBlocks = allBlocks.filter(b => b.isEnabled() && !b.getInheritedDisabled());
+  // Disabled declarations must not satisfy active variable references.
+  const missingVars = getMissingConnectedVariables(enabledBlocks);
   if (missingVars.length > 0)
     throw new Error(t('Undefined variable references: {vars}. Add matching Variable block(s).', { vars: missingVars.join(', ') }));
 
-  // Collect standalone lua vars + sqlite tables
-  for (const b of allBlocks) {
+  // Enabled standalone declarations are explicit requests, even without consumers.
+  for (const b of enabledBlocks) {
     if (b.type === 'npc_lua_var') {
       const name = String(b.getFieldValue('NAME') || '').trim();
       if (!name) continue;
@@ -51,30 +53,45 @@ export function generateWorkspaceLua(workspace, scriptName) {
     }
   }
 
-  // Detect DB subsystems
-  const uses = (...types) => allBlocks.some(b => types.includes(b.type));
-
-  if (uses('npc_memory_set','npc_memory_increment','npc_cond_memory_number','npc_cond_memory_text',
-           'npc_cond_memory_exists','npc_quest_start','npc_quest_set_step','npc_quest_complete',
-           'npc_quest_fail','npc_quest_offer','npc_quest_offer_advanced','npc_quest_require_status',
-           'npc_quest_require_step','npc_cond_quest_status','npc_cond_quest_step'))
-    { _state.usesHsqlMemory = true; _state.usesQuestTable = true; }
-
-  if (uses('npc_rep_add','npc_rep_set','npc_cond_rep','npc_check_rep','npc_get_rep','npc_rep_reset'))
-    _state.usesReputation = true;
-
-  if (uses('npc_cooldown_set','npc_cooldown_clear','npc_cond_cooldown','npc_check_cooldown','npc_get_cooldown_remaining'))
-    _state.usesCooldowns = true;
-
-  if (uses('npc_stock_init','npc_stock_sell','npc_stock_add','npc_stock_reset','npc_get_stock','npc_check_stock','npc_cond_stock'))
-    _state.usesShopStock = true;
-
-  if (uses('npc_world_set','npc_world_get','npc_get_world','npc_check_world','npc_cond_world'))
-    _state.usesWorldState = true;
-
-  if (uses('npc_flag_set','npc_check_flag_db','npc_cond_flag_db'))
-    _state.usesHsqlMemory = true;
-
   processActionBlock(activeRoots[0], null);
-  return emitLua(scriptName);
+
+  // Use actual dispatch: detached blocks and unsupported successor connections
+  // are drafts, not runtime dependencies. Blockly inherited disabling also
+  // excludes conditions/actions nested under disabled choices or parents.
+  const visited = allBlocks.filter(b => _state.visitedBlocks.has(b) && !b.getInheritedDisabled());
+  if (visited.some(b => !b.isEnabled() && b.outputConnection)) {
+    throw new Error('DISABLED_CONDITION: Enable or disconnect a condition used by an active action.');
+  }
+  const usedBlocks = visited.filter(b => b.isEnabled());
+  const declaredTables = new Set([..._state.dbTables.keys()].map(sqlIdentifier));
+  for (const b of usedBlocks) {
+    if (['npc_sqlite_get','npc_sqlite_set','npc_sqlite_increment','npc_cond_sqlite_value',
+      'npc_cond_sqlite_exists','npc_cond_sqlite_number','npc_cond_sqlite_text'].includes(b.type) &&
+      !declaredTables.has(sqlIdentifier(b.getFieldValue('TABLE')))) {
+      throw new Error('UNDECLARED_PERSISTENCE_TABLE: Add an enabled table declaration for ' + b.getFieldValue('TABLE'));
+    }
+  }
+  const uses = (...types) => usedBlocks.some(b => types.includes(b.type));
+  const rewards = usedBlocks.filter(b => b.type === 'npc_quest_reward');
+
+  _state.usesHsqlMemory = uses('npc_memory_set','npc_memory_increment','npc_cond_memory_number','npc_cond_memory_text',
+    'npc_cond_memory_exists','npc_flag_set','npc_check_flag_db','npc_cond_flag_db') ||
+    rewards.some(b => !!b.getFieldValue('FLAG_NAME'));
+
+  _state.usesQuestTable = uses('npc_quest_start','npc_quest_set_step','npc_quest_complete',
+           'npc_quest_fail','npc_quest_offer','npc_quest_offer_advanced','npc_quest_require_status',
+           'npc_quest_require_step','npc_cond_quest_status','npc_cond_quest_step');
+
+  _state.usesReputation = uses('npc_rep_add','npc_rep_set','npc_cond_rep','npc_check_rep','npc_get_rep','npc_rep_reset') ||
+    rewards.some(b => !!b.getFieldValue('NPC_ID') && Number(b.getFieldValue('REP_DELTA') || 0) !== 0);
+
+  _state.usesCooldowns = uses('npc_cooldown_set','npc_cooldown_clear','npc_cond_cooldown','npc_check_cooldown','npc_get_cooldown_remaining');
+
+  _state.usesShopStock = uses('npc_stock_init','npc_stock_sell','npc_stock_add','npc_stock_reset','npc_get_stock','npc_check_stock','npc_cond_stock');
+
+  _state.usesWorldState = uses('npc_world_set','npc_world_get','npc_get_world','npc_check_world','npc_cond_world');
+  return emitLua(scriptName, {
+    projectId: activeRoots[0].getFieldValue('PROJECT_ID'),
+    moduleId: activeRoots[0].getFieldValue('MODULE_ID'),
+  });
 }

@@ -78,7 +78,7 @@ function inChoice(action, label = 'Test') {
 function gen(greeting) {
   resetState();
   processGreeting(greeting);
-  return emitLua('test');
+  return emitLua('test', { projectId: 'fixture', moduleId: 'main' });
 }
 
 /**
@@ -140,11 +140,11 @@ function assertLuaContains(action, pattern, msg) {
  */
 function unqualifiedDraftFixture(action) {
   resetState(); processGreeting(inChoice(action));
-  assert.throws(() => emitLua('unsupported-live-value'), /HOOK_WITHOUT_REACTIONS/);
+  assert.throws(() => emitLua('unsupported-live-value', { projectId: 'fixture', moduleId: 'main' }), /HOOK_WITHOUT_REACTIONS/);
   const node = _state.nodes.find(node => node.hook);
   assert.deepEqual(node.reactions, []);
   node.reactions.push({ code: 0, target: makeNode('TEST-ONLY terminal') });
-  return emitLua('parser-fixture-not-a-live-value-qualification');
+  return emitLua('parser-fixture-not-a-live-value-qualification', { projectId: 'fixture', moduleId: 'main' });
 }
 
 function assertUnqualifiedDraftContains(action, pattern, msg) {
@@ -289,7 +289,7 @@ describe('Generator → Sequence blocks', () => {
     const condBlock = b('npc_cond_custom', { EXPR: 'true' });
     assert.throws(() => gen(inChoice(b('npc_wait_until', { WAIT: 'Waiting...' }, { COND: condBlock }))), /UNQUALIFIED_POLLING/);
     _state.nodes.find(node => node._unqualifiedPolling).disabled = true;
-    assert.throws(() => emitLua('disabled-wait'), /UNQUALIFIED_POLLING/);
+    assert.throws(() => emitLua('disabled-wait', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_POLLING/);
   });
 });
 
@@ -639,9 +639,9 @@ describe('Generator → Cooldown blocks', () => {
       'npc_get_cooldown_remaining', { ACTION_ID: 'daily' });
   });
 
-  it('npc_cooldown_clear emits DELETE FROM npc_cooldowns', () => {
+  it('npc_cooldown_clear delegates deletion through the scoped helper', () => {
     assertLuaContains(b('npc_cooldown_clear', { ACTION_ID: 'daily', SUCCESS: 'Done.' }),
-      /DELETE FROM npc_cooldowns/, 'should emit DELETE query');
+      /_cooldownClear\(player, "daily"\)/, 'should call the scoped delete helper');
   });
 
   it('npc_cooldown_clear round-trips', () => {
@@ -699,9 +699,9 @@ describe('Generator → Stock blocks', () => {
       'npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12 });
   });
 
-  it('npc_stock_reset emits UPDATE npc_shop_stock', () => {
+  it('npc_stock_reset delegates to a single-statement stock helper', () => {
     assertLuaContains(b('npc_stock_reset', { SHOP_ID: 'shop1', ITEM_TYPE: 12, QTY: 10, SUCCESS: 'Done.' }),
-      /npc_shop_stock/, 'should reference npc_shop_stock table');
+      /_stockSet\("shop1", 12, 10\)/, 'should call the atomic reset helper');
   });
 
   it('npc_stock_reset round-trips', () => {
@@ -977,7 +977,7 @@ describe('Generator → Lua structural integrity', () => {
   it('all HSQLDB subsystems emit table creation when needed', () => {
     const questBlock = b('npc_quest_start', { QUEST_ID: 'q1', STEP: 1 });
     const lua = gen(inChoice(questBlock));
-    assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS npc_quests/, 'quest table must be created');
+    assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_QUESTS\\"/, 'quest table must be created');
     assert.match(lua, /function _questSet/, 'quest helpers must be emitted');
   });
 

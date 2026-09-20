@@ -256,6 +256,7 @@ function processActions(block, inputName, parentVarName) {
  */
 function processActionBlock(block, parentVarName) {
   if (!block) return null;
+  _state.visitedBlocks.add(block);
   const blockComment  = (typeof block.getCommentText === 'function' ? block.getCommentText() : null) || null;
   // Block is disabled if either the block itself is disabled OR it lives inside
   // a disabled choice subtree (_subtreeDisabled flag set by processChoices).

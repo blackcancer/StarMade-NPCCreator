@@ -37,7 +37,7 @@ export function genPersistenceAction(block, ctx) {
       const varN  = block.getFieldValue('VAR');
       const hookFn = `sqliteGetHook_${table}_${col}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `local ${varN} = (_dbGet("SELECT ${col} FROM ${table} WHERE player = ?", player) or ${def})`,
         `return 0`,
       ]);
@@ -54,7 +54,7 @@ export function genPersistenceAction(block, ctx) {
       const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE');
       const hookFn = `sqliteSetHook_${table}_${col}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `_dbUpsert("${table}", "player", player, "${col}", ${value})`,
         `return 0`,
       ]);
@@ -71,7 +71,7 @@ export function genPersistenceAction(block, ctx) {
       const amount = getOptionalVarName(block, 'AMOUNT_VAR') || block.getFieldValue('AMOUNT');
       const hookFn = `sqliteIncrHook_${table}_${col}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `_dbIncrement("${table}", "player", player, "${col}", ${amount})`,
         `return 0`,
       ]);
@@ -85,15 +85,15 @@ export function genPersistenceAction(block, ctx) {
     case 'npc_memory_set': {
       const key   = block.getFieldValue('KEY');
       const mode  = block.getFieldValue('MODE');
-      const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE');
+      const variable = getOptionalVarName(block, 'VALUE_VAR');
+      const value = block.getFieldValue('VALUE');
       const hookFn = `memorySetHook_${String(key).replace(/\W/g,'_')}`;
-      const usingVar = !!getOptionalVarName(block, 'VALUE_VAR');
-      const luaVal = usingVar ? String(value || 'nil')
+      const luaVal = variable ? variable
                    : mode === 'text' ? luaStringLiteral(value)
                    : mode === 'number' ? String(Number(value) || 0)
                    : String(value || 'nil');
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `_memSet(player, ${luaStringLiteral(key)}, ${luaVal})`,
         `return 0`,
       ]);
@@ -109,7 +109,7 @@ export function genPersistenceAction(block, ctx) {
       const amount = getOptionalVarName(block, 'AMOUNT_VAR') || block.getFieldValue('AMOUNT');
       const hookFn = `memoryIncrHook_${String(key).replace(/\W/g,'_')}`;
       registerHook(hookFn, [
-        `local player = dialogObject:getOwnName()`,
+        `local player = _playerKey(dialogObject)`,
         `_memIncrement(player, ${luaStringLiteral(key)}, ${amount})`,
         `return 0`,
       ]);

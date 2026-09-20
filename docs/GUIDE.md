@@ -11,7 +11,7 @@
 - [Building a dialog tree](#building-a-dialog-tree)
 - [Reactions and branching](#reactions-and-branching)
 - [Custom hooks](#custom-hooks)
-- [Persistent state with SqliteState](#persistent-state-with-sqlitestate)
+- [Persistent state: HSQLDB and legacy SQLite](#persistent-state-hsqldb-and-legacy-sqlite)
 - [Working with HOOK_RESULT codes](#working-with-hook_result-codes)
 - [Emitting Lua](#emitting-lua)
 - [Low-level API: DialogNode and ScriptDefinition](#low-level-api-dialognode-and-scriptdefinition)
@@ -422,97 +422,194 @@ b.customHook(
 
 ---
 
-## Persistent state with SqliteState
+## Persistent state: HSQLDB and legacy SQLite
 
-StarMade ships with HSQLDB (`lib/hsqldb.jar`) — no external JDBC driver is needed.
+### Editor quests: HSQLDB remains the selected provider
 
-### Setup
+The visual editor stores quests in `npc_quests` using StarMade's installed
+`lib/hsqldb.jar`. Its generated URL is
+`jdbc:hsqldb:file:./server-database/<world>/npc_data/npc_state`; this is not a
+native game table. The world name is lowercased and currently restricted to
+ASCII letters, digits, underscores and hyphens; empty, unset and unsafe paths
+are rejected before any connection opens.
 
-```ts
-import { DialogBuilder, LuaEmitter, SqliteState } from 'starmade-npccreator';
+Generated DDL quotes identifiers with HSQLDB's uppercase name convention and
+places literal defaults before constraints. Custom declarations accept a
+restricted type/constraint grammar, not arbitrary SQL. `TEXT` normalizes to
+`LONGVARCHAR`; composite primary keys must reference declared columns.
+Quest and generic-memory blocks no longer automatically initialize each other's
+subsystem. Dependencies come from actions and conditions actually dispatched
+from the active greeting, not all blocks present in the workspace. Detached
+drafts and disabled subtrees do not create storage. Enabled standalone table
+declarations remain explicit initialization requests; custom-table readers and
+writers must have a matching enabled declaration (case-insensitive SQL names).
+An active expression containing a disabled condition blocks export: enable or
+disconnect it explicitly. Reward reputation/flag options activate only their
+respective reputation/memory dependencies, not the quest table.
 
-const db = new SqliteState({
-  dbPath: './server-database/world1/npc_data/npc_state',
-  // driverClass defaults to 'org.hsqldb.jdbc.JDBCDriver'
-  // connVar defaults to '_npcDb'
-});
+The native subsystem corpus checks all 64 built-in combinations, including a
+second initialization and detached/disabled drafts, against actual HSQLDB table
+metadata. This does not qualify legacy action-chain composition or reward
+delivery/replay semantics.
 
-db.defineTable('npc_quests', {
-  player:   'VARCHAR(255) NOT NULL',
-  quest_id: 'VARCHAR(255) NOT NULL',
-  status:   "VARCHAR(32) NOT NULL DEFAULT 'none'",
-  step:     'INTEGER NOT NULL DEFAULT 0',
-});
+Persistent dialogs require explicit **Persistent project ID** and **module ID**
+fields on their greeting (including conditional greetings). Each ID contains
+1–48 lowercase ASCII letters, digits or underscores, starting with a letter or
+digit. There is no automatic ID derived from a filename, display label or NPC
+name. Existing imported dialogs without IDs must be assigned them explicitly;
+Lua exported with scope metadata preserves the IDs on import.
 
-const script = new DialogBuilder({
-  name:     'quest_npc',
-  db,                         // injects db.emitInit() as preamble automatically
-  description: 'Quest giver',
-})
-```
+Within each world database, project `campaign` uses schema `NPC_P_CAMPAIGN`.
+Every JDBC operation selects that schema. A version-1 `NPC_CREATOR_SCHEMA`
+marker records the project ID; unknown versions, mismatching identities and
+nonempty unversioned schemas stop initialization without replacing data.
+Changing either ID selects another namespace; it does **not** migrate progress.
+Keep IDs stable when renaming scripts or NPC display labels.
 
-### Reading state in hook bodies
+| Data | Sharing boundary within one world |
+| --- | --- |
+| Quests, memory, flags, cooldowns | Project + module + native player key + authored key |
+| Reputation | Project + native player key + explicit `NPC_ID` |
+| Shop stock | Project + explicit `SHOP_ID` + item type |
+| World values | Project + authored key, shared by players and modules |
+| Custom tables | Project + the declared primary key; player helpers use the native player key |
 
-Use `db.exprGet()` to embed a DB read inside a hook body:
+Use the same project and module IDs only when cross-NPC progress is intended.
+Distinct modules can intentionally share reputation/shops/world values through
+the explicit IDs above. A module prefix plus its quest/memory/cooldown key may
+occupy at most 255 UTF-8 bytes; longer or empty keys fail instead of truncating.
 
-```ts
-b.customHook(
-  {
-    funcName: 'checkQuestHook',
-    body: [
-      'local player = dialogObject:getOwnName()',
-      `local status = ${db.exprGet('npc_quests', 'status', 'player', '"none"')}`,
-      'if status == "complete" then return 1 end',
-      'if status == "active"   then return 2 end',
-      'return 0',
-    ],
-  },
-  { /* reactions */ }
-)
-```
+Connections, prepared statements and result sets are operation-scoped and closed
+in reverse order, including error paths. Binding counts include nil arguments;
+booleans, numbers and strings use typed JDBC setters. Reads distinguish SQL NULL,
+false and zero. Numbers outside Lua's exact integer range are rejected.
+Generated stock withdrawals use a conditional UPDATE and affected-row count;
+other built-in updates use single-statement MERGE operations.
 
-### Writing state in hook bodies
+These SQL guarantees do **not** make credits, inventory and SQL one transaction.
+Editor persistence now obtains the player key from
+`dialogObject:getEntity():getUniqueIdentifier()` and validates it against the
+native PlayerState name. The identifier is name-based, not an account UUID:
+renaming the account requires explicit reconciliation. Renaming an NPC or its
+display label does not change the player key.
 
-Use `db.linesSet()` to embed DB writes:
+Before project initialization, the `PUBLIC` identity marker must match
+`playerstate-name/v1`. Nonempty unscoped legacy tables cause
+`LEGACY_PERSISTENCE_RECONCILIATION_REQUIRED`; their rows are left untouched and
+no missing identity marker is written. This check also applies when an identity
+marker already exists: it cannot establish which project owns old rows. Stock,
+world values and declared custom tables are checked as well as player progress.
+Unknown or malformed identity markers also stop initialization. These runtime
+guards never migrate rows automatically; the separate offline tool below is an
+explicit administrator operation.
 
-```ts
-body: [
-  'local player = dialogObject:getOwnName()',
-  ...db.linesSet('npc_quests', 'status', '"active"', 'player'),
-  ...db.linesSet('npc_quests', 'step', '1', 'player'),
-  'return 0',
-]
-```
+Ownership reconciliation and reward replay remain unfinished: quarantine does
+not make old quest drafts safe to deploy. Isolated native tests exercise two player
+identities, separate project/module/world script instances, shared state within
+an explicit scope, invalid schema markers, and disk shutdown/reopening. They do
+not qualify actual server restart/reward delivery in a running game.
+No tests or automatic migrations modify a real game database.
 
-### One-time interactions
+### Offline legacy quarantine and recovery
 
-`db.bodyCheckAndSet()` generates a complete idempotent hook body — reads, checks, sets:
+`emitLegacyMigration` generates a separate administrator Lua script. It moves
+legacy editor tables from their original `PUBLIC` names to deterministic
+`NPC_Q0_...` names and records a version-1 `PUBLIC.NPC_CREATOR_MIGRATIONS` journal.
+It does not modify native game tables or assign old NPC-keyed rows to players.
+Only the six built-in legacy tables and explicitly listed editor-owned custom
+tables are selected. Other tables and existing project schemas remain in place.
 
-```ts
-body: db.bodyCheckAndSet('npc_quests', 'status', 'complete', 'dialogObject:getOwnName()')
-```
+The qualified administration profile is **Linux/POSIX, OpenJDK 24.0.2, the
+installed LuaJ 3.0 libraries and HSQLDB 2.3.4**. There is no Java source/compiler
+dependency. This is not a claim of portability to all JVM or database versions.
 
-### Incrementing counters
+1. Stop the database owner and keep it stopped throughout inspection and apply.
+   Begin with a complete offline copy of the editor's `npc_state` files, not the
+   native game database. The tool refuses missing databases and existing `.lck`
+   files; it never removes a lock. A stale lock requires owner/process checks,
+   not blind deletion. Preserve the original copy and its permissions.
+2. Prepare an existing private backup directory with mode `0700`, use a new
+   `.tar.gz` name, and list all selected custom tables explicitly. The archive
+   contains the **entire editor database**, including private progress and any
+   other schemas. Protect it as private data; never commit or upload it.
+3. Generate a `dry-run` script using the [API](API.md#emitlegacymigration), save it
+   to a private file, and run it with the installed libraries:
 
-```ts
-body: [
-  'local player = dialogObject:getOwnName()',
-  ...db.linesIncrement('interactions', 'count', 'player'),
-  'return 0',
-]
-```
+   ```sh
+   java --add-opens=java.base/java.security=ALL-UNNAMED \
+     -cp '/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar' \
+     lua migration-dry.lua
+   ```
 
-### Raw preamble (without db option)
+   The module option is specific to this offline process: the installed LuaJ
+   reflects on the JDK's `MessageDigest` implementation. Do not add it to the game
+   server's configuration. File hashing stays inside Java streams; LuaJ converts
+   byte arrays to Lua strings, so writable Lua byte buffers are not used.
+4. Require exit status zero, `NPCC_MIGRATION_COMPLETE`, and review the JSON report.
+   Dry-run connections use `readonly=true;files_readonly=true`; tests compare
+   database filenames, SHA-256 contents and modification times before/after.
+   Review every mapping/count and the permanent `ownership: UNRESOLVED` warning.
+5. Generate a separate `apply` script with identical paths/table list and the
+   fresh report's fingerprint. Run it with the same command. Changed database
+   bytes or configuration invalidate the fingerprint. Keep the owner stopped:
+   this preflight is not protection against an administrator concurrently
+   replacing files. The apply connection holds HSQLDB's file lock until closure.
+6. Apply first creates a native **blocking** backup, reads the gzip stream through
+   its integrity check, and records the archive SHA-256. A checkpoint makes the
+   prepared journal durable **before** any rename. Renames preserve rows, NULLs,
+   types and large objects; a final checkpoint persists completion. Existing
+   archives, conflicting targets, altered backup digests or inconsistent
+   journals/row counts stop the operation instead of being overwritten.
 
-If you prefer managing the DB init yourself:
+The backup is also the lossless export of the pre-migration database. To inspect
+or restore it, verify its recorded SHA-256, inspect archive entry paths, and
+extract only into a **new private empty directory**. Never unpack it over a
+running database. Open that restored copy with the matching HSQLDB driver and
+verify the original table names, counts and payloads. Native tests perform this
+restore and compare the original data, including CLOBs and existing project rows.
+Database rollback and Lua-script rollback are separate operations.
 
-```ts
-const script = new DialogBuilder({
-  name:     'my_npc',
-  preamble: [db.emitInit()],
-})
-```
+For interruption recovery:
 
+- After a durable journal exists, run a fresh dry-run with the **same** archive
+  and table list, then apply its new fingerprint. Already renamed tables remain
+  untouched; remaining sources are renamed. Repeating a completed migration
+  preserves the archive and data.
+- If the archive exists but no populated journal was committed, source tables
+  have not been renamed. Preserve that archive and select a **new** backup name,
+  then repeat dry-run/apply. An empty interrupted journal can be initialized.
+- After an actual process crash, verify the old process is terminal and preserve
+  a complete recovery copy, including logs and the stale lock. Have the owner
+  perform normal HSQLDB recovery and clean closure **on that copy** before taking
+  a fresh dry-run. The tool intentionally does not remove locks or silently
+  perform writable recovery during dry-run. Hard-stop tests preserve the stale
+  fixture lock, recover the owned copy with the installed driver, and then resume.
+- Never edit a journal, delete a quarantine table, or replace its archive to make
+  a diagnostic disappear. Preserve conflicting copies for explicit review.
+
+Completion means **quarantine completed**, not ownership reconciled. Use the
+report to inspect the quarantine tables or restored export. Build an explicit
+mapping from original rows to independently verified player identity, project,
+module and authored key; keep evidence for each attribution. NPC homonyms and
+previously conflated rows cannot be separated from their names alone. Leave
+unresolvable rows in quarantine. Any approved reconciliation must be performed
+on a backed-up copy, preserve the original archive, respect `module:key` keys,
+and verify counts and values before deployment. No automatic reconciliation or
+reward replay is implemented by this tool.
+
+### Legacy TypeScript SqliteState is a distinct provider
+
+Despite earlier documentation, `SqliteState` emits `jdbc:sqlite:` and defaults
+to `org.sqlite.JDBC`, not HSQLDB. Selecting an HSQLDB driver class cannot convert
+that URL/dialect. The qualification installation has no SQLite JDBC driver, and
+this legacy API has not received the HSQLDB resource-lifecycle corrections.
+See the [API limitations](API.md#sqlitestate); do not use it to replace HSQLDB
+quest storage.
+
+`dialogObject:getOwnName()` returns the conversation partner/NPC's name, not
+the player identity. Historical examples using it as a player key are unsafe.
+The editor's validated identity adapter does not repair this separate legacy API.
+No engine UUID or automatic reassignment of old rows is assumed.
 ---
 
 ## Working with HOOK_RESULT codes
@@ -664,17 +761,21 @@ b.customHook(
 )
 ```
 
-### Pattern: one-time quest flag (with SqliteState)
+### Legacy pattern: non-atomic quest flag (not a reward claim)
+
+This historical read/check/write sequence is not race-safe or crash-safe.
+`playerKey` must be supplied by a qualified identity adapter; an NPC display name
+is not a valid substitute. Do not use this pattern to authorize one-time rewards.
 
 ```ts
 body: [
-  'local player = dialogObject:getOwnName()',
+  'local player = playerKey',
   `local done = ${db.exprGet('flags', 'value', 'player', '"0"')}`,
   'if done == "1" then return 1 end',
   ...db.linesSet('flags', 'value', '"1"', 'player'),
   'return 0',
 ]
-// Reactions: 0 = first time, 1 = already done
+// Local observation only: 0 = flag written, 1 = flag already observed.
 ```
 
 ### Pattern: daily cooldown (raw Lua in preamble)
@@ -684,7 +785,7 @@ const preamble = [
   db.emitInit(),
   '',
   'local function _isCooldownExpired(player, action, durationMs)',
-  '  local now = luajava.bindClass("java.lang.System").currentTimeMillis()',
+  '  local now = luajava.bindClass("java.lang.System"):currentTimeMillis()',
   `  local last = ${db.exprGet('cooldowns', 'last_time', 'player', '0')}`,
   '  return (now - (tonumber(last) or 0)) >= durationMs',
   'end',

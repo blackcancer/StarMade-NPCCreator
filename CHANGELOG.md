@@ -6,6 +6,37 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Keep editor quest storage on HSQLDB and correct documentation that incorrectly
+  described the separate legacy `SqliteState` API as an HSQLDB provider.
+- Repair generated built-in DDL, reserved identifiers, DEFAULT ordering and
+  LuaJ static JDBC/time calls. Validate custom declarative schemas before export.
+- Scope JDBC connections/statements/result sets to each operation, close them
+  after failures, preserve cleanup diagnostics, and bind NULL/false/zero distinctly.
+- Use single-statement merges for persistent writes and affected-row-checked
+  conditional stock withdrawals; separate quest and generic-memory dependencies.
+- Activate editor storage only for dispatched, enabled actions/conditions and
+  explicit enabled table declarations. Detached/disabled drafts do not initialize
+  storage; reward reputation/flag dependencies remain independent. Reject disabled
+  active expressions and custom-table access without an enabled declaration.
+- Replace NPC-name keys in editor persistence actions/conditions with validated
+  native PlayerState identifiers. Preserve imports of both condition formats.
+- Reject unclassified existing player-keyed rows and unknown identity profiles
+  without overwriting or assigning ownership; reserve the identity marker table.
+  Ownership reconciliation remains explicit; ambiguous rows are never guessed.
+- Require explicit persistent project/module IDs on greetings; preserve them on
+  Lua import. Isolate project SQL schemas and module quest/memory/cooldown keys,
+  independently of script/NPC labels. Refuse unknown/nonempty unversioned schemas
+  without replacing their data. Qualify disk reopening and shared-vs-isolated
+  state with independently generated scripts on the installed HSQLDB.
+- Scope cooldown deletion and make stock reset a validated single-statement merge;
+  retain import support for previous generated action forms.
+- Add standalone offline HSQLDB quarantine generation: read-only dry-run reports,
+  database/configuration fingerprints, blocking compressed backups verified by
+  gzip integrity and SHA-256, durable versioned journals, and resumable table
+  renames. Refuse existing archives, public backup directories, active/stale
+  locks, symbolic database components and conflicting or altered recovery state.
+  Document lossless export/restore and explicit unresolved-ownership procedures.
+
 - Correct free block-grant result routing (`0` given, `-1` inventory full), preserve
   authored failure branches and reject obsolete connected credit handling.
 - Share independently bound block, equipment-sale, meta-item and crew-spawn hooks;

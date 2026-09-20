@@ -62,7 +62,7 @@ function b(type, fields = {}, enabled = true, inputs = {}, next = null) {
 function gen(greetingBlock) {
   resetState();
   processGreeting(greetingBlock);
-  return emitLua('test');
+  return emitLua('test', { projectId: 'fixture', moduleId: 'main' });
 }
 
 /** Assert a line appears only as [DISABLED] comment, never active. */

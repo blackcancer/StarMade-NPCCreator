@@ -58,7 +58,7 @@ export function genStockAction(block, ctx) {
       const count    = Number(block.getFieldValue('COUNT')     || 1);
       const hookFn   = 'stockSellHook_' + sanitizeIdentPart(shopId) + '_' + itemType;
       registerHook(hookFn, [
-        'local player = dialogObject:getOwnName()',
+        'local player = _playerKey(dialogObject)',
         'if dialogObject:getEntity():getCredits() < ' + price + ' then return 1 end',
         'if not _stockTake(' + luaStringLiteral(shopId) + ', ' + itemType + ', ' + count + ') then return 1 end',
         'dialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() - ' + price + ')',
@@ -126,11 +126,7 @@ export function genStockAction(block, ctx) {
       const success  = block.getFieldValue('SUCCESS') || 'Stock reset.';
       const hookFn   = `stockResetHook_${sanitizeIdentPart(shopId)}_${itemType}`;
       registerHook(hookFn, [
-        `if _dbGet("SELECT 1 FROM npc_shop_stock WHERE shop_id=? AND item_type=?", ${luaStringLiteral(shopId)}, ${itemType}) == nil then`,
-        `  _dbExec("INSERT INTO npc_shop_stock(shop_id,item_type,quantity) VALUES(?,?,?)", ${luaStringLiteral(shopId)}, ${itemType}, ${qty})`,
-        `else`,
-        `  _dbExec("UPDATE npc_shop_stock SET quantity=? WHERE shop_id=? AND item_type=?", ${qty}, ${luaStringLiteral(shopId)}, ${itemType})`,
-        `end`,
+        `_stockSet(${luaStringLiteral(shopId)}, ${itemType}, ${qty})`,
         `return 0`,
       ]);
       const waitVn    = makeNode('Resetting stock...');

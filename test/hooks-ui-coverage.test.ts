@@ -173,9 +173,9 @@ describe('UI generator whole-file boundaries', () => {
     const node = getNode(processActionBlock(input, 'root'));
     assert.equal(getNode(node.reactions[0].target).text, 'After delay');
     assert.deepEqual(_state.hooks.get(node._delayedFollowup.condHookFn).body, ['local _c = (ready)', 'return not not _c']);
-    assert.throws(() => emitLua('enabled-delay'), /UNQUALIFIED_DELAYED_FOLLOWUP/);
+    assert.throws(() => emitLua('enabled-delay', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_DELAYED_FOLLOWUP/);
     node.disabled = true;
-    assert.throws(() => emitLua('disabled-delay'), /UNQUALIFIED_DELAYED_FOLLOWUP/);
+    assert.throws(() => emitLua('disabled-delay', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_DELAYED_FOLLOWUP/);
     resetState();
     const unknownNext = getNode(processActionBlock(block('npc_delayed_followup', { FOLLOWUP_HOOK: 'followup', FOLLOWUP_BODY: 'return 0' }, {}, block('unknown')), 'root'));
     assert.equal(getNode(unknownNext.reactions[0].target).text, 'Done.');
@@ -190,20 +190,20 @@ describe('UI emitter whole-file boundaries', () => {
     _state.usesHsqlMemory = true; _state.usesQuestTable = true; _state.usesReputation = true;
     _state.usesCooldowns = true; _state.usesShopStock = true; _state.usesWorldState = true;
     _state.dbTables.set('custom_table', { cols: 'value INTEGER' });
-    const lua = emitLua('storage');
-    for (const table of ['npc_memory', 'npc_quests', 'npc_reputation', 'npc_cooldowns', 'npc_shop_stock', 'npc_world_state', 'custom_table']) assert.ok(lua.includes('CREATE CACHED TABLE IF NOT EXISTS ' + table), table);
+    const lua = emitLua('storage', { projectId: 'fixture', moduleId: 'main' });
+    for (const table of ['npc_memory', 'npc_quests', 'npc_reputation', 'npc_cooldowns', 'npc_shop_stock', 'npc_world_state', 'custom_table']) assert.ok(lua.includes('CREATE CACHED TABLE IF NOT EXISTS \\"' + table.toUpperCase() + '\\"'), table);
     for (const helper of ['_memSet', '_questSet', '_repSet', '_cooldownSet', '_stockTake', '_worldSet']) assert.ok(lua.includes('local function ' + helper), helper);
-    assert.match(lua, /value INTEGER/);
+    assert.match(lua, /\\"VALUE\\" INTEGER/);
   });
 
   it('enables database initialization for each independent subsystem', () => {
     for (const flag of ['usesHsqlMemory', 'usesQuestTable', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesWorldState']) {
       validRoot(); _state[flag] = true;
-      assert.match(emitLua(flag), /local _npcDb/);
+      assert.match(emitLua(flag, { projectId: 'fixture', moduleId: 'main' }), /local _npcDb/);
     }
     validRoot(); _state.dbTables.set('custom', { cols: 'id INTEGER' });
-    assert.match(emitLua('only-table'), /CREATE CACHED TABLE IF NOT EXISTS custom/);
-    validRoot(); assert.doesNotMatch(emitLua('empty'), /local _npcDb/);
+    assert.match(emitLua('only-table', { projectId: 'fixture', moduleId: 'main' }), /CREATE CACHED TABLE IF NOT EXISTS \\"CUSTOM\\"/);
+    validRoot(); assert.doesNotMatch(emitLua('empty', { projectId: 'fixture', moduleId: 'main' }), /local _npcDb/);
   });
 
   it('emits variable modes including explicit empty/default values', () => {
@@ -212,7 +212,7 @@ describe('UI emitter whole-file boundaries', () => {
       { name: 'number', mode: 'number', value: 7 }, { name: 'zero', mode: 'number', value: 'bad' },
       { name: 'raw', mode: 'raw', value: 'true' }, { name: 'nilValue', mode: 'raw', value: '' },
     );
-    const lua = emitLua('variables');
+    const lua = emitLua('variables', { projectId: 'fixture', moduleId: 'main' });
     assert.ok(lua.includes('text = "quote\\"slash\\\\";'));
     assert.ok(lua.includes('empty = "";'));
     assert.ok(lua.includes('number = 7;')); assert.ok(lua.includes('zero = 0;'));
@@ -224,10 +224,10 @@ describe('UI emitter whole-file boundaries', () => {
     const root = getNode(makeNode('Root')); _state.rootVar = root.varName;
     root.hook = 'legacy'; delete root.hookArguments;
     root.reactions = [{ code: 0, target: makeNode('Done') }];
-    assert.match(emitLua('legacy'), /hook_instance_1 = .*"__npc_result_1", \{\}/);
-    assert.match(emitLua('legacy'), /pcall\(legacy, dialogObject, \.\.\.\)/);
+    assert.match(emitLua('legacy', { projectId: 'fixture', moduleId: 'main' }), /hook_instance_1 = .*"__npc_result_1", \{\}/);
+    assert.match(emitLua('legacy', { projectId: 'fixture', moduleId: 'main' }), /pcall\(legacy, dialogObject, \.\.\.\)/);
     root.hook = null; root.reactions.push({ code: 0, target: root.varName });
-    assert.throws(() => emitLua('orphan'), /Reactions require an attached hook/);
+    assert.throws(() => emitLua('orphan', { projectId: 'fixture', moduleId: 'main' }), /Reactions require an attached hook/);
   });
 
   it('retains disabled drafts and comments but refuses disabled native entry points', () => {
@@ -237,9 +237,9 @@ describe('UI emitter whole-file boundaries', () => {
     root.hook = 'disabled'; root.disabled = true; root.comment = 'root\ncomment';
     root.reactions = [{ code: 0, target }];
     root.choices = [{ label: 'Object', targetVarName: target }, { label: 'String', targetVarName: target.varName }];
-    assert.throws(() => emitLua('disabled-root'), /Disabled dialog root/);
+    assert.throws(() => emitLua('disabled-root', { projectId: 'fixture', moduleId: 'main' }), /Disabled dialog root/);
     _state.rootVar = makeNode('Active root');
-    const lua = emitLua('disabled');
+    const lua = emitLua('disabled', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /--\[\[ DISABLED\nfunction disabled\(dialogObject, \.\.\.\)/);
     assert.ok(lua.includes('-- first\n-- second'));
     assert.ok(lua.includes('-- root\n  -- comment'));
@@ -248,7 +248,7 @@ describe('UI emitter whole-file boundaries', () => {
     assert.ok(lua.includes(`-- [DISABLED] ${root.varName}:addReaction(hook_instance_1, 0, ${target.varName})`));
     assert.ok(lua.includes(`-- [DISABLED] ${root.varName}:add(${target.varName},`));
     root.disabled = false;
-    assert.throws(() => emitLua('disabled-function'), /Disabled hook on active node/);
+    assert.throws(() => emitLua('disabled-function', { projectId: 'fixture', moduleId: 'main' }), /Disabled hook on active node/);
   });
 
   it('rejects malformed reaction and choice targets instead of emitting raw objects', () => {
@@ -256,9 +256,9 @@ describe('UI emitter whole-file boundaries', () => {
     const root = getNode(makeNode('Root')); _state.rootVar = root.varName; root.hook = 'shared';
     for (const target of [null, undefined, 123, {}, { varName: 'bad-name' }, 'bad-name']) {
       root.reactions = [{ code: 0, target }];
-      assert.throws(() => emitLua('invalid-reaction'), /Invalid UI reaction target/);
+      assert.throws(() => emitLua('invalid-reaction', { projectId: 'fixture', moduleId: 'main' }), /Invalid UI reaction target/);
       root.reactions = []; root.choices = [{ label: 'Invalid', targetVarName: target }];
-      assert.throws(() => emitLua('invalid-choice'), /Invalid UI choice target/);
+      assert.throws(() => emitLua('invalid-choice', { projectId: 'fixture', moduleId: 'main' }), /Invalid UI choice target/);
       root.choices = [];
     }
   });

@@ -13,6 +13,8 @@ Blockly.Blocks['npc_greeting'] = {
       .appendField('Show for (ms)')
       .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS');
     this.appendStatementInput('CHOICES').setCheck(['npc_choice', 'npc_goback']).appendField('Choices');
+    this.appendDummyInput().appendField('Persistent project ID').appendField(new Blockly.FieldTextInput(''), 'PROJECT_ID')
+      .appendField('module ID').appendField(new Blockly.FieldTextInput(''), 'MODULE_ID');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#1565c0');
@@ -96,6 +98,8 @@ Blockly.Blocks['npc_cond_greeting'] = {
       .appendField('Duration (ms)')
       .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS_ELSE');
     this.appendStatementInput('CHOICES_ELSE').setCheck(['npc_choice', 'npc_goback']).appendField('Choices →');
+    this.appendDummyInput().appendField('Persistent project ID').appendField(new Blockly.FieldTextInput(''), 'PROJECT_ID')
+      .appendField('module ID').appendField(new Blockly.FieldTextInput(''), 'MODULE_ID');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#1565c0');

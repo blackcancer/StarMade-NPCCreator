@@ -587,10 +587,67 @@ import { JAVA_CLASSES } from 'starmade-npccreator';
 
 ---
 
+## emitLegacyMigration
+
+Generate an **offline administration script**, never a dialog hook. It quarantines
+unscoped editor tables in `PUBLIC`, preserving all rows without assigning a
+player or project. The standalone script uses installed LuaJ/HSQLDB libraries;
+neither StarMade Java source nor `StarMade.jar` is required.
+
+```ts
+import { emitLegacyMigration, type LegacyMigrationOptions } from 'starmade-npccreator';
+
+const options: LegacyMigrationOptions = {
+  databasePath: '/absolute/offline-copy/npc_state', // no file extension
+  backupPath: '/absolute/private-backups/before-migration.tar.gz',
+  mode: 'dry-run',
+  customTables: ['quest_state'], // explicitly owned editor tables only
+};
+const dryRunLua = emitLegacyMigration(options);
+// Review the JSON report from running dryRunLua. Generate a separate apply script
+// only when the caller supplies the actual fingerprint from that report:
+const createApplyLua = (reviewedFingerprint: string) => emitLegacyMigration({
+  ...options,
+  mode: 'apply',
+  expectedFingerprint: reviewedFingerprint,
+});
+```
+
+Pass the actual 64-character lowercase SHA-256 fingerprint to `createApplyLua`,
+not a filename or a previous migration's value.
+Paths must be absolute, without traversal or JDBC URL options. The backup must
+have a `.tar.gz` suffix and an existing owner-only directory (POSIX mode `0700`).
+Custom tables use the validated ASCII SQL-identifier grammar, at most 128 table
+names; the `NPC_CREATOR_` and `NPC_Q0_` prefixes are reserved. Canonical duplicate
+names are deduplicated. The six legacy built-in tables are always included.
+
+The script emits a `NPCC_MIGRATION_REPORT ` line followed by JSON and requires a
+`NPCC_MIGRATION_COMPLETE` marker plus exit status zero. The version-1 report
+contains the mode, journal status (`new`, `prepared`, `complete`), current
+fingerprint, backup path/digest, and source-to-quarantine table mappings with row
+counts (`-1` means absent) and pending flags. `ownership` remains `UNRESOLVED` even
+after a completed migration. The report contains no player names or row payloads.
+Runtime failures emit `NPCC_MIGRATION_FAILED` and exit nonzero; nothing uploads,
+starts a server, guesses ownership, deletes a table, or overwrites an archive.
+
+Follow the [offline migration and recovery procedure](GUIDE.md#offline-legacy-quarantine-and-recovery),
+including its qualified JVM command and the requirement to keep the owner stopped.
+
 ## SqliteState
 
-Generates Lua helper code for persistent NPC state backed by HSQLDB  
-(bundled in `lib/hsqldb.jar` with every StarMade installation — no external JDBC driver needed).
+Legacy **SQLite** provider: the implementation emits `jdbc:sqlite:` and defaults
+to `org.sqlite.JDBC`. Earlier documentation incorrectly called this HSQLDB.
+Changing `driverClass` does not change its SQL dialect or URL.
+
+The visual editor's quests use the separate **HSQLDB** emitter and the installed
+`lib/hsqldb.jar`, with explicit project/module IDs on the greeting; see
+[storage scopes](GUIDE.md#editor-quests-hsqldb-remains-the-selected-provider).
+Those fields do not change this separate TypeScript provider.
+No SQLite driver was found in the qualification installation;
+`SqliteState` is not covered by the new HSQLDB runtime qualification. Its resource
+lifecycle and read/check/write helpers remain legacy debt, not a deployment recipe.
+In all persistence examples below, `playerKey` means an independently qualified
+player identity supplied by the caller; `getOwnName()` is the NPC's name.
 
 ```ts
 import { SqliteState } from 'starmade-npccreator';
@@ -601,18 +658,18 @@ import { SqliteState } from 'starmade-npccreator';
 ```ts
 new SqliteState({
   dbPath:      string,           // path relative to StarMade server root
-  driverClass?: string,          // default: 'org.hsqldb.jdbc.JDBCDriver'
+  driverClass?: string,          // default: 'org.sqlite.JDBC'
   connVar?:     string,          // default: '_npcDb'
 })
 ```
 
-**Recommended `dbPath`:**
+**Example SQLite file path (not a qualified installation profile):**
 
 ```
-./server-database/<worldname>/npc_data/npc_state
+./npc-state.sqlite
 ```
 
-HSQLDB creates several companion files (`.script`, `.data`, `.properties`) alongside the path.
+This path belongs to the SQLite provider, not to the editor's world-scoped HSQLDB files.
 
 ### `.defineTable(name, schema)`
 
@@ -633,7 +690,7 @@ Returns `this` for chaining.
 
 Returns the complete Lua initialization block as a `string`:
 
-- Loads HSQLDB JDBC driver via `luajava.bindClass()`
+- Attempts to load the configured SQLite JDBC driver via `luajava.bindClass()`
 - Opens the connection via `DriverManager.getConnection()`
 - Creates all declared tables
 - Defines `_dbExec()`, `_dbGet()`, `_dbUpsert()`, `_dbIncrement()` helpers
@@ -652,8 +709,8 @@ new DialogBuilder({
 Returns a Lua **expression** that reads a value from the DB (for use inside hook bodies).
 
 ```ts
-const val = db.exprGet('npc_quests', 'status', 'dialogObject:getOwnName()', '"none"');
-// → (_dbGet("SELECT status FROM npc_quests WHERE player = ?", dialogObject:getOwnName()) or "none")
+const val = db.exprGet('npc_quests', 'status', 'playerKey', '"none"');
+// → (_dbGet("SELECT status FROM npc_quests WHERE player = ?", playerKey) or "none")
 ```
 
 ### `.linesSet(table, col, valExpr, keyExpr)`
@@ -661,8 +718,8 @@ const val = db.exprGet('npc_quests', 'status', 'dialogObject:getOwnName()', '"no
 Returns Lua **lines** that upsert a value.
 
 ```ts
-const lines = db.linesSet('npc_quests', 'status', '"active"', 'dialogObject:getOwnName()');
-// → ['_dbUpsert("npc_quests", "player", dialogObject:getOwnName(), "status", "active")']
+const lines = db.linesSet('npc_quests', 'status', '"active"', 'playerKey');
+// → ['_dbUpsert("npc_quests", "player", playerKey, "status", "active")']
 ```
 
 ### `.linesIncrement(table, col, keyExpr, amount?)`
@@ -670,19 +727,22 @@ const lines = db.linesSet('npc_quests', 'status', '"active"', 'dialogObject:getO
 Returns Lua **lines** that increment a numeric column.
 
 ```ts
-const lines = db.linesIncrement('interactions', 'count', 'dialogObject:getOwnName()');
+const lines = db.linesIncrement('interactions', 'count', 'playerKey');
 ```
 
 ### `.bodyCheckAndSet(table, col, successValue, keyExpr)`
 
 Returns a complete Lua hook body that:
 1. Reads the current value
-2. If already `successValue`, returns `0` immediately (idempotent)
+2. If already `successValue`, returns `0` immediately
 3. Otherwise sets the value and returns `0`
 
 ```ts
-body: db.bodyCheckAndSet('npc_quests', 'status', 'complete', 'dialogObject:getOwnName()')
+body: db.bodyCheckAndSet('npc_quests', 'status', 'complete', 'playerKey')
 ```
+
+This is not an atomic claim and cannot make game rewards exactly-once. Repeated
+calls return the same success code; downstream rewards can still execute again.
 
 ---
 
@@ -704,7 +764,7 @@ import type { DialogObject } from 'starmade-npccreator';
 | `getConverationPartnerAffinity()` | `string` | NPC affinity string |
 | `getConverationPartnerFactionName()` | `string` | NPC faction name |
 | `getConverationPartnerOwnerName()` | `string` | NPC owner/commander name |
-| `getOwnName()` | `string` | Player character name |
+| `getOwnName()` | `string` | Conversation partner / NPC name, not player identity |
 | `getScriptName()` | `string` | Lua script filename |
 
 ### Conversation state
