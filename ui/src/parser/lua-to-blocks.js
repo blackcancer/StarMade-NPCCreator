@@ -395,14 +395,16 @@ function nodeText(varName, nodes) {
 
 /** Convert a parsed TextEntry variable into a serialized npc_say block. */
 function textNodeAsSay(varName, nodes) {
-  if (varName === undefined) return undefined;
-  return {
+  const block = {
     type: 'npc_say',
     fields: {
       TEXT: nodeText(varName, nodes),
       MS: nodes[varName].ms,
     }
   };
+  if (nodes[varName].disabled) block.enabled = false;
+  if (nodes[varName].comment) block.extraState = { comment: nodes[varName].comment };
+  return block;
 }
 
 /** Attach a serialized statement input to a block when a child exists. */
@@ -705,8 +707,8 @@ function buildSingleChoice(choice, nodes, hookOf, hookInsts, hookBodies, hookArg
             STEP:         offer.step,
           }
         };
-        attachStatementInput(offerBlock, 'ACCEPTED', textNodeAsSay(offer.acceptedVar, nodes));
-        attachStatementInput(offerBlock, 'REFUSED',  textNodeAsSay(offer.refuse.targetVar, nodes));
+        attachStatementInput(offerBlock, 'ACCEPTED', buildContinuationTarget(offer.acceptedVar, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited));
+        attachStatementInput(offerBlock, 'REFUSED', buildContinuationTarget(offer.refuse.targetVar, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited));
         const choiceBlock = { type: 'npc_choice', fields: { LABEL: label }, inputs: { ACTIONS: { block: offerBlock } } };
         return enrichSerializedBlock(choiceBlock, { nodeText, nodeMs });
     }
@@ -745,12 +747,34 @@ const LINEAR_STORAGE_ACTIONS = new Set([
   'npc_rep_add', 'npc_rep_set', 'npc_rep_reset', 'npc_cooldown_set', 'npc_cooldown_clear',
   'npc_stock_init', 'npc_stock_add', 'npc_stock_reset', 'npc_flag_set', 'npc_world_set',
   'npc_quest_start', 'npc_quest_set_step', 'npc_quest_complete', 'npc_quest_fail', 'npc_quest_reward',
+  'npc_send_message', 'npc_set_conv_state', 'npc_auto_sequence', 'npc_say',
 ]);
 
+// These editor actions expose the same two statement sockets, not text fields.
+const BINARY_ACTIONS = new Set([
+  'npc_if_condition', 'npc_check_credits', 'npc_check_player_value', 'npc_check_flag',
+  'npc_check_custom_condition', 'npc_is_at_block', 'npc_check_inventory', 'npc_take_item',
+  'npc_quest_require_status', 'npc_quest_require_step', 'npc_check_rep', 'npc_check_cooldown',
+  'npc_check_stock', 'npc_check_flag_db', 'npc_check_world',
+]);
+
+/** Resolve an action result without flattening a hook into its waiting text. */
+function buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen) {
+  if (child === undefined) return undefined;
+  if (choiceMap[child]?.length) throw new Error('UNSUPPORTED_ACTION_MENU: preserve the original Lua');
+  const instance = hookInsts[hookOf[child]];
+  if (instance) return buildActionBlock(instance.funcName, hookBodies[instance.funcName], instance.params,
+    hookArgDefs[instance.funcName], constVals, reactionMap[child] || [], nodes, child,
+    choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget, seen);
+  if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
+  return textNodeAsSay(child, nodes);
+}
+
 /** Rebuild successive actions iteratively, retaining terminal text and rejecting cycles. */
-function buildActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget) {
+function buildActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget, ancestors = new Set()) {
   let head, previous;
-  const seen = new Set();
+  const seen = new Set(ancestors);
+  const buildContinuation = child => buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen);
   while (true) {
     if (seen.has(targetVar)) throw new Error('CYCLIC_ACTION_CONTINUATION');
     if (seen.size >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the action chain limit');
@@ -758,7 +782,20 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     seen.add(targetVar);
     const live = readLiveValueContract(funcName, body, argDefs);
     const action = live ? { type: live.spec.type, fields: live.spec.fields }
-      : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
+      : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation);
+    const mapping = BINARY_ACTIONS.has(action.type) ? { 0: 'THEN', '-1': 'ELSE' }
+      : action.type === 'npc_stock_sell' ? { 0: 'SOLD', 1: 'FAIL' }
+      : action.type === 'npc_destroy_ship' ? { 1: 'SUCCESS', '-1': 'FAIL' } : null;
+    if (mapping) {
+      for (const reaction of reactions) {
+        if (!Object.hasOwn(mapping, reaction.code)) throw new Error('Unsupported imported branch result: ' + action.type);
+        const input = mapping[reaction.code];
+        if (!action.inputs?.[input]) attachStatementInput(action, input, buildContinuation(reaction.targetVar));
+      }
+      if (BINARY_ACTIONS.has(action.type)) {
+        delete action.fields.SUCCESS; delete action.fields.FAIL;
+      }
+    }
     if (nodes[targetVar].disabled) action.enabled = false;
     if (nodes[targetVar].comment) action.extraState = { comment: nodes[targetVar].comment };
     if (previous) previous.next = { block: action };
@@ -791,7 +828,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 }
 
 // ── Map hook body + bound params to a Blockly action block ───────────────────
-function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap) {
+function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
   // Resolve bound parameter values into named args
   // argDefs = ['x','y','z'] from function signature (if any)
   // boundParams = ['8','9','9','true'] from hook instance
@@ -811,10 +848,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   const resultInputs = (block, mapping) => {
     for (const reaction of reactions) {
       if (!Object.hasOwn(mapping, reaction.code)) throw new Error('Unsupported imported item/crew result');
-      if (hookOf[reaction.targetVar] || choiceMap[reaction.targetVar]?.length) {
-        throw new Error('Unsupported imported item/crew continuation; source must be preserved.');
-      }
-      attachStatementInput(block, mapping[reaction.code], textNodeAsSay(reaction.targetVar, nodes));
+      attachStatementInput(block, mapping[reaction.code], buildContinuation(reaction.targetVar));
     }
     return enrichSerializedBlock(block, reactionMeta);
   };
@@ -852,10 +886,10 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
         STEP: offer.step,
       }
     };
-    attachStatementInput(block, 'ACCEPTED', textNodeAsSay(offer.acceptedVar, nodes));
-    attachStatementInput(block, 'REFUSED', textNodeAsSay(offer.refuse.targetVar, nodes));
-    attachStatementInput(block, 'ALREADY_ACTIVE', textNodeAsSay(activeVar, nodes, 'You already have this quest active.'));
-    attachStatementInput(block, 'ALREADY_COMPLETE', textNodeAsSay(completeVar, nodes, 'You have already completed this quest.'));
+    attachStatementInput(block, 'ACCEPTED', buildContinuation(offer.acceptedVar));
+    attachStatementInput(block, 'REFUSED', buildContinuation(offer.refuse.targetVar));
+    attachStatementInput(block, 'ALREADY_ACTIVE', buildContinuation(activeVar));
+    attachStatementInput(block, 'ALREADY_COMPLETE', buildContinuation(completeVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -884,8 +918,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   let questReqM = body.match(/_questStatus\(player,\s*"([^"]+)"\)\s*==\s*"([^"]+)"[\s\S]*?return\s+0[\s\S]*?return\s+-1/);
   if (questReqM) {
     const block = { type: 'npc_quest_require_status', fields: { QUEST_ID: questReqM[1], STATUS: questReqM[2] } };
-    attachStatementInput(block, 'THEN', textNodeAsSay(reactions.find(r => Number(r.code) === 0)?.targetVar, nodes, 'Done.'));
-    attachStatementInput(block, 'ELSE', textNodeAsSay(reactions.find(r => Number(r.code) === -1)?.targetVar, nodes, 'Condition not met.'));
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r => Number(r.code) === 0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r => Number(r.code) === -1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -903,18 +937,18 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   questReqM = body.match(/_questStep\(player,\s*"([^"]+)"\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)[\s\S]*?return\s+0[\s\S]*?return\s+-1/);
   if (questReqM) {
     const block = { type: 'npc_quest_require_step', fields: { QUEST_ID: questReqM[1], OP: questReqM[2], STEP: Number(questReqM[3]) } };
-    attachStatementInput(block, 'THEN', textNodeAsSay(reactions.find(r => Number(r.code) === 0)?.targetVar, nodes, 'Done.'));
-    attachStatementInput(block, 'ELSE', textNodeAsSay(reactions.find(r => Number(r.code) === -1)?.targetVar, nodes, 'Condition not met.'));
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r => Number(r.code) === 0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r => Number(r.code) === -1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
   // ── Crew ──────────────────────────────────────────────────────────────────
   // Test unhire before hire — unhireConverationPartner contains "hire" as substring
   if (/unhireConverationPartner/.test(body) || funcName.includes('unhireHook'))
-    return resultInputs({ type: 'npc_unhire', fields: { SUCCESS: reactionText(reactionMeta, 0, 'Yes, commander!') } }, { 0: 'SUCCESS', '-1': 'FAIL' });
+    return resultInputs({ type: 'npc_unhire', fields: {} }, { 0: 'SUCCESS', '-1': 'FAIL' });
   if (/hireConverationPartner/.test(body) || funcName.includes('hireHook'))
     return attachVarRefInput(
-      resultInputs({ type: 'npc_hire', fields: { PRICE: price, SUCCESS: reactionText(reactionMeta, 0, "I'm honoured to work with you, commander!") } }, { 0: 'HIRED', '-2': 'CREW_FULL', '-3': 'REFUSED' }),
+      resultInputs({ type: 'npc_hire', fields: { PRICE: price } }, { 0: 'HIRED', '-2': 'CREW_FULL', '-3': 'REFUSED' }),
       'PRICE_VAR',
       priceVarName
     );
@@ -931,10 +965,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   const takeItemM = body.match(/giveType\((-?\d+),\s*(-?\d+)\)/);
   const takeCredM = body.match(/setCredits\(.*-\s*(-?\d+)\)/);
   if (takeCredM && takeItemM && !body.includes('_stockTake') && !body.includes('_repAdd')) {
-    return enrichSerializedBlock({ type: 'npc_take_item', fields: {
-      ITEM_TYPE: Number(takeItemM[1]), COUNT: Number(takeItemM[2]), PRICE: Number(takeCredM[1]),
-      SUCCESS: reactionText(reactionMeta, 0, 'Thank you!'), FAIL: reactionText(reactionMeta, -1, "You don't have enough credits."),
-    } }, reactionMeta);
+    throw new Error('UNSUPPORTED_IMPORTED_PAID_BLOCK_GRANT: a purchase cannot become inventory removal');
   }
 
   // ── Items (order: longest method name first) ──────────────────────────────
@@ -977,7 +1008,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     });
     blockGrantField(values[0], 'TYPE');
     blockGrantField(values[1], 'COUNT');
-    const block = { type: 'npc_give_type', fields: { TYPE_ID: values[0], COUNT: values[1], FREE: 'TRUE' } };
+    const block = { type: 'npc_give_type', fields: { TYPE_ID: values[0], COUNT: values[1] } };
     const legacy = reactions.some(r => Number(r.code) === -2);
     for (const reaction of reactions) {
       const code = Number(reaction.code);
@@ -986,10 +1017,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       else if (code === -1) input = legacy ? 'NO_CREDITS' : 'INV_FULL';
       else if (code === -2) input = 'INV_FULL';
       else throw new Error('Unsupported imported block grant result');
-      if (hookOf[reaction.targetVar] || choiceMap[reaction.targetVar]?.length) {
-        throw new Error('Unsupported imported block grant continuation; source must be preserved.');
-      }
-      attachStatementInput(block, input, textNodeAsSay(reaction.targetVar, nodes));
+      attachStatementInput(block, input, buildContinuation(reaction.targetVar));
     }
     attachVarRefInput(block, 'COUNT_VAR', Object.hasOwn(constVals, tokens[1]) ? tokens[1] : '');
     return enrichSerializedBlock(block, reactionMeta);
@@ -1120,8 +1148,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     const block = { type: 'npc_if_condition', fields: {}, inputs: {
       COND: { block: buildConditionBlockFromExpression(conditionM[1]) },
     } };
-    attachStatementInput(block, 'THEN', textNodeAsSay(reactions.find(r => Number(r.code) === 0)?.targetVar, nodes, 'Condition met.'));
-    attachStatementInput(block, 'ELSE', textNodeAsSay(reactions.find(r => Number(r.code) === -1)?.targetVar, nodes, 'Condition failed.'));
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r => Number(r.code) === 0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r => Number(r.code) === -1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -1299,7 +1327,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     const isNum = body.includes('_worldGetNumber');
     const rawVal = checkWorldM[3].replace(/"/g, '');
     const op = checkWorldM[2].trim();
-    return enrichSerializedBlock({ type: 'npc_check_world', fields: { KEY: checkWorldM[1], OP: op + (isNum ? 'num' : 'text'), VALUE: rawVal, SUCCESS: reactionText(reactionMeta, 0, 'Matches.'), FAIL: reactionText(reactionMeta, -1, 'Does not match.') } }, reactionMeta);
+    return enrichSerializedBlock({ type: 'npc_check_world', fields: { KEY: checkWorldM[1], OP: op + (isNum ? ' num' : ' text'), VALUE: rawVal, SUCCESS: reactionText(reactionMeta, 0, 'Matches.'), FAIL: reactionText(reactionMeta, -1, 'Does not match.') } }, reactionMeta);
   }
 
   // ── Give credits ──────────────────────────────────────────────────────────
@@ -1336,8 +1364,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       OP: comparison[2],
       VALUE: Number(comparison[3]),
     }};
-    attachStatementInput(block, 'THEN', textNodeAsSay(reactions.find(r=>Number(r.code)===0)?.targetVar, nodes, 'Condition met.'));
-    attachStatementInput(block, 'ELSE', textNodeAsSay(reactions.find(r=>Number(r.code)===-1)?.targetVar, nodes, 'Condition failed.'));
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -1351,8 +1379,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     if (!expectM) throw new Error('Unsupported imported flag check predicate');
     const expect     = expectM[1];
     const block = { type: 'npc_check_flag', fields: { FLAG: flag, EXPECT: expect } };
-    attachStatementInput(block, 'THEN', textNodeAsSay(reactions.find(r=>Number(r.code)===0)?.targetVar, nodes, 'Yes.'));
-    attachStatementInput(block, 'ELSE', textNodeAsSay(reactions.find(r=>Number(r.code)===-1)?.targetVar, nodes, 'No.'));
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -1361,8 +1389,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     const amtM = body.match(/getCredits\(\)\s*>=\s*(-?\d+(?:\.\d+)?)/);
     if (!amtM) throw new Error('Unsupported imported credit check');
     const block = { type: 'npc_check_credits', fields: { AMOUNT: Number(amtM[1]) } };
-    attachStatementInput(block, 'THEN', textNodeAsSay(reactions.find(r=>Number(r.code)===0)?.targetVar, nodes, 'Enough credits.'));
-    attachStatementInput(block, 'ELSE', textNodeAsSay(reactions.find(r=>Number(r.code)===-1)?.targetVar, nodes, 'Not enough.'));
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -1420,11 +1448,12 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   // ── Check inventory ───────────────────────────────────────────────────────────
   if (/checkInvHook_/.test(funcName) || /inv:getActiveSlotsMax/.test(body)) {
     const itemM  = body.match(/getType\(i\)\s*==\s*(-?\d+)/);
-    const countM = body.match(/total\s*>=\s*(-?\d+)/);
+    const removal = /^takeItemHook_/.test(funcName);
+    const countM = body.match(removal ? /total\s*<\s*(-?\d+)/ : /total\s*>=\s*(-?\d+)/);
     if (!itemM || !countM) throw new Error('Unsupported imported inventory check');
-    const block  = { type: 'npc_check_inventory', fields: { ITEM_TYPE: Number(itemM[1]), COUNT: Number(countM[1]) } };
-    attachStatementInput(block, 'THEN', textNodeAsSay(reactions.find(r=>Number(r.code)===0)?.targetVar,  nodes, 'You have the items.'));
-    attachStatementInput(block, 'ELSE', textNodeAsSay(reactions.find(r=>Number(r.code)===-1)?.targetVar, nodes, 'Not enough items.'));
+    const block  = { type: removal ? 'npc_take_item' : 'npc_check_inventory', fields: { ITEM_TYPE: Number(itemM[1]), COUNT: Number(countM[1]) } };
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -1472,13 +1501,11 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     fields: {
       NAME: funcName,
       BODY: body,
-      SUCCESS: reactionText(reactionMeta, 0, 'Done!'),
-      FAIL: reactionText(reactionMeta, -1, 'Something went wrong.')
     }
   };
   for (const [code, input] of [[0, 'SUCCESS'], [-1, 'FAIL']]) {
     const reaction = reactions.find(reaction => reaction.code === code);
-    if (reaction) attachStatementInput(custom, input, textNodeAsSay(reaction.targetVar, nodes));
+    if (reaction) attachStatementInput(custom, input, buildContinuation(reaction.targetVar));
   }
   return enrichSerializedBlock(custom, { ...reactionMeta,
     parameterNames: argDefs.includes('...') ? undefined : argDefs,

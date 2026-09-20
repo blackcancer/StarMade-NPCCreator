@@ -24,6 +24,7 @@ import { processActionBlock, processGreeting } from '../../ui/src/generator/core
 import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemScript, storageChainScript } from './persistence-corpus.js';
 import { qualifyLegacyMigration } from './migration-corpus.js';
 import { liveValueScript, liveValueBoundaryScript } from './live-values-corpus.js';
+import { branchScript } from './branch-corpus.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'starmade-hooks-native-'));
@@ -432,6 +433,22 @@ local descriptor = luajava.newInstance("org.schema.game.common.data.player.dialo
 descriptor:getArguments()[1][1] = "After é 100%"
 return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "Independent"}}`);
     javaCase('live-message-primitives', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const roundtrip of [false, true]) {
+    it('executes nested branch actions and records actual native outcomes; roundtrip=' + roundtrip, () => {
+      const name = 'nested-branches-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, branchScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  it('detects inverted branch semantics in the native continuation corpus', () => {
+    const source = branchScript(true);
+    const changed = source.replace('>= 5 then', '< 5 then');
+    assert.notEqual(changed, source);
+    const path = join(reports, 'nested-branches-mutant.lua');
+    writeFileSync(path, changed);
+    javaCase('nested-branches-mutant', [path], 1, /wrong native branch result/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const roundtrip of [false, true]) {
     it('displays current native values with isolated messages and explicit Continue; roundtrip=' + roundtrip, () => {

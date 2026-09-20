@@ -125,8 +125,8 @@ describe('UI hook definitions and independent attachments', () => {
     assert.equal(secondAction.type, 'npc_unhire');
     assert.notEqual(secondAction.enabled, false);
     assert.equal(secondAction.extraState.comment, 'Active action');
-    assert.equal(firstAction.fields.SUCCESS, 'A success');
-    assert.equal(secondAction.fields.SUCCESS, 'B success');
+    assert.equal(firstAction.inputs.SUCCESS.block.fields.TEXT, 'A success');
+    assert.equal(secondAction.inputs.SUCCESS.block.fields.TEXT, 'B success');
     assert.deepEqual(JSON.parse(firstAction.data).reactions.map(({ code, text }) => [code, text]), [[0, 'A success'], [-1, 'A failure']]);
     assert.deepEqual(JSON.parse(secondAction.data).reactions.map(({ code, text }) => [code, text]), [[0, 'B success'], [-1, 'B failure']]);
   });
@@ -138,8 +138,8 @@ describe('UI hook definitions and independent attachments', () => {
     second.hookArguments = ['500', '3'];
     const parsed = parseLuaToBlocklyState(emitLua('bound-import'));
     const choice = parsed.blocks.blocks[0].inputs.CHOICES.block;
-    assert.deepEqual(choice.inputs.ACTIONS.block.fields, { TYPE_ID: 424, COUNT: 2, FREE: 'TRUE' });
-    assert.deepEqual(choice.next.block.inputs.ACTIONS.block.fields, { TYPE_ID: 500, COUNT: 3, FREE: 'TRUE' });
+    assert.deepEqual(choice.inputs.ACTIONS.block.fields, { TYPE_ID: 424, COUNT: 2 });
+    assert.deepEqual(choice.next.block.inputs.ACTIONS.block.fields, { TYPE_ID: 500, COUNT: 3 });
   });
 
   it('restores disabled traversal state after rejecting an invalid hook', () => {

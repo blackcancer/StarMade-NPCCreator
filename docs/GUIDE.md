@@ -83,9 +83,11 @@ hire price-variable sockets and nonzero API block-grant prices are export-blocke
 pending qualified payment semantics; they are no longer ignored. Set zero only
 when a free action is intended, not as a workaround for a required payment.
 
-Imports preserve terminal item/crew result texts and durations. Unsupported
-result codes or hooked/menu continuations are rejected instead of silently
-flattened; keep the original Lua. General opaque conversion reporting is pending.
+Imports preserve item/crew result action chains as well as terminal text and
+duration. Unsupported result codes or menus reached through a result are rejected
+instead of silently flattened; keep the original Lua. A legacy paid block grant
+is explicitly rejected: converting a purchase into `npc_take_item` would remove
+inventory instead of delivering it. General opaque conversion reporting is pending.
 Hooks on the native root are also rejected (`UNSUPPORTED_ROOT_HOOK`): importing
 them as an ordinary greeting would lose the initial action and its reactions.
 
@@ -482,11 +484,19 @@ delivery/replay semantics; the fixture's game-state recorder remains stubbed.
 
 Success-only persistent mutations now retain their connected successors. Imports
 reconstruct these linear chains and their final text/duration, with explicit
-cycle, depth and total-expansion limits. Multiple/unsupported result paths or a
-menu reached through such a chain reject import rather than silently losing
-behavior. The canonical value-display/Continue chain is also reconstructed.
-General branch-to-action composition remains unfinished; there is no general
-Lua round-trip guarantee.
+cycle, depth and total-expansion limits. The supported condition, inventory/crew,
+quest-offer, stock-sale, destruction and custom-hook result sockets retain nested
+actions, including further conditions and canonical value-display/Continue chains.
+Notifications, conversation-state setters and explicit sequences retain their
+successors. Native tests assert the actual emitted branch code before following
+its edge, then check two players' SQL writes and final messages before and after
+real Blockly reimport. An inverted predicate must fail that native oracle.
+
+Menus reached through an action result remain explicitly rejected. Arbitrary
+result-set/metadata reconstruction and custom SQL read-variable propagation remain
+corrective work; there is no general Lua round-trip guarantee. Import now keeps
+world comparison operator values valid for their actual Blockly dropdown and
+does not fabricate nonexistent success/free fields.
 
 Persistent dialogs require explicit **Persistent project ID** and **module ID**
 fields on their greeting (including conditional greetings). Each ID contains

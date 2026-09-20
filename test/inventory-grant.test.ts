@@ -102,10 +102,11 @@ describe('Free block grant contract', () => {
     assert.throws(imported, /Unsupported imported block grant result/);
     grant.reactions.pop();
     given.addChoice('Continue', new DialogNode('next', 'Next'));
-    assert.throws(imported, /Unsupported imported block grant continuation/);
+    assert.throws(imported, /UNSUPPORTED_ACTION_MENU/);
     given.choices.pop();
     given.setHook({ funcName: 'nextEffect', body: ['return 0'] }).addReaction(0, new DialogNode('done', 'Done'));
-    assert.throws(imported, /Unsupported imported block grant continuation/);
+    assert.equal(imported().inputs.GIVEN.block.fields.NAME, 'nextEffect');
+    assert.equal(imported().inputs.GIVEN.block.inputs.SUCCESS.block.fields.TEXT, 'Done');
   });
 
   it('keeps an explicit quantity binding on import and rejects narrowed native numbers', () => {
@@ -216,9 +217,11 @@ describe('Native equipment and crew parameter contracts', () => {
     }
     action.hook!.body = ['return dialogObject:spawnCrew(12)'];
     action.addReaction(7, new DialogNode('unknown', 'Unknown')); assert.throws(parse, /item\/crew result/); action.reactions.pop();
-    done.addChoice('Continue', new DialogNode('next', 'Next')); assert.throws(parse, /item\/crew continuation/); done.choices.pop();
+    done.addChoice('Continue', new DialogNode('next', 'Next')); assert.throws(parse, /UNSUPPORTED_ACTION_MENU/); done.choices.pop();
     done.setHook({ funcName: 'nextEffect', body: ['return 0'] }).addReaction(0, new DialogNode('last', 'Last'));
-    assert.throws(parse, /item\/crew continuation/);
+    const nested = parse().blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.inputs.SUCCESS.block;
+    assert.equal(nested.fields.NAME, 'nextEffect');
+    assert.equal(nested.inputs.SUCCESS.block.fields.TEXT, 'Last');
     done.hook = null; done.reactions.pop();
     for (const meta of ['"WEAPON"', 'MetaType.HELMET']) {
       action.hook!.body = [`local MetaType = luajava.bindClass("org.schema.game.common.data.element.meta.MetaObjectManager$MetaObjectType")`, `return dialogObject:giveMetaItem(${meta}, -1, 0)`];

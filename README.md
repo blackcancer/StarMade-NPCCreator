@@ -17,10 +17,11 @@ incomplete. Per-file 100% line/branch gates apply to the corrected scope, not ye
 the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
 
 Inventory/crew corrections validate independently bound prices and quantities,
-use native meta-item enums and preserve terminal result branches on import.
+use native meta-item enums and preserve nested result action chains on import.
 Native hiring and block gifts are free: nonzero prices on those operations are
 explicitly rejected pending qualified payment semantics. Their game effects are
-not certified by the stubbed native routing tests.
+not certified by the stubbed native routing tests. Imports reject legacy paid
+block grants instead of turning a purchase into an inventory-removal action.
 
 Quest storage in the visual editor remains **HSQLDB**, using StarMade's installed
 `lib/hsqldb.jar`; it is not being migrated to SQLite. The legacy TypeScript

@@ -94,10 +94,8 @@ describe('Import action argument fidelity', () => {
     assert.deepEqual(action.next.block.fields, { TEXT: 'Success', MS: 100 });
   });
 
-  it('preserves an item sale price instead of turning the sale into a free gift', () => {
-    const action = importAction('local ps = dialogObject:getEntity()\nps:setCredits(ps:getCredits() - 50)\ndialogObject:giveType(12, 3)\nreturn 0');
-    assert.equal(action.type, 'npc_take_item');
-    assert.deepEqual(action.fields, { ITEM_TYPE: 12, COUNT: 3, PRICE: 50, SUCCESS: 'Success', FAIL: 'Failure' });
+  it('rejects a legacy paid block grant instead of converting its purchase into item removal', () => {
+    assert.throws(() => importAction('local ps = dialogObject:getEntity()\nps:setCredits(ps:getCredits() - 50)\ndialogObject:giveType(12, 3)\nreturn 0'), /UNSUPPORTED_IMPORTED_PAID_BLOCK_GRANT/);
   });
 
   const legacyCases: Array<[string, string, Record<string, unknown>]> = [
@@ -112,10 +110,10 @@ describe('Import action argument fidelity', () => {
     ['_repAdd(player, "guild", -3)\nreturn 0', 'npc_rep_add', { NPC_ID: 'guild', DELTA: -3 }],
     ['_cooldownSet(player, "daily", 1500)\nreturn 0', 'npc_cooldown_set', { ACTION_ID: 'daily', DURATION_SEC: 1.5 }],
     ['_flagSet(player, "ready", false)\nreturn 0', 'npc_flag_set', { FLAG_NAME: 'ready', VALUE: 'false' }],
-    ['local credits = ps:getCredits()\nif credits >= 50 then return 0 end\nreturn -1', 'npc_check_credits', { AMOUNT: 50, SUCCESS: 'You have enough credits!', FAIL: "You don't have enough credits." }],
-    ['local val = ps:getMaxHealth()\nif val < 90 then return 0 end\nreturn -1', 'npc_check_player_value', { VALUE_TYPE: 'maxHealth', OP: '<', VALUE: 90, SUCCESS: 'Condition met.', FAIL: 'Condition failed.' }],
-    ['local ok = dialogObject:isConverationPartnerInTeam()\nif ok == false then return 0 end\nreturn -1', 'npc_check_flag', { FLAG: 'inTeam', EXPECT: 'false', SUCCESS: 'Yes.', FAIL: 'No.' }],
-    ['local ok = ps:isCreativeModeEnabled()\nif ok == true then return 0 end\nreturn -1', 'npc_check_flag', { FLAG: 'creative', EXPECT: 'true', SUCCESS: 'Yes.', FAIL: 'No.' }],
+    ['local credits = ps:getCredits()\nif credits >= 50 then return 0 end\nreturn -1', 'npc_check_credits', { AMOUNT: 50 }],
+    ['local val = ps:getMaxHealth()\nif val < 90 then return 0 end\nreturn -1', 'npc_check_player_value', { VALUE_TYPE: 'maxHealth', OP: '<', VALUE: 90 }],
+    ['local ok = dialogObject:isConverationPartnerInTeam()\nif ok == false then return 0 end\nreturn -1', 'npc_check_flag', { FLAG: 'inTeam', EXPECT: 'false' }],
+    ['local ok = ps:isCreativeModeEnabled()\nif ok == true then return 0 end\nreturn -1', 'npc_check_flag', { FLAG: 'creative', EXPECT: 'true' }],
     ['ps:setCredits(ps:getCredits() + 37)\nreturn 0', 'npc_give_credits', { AMOUNT: 37 }],
   ];
   for (const [body, type, fields] of legacyCases) {
@@ -125,6 +123,10 @@ describe('Import action argument fidelity', () => {
       assert.equal(action.type, type);
       assert.deepEqual(action.fields, fields);
       if (linear) assert.deepEqual(action.next.block.fields, { TEXT: 'Success', MS: 100 });
+      if (type.startsWith('npc_check_')) {
+        assert.deepEqual(action.inputs.THEN.block.fields, { TEXT: 'Success', MS: 100 });
+        assert.deepEqual(action.inputs.ELSE.block.fields, { TEXT: 'Failure', MS: 200 });
+      }
     });
   }
 
@@ -149,11 +151,11 @@ describe('Import action argument fidelity', () => {
         [`return dialogObject:${method}(arg)`, { formals: ', arg', args: encoded }],
         [`return dialogObject:${method}(setting)`, { globals: `setting = ${encoded}` }],
       ] as const) {
-        const action = importAction(body, options);
+        const action = importAction(body, { ...options, codes: method === 'destroyShip' ? [1, -1] : [0] });
         assert.equal(action.type, type);
         assert.equal(action.fields[field], 'part,}a"b\nc\\n');
       }
-      assert.equal(importAction(`return dialogObject:${method}("")`).fields[field], '');
+      assert.equal(importAction(`return dialogObject:${method}("")`, { codes: method === 'destroyShip' ? [1, -1] : [0] }).fields[field], '');
       assert.throws(() => importAction(`return dialogObject:${method}()`), /string action arity/);
       assert.throws(() => importAction(`return dialogObject:${method}(unknown)`), /Unsupported dialog text expression/);
       assert.throws(() => importAction(`return dialogObject:${method}(arg)`, { formals: ', arg' }), /argument count/);
@@ -170,7 +172,9 @@ describe('Import action argument fidelity', () => {
   it('imports native notification types and ordered placeholders without losing escapes', () => {
     for (const [code, type] of [[0, 'simple'], [1, 'info'], [2, 'warn'], [3, 'error']] as const) {
       const body = String.raw`ps:sendServerMessage(luajava.newInstance("org.schema.schine.network.server.ServerMessage", dialogObject:format("100%% %s %s\010\\n", dialogObject:getOwnName(), dialogObject:getOwnName()), CODE, ps:getId()))`.replace('CODE', String(code));
-      assert.deepEqual(importAction(body).fields, { TYPE: type, TEXT: '100% {self} {self}\n\\n' });
+      const imported = importAction(body, { codes: [0] });
+      assert.deepEqual(imported.fields, { TYPE: type, TEXT: '100% {self} {self}\n\\n' });
+      assert.deepEqual(imported.next.block.fields, { TEXT: 'Success', MS: 100 });
     }
     for (const call of [
       '"org.schema.schine.network.server.ServerMessage", dialogObject:format("x"), 8, ps:getId()',
@@ -192,7 +196,7 @@ describe('Import action argument fidelity', () => {
       ['getWorldHook_empty', '_worldGet("weather", "sunny")\nreturn 0', 'npc_get_world'],
       ['cooldownRemainingHook_empty', '_cooldownRemaining(player, "daily")\nreturn 0', 'npc_get_cooldown_remaining'],
     ]) {
-      const action = importAction(body, { name, wait: '' });
+      const action = importAction(body, { name, wait: '', codes: [0] });
       assert.equal(action.type, type);
       assert.equal(action.fields.TEXT, '');
     }
@@ -266,10 +270,11 @@ describe('Import action argument fidelity', () => {
   it('decodes escaped shop identifiers in each literal stock operation', () => {
     for (const [name, body] of [
       ['stockInitHook_fixture', String.raw`_stockInit("a\"b", 12, 4)`],
-      ['stockSellHook_fixture', String.raw`_stockTake("a\"b", 12, 4); if ps:getCredits() < 10 then return -1 end`],
+      ['stockSellHook_fixture', String.raw`_stockTake("a\"b", 12, 4); if ps:getCredits() < 10 then return 1 end`],
       ['stockAddHook_fixture', String.raw`_stockAdd("a\"b", 12, 4)`],
       ['checkStockHook_fixture', String.raw`if _stockGet("a\"b", 12) >= 4 then return 0 end`],
-    ]) assert.equal(importAction(body, { name, codes: /stockInitHook_|stockAddHook_/.test(name) ? [0] : [0, -1] }).fields.SHOP_ID, 'a"b');
+    ]) assert.equal(importAction(body, { name, codes: /stockInitHook_|stockAddHook_/.test(name) ? [0] : name === 'stockSellHook_fixture' ? [0, 1] : [0, -1] }).fields.SHOP_ID, 'a"b');
+    assert.throws(() => importAction('_stockTake("shop", 12, 4); if ps:getCredits() < 10 then return -1 end', { name: 'stockSellHook_fixture' }), /Unsupported imported branch result/);
     assert.throws(() => importAction('_stockTake("shop", 12, 4); if ps:getCredits() < 1.5 then return -1 end', { name: 'stockSellHook_fixture' }), /stock price/);
   });
 
@@ -328,7 +333,7 @@ describe('Import action argument fidelity', () => {
     assert.equal(importAction('if _cooldownActive(player, "daily") then return 0 end\nreturn -1').fields.STATE, 'active');
     assert.equal(importAction('_repSet(player, npc, 0)').type, 'npc_custom_hook');
     const action = importAction('if _worldGetNumber("weather", 0) >= 5 then return 0 end\nreturn -1');
-    assert.equal(action.fields.OP, '>=num');
+    assert.equal(action.fields.OP, '>= num');
     assert.equal(action.fields.VALUE, '5');
   });
 
@@ -345,7 +350,7 @@ describe('Import action argument fidelity', () => {
     const grant = importAction('return dialogObject:giveType(item, count)', {
       formals: ', count, item', args: '3, itemId', globals: 'itemId = 12',
     });
-    assert.deepEqual(grant.fields, { TYPE_ID: 12, COUNT: 3, FREE: 'TRUE' });
+    assert.deepEqual(grant.fields, { TYPE_ID: 12, COUNT: 3 });
     assert.throws(() => importAction('return dialogObject:moveTo(x, 2, 3)', { formals: ', x, ...' }), /Unbound imported coordinate/);
   });
 

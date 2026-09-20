@@ -1,6 +1,7 @@
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.lang.reflect.Field;
 import org.junit.Assert;
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaValue;
@@ -9,6 +10,9 @@ import org.luaj.vm2.lib.jse.CoerceLuaToJava;
 import org.luaj.vm2.lib.jse.JsePlatform;
 import org.schema.common.util.StringTools;
 import org.schema.game.common.data.player.dialog.PlayerConversation;
+import org.schema.game.common.data.player.dialog.AICreatureDialogAI;
+import org.schema.schine.ai.stateMachines.State;
+import org.schema.schine.ai.stateMachines.Transition;
 
 /** Original API-only checks; no StarMade source implementation is embedded. */
 public final class GeneratedLuaTextFixture {
@@ -18,6 +22,20 @@ public final class GeneratedLuaTextFixture {
     if (args.length != 1) throw new IllegalArgumentException("expected one generated Lua path");
     new GeneratedLuaTextFixture().verify(args[0]);
     System.out.println("GENERATED_LUA_TEXT_FIXTURE_COMPLETE");
+  }
+
+  /** Assert the result emitted by the installed hook, not a test-selected edge. */
+  public static void enterAndAssert(State entry, AICreatureDialogAI ai, int expected) throws Exception {
+    State recorder = ai.getStateCurrent();
+    Field transition = recorder.getClass().getDeclaredField("transition");
+    Field subId = recorder.getClass().getDeclaredField("subId");
+    transition.setAccessible(true);
+    subId.setAccessible(true);
+    transition.set(recorder, null);
+    subId.setInt(recorder, -999);
+    Assert.assertTrue(entry.onEnter());
+    Assert.assertEquals("missing native transition", Transition.DIALOG_HOOK, transition.get(recorder));
+    Assert.assertEquals("wrong native branch result", expected, subId.getInt(recorder));
   }
 
   private void verify(String path) throws Exception {

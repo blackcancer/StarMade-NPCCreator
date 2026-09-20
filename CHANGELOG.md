@@ -6,6 +6,12 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Preserve nested actions in supported conditional, inventory/crew, quest-offer,
+  stock-sale, destruction and custom-hook result sockets. Retain notification,
+  conversation-state and sequence successors; share cycle/depth/expansion bounds.
+- Preserve terminal comments/disabled metadata and actual world-operator dropdown
+  values. Remove invented success/free fields; distinguish inventory removal from
+  checks and reject legacy paid grants that cannot be represented as purchases.
 - Repair seven existing live-value displays with per-dialog captured messages,
   read-on-entry values, literal-safe interpolation and explicit Continue before
   a successor. Preserve canonical fields, comments and disabled state on import;
@@ -84,6 +90,10 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Qualification and limitations
 
+- The nested-branch native corpus asserts the actual emitted result code, SQL
+  writes, player isolation and final text before/after real Blockly reimport;
+  an inverted predicate is detected. Menu continuations, arbitrary result-set
+  reconstruction and custom SQL read variables remain corrective work.
 - Update and lock Mocha 12.0.2 and tsx 4.23.13; refresh vulnerable transitive
   dependencies without overrides. The complete development dependency audit
   reports zero known advisories at this checkpoint. Add a blocking audit command
