@@ -27,6 +27,7 @@ import { liveValueScript, liveValueBoundaryScript } from './live-values-corpus.j
 import { branchScript } from './branch-corpus.js';
 import { menuScript } from './menu-corpus.js';
 import { resultScript, sparseResultScript } from './result-corpus.js';
+import { questScript } from './quest-corpus.js';
 import { runtimeVariablesScript } from './runtime-variables-corpus.js';
 import { RUNTIME_VALUE_CONTEXT } from '../../src/emitter/RuntimeVariables.js';
 
@@ -441,6 +442,12 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     javaCase('live-message-primitives', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const roundtrip of [false, true]) {
+    it('preserves native quest metadata, zero steps, objective navigation and opaque sequences; roundtrip=' + roundtrip, () => {
+      const name = 'quest-metadata-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, questScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
     it('preserves sparse native result graphs across every mapped family; roundtrip=' + roundtrip, () => {
       const name = 'sparse-results-' + roundtrip;
       const path = join(reports, name + '.lua');
@@ -480,6 +487,19 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     writeFileSync(path, changed);
     javaCase('nested-branches-mutant', [path], 1, /wrong native branch result/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
+  for (const [name, mutate, diagnostic] of [
+    ['step', (source: string) => source.replace(/, "active", 0\)/g, ', "active", 1)'), /quest identity or step zero changed/],
+    ['parent', (source: string) => source.replace(/:add\(entry\d+, dialogObject:format\("Back to objective"\)\)/, ':add(entry, dialogObject:format("Back to objective"))'), /wrong objective parent/],
+    ['sequence', (source: string) => source.replace('local literal = "left;right"', 'local literal = "leftright"'), /sequence source or binding changed/],
+  ] as const) {
+    it('detects native quest ' + name + ' mutations', () => {
+      const source = questScript(true), changed = mutate(source);
+      assert.notEqual(changed, source);
+      const path = join(reports, 'quest-metadata-mutant-' + name + '.lua');
+      writeFileSync(path, changed);
+      javaCase('quest-metadata-mutant-' + name, [path], 1, diagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
   it('preserves explicit results and custom source identity after CRLF import', () => {
     const path = join(reports, 'explicit-results-crlf.lua');
     writeFileSync(path, resultScript(true, '\r\n'));

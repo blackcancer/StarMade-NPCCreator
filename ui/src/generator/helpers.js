@@ -104,7 +104,7 @@ export function enrichSerializedBlock(block, data) {
 export function reactionText(meta, code, fallback) {
   const reactions = Array.isArray(meta?.reactions) ? meta.reactions : [];
   const hit = reactions.find(r => Number(r.code) === Number(code));
-  return hit?.text || fallback;
+  return hit?.text ?? fallback;
 }
 
 // =============================================================================

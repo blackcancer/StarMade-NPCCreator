@@ -146,12 +146,9 @@ export function emitLua(scriptName, persistenceScope) {
       }
 
       if (disabled) {
-        // Disabled hook: the block comment marker is enough and keeps Lua cleaner.
-        lines.push(`--[[ DISABLED`);
-        lines.push(`function ${fn}(${parameters})`);
-        for (const l of body) lines.push(`  ${l}`);
-        lines.push(`end`);
-        lines.push(`--]]`);
+        // A literal closing delimiter in custom source must not enable the hook.
+        const source = [`function ${fn}(${parameters})`, ...body.map(line => `  ${line}`), 'end'].join('\n');
+        lines.push(luaLongComment(source).replace(/\[\n/, '[ DISABLED\n'));
       } else {
         lines.push(`function ${fn}(${parameters})`);
         for (const l of body) lines.push(`  ${l}`);
@@ -215,6 +212,7 @@ export function emitLua(scriptName, persistenceScope) {
   lines.push('  -- Dialog nodes');
   for (const node of _state.nodes) {
     if (node.menuKind) lines.push('  -- NPCC_MENU_V1 ' + node.menuKind);
+    if (node.objectiveQuestId !== undefined) lines.push('  -- NPCC_OBJECTIVE_V1 ' + JSON.stringify(node.objectiveQuestId));
     if (node.comment) {
       // One JSON marker preserves exact multiline text without section ambiguity.
       lines.push('  -- NPCC_COMMENT_V1 ' + JSON.stringify(node.comment));

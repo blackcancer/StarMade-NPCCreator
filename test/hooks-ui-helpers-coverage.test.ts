@@ -191,7 +191,7 @@ describe('UI helper boundaries and isolated generator state', () => {
     assert.equal(helpers.reactionText(undefined, 0, 'fallback'), 'fallback');
     assert.equal(helpers.reactionText({ reactions: {} }, 0, 'fallback'), 'fallback');
     assert.equal(helpers.reactionText({ reactions: [{ code: 1, text: 'one' }, { code: '0', text: 'zero' }] }, 0, 'fallback'), 'zero');
-    assert.equal(helpers.reactionText({ reactions: [{ code: 0, text: '' }] }, 0, 'fallback'), 'fallback');
+    assert.equal(helpers.reactionText({ reactions: [{ code: 0, text: '' }] }, 0, 'fallback'), '');
     assert.equal(helpers.reactionText({ reactions: [{ code: 7, text: 'seven' }] }, 0, 'fallback'), 'fallback');
   });
 

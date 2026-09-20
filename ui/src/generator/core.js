@@ -319,6 +319,15 @@ function processActionBlock(block, parentVarName) {
   _pendingBlockMeta = { comment: blockComment, disabled: blockDisabled };
 
   const meta = readBlockData(block);
+  const finish = result => {
+    const node = getNode(result);
+    // Plain Say owns editable TEXT/MS fields; imported wait data must not mask edits.
+    if (node.hook && block.type !== 'npc_say') {
+      node.text = meta.waitText ?? node.text;
+      node.ms = meta.waitMs ?? node.ms;
+    }
+    return result;
+  };
 
   // Dependency bundle passed to category modules. Keeping this explicit makes
   // action files easy to read/test without importing mutable generator state.
@@ -347,31 +356,31 @@ function processActionBlock(block, parentVarName) {
   };
 
   const crewResult = genCrewAction(block, actionCtx);
-  if (crewResult !== undefined) return crewResult;
+  if (crewResult !== undefined) return finish(crewResult);
   const worldResult = genWorldAction(block, actionCtx);
-  if (worldResult !== undefined) return worldResult;
+  if (worldResult !== undefined) return finish(worldResult);
   const sequenceResult = genSequenceAction(block, actionCtx);
-  if (sequenceResult !== undefined) return sequenceResult;
+  if (sequenceResult !== undefined) return finish(sequenceResult);
   const branchResult = genBranchAction(block, actionCtx);
-  if (branchResult !== undefined) return branchResult;
+  if (branchResult !== undefined) return finish(branchResult);
   const itemResult = genItemAction(block, actionCtx);
-  if (itemResult !== undefined) return itemResult;
+  if (itemResult !== undefined) return finish(itemResult);
   const persistenceResult = genPersistenceAction(block, actionCtx);
-  if (persistenceResult !== undefined) return persistenceResult;
+  if (persistenceResult !== undefined) return finish(persistenceResult);
   const questResult = genQuestAction(block, actionCtx);
-  if (questResult !== undefined) return questResult;
+  if (questResult !== undefined) return finish(questResult);
   const reputationResult = genReputationAction(block, actionCtx);
-  if (reputationResult !== undefined) return reputationResult;
+  if (reputationResult !== undefined) return finish(reputationResult);
   const cooldownResult = genCooldownAction(block, actionCtx);
-  if (cooldownResult !== undefined) return cooldownResult;
+  if (cooldownResult !== undefined) return finish(cooldownResult);
   const stockResult = genStockAction(block, actionCtx);
-  if (stockResult !== undefined) return stockResult;
+  if (stockResult !== undefined) return finish(stockResult);
   const worldStateResult = genWorldStateAction(block, actionCtx);
-  if (worldStateResult !== undefined) return worldStateResult;
+  if (worldStateResult !== undefined) return finish(worldStateResult);
   const advancedResult = genAdvancedAction(block, actionCtx);
-  if (advancedResult !== undefined) return advancedResult;
+  if (advancedResult !== undefined) return finish(advancedResult);
   const dialogResult = genDialogAction(block, actionCtx);
-  if (dialogResult !== undefined) return dialogResult;
+  if (dialogResult !== undefined) return finish(dialogResult);
 
   return null;
 }

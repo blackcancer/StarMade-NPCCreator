@@ -11,8 +11,9 @@ import { importCustomTables } from './lua-schema.js';
 import { readLiveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { buildRuntimeCondition } from './runtime-values.js';
 import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeReference, readSqlReadContract } from '../../../src/emitter/RuntimeVariables.ts';
-import { CUSTOM_HOOK_MARKER, BINARY_RESULT_TYPES, EXACT_RESULT_TYPES, nativeResultCodes, resultInput, validateResultCodes } from '../resultRoutes.js';
+import { CUSTOM_HOOK_MARKER, SEQUENCE_HOOK_MARKER, BINARY_RESULT_TYPES, EXACT_RESULT_TYPES, nativeResultCodes, resultInput, validateResultCodes } from '../resultRoutes.js';
 import { readBlockData } from '../generator/helpers.js';
+import { extractGlobalFunctions } from './lua-functions.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -38,15 +39,17 @@ function parseLuaToBlocklyState(lua) {
   const globalVars  = [];  // standalone global vars before create()
   const contextualHooks = new Set();
 
-  const createIdx    = lua.search(/^function create\s*\(/m);
-  const beforeCreate = createIdx >= 0 ? lua.slice(0, createIdx) : lua;
-
-  const anyFnRe = /^function\s+(\w+)\s*\(([^)]*)\)[ \t]*(?:\r?\n([\s\S]*?)^end\b|([^\r\n]*?)\bend[ \t]*$)/gm;
-  let hm;
-  while ((hm = anyFnRe.exec(beforeCreate)) !== null) {
-    const fnName = hm[1];
-    const argDefs = hm[2].split(',').map(s => s.trim()).filter(Boolean);
-    const body = (hm[3] ?? hm[4]).trim();
+  const functions = extractGlobalFunctions(lua);
+  const create = functions.find(fn => fn.name === 'create');
+  if (!create || !/^dialogObject,\s*bindings$/.test(create.parameters)) throw new Error('No create() function found.');
+  const beforeCreate = lua.slice(0, create.start);
+  let beforeCreateNoFns = '', previousEnd = 0;
+  for (const fn of functions.filter(fn => fn.start < create.start)) {
+    const fnName = fn.name;
+    const argDefs = fn.parameters.split(',').map(s => s.trim()).filter(Boolean);
+    const body = fn.body;
+    beforeCreateNoFns += lua.slice(previousEnd, fn.start);
+    previousEnd = fn.end;
     fnBodies[fnName] = body;
     fnArgDefs[fnName] = argDefs;
     if (argDefs[0] === 'dialogObject') {
@@ -57,7 +60,7 @@ function parseLuaToBlocklyState(lua) {
     }
   }
 
-  const beforeCreateNoFns = beforeCreate.replace(anyFnRe, '');
+  beforeCreateNoFns += lua.slice(previousEnd, create.start);
 
   const constRe = /^\s*(?:local\s+)?(\w+)\s*=\s*(-?\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*")\s*;?\s*$/gm;
   let cm;
@@ -86,9 +89,7 @@ function parseLuaToBlocklyState(lua) {
   }
 
   // ── Step 2: Extract create() body ─────────────────────────────────────────
-  const createMatch = lua.match(/function create\s*\(dialogObject,\s*bindings\)\r?\n([\s\S]+?)^end/m);
-  if (!createMatch) throw new Error('No create() function found.');
-  const createBody = createMatch[1];
+  const createBody = create.rawBody.replace(/^\r?\n/, '');
   const contexts = createBody.split('\n').filter(line => line.trim() === RUNTIME_VALUE_CONTEXT);
   if (contextualHooks.size && (contexts.length !== 1 || !beforeCreate.includes(RUNTIME_VALUE_HELPER))) throw new Error('INVALID_IMPORTED_RUNTIME_CONTEXT');
 
@@ -174,6 +175,7 @@ function parseLuaToBlocklyState(lua) {
   let _pendingComment = null;
   let _pendingDisabled = false;
   let _pendingMenuKind;
+  let _pendingObjectiveId;
   // Also store per-hook and per-node disabled/comment info
   let _inDisabledBlock = false; // inside --[[ DISABLED ... --]]
 
@@ -194,6 +196,12 @@ function parseLuaToBlocklyState(lua) {
     if (line === '--[[ DISABLED') { _inDisabledBlock = true; continue; }
     if (line === '--]]' && _inDisabledBlock) { _inDisabledBlock = false; continue; }
 
+    if (line.startsWith('-- NPCC_OBJECTIVE_V1 ')) {
+      const id = JSON.parse(line.slice('-- NPCC_OBJECTIVE_V1 '.length));
+      if (_pendingObjectiveId !== undefined || typeof id !== 'string') throw new Error('INVALID_IMPORTED_OBJECTIVE');
+      _pendingObjectiveId = id;
+      continue;
+    }
     if (line.startsWith('-- NPCC_MENU_V1 ')) {
       const kind = line.slice('-- NPCC_MENU_V1 '.length);
       if (_pendingMenuKind || !['npc_say_menu', 'npc_confirm'].includes(kind)) throw new Error('INVALID_IMPORTED_MENU_KIND');
@@ -300,8 +308,11 @@ function parseLuaToBlocklyState(lua) {
         disabled: _pendingDisabled || _inDisabledBlock,
         comment: _pendingComment,
         menuKind: _pendingMenuKind,
+        objectiveQuestId: _pendingObjectiveId,
       };
+      if (_pendingMenuKind && _pendingObjectiveId !== undefined) throw new Error('CONFLICTING_IMPORTED_NODE_METADATA');
       _pendingMenuKind = undefined;
+      _pendingObjectiveId = undefined;
       _pendingComment = null; _pendingDisabled = false;
       continue;
     }
@@ -340,14 +351,17 @@ function parseLuaToBlocklyState(lua) {
   }
 
   if (_pendingMenuKind) throw new Error('UNATTACHED_IMPORTED_MENU_KIND');
+  if (_pendingObjectiveId !== undefined) throw new Error('UNATTACHED_IMPORTED_OBJECTIVE');
   if (!rootVar) throw new Error('No factory:setRootEntry() found.');
   if (!Object.hasOwn(nodes, rootVar)) throw new Error('Unknown imported root node: ' + rootVar);
+  if (nodes[rootVar].objectiveQuestId !== undefined) throw new Error('UNSUPPORTED_ROOT_OBJECTIVE');
   for (const { fromVar, targetVar } of addCalls) {
     if (!Object.hasOwn(nodes, fromVar) || !Object.hasOwn(nodes, targetVar)) throw new Error('Unknown imported choice node');
   }
   for (const [node, hook] of Object.entries(hookOf)) {
     if (!Object.hasOwn(nodes, node) || !Object.hasOwn(hookInsts, hook)) throw new Error('Unknown imported hook attachment');
     if (nodes[node].menuKind) throw new Error('HOOKED_IMPORTED_MENU');
+    if (nodes[node].objectiveQuestId !== undefined) throw new Error('HOOKED_IMPORTED_OBJECTIVE');
   }
   for (const [node, reactions] of Object.entries(reactionMap)) {
     const codes = new Set();
@@ -457,6 +471,11 @@ function applyNodeMetadata(block, node) {
   if (node.disabled) block.enabled = false;
   if (node.comment) block.icons = { comment: { text: node.comment, pinned: false, height: 80, width: 160 } };
   return block;
+}
+
+/** Retain secondary nodes that have no separate editable Blockly block. */
+function nodeMetadata(node) {
+  return { text: node.text, ms: node.ms, comment: node.comment, disabled: node.disabled };
 }
 
 /** Attach a serialized statement input to a block when a child exists. */
@@ -649,13 +668,13 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
   }
 
   // Quest-specific legacy keys must be recognized before generic memory keys.
-  m = expr.match(/^_questStatus\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)"\)\s*==\s*"([^"]*)"$/) ||
+  m = expr.match(/^_questStatus\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"((?:[^"\\]|\\.)*)"\)\s*==\s*"([^"]*)"$/) ||
        expr.match(/^_memGetText\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"quest:([^":]+):status",\s*""\)\s*==\s*"([^"]*)"$/);
-  if (m) return { type: 'npc_cond_quest_status', fields: { QUEST_ID: m[1], STATUS: m[2] } };
+  if (m) return { type: 'npc_cond_quest_status', fields: { QUEST_ID: decodeLuaStringContent(m[1]), STATUS: m[2] } };
 
-  m = expr.match(/^_questStep\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)"\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/) ||
+  m = expr.match(/^_questStep\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"((?:[^"\\]|\\.)*)"\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/) ||
        expr.match(/^_memGetNumber\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"quest:([^":]+):step",\s*0\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
-  if (m) return { type: 'npc_cond_quest_step', fields: { QUEST_ID: m[1], OP: m[2], STEP: Number(m[3]) } };
+  if (m) return { type: 'npc_cond_quest_step', fields: { QUEST_ID: decodeLuaStringContent(m[1]), OP: m[2], STEP: Number(m[3]) } };
 
   m = expr.match(/^_memGetNumber\((?:dialogObject:getOwnName\(\)|_playerKey\(dialogObject\)),\s*"([^"]+)",\s*(-?\d+(?:\.\d+)?)\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
   if (m) {
@@ -703,11 +722,11 @@ function readQuestOffer(choices, hookOf, hookInsts, hookBodies, reactionMap) {
   const [accept, refuse] = choices;
   const hook = hookInsts[hookOf[accept.targetVar]];
   if (!hook) return null;
-  const quest = hookBodies[hook.funcName].match(/_questSet\(player,\s*"([^"]+)",\s*"active",\s*(\d+)\)/);
+  const quest = hookBodies[hook.funcName].match(/_questSet\(player,\s*"((?:[^"\\]|\\.)*)",\s*"active",\s*(\d+)\)/);
   if (!quest) return null;
-  const accepted = (reactionMap[accept.targetVar] || []).find(reaction => reaction.code === 0);
-  if (!accepted) return null;
-  return { accept, refuse, questId: quest[1], step: Number(quest[2]), acceptedVar: accepted.targetVar };
+  const reactions = reactionMap[accept.targetVar] || [];
+  if (reactions.length !== 1 || reactions[0].code !== 0) return null;
+  return { accept, refuse, questId: decodeLuaStringContent(quest[1]), step: Number(quest[2]), acceptedVar: reactions[0].targetVar };
 }
 
 // ── Build a linked chain of choice blocks ─────────────────────────────────────
@@ -749,6 +768,20 @@ function buildMenuTarget(targetVar, nodes, choiceMap, hookOf, hookInsts, hookBod
   const visited = new Set(ancestors); visited.add(targetVar);
   const node = nodes[targetVar], subChoices = choiceMap[targetVar] || [];
   const continuation = child => buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited);
+  if (node.objectiveQuestId !== undefined) {
+    if (subChoices.length > 1) throw new Error('INVALID_IMPORTED_OBJECTIVE_CHOICES');
+    const objective = enrichSerializedBlock({ type: 'npc_quest_objective', fields: {
+      QUEST_ID: node.objectiveQuestId, TEXT: node.text,
+    } }, { nodeMs: node.ms, continueLabel: subChoices[0]?.label, continueDisabled: subChoices[0]?.disabled });
+    if (subChoices.length) {
+      if (++budget.choices > LUA_IMPORT_LIMITS.renderedChoices) throw new Error('Lua import exceeds the rendered choice limit');
+      if (visited.has(subChoices[0].targetVar)) throw new Error('UNREPRESENTABLE_OBJECTIVE_BACK_LINK');
+      budget.menus.push(targetVar);
+      try { objective.next = { block: continuation(subChoices[0].targetVar) }; }
+      finally { budget.menus.pop(); }
+    }
+    return applyNodeMetadata(objective, node);
+  }
   const offer = node.menuKind === undefined ? readQuestOffer(subChoices, hookOf, hookInsts, hookBodies, reactionMap) : null;
   const confirm = node.menuKind === 'npc_confirm' || (node.menuKind === undefined && subChoices.length === 2
     && subChoices.every(choice => !visited.has(choice.targetVar) && !hookOf[choice.targetVar] && !choiceMap[choice.targetVar]?.length));
@@ -763,6 +796,7 @@ function buildMenuTarget(targetVar, nodes, choiceMap, hookOf, hookInsts, hookBod
         ACCEPT_LABEL: offer.accept.label, REFUSE_LABEL: offer.refuse.label, STEP: offer.step } }
         : { type: 'npc_confirm', fields: { TEXT: node.text, MS: node.ms, YES_LABEL: subChoices[0].label, NO_LABEL: subChoices[1].label } };
       if (offer) {
+        enrichSerializedBlock(block, { offerNode: nodeMetadata(node), startNode: nodeMetadata(nodes[offer.accept.targetVar]) });
         attachStatementInput(block, 'ACCEPTED', continuation(offer.acceptedVar));
         attachStatementInput(block, 'REFUSED', continuation(offer.refuse.targetVar));
       } else {
@@ -796,7 +830,7 @@ function buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hoo
   if (instance) return buildActionBlock(instance.funcName, hookBodies[instance.funcName], instance.params,
     hookArgDefs[instance.funcName], constVals, reactionMap[child] || [], nodes, child,
     choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget, seen);
-  if (choiceMap[child]?.length || nodes[child].menuKind) return buildMenuTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen);
+  if (choiceMap[child]?.length || nodes[child].menuKind || nodes[child].objectiveQuestId !== undefined) return buildMenuTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen);
   if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
   return textNodeAsSay(child, nodes);
 }
@@ -831,9 +865,10 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
         const input = resultInput(action.type, reaction.code);
         if (!action.inputs?.[input]) attachStatementInput(action, input, buildContinuation(reaction.targetVar));
       }
-      enrichSerializedBlock(action, { ...readBlockData(action), waitText: nodes[targetVar].text, waitMs: nodes[targetVar].ms,
-        reactions: reactions.map(reaction => ({ code: reaction.code, text: nodes[reaction.targetVar].text, targetVar: reaction.targetVar })) });
     }
+    if (!live && action.type !== 'npc_say') enrichSerializedBlock(action, { ...readBlockData(action),
+      waitText: nodes[targetVar].text, waitMs: nodes[targetVar].ms,
+      reactions: reactions.map(reaction => ({ code: reaction.code, text: nodes[reaction.targetVar].text, targetVar: reaction.targetVar })) });
     applyNodeMetadata(action, nodes[targetVar]);
     if (previous) previous.next = { block: action };
     else head = action;
@@ -865,6 +900,13 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 // ── Map hook body + bound params to a Blockly action block ───────────────────
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
   if (body.split(/\r?\n/)[0] === CUSTOM_HOOK_MARKER) return customHookBlock(funcName, body.slice(CUSTOM_HOOK_MARKER.length).trimStart(), boundParams, argDefs);
+  const sequence = body.split(/\r?\n/)[0] === SEQUENCE_HOOK_MARKER;
+  if (sequence || /^sequenceHook_/.test(funcName)) {
+    const block = customHookBlock(funcName, sequence ? body.slice(SEQUENCE_HOOK_MARKER.length).trimStart() : body, boundParams, argDefs);
+    block.type = 'npc_auto_sequence';
+    block.fields.NAME = funcName.replace(/^sequenceHook_/, '');
+    return block;
+  }
   const sqlRead = readSqlReadContract(body);
   if (sqlRead) return { type: 'npc_sqlite_get', fields: sqlRead.fields };
   // Resolve bound parameter values into named args
@@ -909,17 +951,17 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   };
 
   // ── Advanced quest offer ──────────────────────────────────────────────────
-  const advOfferM = body.match(/local\s+status\s*=\s*_questStatus\(player,\s*"([^"]+)"\)[\s\S]*?status\s*==\s*"complete"\s+then\s+return\s+2\s+end[\s\S]*?status\s*==\s*"active"\s+then\s+return\s+1\s+end[\s\S]*?return\s+0/);
+  const advOfferM = body.match(/local\s+status\s*=\s*_questStatus\(player,\s*"((?:[^"\\]|\\.)*)"\)[\s\S]*?status\s*==\s*"complete"\s+then\s+return\s+2\s+end[\s\S]*?status\s*==\s*"active"\s+then\s+return\s+1\s+end[\s\S]*?return\s+0/);
   if (advOfferM) {
     const offerVar    = reactions.find(r => Number(r.code) === 0)?.targetVar;
     const activeVar   = reactions.find(r => Number(r.code) === 1)?.targetVar;
     const completeVar = reactions.find(r => Number(r.code) === 2)?.targetVar;
     const offer = readQuestOffer(choiceMap[offerVar] || [], hookOf, hookInsts, hookBodies, reactionMap);
-    if (!offer || !activeVar || !completeVar || offer.questId !== advOfferM[1]) throw new Error('Incomplete imported advanced quest offer');
+    if (!offer || !activeVar || !completeVar || reactions.length !== 3 || offer.questId !== decodeLuaStringContent(advOfferM[1])) throw new Error('Incomplete imported advanced quest offer');
     const block = {
       type: 'npc_quest_offer_advanced',
       fields: {
-        QUEST_ID: advOfferM[1],
+        QUEST_ID: decodeLuaStringContent(advOfferM[1]),
         OFFER_TEXT: nodeText(offerVar, nodes, 'Will you take this mission?'),
         ACCEPT_LABEL: offer.accept.label,
         REFUSE_LABEL: offer.refuse.label,
@@ -930,7 +972,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     attachStatementInput(block, 'REFUSED', buildContinuation(offer.refuse.targetVar, offerVar));
     attachStatementInput(block, 'ALREADY_ACTIVE', buildContinuation(activeVar));
     attachStatementInput(block, 'ALREADY_COMPLETE', buildContinuation(completeVar));
-    return enrichSerializedBlock(block, reactionMeta);
+    return enrichSerializedBlock(block, { ...reactionMeta,
+      offerNode: nodeMetadata(nodes[offerVar]), startNode: nodeMetadata(nodes[offer.accept.targetVar]) });
   }
 
   // ── Quest reward ──────────────────────────────────────────────────────────
@@ -955,28 +998,28 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
 
   // ── Quest requirements ────────────────────────────────────────────────────
-  let questReqM = body.match(/_questStatus\(player,\s*"([^"]+)"\)\s*==\s*"([^"]+)"[\s\S]*?return\s+0[\s\S]*?return\s+-1/);
+  let questReqM = body.match(/_questStatus\(player,\s*"((?:[^"\\]|\\.)*)"\)\s*==\s*"([^"]+)"[\s\S]*?return\s+0[\s\S]*?return\s+-1/);
   if (questReqM) {
-    const block = { type: 'npc_quest_require_status', fields: { QUEST_ID: questReqM[1], STATUS: questReqM[2] } };
+    const block = { type: 'npc_quest_require_status', fields: { QUEST_ID: decodeLuaStringContent(questReqM[1]), STATUS: questReqM[2] } };
     attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r => Number(r.code) === 0)?.targetVar));
     attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r => Number(r.code) === -1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
   // A quest completion may also grant items; retain the composite operation.
-  const completeQuest = body.match(/_questSet\(player,\s*"([^"]+)",\s*"complete"/);
+  const completeQuest = body.match(/_questSet\(player,\s*"((?:[^"\\]|\\.)*)",\s*"complete"/);
   if (completeQuest) {
     const credits = body.match(/getCredits\(\)\s*\+\s*(\d+)/);
     const item = body.match(/giveType\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
     return { type: 'npc_quest_complete', fields: {
-      QUEST_ID: completeQuest[1],
+      QUEST_ID: decodeLuaStringContent(completeQuest[1]),
       REWARD_CREDITS: credits ? Number(credits[1]) : 0,
       REWARD_ITEM: item ? Number(item[1]) : 0, REWARD_COUNT: item ? Number(item[2]) : 0,
     } };
   }
-  questReqM = body.match(/_questStep\(player,\s*"([^"]+)"\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)[\s\S]*?return\s+0[\s\S]*?return\s+-1/);
+  questReqM = body.match(/_questStep\(player,\s*"((?:[^"\\]|\\.)*)"\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)[\s\S]*?return\s+0[\s\S]*?return\s+-1/);
   if (questReqM) {
-    const block = { type: 'npc_quest_require_step', fields: { QUEST_ID: questReqM[1], OP: questReqM[2], STEP: Number(questReqM[3]) } };
+    const block = { type: 'npc_quest_require_step', fields: { QUEST_ID: decodeLuaStringContent(questReqM[1]), OP: questReqM[2], STEP: Number(questReqM[3]) } };
     attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r => Number(r.code) === 0)?.targetVar));
     attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r => Number(r.code) === -1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
@@ -1123,17 +1166,17 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
 
   // ── SQLite / memory / quest actions ──────────────────────────────────────
-  // Import: nouveau format HSQLDB (_questSet)
-  let m2 = body.match(/_questSet\(player,\s*"([^"]+)",\s*"active",\s*(\d+)\)/);
+  // Current HSQLDB quest mutations, with escaped literal identities.
+  let m2 = body.match(/_questSet\(player,\s*"((?:[^"\\]|\\.)*)",\s*"active",\s*(\d+)\)/);
   if (m2) {
-    if (/Quest updated|Updating quest/.test(reactionMeta.waitText)) {
-      return { type: 'npc_quest_set_step', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]) } };
+    if (/^questSetStepHook_/.test(funcName) || /Quest updated|Updating quest/.test(reactionMeta.waitText)) {
+      return { type: 'npc_quest_set_step', fields: { QUEST_ID: decodeLuaStringContent(m2[1]), STEP: Number(m2[2]) } };
     }
-    return { type: 'npc_quest_start', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]) } };
+    return { type: 'npc_quest_start', fields: { QUEST_ID: decodeLuaStringContent(m2[1]), STEP: Number(m2[2]) } };
   }
-  m2 = body.match(/_questSet\(player,\s*"([^"]+)",\s*"failed"/);
+  m2 = body.match(/_questSet\(player,\s*"((?:[^"\\]|\\.)*)",\s*"failed"/);
   if (m2) {
-    return { type: 'npc_quest_fail', fields: { QUEST_ID: m2[1] } };
+    return { type: 'npc_quest_fail', fields: { QUEST_ID: decodeLuaStringContent(m2[1]) } };
   }
   // Import: ancien format _memSet (rétro-compat)
   m2 = body.match(/_memSet\(player,\s*"quest:([^":]+):status",\s*"active"\)[\s\S]*?_memSet\(player,\s*"quest:\1:step",\s*(-?\d+(?:\.\d+)?)\)/);
@@ -1501,13 +1544,6 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
     attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
-  }
-
-  // ── Auto sequence (sequenceHook_) ─────────────────────────────────────────────
-  if (/^sequenceHook_/.test(funcName)) {
-    const name = funcName.replace(/^sequenceHook_/, '');
-    const bodyLine = body.replace(/\n/g, '; ').trim();
-    return enrichSerializedBlock({ type: 'npc_auto_sequence', fields: { NAME: name, BODY: bodyLine } }, reactionMeta);
   }
 
   // ── SQLite raw helpers ────────────────────────────────────────────────────────

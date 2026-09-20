@@ -10,12 +10,12 @@ Blockly.Blocks['npc_auto_sequence'] = {
       .appendField('▶ Sequence')
       .appendField(new Blockly.FieldTextInput('mySequence'), 'NAME');
     this.appendDummyInput()
-      .appendField('Lua steps (semicolons)')
-      .appendField(new Blockly.FieldTextInput('dialogObject:moveTo(0,0,0)'), 'BODY');
+      .appendField('Lua body (return 0)')
+      .appendField(new Blockly.FieldTextInput('return 0'), 'BODY');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#546e7a');
-    this.setTooltip('AUTO SEQUENCE\nRun a custom Lua body as a hook then auto-advance.\nSeparate multiple statements with semicolons.');
+    this.setTooltip('AUTO SEQUENCE\nRun a custom Lua body once, then advance on integer result 0.\nReturn 0 explicitly. Source, strings and comments are preserved; this is not a background scheduler.');
   }
 };
 

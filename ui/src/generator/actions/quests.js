@@ -8,6 +8,7 @@
  */
 
 import { _state } from '../state.js';
+import { readBlockData } from '../helpers.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -33,16 +34,17 @@ export function genQuestAction(block, ctx) {
     processActions,
     processActionBlock,
   } = ctx;
+  const metadata = readBlockData(block);
 
   switch (block.type) {
     case 'npc_quest_offer_advanced': {
       _state.usesQuestTable = true;
 
       const questId     = block.getFieldValue('QUEST_ID');
-      const offerText   = block.getFieldValue('OFFER_TEXT')   || 'Will you take this mission?';
-      const acceptLabel = block.getFieldValue('ACCEPT_LABEL') || 'Yes, I will do it!';
-      const refuseLabel = block.getFieldValue('REFUSE_LABEL') || 'Not now.';
-      const step        = block.getFieldValue('STEP') || 1;
+      const offerText   = block.getFieldValue('OFFER_TEXT')   ?? 'Will you take this mission?';
+      const acceptLabel = block.getFieldValue('ACCEPT_LABEL') ?? 'Yes, I will do it!';
+      const refuseLabel = block.getFieldValue('REFUSE_LABEL') ?? 'Not now.';
+      const step        = block.getFieldValue('STEP') ?? 1;
       let checkHookFn = 'questOfferCheckHook_' + sanitizeIdentPart(questId);
       let startHookFn = 'questOfferStartHook_' + sanitizeIdentPart(questId);
       checkHookFn = registerStorageHook(checkHookFn, [
@@ -59,9 +61,9 @@ export function genQuestAction(block, ctx) {
       ]);
       const checkVn   = makeNode('Checking quest...');
       const checkNode = getNode(checkVn);
-      const offerVn   = makeNode(offerText);
+      const offerVn   = makeNode(offerText, metadata.offerNode?.ms ?? 2000, metadata.offerNode);
       const offerNode = getNode(offerVn);
-      const waitVn    = makeNode('Starting quest...');
+      const waitVn    = makeNode(metadata.startNode?.text ?? 'Starting quest...', metadata.startNode?.ms ?? 2000, metadata.startNode);
       const waitNode  = getNode(waitVn);
       const activeVn  = processActions(block, 'ALREADY_ACTIVE', checkVn) || makeNode('You already have this quest active.');
       const completeVn = processActions(block, 'ALREADY_COMPLETE', checkVn) || makeNode('You have already completed this quest.');
@@ -144,7 +146,7 @@ export function genQuestAction(block, ctx) {
 
       const questId = block.getFieldValue('QUEST_ID');
       const op      = block.getFieldValue('OP') || '==';
-      const step    = Number(block.getFieldValue('STEP') || 0);
+      const step    = Number(block.getFieldValue('STEP') ?? 0);
       let hookFn  = 'questRequireStepHook_' + sanitizeIdentPart(questId) + '_' + String(op).replace(/\W/g, '_') + '_' + step;
       return makeBranchAction(hookFn, [
         'local player = _playerKey(dialogObject)',
@@ -155,13 +157,19 @@ export function genQuestAction(block, ctx) {
 
     case 'npc_quest_objective': {
 
-      const text = block.getFieldValue('TEXT') || 'Objective updated.';
-      const objectiveVn = makeNode(text);
+      const text = block.getFieldValue('TEXT') ?? 'Objective updated.';
+      const objectiveVn = makeNode(text, metadata.nodeMs ?? 2000);
       const objectiveNode = getNode(objectiveVn);
+      objectiveNode.objectiveQuestId = block.getFieldValue('QUEST_ID') ?? '';
       const nextBlock = block.getNextBlock();
-      const nextVn = nextBlock ? processActionBlock(nextBlock, objectiveVn) : null;
-      if (nextVn) {
-        objectiveNode.choices = [{ label: 'Continue.', targetVarName: nextVn }];
+      if (nextBlock) {
+        _state.menuStack.push(objectiveVn);
+        try {
+          const nextVn = processActionBlock(nextBlock, objectiveVn);
+          if (!nextVn) throw new Error('UNSUPPORTED_OBJECTIVE_CONTINUATION');
+          objectiveNode.choices = [{ label: metadata.continueLabel ?? 'Continue.', targetVarName: nextVn,
+            disabled: metadata.continueDisabled ?? false }];
+        } finally { _state.menuStack.pop(); }
       }
       return objectiveVn;
     }
@@ -249,19 +257,19 @@ export function genQuestAction(block, ctx) {
       _state.usesQuestTable = true;
 
       const questId     = block.getFieldValue('QUEST_ID');
-      const offerText   = block.getFieldValue('OFFER_TEXT')   || 'Will you take this mission?';
-      const acceptLabel = block.getFieldValue('ACCEPT_LABEL') || 'Yes, I will do it!';
-      const refuseLabel = block.getFieldValue('REFUSE_LABEL') || 'Not now.';
-      const step        = block.getFieldValue('STEP') || 1;
+      const offerText   = block.getFieldValue('OFFER_TEXT')   ?? 'Will you take this mission?';
+      const acceptLabel = block.getFieldValue('ACCEPT_LABEL') ?? 'Yes, I will do it!';
+      const refuseLabel = block.getFieldValue('REFUSE_LABEL') ?? 'Not now.';
+      const step        = block.getFieldValue('STEP') ?? 1;
       let hookFn      = 'questOfferHook_' + sanitizeIdentPart(questId);
       hookFn = registerStorageHook(hookFn, [
         'local player = _playerKey(dialogObject)',
         '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
         'return 0',
       ]);
-      const offerVn   = makeNode(offerText);
+      const offerVn   = makeNode(offerText, metadata.offerNode?.ms ?? 2000, metadata.offerNode);
       const offerNode = getNode(offerVn);
-      const waitVn    = makeNode('Starting quest...');
+      const waitVn    = makeNode(metadata.startNode?.text ?? 'Starting quest...', metadata.startNode?.ms ?? 2000, metadata.startNode);
       const waitNode  = getNode(waitVn);
       waitNode.hook   = hookFn;
       let acceptedVn, refusedVn;

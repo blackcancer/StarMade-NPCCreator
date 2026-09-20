@@ -5,6 +5,7 @@
  */
 import { readBlockData } from './generator/helpers.js';
 export const CUSTOM_HOOK_MARKER = '-- NPCC_CUSTOM_HOOK_V1';
+export const SEQUENCE_HOOK_MARKER = '-- NPCC_SEQUENCE_HOOK_V1';
 export const WORLD_RESULT_TYPES = new Set(['npc_activate_block', 'npc_move_to', 'npc_give_gravity', 'npc_destroy_ship', 'npc_call_tutorial']);
 export const BINARY_RESULT_TYPES = new Set([
   'npc_if_condition', 'npc_check_credits', 'npc_check_player_value', 'npc_check_flag',

@@ -150,12 +150,12 @@ describe('UI generator whole-file boundaries', () => {
     for (const body of [undefined, '; ;']) {
       resetState();
       const node = getNode(processActionBlock(block('npc_auto_sequence', { NAME: 'empty', BODY: body }), 'root'));
-      assert.deepEqual(_state.hooks.get(node.hook).body, ['return 0']);
+      assert.deepEqual(_state.hooks.get(node.hook).body, ['-- NPCC_SEQUENCE_HOOK_V1', 'return 0']);
       assert.equal(getNode(node.reactions[0].target).text, 'Done!');
     }
     resetState();
     const node = getNode(processActionBlock(block('npc_auto_sequence', { NAME: 'statements', BODY: 'local x = 1; return x;' }, {}, say('After')), 'root'));
-    assert.deepEqual(_state.hooks.get(node.hook).body, ['local x = 1', 'return x']);
+    assert.deepEqual(_state.hooks.get(node.hook).body, ['-- NPCC_SEQUENCE_HOOK_V1', 'local x = 1; return x;']);
     assert.equal(getNode(node.reactions[0].target).text, 'After');
   });
 

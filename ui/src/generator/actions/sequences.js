@@ -9,6 +9,9 @@
  * @version 1.0.0
  */
 
+import { SEQUENCE_HOOK_MARKER } from '../../resultRoutes.js';
+import { readBlockData } from '../helpers.js';
+
 // =============================================================================
 // ACTION GENERATOR
 // =============================================================================
@@ -35,12 +38,15 @@ export function genSequenceAction(block, ctx) {
   switch (block.type) {
     case 'npc_auto_sequence': {
       const name = sanitizeIdentPart(block.getFieldValue('NAME'));
-      const body = String(block.getFieldValue('BODY') || 'return 0').split(';').map(s => s.trim()).filter(Boolean);
+      const raw = String(block.getFieldValue('BODY') ?? '');
+      const body = /^[\s;]*$/.test(raw) ? 'return 0' : raw;
       const hookFn = `sequenceHook_${name}`;
-      registerHook(hookFn, body.length ? body : ['return 0']);
+      const metadata = readBlockData(block);
+      registerHook(hookFn, [SEQUENCE_HOOK_MARKER, body], { parameterNames: metadata.parameterNames });
       const waitVn = makeNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;
+      node.hookArguments = metadata.hookArguments ?? [];
       node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
       return waitVn;
     }

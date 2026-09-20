@@ -81,5 +81,11 @@ describe('Quest offer structural import', () => {
     const wrongResult = offer(true);
     wrongResult.start.reactions[0].code = 1;
     assert.throws(() => importOffer(wrongResult), /Incomplete imported advanced quest offer/);
+    const extraStart = offer(true);
+    extraStart.start.addReaction(-1, extraStart.refused);
+    assert.throws(() => importOffer(extraStart), /Incomplete imported advanced quest offer/);
+    const extraStatus = offer(true);
+    extraStatus.check.addReaction(7, extraStatus.refused);
+    assert.throws(() => importOffer(extraStatus), /Incomplete imported advanced quest offer/);
   });
 });

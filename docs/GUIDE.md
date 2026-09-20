@@ -574,8 +574,32 @@ for the 15 binary checks and eight item/crew/stock/credit blocks, verifies that 
 other native result edges are absent, and detects an invented edge. Real Blockly
 tests cover every nonempty subset, repeated reloads, and empty/zero wait metadata.
 This qualifies graph preservation, not payment, inventory delivery or recruitment.
-Quest-offer/objective metadata and general opaque conversion reporting remain
-unfinished; this is not a general Lua round-trip guarantee.
+Simple and advanced quest offers retain step zero, empty labels/text, escaped or
+empty quest IDs, and the offer/start nodes' comments and durations. Advanced
+check and other supported linear actions retain their waiting text and duration;
+editable Say fields remain authoritative. Objective annotations retain the quest
+ID even for a terminal objective. A connected successor requires an explicit
+Continue button; its label and disabled state survive import. Back in that
+successor's submenu returns to the objective without repeating the earlier action.
+Malformed objective annotations and unrepresentable routing are rejected.
+
+Sequences use `NPCC_SEQUENCE_HOOK_V1` to preserve their identity even when the
+body calls a built-in method. Source is not split at semicolons; literal strings,
+comments, nested blocks and bound parameters survive canonical reimport. A new
+sequence defaults to `return 0`. Authored code must explicitly return integer zero
+to advance; a missing/invalid result fails the existing guard. This is a one-shot
+hook, not a durable scheduler. Global function extraction tracks lexical blocks
+and skips quoted/long strings and ordinary comments, so an internal `end` does
+not truncate a sequence. Canonical disabled bodies use collision-safe comments
+and remain editable without executing them.
+
+Native quest tests check real hook dispatch and durations, independent quest IDs,
+step zero, two-player HSQLDB isolation, Continue ordering and exact state identity,
+before/after actual Blockly reload. They detect altered steps, wrong parent edges
+and modified sequence literals. Empty-text metadata is covered in Blockly;
+empty native message display and the in-game conversation lifecycle remain
+unqualified. General opaque conversion reporting is still unfinished; none of
+these checks provides a general Lua round-trip guarantee.
 
 Persistent dialogs require explicit **Persistent project ID** and **module ID**
 fields on their greeting (including conditional greetings). Each ID contains

@@ -114,12 +114,12 @@ export function buildConditionExpression(block) {
       return `(_memHas(_playerKey(dialogObject), "${key}") == ${expect})`;
     }
     case 'npc_cond_quest_status': {
-      const questId = String(block.getFieldValue('QUEST_ID') || 'intro_delivery').replace(/"/g, '\\"');
+      const questId = String(block.getFieldValue('QUEST_ID') ?? 'intro_delivery');
       const status  = block.getFieldValue('STATUS') ?? 'active';
       return `(_questStatus(_playerKey(dialogObject), ${luaStringLiteral(questId)}) == ${luaStringLiteral(status || 'none')})`;
     }
     case 'npc_cond_quest_step': {
-      const questId = String(block.getFieldValue('QUEST_ID') || 'intro_delivery').replace(/"/g, '\\"');
+      const questId = String(block.getFieldValue('QUEST_ID') ?? 'intro_delivery');
       const op      = block.getFieldValue('OP') || '==';
       const step    = block.getFieldValue('STEP') || 0;
       return `(_questStep(_playerKey(dialogObject), ${luaStringLiteral(questId)}) ${op} ${step})`;

@@ -778,14 +778,12 @@ describe('npc_quest_objective — hookless import behaviour', () => {
     assert.match(lua, /:add\(.*Continue\./, 'auto-choice "Continue." must be added');
   });
 
-  it('imports as npc_say (acceptable — no hook means no way to distinguish)', () => {
+  it('retains objective identity through canonical hookless node metadata', () => {
     const action = b('npc_quest_objective', { QUEST_ID: 'q1', TEXT: 'Deliver the cargo.' });
     const parsed = roundTrip(action);
-    // npc_quest_objective has no hook → parser maps it to npc_say or npc_goback
-    // Both are functionally correct for a pure-text node
-    const acceptable = ['npc_say', 'npc_goback', 'npc_quest_objective'];
-    assert.include(acceptable, parsed?.type,
-      `hookless objective must import as one of: ${acceptable.join(', ')}`);
+    assert.equal(parsed.type, 'npc_quest_objective');
+    assert.equal(parsed.fields.QUEST_ID, 'q1');
+    assert.equal(parsed.fields.TEXT, 'Deliver the cargo.');
   });
 });
 

@@ -40,6 +40,14 @@ remain intact instead of being reclassified solely by a matching method name.
 Legacy Lua that assigns impossible results to a free block grant is rejected;
 it cannot be silently remapped to a different native outcome.
 
+Quest offers retain empty labels, step zero, authored waiting text/durations and
+internal menu/start-node metadata. Objectives retain their quest identity and
+explicit Continue button; Back returns to the objective without replaying its
+preceding action. Sequence bodies retain literal semicolons, comments, bound
+arguments and nested Lua blocks. A new sequence defaults to `return 0`; custom
+code must return integer zero to advance. Disabled bodies use safe comment
+delimiters. These import corrections do not qualify reward replay or scheduling.
+
 Quest storage in the visual editor remains **HSQLDB**, using StarMade's installed
 `lib/hsqldb.jar`; it is not being migrated to SQLite. The legacy TypeScript
 `SqliteState` class is a separate SQLite provider, despite earlier documentation

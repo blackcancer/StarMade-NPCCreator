@@ -6,6 +6,19 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Preserve simple/advanced quest offers with step zero, empty labels/text,
+  escaped/empty quest IDs, internal node comments/durations and custom start
+  messages. Preserve wait text/duration for supported linear action families.
+- Retain objective identity, text, duration and explicit Continue metadata;
+  restore objective menu ancestry so Back does not replay preceding effects.
+  Reject malformed objective annotations and unrepresentable continuation edges.
+- Preserve raw sequence bodies, bound arguments, literal semicolons and nested
+  Lua blocks instead of splitting source or reclassifying it as a built-in action.
+  Default new sequences to `return 0` and explain their integer-result contract.
+- Locate global function boundaries with a bounded lexical block stack, keeping
+  quoted/long strings and ordinary comments opaque. Preserve canonical disabled
+  hook drafts with collision-safe comment delimiters; embedded `]]` cannot enable
+  a disabled body. This remains a generated-subset importer, not a Lua AST parser.
 - Preserve exact conditional, item/crew, credit-transfer, stock-sale, world-action
   and custom-hook result sets through Lua import,
   real Blockly reload and regeneration. Imported blocks expose a labeled socket
@@ -120,6 +133,12 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Qualification and limitations
 
+- Quest regression scenarios use native hook dispatch, real PlayerState identity
+  and isolated HSQLDB before/after actual Blockly reload. They assert offer/check/
+  start/objective durations, step zero, Continue ordering, exact Back identity,
+  player isolation and nested raw sequence effects. Step/parent/source mutations
+  must fail independently. Disabled dangerous bodies stay inert; these tests do
+  not certify game rewards, background scheduling or native empty-message display.
 - The nested-branch native corpus asserts the actual emitted result code, SQL
   writes, player isolation and final text before/after real Blockly reimport;
   an inverted predicate is detected. Native menu tests check exact state identity,
