@@ -1450,7 +1450,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
 
   // ── Give credits ──────────────────────────────────────────────────────────
-  const giveCredsM = body.match(/setCredits\((?:dialogObject:getEntity\(\):getCredits\(\)|ps:getCredits\(\))\s*\+\s*(-?\d+(?:\.\d+)?)\)/);
+  const giveCredsM = body.match(/local _creditDelta = (-?\d+)\n/)
+    || body.match(/setCredits\((?:dialogObject:getEntity\(\):getCredits\(\)|ps:getCredits\(\))\s*\+\s*(-?\d+(?:\.\d+)?)\)/);
   if (giveCredsM && !body.includes('giveType') && !body.includes('_repAdd') && !body.includes('_flagSet') && !body.includes('_stockTake')) {
     return enrichSerializedBlock({ type: 'npc_give_credits', fields: { AMOUNT: Number(giveCredsM[1]) } }, reactionMeta);
   }

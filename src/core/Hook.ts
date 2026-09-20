@@ -54,6 +54,9 @@ export interface HookDefinition {
    * When supplied, every attachment must bind exactly this many arguments.
    */
   parameterNames?: string[];
+
+  /** Preserve an explicitly authored custom body as opaque code on editor import. */
+  opaque?: boolean;
 }
 
 /** Built-in hooks for common dialogObject actions. */
@@ -173,15 +176,14 @@ export const Hooks = {
    * @example
    * ```ts
    * Hooks.custom('checkQuestHook', [
-   *   'local db = require("sqlite")',
-   *   'local row = db.query("SELECT done FROM quests WHERE player=? LIMIT 1", dialogObject:getOwnName())',
-   *   'if row and row.done == 1 then return 0 end',
+   *   'local player = _playerKey(dialogObject)',
+   *   'if _dbGet("SELECT done FROM quests WHERE player=?", player) == 1 then return 0 end',
    *   'return -1',
    * ])
    * ```
    */
   custom(funcName: string, body: string[]): HookDefinition {
-    return { funcName, body };
+    return { funcName, body, opaque: true };
   },
 
   // ── World actions ──────────────────────────────────────────────────────────────────

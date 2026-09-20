@@ -854,7 +854,8 @@ describe('Generator → Multi-block sequences', () => {
     const say      = b('npc_say', { TEXT: 'Well done!', MS: 2000 }, {}, credits);
     const lua = gen(inChoice(say));
     assert.match(lua, /Well done!/, 'first say node must appear');
-    assert.match(lua, /ps:getCredits\(\) \+ 200/, 'give credits hook must appear');
+    assert.match(lua, /local _creditDelta = 200/, 'give credits hook must appear');
+    assert.match(lua, /ps:setCredits\(_creditNext\)/, 'only the checked balance may be written');
     assert.match(lua, /_questSet.*complete/, 'quest complete hook must appear');
     // Check the chain: 3 addReaction lines (one per hook node)
     const reactionLines = lua.split('\n').filter(l => l.includes(':addReaction(') && !l.includes('[DISABLED]'));

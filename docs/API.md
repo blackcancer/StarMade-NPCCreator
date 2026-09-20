@@ -22,7 +22,7 @@
 - [HookDefinition · Hooks](#hookdefinition--hooks)
 - [HOOK\_RESULT](#hook_result)
 - [JAVA\_CLASSES](#java_classes)
-- [SqliteState](#sqlitestate)
+- [HsqlState](#hsqlstate)
 - [DialogObject interface](#dialogobject-interface)
 
 ---
@@ -37,7 +37,7 @@ npm install starmade-npccreator
 import {
   DialogBuilder,
   LuaEmitter,
-  SqliteState,
+  HsqlState,
   Hooks,
   HOOK_RESULT,
   JAVA_CLASSES,
@@ -62,7 +62,7 @@ new DialogBuilder(options: ScriptOptions)
 |---|---|---|---|
 | `name` | `string` | ✓ | Script identifier used in the Lua file header |
 | `description` | `string` | | Human-readable description for the header comment |
-| `db` | `SqliteState` | | SQLite state module (generates DB init Lua) |
+| `db` | `HsqlState` | | World-scoped HSQLDB state module (generates DB init Lua) |
 | `preamble` | `string[]` | | Raw Lua lines inserted before hook functions |
 
 ### Methods
@@ -409,7 +409,7 @@ const lua = LuaEmitter.emit(script);
 Returns the full Lua script as a `string`. The output structure:
 
 1. File header comment (`--[[ … --]]`)
-2. SQLite init block (if `db` was provided in `ScriptOptions`)
+2. HSQLDB init block (if `db` was provided in `ScriptOptions`)
 3. Preamble lines
 4. Hook function definitions
 5. `create(dialogObject, bindings)` containing:
@@ -440,7 +440,7 @@ import { ScriptDefinition } from 'starmade-npccreator';
 | `description` | `string` | Header comment text |
 | `root` | `DialogNode \| null` | Root dialog node |
 | `hooks` | `Map<string, HookDefinition>` | All registered hooks |
-| `db` | `SqliteState \| null` | SQLite state module |
+| `db` | `HsqlState \| null` | World-scoped HSQLDB state module |
 | `preamble` | `string[]` | Pre-`create()` Lua lines |
 
 ### `.registerHook(hook)`
@@ -633,116 +633,113 @@ starts a server, guesses ownership, deletes a table, or overwrites an archive.
 Follow the [offline migration and recovery procedure](GUIDE.md#offline-legacy-quarantine-and-recovery),
 including its qualified JVM command and the requirement to keep the owner stopped.
 
-## SqliteState
+## HsqlState
 
-Legacy **SQLite** provider: the implementation emits `jdbc:sqlite:` and defaults
-to `org.sqlite.JDBC`. Earlier documentation incorrectly called this HSQLDB.
-Changing `driverClass` does not change its SQL dialect or URL.
-
-The visual editor's quests use the separate **HSQLDB** emitter and the installed
-`lib/hsqldb.jar`, with explicit project/module IDs on the greeting; see
-[storage scopes](GUIDE.md#editor-quests-hsqldb-remains-the-selected-provider).
-Those fields do not change this separate TypeScript provider.
-No SQLite driver was found in the qualification installation;
-`SqliteState` is not covered by the new HSQLDB runtime qualification. Its resource
-lifecycle and read/check/write helpers remain legacy debt, not a deployment recipe.
-In all persistence examples below, `playerKey` means an independently qualified
-player identity supplied by the caller; `getOwnName()` is the NPC's name.
-
-```ts
-import { SqliteState } from 'starmade-npccreator';
-```
+The sole storage provider for the API and visual editor, using StarMade's
+installed HSQLDB JAR and the same world/project identity and JDBC runtime.
+No external Java source is needed by the generated program.
 
 ### Constructor
 
 ```ts
-new SqliteState({
-  dbPath:      string,           // path relative to StarMade server root
-  driverClass?: string,          // default: 'org.sqlite.JDBC'
-  connVar?:     string,          // default: '_npcDb'
-})
+import { HsqlState } from 'starmade-npccreator';
+import type { HsqlStateOptions, TableSchema } from 'starmade-npccreator';
+
+const db = new HsqlState({ projectId: 'my_project', moduleId: 'my_npc' });
 ```
 
-**Example SQLite file path (not a qualified installation profile):**
-
-```
-./npc-state.sqlite
-```
-
-This path belongs to the SQLite provider, not to the editor's world-scoped HSQLDB files.
+Both stable IDs are required; see [storage scopes](GUIDE.md#editor-quests-hsqldb-remains-the-selected-provider).
+The installed `ServerConfig.WORLD` selects
+`server-database/<world>/npc_data/npc_state`. Invalid/unset world names stop
+initialization. Caller-supplied `dbPath`, `driverClass`, `connVar` and other extra
+options are rejected. Display names are not storage IDs.
+Custom tables live in the project schema and are shared between its modules;
+choose distinct table names for separate module data. The module ID does not
+silently add a column or change custom table keys.
 
 ### `.defineTable(name, schema)`
 
-Declare a table. The table is created with `CREATE TABLE IF NOT EXISTS` on first script load.
+Snapshot and validate a custom declaration; returns `this` for chaining.
+Names are canonical uppercase quoted SQL identifiers. The restricted HSQLDB
+column grammar accepts `TEXT` as an alias for `LONGVARCHAR`; it does not accept
+arbitrary SQL. Duplicate and reserved built-in table names are rejected.
 
 ```ts
-db.defineTable('npc_quests', {
-  player:   'VARCHAR(255) NOT NULL',
-  quest_id: 'VARCHAR(255) NOT NULL',
-  status:   "VARCHAR(32) NOT NULL DEFAULT 'none'",
-  step:     'INTEGER NOT NULL DEFAULT 0',
-})
+db.defineTable('mission_state', {
+  player: 'VARCHAR(255) NOT NULL PRIMARY KEY',
+  status: "VARCHAR(32) NOT NULL DEFAULT 'none'",
+  visits: 'INTEGER NOT NULL DEFAULT 0',
+});
 ```
 
-Returns `this` for chaining.
+Convenience readers/writers require a declared `PLAYER` column. Writers require
+an explicit single-column `PRIMARY KEY` or `UNIQUE` on that column and cannot
+update the player key. These helpers model one row per player, not arbitrary
+composite quest keys. No legacy row ownership or missing constraint is invented.
+
+### `.playerKey(receiver?)`
+
+Return `_playerKey(dialogObject)` by default; a different receiver must be a
+valid Lua identifier. This uses the native identity adapter. `getOwnName()` is
+the NPC's name, not player identity.
 
 ### `.emitInit()`
 
-Returns the complete Lua initialization block as a `string`:
-
-- Attempts to load the configured SQLite JDBC driver via `luajava.bindClass()`
-- Opens the connection via `DriverManager.getConnection()`
-- Creates all declared tables
-- Defines `_dbExec()`, `_dbGet()`, `_dbUpsert()`, `_dbIncrement()` helpers
-
-Pass the result to `ScriptOptions.preamble`:
+Return Lua initialization with world validation, installed JDBC driver, identity
+and project-schema preflight, declared tables, and operation-scoped
+`_dbExec`, `_dbGet`, `_dbUpsert`, `_dbIncrement` helpers. Existing unclassified
+legacy tables stop initialization instead of being silently reassigned.
+Pass the instance as `db`; the emitter includes initialization once:
 
 ```ts
-new DialogBuilder({
-  name:     'my_npc',
-  preamble: [db.emitInit()],
-})
+new DialogBuilder({ name: 'my_npc', db });
 ```
 
 ### `.exprGet(table, col, keyExpr, defaultExpr?)`
 
-Returns a Lua **expression** that reads a value from the DB (for use inside hook bodies).
+Return a Lua scalar expression with bound player key. Table and column must be
+declared. The default is `nil`; another default expression is evaluated lazily,
+only for SQL NULL or a missing row. Stored false, zero and empty strings survive.
+Key/value/default expressions are trusted caller Lua, not escaped user input.
 
 ```ts
-const val = db.exprGet('npc_quests', 'status', 'playerKey', '"none"');
-// → (_dbGet("SELECT status FROM npc_quests WHERE player = ?", playerKey) or "none")
+const status = db.exprGet('mission_state', 'status', db.playerKey(), '"none"');
 ```
 
 ### `.linesSet(table, col, valExpr, keyExpr)`
 
-Returns Lua **lines** that upsert a value.
+Return Lua lines for an HSQLDB MERGE of one value, preserving other columns in
+an existing row. SQL identifiers are validated; runtime values are JDBC-bound.
 
 ```ts
-const lines = db.linesSet('npc_quests', 'status', '"active"', 'playerKey');
-// → ['_dbUpsert("npc_quests", "player", playerKey, "status", "active")']
+const lines = db.linesSet('mission_state', 'status', '"active"', db.playerKey());
 ```
 
 ### `.linesIncrement(table, col, keyExpr, amount?)`
 
-Returns Lua **lines** that increment a numeric column.
+Return Lua lines for one atomic SQL increment; the default delta is 1. The delta
+must be a finite safe integer. Column range/type constraints still apply: this
+is not a general arbitrary-precision balance or game-payment API.
 
 ```ts
-const lines = db.linesIncrement('interactions', 'count', 'playerKey');
+const lines = db.linesIncrement('mission_state', 'visits', db.playerKey());
 ```
 
 ### `.bodyCheckAndSet(table, col, successValue, keyExpr)`
 
-Returns a complete Lua hook body that:
-1. Reads the current value
-2. If already `successValue`, returns `0` immediately
-3. Otherwise sets the value and returns `0`
+Return a compatibility hook body that reads, then sets an encoded plain-text
+value if needed. Both an already-matching row and a newly written row return 0.
+This is not an atomic claim and cannot make rewards exactly-once. Repeated calls
+can still run downstream rewards again.
 
-```ts
-body: db.bodyCheckAndSet('npc_quests', 'status', 'complete', 'playerKey')
-```
+### Removed SQLite provider
 
-This is not an atomic claim and cannot make game rewards exactly-once. Repeated
-calls return the same success code; downstream rewards can still execute again.
+The legacy `SqliteState` export only throws `SQLITE_PROVIDER_REMOVED` with an
+actionable migration message. `SqliteStateOptions` is removed. No SQLite driver
+is loaded and no SQLite file is opened, renamed or converted. Explicit data
+reconciliation is required before transferring old data to HSQLDB.
+World-directory placement does not certify hot backups; qualify backup and
+restore separately from the synthetic-world shutdown/reopen tests.
 
 ---
 

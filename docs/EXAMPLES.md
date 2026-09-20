@@ -2,8 +2,17 @@
 
 > Worked examples using the TypeScript `DialogBuilder` / `NodeBuilder` API.
 
-All examples produce a Lua string via `LuaEmitter.emit()`. Write it to a file,  
-copy-paste it, or stream it to the server.
+These patterns illustrate Lua generation; they are not all qualified deployment
+recipes. Payment/reward examples (4, 5, 6, 8 and 10) still require corrective
+work for partial effects, replay and crash recovery. Do not deploy them as safe
+transactions. The executable `examples/quest-npc-hsqldb.ts` instead demonstrates
+player-scoped state without rewards; `npm run test:example` executes it and the
+simple merchant with blocking per-file 100% line/branch coverage.
+
+HSQLDB is the only provider. Examples use explicit project/module IDs and the
+active world directory, with no caller-supplied database path. Custom tables are
+project-shared. The single-mission tables below use one row per player; they are
+not a composite-key multi-quest or quest-instance implementation.
 
 ---
 
@@ -14,9 +23,9 @@ copy-paste it, or stream it to the server.
 - [3 — Crew recruiter with confirm](#3--crew-recruiter-with-confirm)
 - [4 — Credit-gated gate guard](#4--credit-gated-gate-guard)
 - [5 — Inventory quest (take item, give reward)](#5--inventory-quest-take-item-give-reward)
-- [6 — Daily reward with SqliteState cooldown](#6--daily-reward-with-sqlitestate-cooldown)
+- [6 — Daily reward with HsqlState cooldown](#6--daily-reward-with-hsqlstate-cooldown)
 - [7 — Multi-code reputation check](#7--multi-code-reputation-check)
-- [8 — Quest tracker (multi-step, SqliteState)](#8--quest-tracker-multi-step-sqlitestate)
+- [8 — Quest tracker (multi-step, HsqlState)](#8--quest-tracker-multi-step-hsqlstate)
 - [9 — Dynamic shop from data](#9--dynamic-shop-from-data)
 - [10 — Full faction hub (all features)](#10--full-faction-hub-all-features)
 
@@ -224,16 +233,14 @@ const script = new DialogBuilder({ name: 'ore_collector' })
 
 ---
 
-## 6 — Daily reward with SqliteState cooldown
+## 6 — Daily reward with HsqlState cooldown
 
 Uses HSQLDB to gate a daily credit bonus behind a 24-hour cooldown.
 
 ```ts
-import { DialogBuilder, LuaEmitter, SqliteState, DialogNode } from 'starmade-npccreator';
+import { DialogBuilder, LuaEmitter, HsqlState, DialogNode } from 'starmade-npccreator';
 
-const db = new SqliteState({
-  dbPath: './server-database/world1/npc_data/npc_state',
-});
+const db = new HsqlState({ projectId: 'daily_example', moduleId: 'main' });
 
 db.defineTable('daily_bonus', {
   player:     'VARCHAR(255) NOT NULL PRIMARY KEY',
@@ -251,7 +258,7 @@ const script = new DialogBuilder({
       {
         funcName: 'dailyBonusHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
+          `local player = ${db.playerKey()}`,
           `local now    = luajava.bindClass("java.lang.System").currentTimeMillis()`,
           `local last   = ${db.exprGet('daily_bonus', 'last_claim', 'player', '0')}`,
           `last = tonumber(last) or 0`,
@@ -281,9 +288,9 @@ const lua = LuaEmitter.emit(script);
 Returns a different branch based on the player's reputation level.
 
 ```ts
-import { DialogBuilder, LuaEmitter, SqliteState, DialogNode } from 'starmade-npccreator';
+import { DialogBuilder, LuaEmitter, HsqlState, DialogNode } from 'starmade-npccreator';
 
-const db = new SqliteState({ dbPath: './server-database/world1/npc_data/npc_state' });
+const db = new HsqlState({ projectId: 'reputation_example', moduleId: 'main' });
 
 db.defineTable('reputation', {
   player: 'VARCHAR(255) NOT NULL PRIMARY KEY',
@@ -297,7 +304,7 @@ const script = new DialogBuilder({ name: 'guildmaster', db })
       {
         funcName: 'repBranchHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
+          `local player = ${db.playerKey()}`,
           `local rep    = ${db.exprGet('reputation', 'score', 'player', '0')}`,
           `rep = tonumber(rep) or 0`,
           `if rep >= 200 then return 2 end`,
@@ -321,17 +328,17 @@ const script = new DialogBuilder({ name: 'guildmaster', db })
 
 ---
 
-## 8 — Quest tracker (multi-step, SqliteState)
+## 8 — Quest tracker (multi-step, HsqlState)
 
 A quest with offer, step advancement, and completion — all persistent via HSQLDB.
 
 ```ts
-import { DialogBuilder, LuaEmitter, SqliteState, DialogNode } from 'starmade-npccreator';
+import { DialogBuilder, LuaEmitter, HsqlState, DialogNode } from 'starmade-npccreator';
 
-const db = new SqliteState({ dbPath: './server-database/world1/npc_data/npc_state' });
+const db = new HsqlState({ projectId: 'quest_example', moduleId: 'main' });
 
-db.defineTable('npc_quests', {
-  player:   'VARCHAR(255) NOT NULL',
+db.defineTable('mission_state', {
+  player:   'VARCHAR(255) NOT NULL PRIMARY KEY',
   quest_id: 'VARCHAR(255) NOT NULL',
   status:   "VARCHAR(32) NOT NULL DEFAULT 'none'",
   step:     'INTEGER NOT NULL DEFAULT 0',
@@ -340,9 +347,9 @@ db.defineTable('npc_quests', {
 const QUEST_ID = 'ore_delivery';
 
 const statusExpr = (player: string) =>
-  db.exprGet('npc_quests', 'status', player, '"none"');
+  db.exprGet('mission_state', 'status', player, '"none"');
 const stepExpr = (player: string) =>
-  db.exprGet('npc_quests', 'step',   player, '0');
+  db.exprGet('mission_state', 'step',   player, '0');
 
 const script = new DialogBuilder({ name: 'quest_giver', db })
   .greeting("Greetings {name}! I need ore delivered to sector 7.")
@@ -351,8 +358,8 @@ const script = new DialogBuilder({ name: 'quest_giver', db })
       {
         funcName: 'offerQuestHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
-          `local status = ${db.exprGet('npc_quests', 'status', 'player', '"none"')}`,
+          `local player = ${db.playerKey()}`,
+          `local status = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
           `if status == "complete" then return 2 end`,
           `if status == "active"   then return 1 end`,
           `return 0`,
@@ -370,10 +377,10 @@ const script = new DialogBuilder({ name: 'quest_giver', db })
       {
         funcName: 'acceptQuestHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
-          `local status = ${db.exprGet('npc_quests', 'status', 'player', '"none"')}`,
+          `local player = ${db.playerKey()}`,
+          `local status = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
           `if status ~= "none" then return -1 end`,
-          `_dbExec("INSERT INTO npc_quests(player,quest_id,status,step) VALUES(?,?,?,?)",`,
+          `_dbExec("INSERT INTO mission_state(player,quest_id,status,step) VALUES(?,?,?,?)",`,
           `        player, "${QUEST_ID}", "active", 1)`,
           `return 0`,
         ],
@@ -389,13 +396,13 @@ const script = new DialogBuilder({ name: 'quest_giver', db })
       {
         funcName: 'completeQuestHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
-          `local status = ${db.exprGet('npc_quests', 'status', 'player', '"none"')}`,
-          `local step   = ${db.exprGet('npc_quests', 'step',   'player', '0')}`,
+          `local player = ${db.playerKey()}`,
+          `local status = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
+          `local step   = ${db.exprGet('mission_state', 'step',   'player', '0')}`,
           `step = tonumber(step) or 0`,
           `if status ~= "active" then return -1 end`,
           `if step < 2 then return -2 end`,  // not yet advanced to delivery step
-          `_dbExec("UPDATE npc_quests SET status='complete' WHERE player=? AND quest_id=?",`,
+          `_dbExec("UPDATE mission_state SET status='complete' WHERE player=? AND quest_id=?",`,
           `        player, "${QUEST_ID}")`,
           `local ps = dialogObject:getEntity()`,
           `if ps ~= nil then ps:setCredits(ps:getCredits() + 25000) end`,
@@ -469,19 +476,19 @@ writeFileSync('weapon_shop_alpha.lua', lua, 'utf8');
 
 ## 10 — Full faction hub (all features)
 
-A comprehensive faction hub NPC combining: hire, sell, giveType, sendMessage, SqliteState cooldown, reputation check, quest with multi-step tracking, meta item in vault, and conversation state.
+A comprehensive faction hub NPC combining: hire, sell, giveType, sendMessage, HsqlState cooldown, reputation check, quest with multi-step tracking, meta item in vault, and conversation state.
 
 ```ts
 import {
-  DialogBuilder, LuaEmitter, SqliteState, DialogNode, Hooks, HOOK_RESULT
+  DialogBuilder, LuaEmitter, HsqlState, DialogNode, Hooks, HOOK_RESULT
 } from 'starmade-npccreator';
 import { writeFileSync } from 'fs';
 
 // ── Database setup ────────────────────────────────────────────────────────────
-const db = new SqliteState({ dbPath: './server-database/world1/npc_data/npc_state' });
+const db = new HsqlState({ projectId: 'hub_example', moduleId: 'main' });
 
-db.defineTable('npc_quests', {
-  player:   'VARCHAR(255) NOT NULL',
+db.defineTable('mission_state', {
+  player:   'VARCHAR(255) NOT NULL PRIMARY KEY',
   quest_id: 'VARCHAR(255) NOT NULL',
   status:   "VARCHAR(32) NOT NULL DEFAULT 'none'",
   step:     'INTEGER NOT NULL DEFAULT 0',
@@ -523,7 +530,7 @@ const script = new DialogBuilder({
       {
         funcName: 'dailyBonusHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
+          `local player = ${db.playerKey()}`,
           `local now    = luajava.bindClass("java.lang.System").currentTimeMillis()`,
           `local last   = ${db.exprGet('daily_bonus', 'last', 'player', '0')}`,
           `if (now - (tonumber(last) or 0)) < 86400000 then return -1 end`,
@@ -546,14 +553,14 @@ const script = new DialogBuilder({
       {
         funcName: 'oreQuestHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
-          `local s = ${db.exprGet('npc_quests', 'status', 'player', '"none"')}`,
-          `local t = ${db.exprGet('npc_quests', 'step',   'player', '0')}`,
+          `local player = ${db.playerKey()}`,
+          `local s = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
+          `local t = ${db.exprGet('mission_state', 'step',   'player', '0')}`,
           `t = tonumber(t) or 0`,
           `if s == "complete" then return 3 end`,
           `if s == "active" and t >= 2 then return 2 end`,
           `if s == "active" then return 1 end`,
-          `_dbExec("INSERT INTO npc_quests(player,quest_id,status,step) VALUES(?,?,?,?)",`,
+          `_dbExec("INSERT INTO mission_state(player,quest_id,status,step) VALUES(?,?,?,?)",`,
           `        player, "ore_survey", "active", 1)`,
           `dialogObject:setConversationState("on_ore_survey")`,
           `return 0`,
@@ -568,8 +575,8 @@ const script = new DialogBuilder({
           node.setHook(script.registerHook({
             funcName: 'completeOreHook',
             body: [
-              `local player = dialogObject:getOwnName()`,
-              `_dbExec("UPDATE npc_quests SET status='complete' WHERE player=? AND quest_id=?",`,
+              `local player = ${db.playerKey()}`,
+              `_dbExec("UPDATE mission_state SET status='complete' WHERE player=? AND quest_id=?",`,
               `        player, "ore_survey")`,
               `local ps = dialogObject:getEntity()`,
               `if ps ~= nil then ps:setCredits(ps:getCredits() + 15000) end`,
@@ -591,7 +598,7 @@ const script = new DialogBuilder({
       {
         funcName: 'vaultGateHook',
         body: [
-          `local player = dialogObject:getOwnName()`,
+          `local player = ${db.playerKey()}`,
           `local rep    = ${db.exprGet('reputation', 'score', 'player', '0')}`,
           `rep = tonumber(rep) or 0`,
           `if rep < 200 then return -1 end`,

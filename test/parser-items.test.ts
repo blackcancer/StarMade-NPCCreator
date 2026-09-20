@@ -97,10 +97,11 @@ describe('Item and notification definitions', () => {
         resetState();
         const action = getNode(processActionBlock(block('npc_give_credits', { AMOUNT: amount }, {}, next), 'root'));
         const numeric = amount ?? 0;
-        assert.match(_state.hooks.get(action.hook).body.join('\n'), new RegExp('getCredits\\(\\) \\+ ' + numeric));
+        assert.ok(_state.hooks.get(action.hook).body.includes('local _creditDelta = ' + numeric));
+        assert.ok(_state.hooks.get(action.hook).body.includes('if _creditNext < 0 then return -1 end'));
         assert.equal(action.text, numeric >= 0 ? 'Transferring credits...' : 'Charging credits...');
         assert.equal(getNode(action.reactions[0].target).text, next ? 'After' : numeric >= 0 ? 'Credits transferred.' : 'Charged.');
-        assert.equal(getNode(action.reactions[1].target).text, 'Error: player not found.');
+        assert.equal(getNode(action.reactions[1].target).text, 'Credit transfer refused: player unavailable or insufficient funds.');
       }
     }
   });

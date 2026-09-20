@@ -3,7 +3,7 @@
  *
  * Fluent TypeScript API for generating StarMade NPC Lua dialog scripts.
  * Covers all dialogObject methods exposed by the Java AICreatureDialogAI class,
- * includes a legacy SQLite provider and offline HSQLDB migration tooling.
+ * includes HSQLDB storage and offline HSQLDB migration tooling.
  * Native effects and release acceptance remain subject to qualification.
  *
  * @author InitSysRev
@@ -28,9 +28,10 @@ export { DialogBuilder, NodeBuilder } from './core/DialogBuilder.js';
 // Emitter
 export { LuaEmitter } from './emitter/LuaEmitter.js';
 
-// SQLite state
+// HSQLDB is the sole storage provider. The old constructor rejects migration by renaming.
+export { HsqlState } from './db/HsqlState.js';
+export type { TableSchema, HsqlStateOptions } from './db/HsqlState.js';
 export { SqliteState } from './db/SqliteState.js';
-export type { TableSchema, SqliteStateOptions } from './db/SqliteState.js';
 
 // Offline HSQLDB legacy-data quarantine; never run automatically on dialog load.
 export { emitLegacyMigration } from './db/LegacyMigration.js';

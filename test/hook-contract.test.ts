@@ -35,4 +35,17 @@ describe('Shared hook function contract', () => {
       { ...definition, parameterNames: [] },
     ]) expect(() => assertCompatibleHookDefinitions(definition, incoming)).to.throw(/Conflicting/);
   });
+  it('preserves explicit custom import intent when hook symbols are shared', () => {
+    for (const opaque of [true, false]) {
+      const custom = { ...definition, opaque };
+      expect(() => validateHookDefinition(custom)).not.to.throw();
+      expect(() => assertCompatibleHookDefinitions(custom, { ...custom })).not.to.throw();
+    }
+    expect(() => assertCompatibleHookDefinitions(definition, { ...definition, opaque: false })).not.to.throw();
+    expect(() => assertCompatibleHookDefinitions({ ...definition, opaque: false }, definition)).not.to.throw();
+    expect(() => assertCompatibleHookDefinitions(definition, { ...definition, opaque: true })).to.throw(/Conflicting/);
+    for (const opaque of [null, 1, 'true']) {
+      expect(() => validateHookDefinition({ ...definition, opaque } as any)).to.throw(/opaque/);
+    }
+  });
 });

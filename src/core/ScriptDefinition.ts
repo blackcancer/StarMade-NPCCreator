@@ -2,7 +2,7 @@
  * @fileoverview Script Definition
  *
  * Top-level container for an NPC Lua script.
- * Holds the root dialog node, all hook definitions, optional SQLite state,
+ * Holds the root dialog node, all hook definitions, optional HSQLDB state,
  * and optional arbitrary Lua preamble.
  *
  * @author InitSysRev
@@ -11,7 +11,7 @@
 
 import { DialogNode } from './DialogNode.js';
 import { HookDefinition } from './Hook.js';
-import { SqliteState } from '../db/SqliteState.js';
+import { HsqlState } from '../db/HsqlState.js';
 import { assertCompatibleHookDefinitions, validateHookDefinition } from './HookContract.js';
 
 export interface ScriptOptions {
@@ -24,8 +24,8 @@ export interface ScriptOptions {
   /** Optional description / JSDoc for the generated file. */
   description?: string;
 
-  /** Optional SQLite state module. If provided, generates the DB init block. */
-  db?: SqliteState;
+  /** Optional HSQLDB state module. If provided, generates the DB init block. */
+  db?: HsqlState;
 
   /**
    * Optional Lua lines added at the top of the file (after DB init),
@@ -42,7 +42,7 @@ export interface ScriptOptions {
 export class ScriptDefinition {
   readonly name: string;
   readonly description: string;
-  readonly db: SqliteState | null;
+  readonly db: HsqlState | null;
   readonly preamble: string[];
 
   /** Root dialog node. */

@@ -11,7 +11,7 @@
 - [Building a dialog tree](#building-a-dialog-tree)
 - [Reactions and branching](#reactions-and-branching)
 - [Custom hooks](#custom-hooks)
-- [Persistent state: HSQLDB and legacy SQLite](#persistent-state-hsqldb-and-legacy-sqlite)
+- [Persistent state: HSQLDB](#persistent-state-hsqldb)
 - [Working with HOOK_RESULT codes](#working-with-hook_result-codes)
 - [Emitting Lua](#emitting-lua)
 - [Low-level API: DialogNode and ScriptDefinition](#low-level-api-dialognode-and-scriptdefinition)
@@ -483,7 +483,7 @@ b.customHook(
 
 ---
 
-## Persistent state: HSQLDB and legacy SQLite
+## Persistent state: HSQLDB
 
 ### Editor quests: HSQLDB remains the selected provider
 
@@ -785,19 +785,39 @@ on a backed-up copy, preserve the original archive, respect `module:key` keys,
 and verify counts and values before deployment. No automatic reconciliation or
 reward replay is implemented by this tool.
 
-### Legacy TypeScript SqliteState is a distinct provider
+### TypeScript API: the same HSQLDB world profile
 
-Despite earlier documentation, `SqliteState` emits `jdbc:sqlite:` and defaults
-to `org.sqlite.JDBC`, not HSQLDB. Selecting an HSQLDB driver class cannot convert
-that URL/dialect. The qualification installation has no SQLite JDBC driver, and
-this legacy API has not received the HSQLDB resource-lifecycle corrections.
-See the [API limitations](API.md#sqlitestate); do not use it to replace HSQLDB
-quest storage.
+Use `new HsqlState({ projectId: 'my_project', moduleId: 'my_npc' })` and pass it
+as the builder's `db` option. The API and editor share initialization, schema
+guards, JDBC cleanup and the installed HSQLDB driver. There is no configurable
+database path or alternate provider. Custom tables belong to the project schema
+and are deliberately shared between its modules; use distinct table names when
+module separation is required. See the [API reference](API.md#hsqlstate).
 
-`dialogObject:getOwnName()` returns the conversation partner/NPC's name, not
-the player identity. Historical examples using it as a player key are unsafe.
-The editor's validated identity adapter does not repair this separate legacy API.
-No engine UUID or automatic reassignment of old rows is assumed.
+Use `db.playerKey()` inside hooks for native player identity.
+`dialogObject:getOwnName()` is the conversation partner/NPC's name and must not
+be used as the player key. No engine UUID or reassignment of old rows is assumed.
+The removed `SqliteState` export only throws `SQLITE_PROVIDER_REMOVED`; old files
+need separate, explicit reconciliation. Never rename a SQLite file to the HSQLDB
+path. Legacy `npc_sqlite_*` Blockly IDs are compatibility names, not a provider.
+
+The NPC database follows the active world's directory, without maintaining a
+separate editor-side world/save registry. Qualification checks isolated world
+files, shutdown/reopen and player isolation. It does not establish that a live
+world backup includes a coherent copy of these files; qualify the game's backup
+operation separately and use the stopped-owner procedure for offline maintenance.
+
+### Credit adjustments and persistence are separate effects
+
+The credit block validates integer deltas and existing balances within Lua's
+exact-integer range. An unavailable player or insufficient funds returns `-1`
+without changing the balance. Invalid/range-losing balances throw
+`CREDIT_BALANCE_RANGE`; a setter that does not produce the intended balance throws
+`CREDIT_WRITE_UNCONFIRMED`. Neither failure may be silently retried as a payment.
+These guards qualify one adjustment, not a transaction with inventory, world
+actions or SQL. Composite rewards, simultaneous payments and crash reconciliation
+remain separate acceptance requirements.
+
 ---
 
 ## Working with HOOK_RESULT codes

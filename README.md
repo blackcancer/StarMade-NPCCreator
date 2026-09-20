@@ -11,8 +11,8 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
 The corrective branch is not yet a stabilized release. Native hook bindings,
 result guards, graph checks, bounded import and transactional editor replacement
-have focused qualification; economy, remaining provider boundaries,
-full import conversion reporting and real in-game acceptance remain
+have focused qualification; economy, persistence lifecycle acceptance,
+remaining import limitations and real in-game acceptance remain
 incomplete. Per-file 100% line/branch gates apply to the corrected scope, not yet
 the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
 
@@ -48,10 +48,14 @@ arguments and nested Lua blocks. A new sequence defaults to `return 0`; custom
 code must return integer zero to advance. Disabled bodies use safe comment
 delimiters. These import corrections do not qualify reward replay or scheduling.
 
-Quest storage in the visual editor remains **HSQLDB**, using StarMade's installed
-`lib/hsqldb.jar`; it is not being migrated to SQLite. The legacy TypeScript
-`SqliteState` class is a separate SQLite provider, despite earlier documentation
-incorrectly describing it as HSQLDB. Its SQLite driver is not bundled here.
+**HSQLDB is the sole storage provider**, in both the visual editor and the
+TypeScript API (`HsqlState`), using StarMade's installed `lib/hsqldb.jar`.
+Both use the same initialization and world directory:
+`server-database/<world>/npc_data/npc_state`. No SQLite driver is required.
+The removed `SqliteState` constructor now throws an explicit migration error;
+old SQLite files are never opened as HSQLDB or converted automatically.
+Keeping NPC data under the world directory simplifies world ownership, but does
+not by itself qualify live backups or inclusion in every game save operation.
 The HSQLDB correction qualifies generated schemas, typed JDBC values, resource
 cleanup, native player keys, explicit project/module isolation and conditional
 stock updates. Set stable **Persistent project ID** and **module ID** fields on
@@ -71,6 +75,12 @@ provides dry-run fingerprints, native backups and a resumable migration journal.
 It never infers player/project ownership. Explicit legacy-data reconciliation and
 reward replay safety still prevent persistence from being release-ready.
 
+Credit adjustments reject insufficient funds before writing and validate exact
+integer balances and the resulting write. Missing players return failure;
+out-of-range or unconfirmed balances stop execution. Native PlayerState tests
+cover these individual adjustments, not atomic purchases, reward replay or
+crash recovery across game effects and SQL.
+
 Before new feature work begins, complete corrective acceptance, choose the
 appropriate release version, update the changelog/documentation/README, and push
 the versioned corrective release to `main` as `InitSysRev-Agent`. Do not push an
@@ -82,8 +92,8 @@ intermediate checkpoint or publish an npm package under this release instruction
 
 | Document | Description |
 |---|---|
-| [docs/API.md](docs/API.md) | Full API reference — DialogBuilder, NodeBuilder, LuaEmitter, Hooks, HOOK_RESULT, SqliteState, DialogObject |
-| [docs/GUIDE.md](docs/GUIDE.md) | Developer guide — concepts, patterns, SqliteState, best practices |
+| [docs/API.md](docs/API.md) | Full API reference — DialogBuilder, NodeBuilder, LuaEmitter, Hooks, HOOK_RESULT, HsqlState, DialogObject |
+| [docs/GUIDE.md](docs/GUIDE.md) | Developer guide — concepts, patterns, HSQLDB state, best practices |
 | [docs/EXAMPLES.md](docs/EXAMPLES.md) | 10 worked examples from minimal NPC to full faction hub |
 
 ---
@@ -174,7 +184,7 @@ npm ci
 npx playwright install chromium
 npm run build
 npm run test:coverage:runtime
-npm run test:example          # Execute/regenerate the simple merchant; 100% source coverage
+npm run test:example          # Execute merchant and HSQLDB examples; 100% source coverage
 npm run test:browser
 ```
 
@@ -222,7 +232,8 @@ starmade-npccreator/
 │   │   ├── Hook.ts             Hook definitions + built-in factory
 │   │   └── ScriptDefinition.ts Script container
 │   ├── db/
-│   │   └── SqliteState.ts      Separate legacy SQLite provider (unqualified)
+│   │   ├── HsqlState.ts        World-scoped HSQLDB API
+│   │   └── HsqlRuntime.ts      Shared editor/API initialization and helpers
 │   └── emitter/
 │       └── LuaEmitter.ts       Lua code generator
 │

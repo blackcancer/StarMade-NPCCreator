@@ -1,9 +1,12 @@
 /** Shared hook definition rules used by the API and browser compiler. */
+export const CUSTOM_HOOK_MARKER = '-- NPCC_CUSTOM_HOOK_V1';
 export interface HookFunctionShape {
   funcName: string;
   body: readonly string[];
   /** Absent means variadic; an explicit array declares exact formal names. */
   parameterNames?: readonly string[];
+  /** Explicit custom source must retain its import classification. */
+  opaque?: boolean;
 }
 
 const reservedWords = new Set([
@@ -29,6 +32,7 @@ export function validateHookDefinition(definition: HookFunctionShape): void {
   if (!Array.isArray(definition.body) || definition.body.length === 0 || definition.body.some((line) => typeof line !== 'string')) {
     throw new Error('Hook body must be a nonempty array of Lua source lines');
   }
+  if (definition.opaque !== undefined && typeof definition.opaque !== 'boolean') throw new Error('Hook opaque must be a boolean');
   if (definition.parameterNames !== undefined) {
     if (!Array.isArray(definition.parameterNames)) throw new Error('Hook parameterNames must be an array');
     const names = new Set(['dialogObject']);
@@ -45,7 +49,8 @@ export function assertCompatibleHookDefinitions(existing: HookFunctionShape, inc
   validateHookDefinition(existing);
   validateHookDefinition(incoming);
   if (existing.funcName !== incoming.funcName || existing.body.join('\n') !== incoming.body.join('\n')
-      || JSON.stringify(existing.parameterNames ?? null) !== JSON.stringify(incoming.parameterNames ?? null)) {
+      || JSON.stringify(existing.parameterNames ?? null) !== JSON.stringify(incoming.parameterNames ?? null)
+      || (existing.opaque ?? false) !== (incoming.opaque ?? false)) {
     throw new Error('Conflicting hook definition: ' + incoming.funcName);
   }
 }

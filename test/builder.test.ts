@@ -1,14 +1,14 @@
 /**
  * @fileoverview Dialog Builder Tests
  *
- * Tests for the fluent DialogBuilder API, LuaEmitter, Hooks, and SqliteState.
+ * Tests for the fluent DialogBuilder API, LuaEmitter, Hooks, and HsqlState.
  *
  * @author InitSysRev
  * @version 1.0.0
  */
 
 import { assert } from 'chai';
-import { DialogBuilder, LuaEmitter, Hooks, SqliteState, HOOK_RESULT, JAVA_CLASSES } from '../src/index.js';
+import { DialogBuilder, LuaEmitter, Hooks, HsqlState, HOOK_RESULT, JAVA_CLASSES } from '../src/index.js';
 
 // ── DialogBuilder ─────────────────────────────────────────────────────────────
 
@@ -237,17 +237,18 @@ describe('Hooks — built-in factory', () => {
   });
 });
 
-// ── SqliteState ───────────────────────────────────────────────────────────────
+// ── HsqlState ───────────────────────────────────────────────────────────────
 
-describe('SqliteState — Lua code generation', () => {
-  const db = new SqliteState({ dbPath: '/tmp/test.db' });
-  db.defineTable('quests', { player: 'TEXT PRIMARY KEY', done: 'INTEGER DEFAULT 0' });
+describe('HsqlState — Lua code generation', () => {
+  const db = new HsqlState({ projectId: 'api_tests', moduleId: 'npc' });
+  db.defineTable('quests', { player: 'VARCHAR(255) PRIMARY KEY', done: 'INTEGER DEFAULT 0' });
+  db.defineTable('visits', { player: 'VARCHAR(255) PRIMARY KEY', count: 'INTEGER DEFAULT 0' });
 
   it('emitInit() generates CREATE TABLE IF NOT EXISTS', () => {
     const init = db.emitInit();
-    assert.include(init, 'CREATE TABLE IF NOT EXISTS quests');
-    assert.include(init, 'player TEXT PRIMARY KEY');
-    assert.include(init, 'done INTEGER DEFAULT 0');
+    assert.include(init, String.raw`CREATE CACHED TABLE IF NOT EXISTS \"QUESTS\"`);
+    assert.include(init, String.raw`\"PLAYER\" VARCHAR(255) PRIMARY KEY`);
+    assert.include(init, String.raw`\"DONE\" INTEGER DEFAULT 0`);
   });
 
   it('emitInit() generates helper functions', () => {
@@ -260,14 +261,14 @@ describe('SqliteState — Lua code generation', () => {
 
   it('emitInit() opens the JDBC connection', () => {
     const init = db.emitInit();
-    assert.include(init, 'jdbc:sqlite:/tmp/test.db');
+    assert.include(init, 'jdbc:hsqldb:file:./server-database/');
     assert.include(init, 'DriverManager');
   });
 
   it('exprGet() returns a _dbGet call', () => {
     const expr = db.exprGet('quests', 'done', 'dialogObject:getOwnName()', '"0"');
     assert.include(expr, '_dbGet');
-    assert.include(expr, '"SELECT done FROM quests WHERE player = ?"');
+    assert.include(expr, String.raw`"SELECT \"DONE\" FROM \"QUESTS\" WHERE \"PLAYER\" = ?"`);
     assert.include(expr, 'getOwnName()');
     assert.include(expr, '"0"');
   });
@@ -276,16 +277,16 @@ describe('SqliteState — Lua code generation', () => {
     const lines = db.linesSet('quests', 'done', '"1"', 'dialogObject:getOwnName()');
     assert.equal(lines.length, 1);
     assert.include(lines[0], '_dbUpsert');
-    assert.include(lines[0], '"quests"');
-    assert.include(lines[0], '"done"');
+    assert.include(lines[0], '"QUESTS"');
+    assert.include(lines[0], '"DONE"');
   });
 
   it('linesIncrement() returns _dbIncrement call', () => {
     const lines = db.linesIncrement('visits', 'count', 'dialogObject:getOwnName()', 2);
     assert.equal(lines.length, 1);
     assert.include(lines[0], '_dbIncrement');
-    assert.include(lines[0], '"visits"');
-    assert.include(lines[0], '"count"');
+    assert.include(lines[0], '"VISITS"');
+    assert.include(lines[0], '"COUNT"');
     assert.include(lines[0], '2');
   });
 
@@ -303,10 +304,10 @@ describe('SqliteState — Lua code generation', () => {
       .greeting('Hello!')
       .build();
     const lua = LuaEmitter.emit(script);
-    assert.include(lua, 'SQLite persistent state');
-    assert.include(lua, 'CREATE TABLE IF NOT EXISTS quests');
+    assert.include(lua, 'HSQLDB persistent state');
+    assert.include(lua, String.raw`CREATE CACHED TABLE IF NOT EXISTS \"QUESTS\"`);
     // Init block must come before create()
-    const initPos   = lua.indexOf('SQLite persistent state');
+    const initPos   = lua.indexOf('HSQLDB persistent state');
     const createPos = lua.indexOf('function create(');
     assert.isBelow(initPos, createPos);
   });

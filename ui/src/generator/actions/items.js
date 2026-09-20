@@ -9,6 +9,7 @@
  * @version 1.0.0
  */
 import { textExpr } from '../helpers.js';
+import { creditAmount, createCreditHook } from '../../../../src/core/CreditHook.ts';
 import { blockGrantField, createBlockGrantHook } from '../../../../src/core/BlockGrantHook.ts';
 import { ITEM_METHODS, createPricedHook, createMetaItemHook, itemNumberField } from '../../../../src/core/NativeItemHook.ts';
 
@@ -94,14 +95,10 @@ export function genItemAction(block, ctx) {
       return waitVn;
     }
     case 'npc_give_credits': {
-      const amount  = Number(block.getFieldValue('AMOUNT') || 0);
-      const hookFn  = 'giveCreditsHook_' + (amount < 0 ? 'n' + Math.abs(amount) : amount);
-      registerHook(hookFn, [
-        'local ps = dialogObject:getEntity()',
-        'if ps == nil then return -1 end',
-        'ps:setCredits(ps:getCredits() + ' + amount + ')',
-        'return 0',
-      ]);
+      const amount = creditAmount(block.getFieldValue('AMOUNT') ?? 0);
+      const definition = createCreditHook(amount);
+      const hookFn = definition.funcName;
+      registerHook(hookFn, definition.body);
       const waitVn   = makeResultNode(block, amount >= 0 ? 'Transferring credits...' : 'Charging credits...', makeNode);
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
@@ -112,7 +109,7 @@ export function genItemAction(block, ctx) {
         const nextVn = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
         waitNode.reactions = [
           { code: 0, target: nextVn || makeNode(amount >= 0 ? 'Credits transferred.' : 'Charged.') },
-          { code: -1, target: makeNode('Error: player not found.') },
+          { code: -1, target: makeNode('Credit transfer refused: player unavailable or insufficient funds.') },
         ];
       }
       return waitVn;

@@ -29,6 +29,7 @@ import { menuScript } from './menu-corpus.js';
 import { resultScript, sparseResultScript } from './result-corpus.js';
 import { questScript } from './quest-corpus.js';
 import { runtimeVariablesScript } from './runtime-variables-corpus.js';
+import { hsqlApiScript, creditScript } from './api-persistence-corpus.js';
 import { RUNTIME_VALUE_CONTEXT } from '../../src/emitter/RuntimeVariables.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -602,6 +603,42 @@ return {{native:format("empty-message-failure-confirmed"), "empty-message-failur
     const path = join(reports, 'jdbc-faults.lua');
     writeFileSync(path, jdbcFaultScript());
     javaCase('jdbc-faults', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const roundtrip of [false, true]) {
+    for (const disk of [false, true]) {
+      it('HSQLDB API world storage, player values and reopen; roundtrip=' + roundtrip + ', disk=' + disk, () => {
+        const name = 'hsql-api-' + roundtrip + '-' + disk;
+        const path = join(reports, name + '.lua');
+        writeFileSync(path, hsqlApiScript(roundtrip, disk));
+        javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+      });
+    }
+    it('credit adjustments preserve real PlayerState balances; roundtrip=' + roundtrip, () => {
+      const name = 'credit-adjustments-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, creditScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [name, original, replacement] of [
+    ['false-default', 'if _value == nil then return _fallback() end', 'if not _value then return _fallback() end'],
+    ['world-directory', 'tostring(_ServerConfig.WORLD:getString()):lower()', 'tostring(123)'],
+  ]) {
+    it('rejects the HSQLDB API regression mutant: ' + name, () => {
+      const source = hsqlApiScript(false, true, '_mutant_' + name.replaceAll('-', '_'));
+      assert.ok(source.includes(original));
+      const path = join(reports, 'hsql-api-mutant-' + name + '.lua');
+      writeFileSync(path, source.replaceAll(original, replacement));
+      javaCase('hsql-api-mutant-' + name, [path], 1, /false lost|API state crossed world directories/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  it('rejects a credit adjustment mutant that charges an underfunded player', () => {
+    const source = creditScript(false);
+    const original = 'if _creditNext < 0 then return -1 end';
+    assert.ok(source.includes(original));
+    const path = join(reports, 'credit-adjustments-mutant-overdraft.lua');
+    writeFileSync(path, source.replaceAll(original, '-- overdraft guard removed'));
+    javaCase('credit-adjustments-mutant-overdraft', [path], 1, /CREDIT_WRITE_UNCONFIRMED/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const [name, original, replacement] of [
     ['module', 'return _moduleId .. ":" .. key', 'return key'],

@@ -2,7 +2,7 @@
  * @fileoverview Comprehensive test suite for StarMade-NPCCreator
  *
  * Covers:
- *  - Unit: DialogBuilder, NodeBuilder, DialogNode, LuaEmitter, Hooks, SqliteState
+ *  - Unit: DialogBuilder, NodeBuilder, DialogNode, LuaEmitter, Hooks, HsqlState
  *  - Generator correctness: Lua output structure, class names, API compatibility
  *  - Edge cases: empty inputs, cycles, unicode, very long texts, max depth
  *  - Security: Lua injection, special characters, untrusted strings
@@ -16,7 +16,7 @@ import { registerFlagsBlocks } from '../ui/src/blocks/flags.js';
 import {
   DialogBuilder, NodeBuilder,
   LuaEmitter, Hooks,
-  SqliteState,
+  HsqlState,
   HOOK_RESULT, JAVA_CLASSES,
   DialogNode, ScriptDefinition,
 } from '../src/index.js';
@@ -268,20 +268,20 @@ describe('ScriptDefinition — unit', () => {
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
-// 4. UNIT — SqliteState
+// 4. UNIT — HsqlState
 // ══════════════════════════════════════════════════════════════════════════════
 
-describe('SqliteState — unit', () => {
+describe('HsqlState — unit', () => {
 
-  const db = new SqliteState({ dbPath: './server-database/npc_state' })
-    .defineTable('quests',    { player: 'VARCHAR(255)', quest_id: 'VARCHAR(255)', step: 'INTEGER DEFAULT 0' })
-    .defineTable('cooldowns', { player: 'VARCHAR(255)', action_id: 'VARCHAR(255)', expires: 'BIGINT' });
+  const db = new HsqlState({ projectId: 'api_tests', moduleId: 'npc' })
+    .defineTable('quests',    { player: 'VARCHAR(255) PRIMARY KEY', quest_id: 'VARCHAR(255)', step: 'INTEGER DEFAULT 0' })
+    .defineTable('cooldowns', { player: 'VARCHAR(255) PRIMARY KEY', action_id: 'VARCHAR(255)', expires: 'BIGINT' });
 
   it('emitInit() creates all declared tables', () => {
     const init = db.emitInit();
-    assert.include(init, 'quests',    'quests table should be in init');
-    assert.include(init, 'cooldowns', 'cooldowns table should be in init');
-    assert.include(init, 'CREATE TABLE');
+    assert.include(init, String.raw`\"QUESTS\"`, 'quests table should be in init');
+    assert.include(init, String.raw`\"COOLDOWNS\"`, 'cooldowns table should be in init');
+    assert.include(init, 'CREATE CACHED TABLE');
   });
 
   it('emitInit() opens JDBC connection', () => {
@@ -295,8 +295,7 @@ describe('SqliteState — unit', () => {
   });
 
   it('emitInit() uses a JDBC connection approach', () => {
-    // SqliteState lib uses sqlite-jdbc; note that the UI editor uses HSQLDB
-    // The TypeScript lib uses DriverManager.getConnection with sqlite JDBC
+    // Both authoring adapters use the same installed HSQLDB profile.
     const init = db.emitInit();
     assert.include(init, 'DriverManager', 'should use DriverManager for connection');
     assert.include(init, 'jdbc:', 'should use JDBC URL');
@@ -305,12 +304,12 @@ describe('SqliteState — unit', () => {
   it('exprGet() returns _dbGet expression', () => {
     const expr = db.exprGet('quests', 'step', 'player', '0');
     assert.include(expr, '_dbGet');
-    assert.include(expr, 'quests');
-    assert.include(expr, 'step');
+    assert.include(expr, String.raw`\"QUESTS\"`);
+    assert.include(expr, String.raw`\"STEP\"`);
   });
 
   it('linesSet() returns _dbUpsert call', () => {
-    const lines = db.linesSet('quests', 'player', 'player', 'step', '2');
+    const lines = db.linesSet('quests', 'step', '2', 'player');
     assert.isArray(lines);
     assert.isAbove(lines.length, 0);
     assert.isTrue(lines.some(l => l.includes('_dbUpsert')), 'linesSet must invoke the upsert helper');
@@ -991,8 +990,8 @@ describe('Regression — confirmed bug fixes', () => {
 describe('Full round-trip — complex scripts', () => {
 
   it('quest giver script emits valid structure', () => {
-    const db = new SqliteState({ dbPath: './npc_state' })
-      .defineTable('quests', { player: 'VARCHAR(255)', quest: 'VARCHAR(255)', step: 'INTEGER DEFAULT 0' });
+    const db = new HsqlState({ projectId: 'api_tests', moduleId: 'npc' })
+      .defineTable('quests', { player: 'VARCHAR(255) PRIMARY KEY', quest: 'VARCHAR(255)', step: 'INTEGER DEFAULT 0' });
 
     const s = new DialogBuilder({ name: 'quest-giver', db })
       .greeting('Do you have the ore samples I requested?')
@@ -1025,8 +1024,8 @@ describe('Full round-trip — complex scripts', () => {
   });
 
   it('script with db emits init block before hooks', () => {
-    const db = new SqliteState({ dbPath: './x' })
-      .defineTable('t', { player: 'VARCHAR(255)' });
+    const db = new HsqlState({ projectId: 'api_tests', moduleId: 'npc' })
+      .defineTable('t', { player: 'VARCHAR(255) PRIMARY KEY' });
     const s = new DialogBuilder({ name: 'db', db }).greeting('Hi').build();
     const lua = LuaEmitter.emit(s);
     const initPos   = lua.indexOf('DriverManager');

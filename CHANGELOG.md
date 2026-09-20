@@ -6,6 +6,22 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Select HSQLDB as the only editor/API provider. Add `HsqlState` with explicit
+  project/module IDs, shared world-scoped initialization, player identity,
+  schema/legacy guards and operation-scoped JDBC cleanup. The removed
+  `SqliteState` constructor throws an actionable error; no SQLite driver,
+  automatic data conversion or caller-supplied path/driver is supported.
+- Validate declared API table/column names and explicit unique player keys for
+  writes. Preserve false/zero and lazily evaluate read defaults only for SQL NULL
+  or absent rows. Check actual HSQLDB values, two players, world isolation and
+  file reopen before/after real Blockly import. This does not qualify live backup.
+- Refuse underfunded credit adjustments before mutation; reject inexact/out-of-range
+  balances and unconfirmed writes. Check native PlayerState balances and failure
+  routing before/after import, without promising atomic purchases or reward replay.
+- Mark API `Hooks.custom` bodies as opaque on export so Blockly retains all
+  statements instead of reducing a custom storage hook to its first operation.
+- Replace the obsolete SQLite quest example with an executable HSQLDB state
+  example using native player keys and real graph nodes; no reward claim is made.
 - Compare complete imported hook bodies, module declarations and persistence
   helpers with the reconstructed supported model in isolated compiler state.
   Report extra effects, omitted definitions and referenced names that would
