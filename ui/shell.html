@@ -92,6 +92,13 @@
     </div>
 
     <div id="statusBar" data-i18n="Ready — drag blocks from the toolbox.">Ready — drag blocks from the toolbox.</div>
+    <div id="recoveryStatus" role="status" aria-live="polite">Checking saved draft…</div>
+    <details id="recoveryControls">
+      <summary>Recovery</summary>
+      <button class="btn btn-secondary" onclick="restoreWorkspace(false)">Restore saved draft</button>
+      <button class="btn btn-secondary" onclick="restoreWorkspace(true)">Restore before replacement</button>
+      <button class="btn btn-secondary" onclick="exportSavedRecovery()">Export saved recovery</button>
+    </details>
   </div>
 </div>
 

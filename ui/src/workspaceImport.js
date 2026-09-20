@@ -64,10 +64,10 @@ function silentLoad(Blockly, state, workspace) {
  * @param {import('blockly').Workspace} workspace Current editor workspace.
  * @param {object} state Parsed workspace state, never executable Lua.
  * @param {() => boolean} confirmReplace User approval for replacing existing blocks.
- * @returns {boolean} False on cancellation; true after successful replacement.
+ * @returns {null|(() => boolean)} Null on cancellation; a guarded commit otherwise.
  * @throws {Error} Invalid input or load failure; emergency snapshot retained if needed.
  */
-export function replaceWorkspace(Blockly, workspace, state, confirmReplace) {
+export function prepareWorkspaceReplacement(Blockly, workspace, state, confirmReplace) {
   if (recovery.has(workspace)) {
     throw new Error('WORKSPACE_RECOVERY_REQUIRED: Export the recovery workspace, then reload the editor before importing again.');
   }
@@ -78,22 +78,34 @@ export function replaceWorkspace(Blockly, workspace, state, confirmReplace) {
   } finally {
     staging.dispose();
   }
-  if (workspace.getAllBlocks(false).length && !confirmReplace()) return false;
+  if (workspace.getAllBlocks(false).length && !confirmReplace()) return null;
 
   const previous = Blockly.serialization.workspaces.save(workspace);
-  recovery.set(workspace, previous);
-  try {
-    silentLoad(Blockly, state, workspace);
-  } catch (error) {
-    try {
-      silentLoad(Blockly, previous, workspace);
-      recovery.delete(workspace);
-    } catch (restoreError) {
-      throw new Error(`WORKSPACE_RECOVERY_FAILED: ${error.message}; ${restoreError.message}. Export the recovery workspace before continuing.`);
+  const fingerprint = JSON.stringify(previous);
+  return () => {
+    if (JSON.stringify(Blockly.serialization.workspaces.save(workspace)) !== fingerprint) {
+      throw new Error('WORKSPACE_CHANGED: Editing continued during checkpoint creation; replacement cancelled.');
     }
-    throw error;
-  }
-  recovery.delete(workspace);
-  workspace.clearUndo();
-  return true;
+    recovery.set(workspace, previous);
+    try {
+      silentLoad(Blockly, state, workspace);
+    } catch (error) {
+      try {
+        silentLoad(Blockly, previous, workspace);
+        recovery.delete(workspace);
+      } catch (restoreError) {
+        throw new Error(`WORKSPACE_RECOVERY_FAILED: ${error.message}; ${restoreError.message}. Export the recovery workspace before continuing.`);
+      }
+      throw error;
+    }
+    recovery.delete(workspace);
+    workspace.clearUndo();
+    return true;
+  };
+}
+
+/** Synchronous replacement for callers that do not own a browser recovery store. */
+export function replaceWorkspace(Blockly, workspace, state, confirmReplace) {
+  const commit = prepareWorkspaceReplacement(Blockly, workspace, state, confirmReplace);
+  return commit ? commit() : false;
 }

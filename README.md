@@ -11,7 +11,7 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
 The corrective branch is not yet a stabilized release. Native hook bindings,
 result guards, graph checks, bounded import and transactional editor replacement
-have focused qualification; economy, persistence, durable editor checkpoints,
+have focused qualification; economy, remaining provider boundaries,
 full import conversion reporting and real in-game acceptance remain
 incomplete. Per-file 100% line/branch gates apply to the corrected scope, not yet
 the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
@@ -128,11 +128,25 @@ Greeting. Copy/download refuse invalid generation; deleting the root displays a
 diagnostic, and automatic regeneration keeps the active tab. An editable JSON
 draft may import successfully but remain unexportable as Lua until fixed.
 
-If both replacement and rollback fail, **Export** downloads the retained original
-workspace. Save that file before reloading the editor; this emergency snapshot is
-in memory, not durable autosave. Lua export and further replacement are blocked
-until reload. Unknown Lua/Blockly constructs and conversion fidelity still need
-the remaining import work; no general Lua round-trip guarantee is claimed.
+The browser saves the workspace and exact script name in IndexedDB, including
+drafts that cannot yet generate Lua. Reload restores the saved draft instead of
+an example, even when the saved workspace is empty. The recovery status is
+separate from generation status. Open **Recovery** below the output panel:
+**Restore saved draft** reloads the latest
+checkpoint; **Restore before replacement** recovers the workspace saved before
+an import, example or clear. Conflicting tabs cannot silently overwrite each
+other's checkpoint. This browser-local store does not change HSQLDB quest storage.
+
+If both replacement and rollback fail, **Export** still downloads the retained
+original workspace; the pre-replacement checkpoint also survives page reload.
+Lua export and further replacement remain blocked in the damaged editor.
+Denied/quota/corrupt storage is reported, not replaced with an example; destructive
+replacement requires a successful checkpoint. **Export saved recovery** downloads
+the raw recovery envelope even when it cannot be restored. Keep ordinary JSON
+exports too: browser data clearing, eviction, private sessions and changing the
+browser/origin/file location can make browser-local recovery unavailable.
+Unknown Lua/Blockly constructs and conversion fidelity still need remaining
+import work; no general Lua round-trip guarantee is claimed.
 
 The isolated browser regression uses the installed Blockly version without network
 access; it does not certify offline packaging:

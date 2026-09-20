@@ -52,8 +52,8 @@ Duplicate declarations, duplicate reaction results, missing nodes or hook
 functions, mismatched hook bindings and unresolved graph references are errors.
 Straight-line declaration helpers preserve call order, scoped local identifiers,
 short-string contents and positional arguments. Unsupported executable content
-and complete editor recovery are not yet qualified; keep the original Lua file
-and export a workspace backup before using import.
+is not fully classified; keep the original Lua file and export a workspace backup
+before using import. Browser-local recovery is described below.
 
 Recognized text entries require an explicit nonnegative safe-integer duration.
 Literal brackets and empty text are preserved. Recognized stock reset operations
@@ -1051,9 +1051,52 @@ resource limits, not a promise that every accepted graph can compile natively.
 Cancellation, parse failures and staging failures leave the current project
 untouched. A failed final load restores the previous serialized workspace with
 the existing undo/redo context. If rollback itself fails, **Export** saves the
-retained original JSON snapshot; reload the editor only after saving it. This
-snapshot is memory-only. Further replacement and Lua generation are blocked
-until reload to avoid overwriting the last recovery copy.
+retained original JSON snapshot. The browser entry point also commits a durable
+pre-replacement checkpoint before changing the editor. Further replacement and
+Lua generation are blocked until reload to avoid overwriting the recovery copy.
+
+The browser-local IndexedDB database `starmade-npc-editor-recovery-v1` stores one
+current draft and one pre-replacement draft, including the exact script name.
+This is editor recovery, not the portable project format planned for later and
+not the game's HSQLDB quest database. Drafts need not compile as Lua to be saved.
+Reload restores the current draft, including an intentionally empty workspace;
+the startup example must not overwrite it or edits made while storage was read.
+Names are bounded to 1024 characters and saved workspaces keep the import limits.
+
+Open **Recovery** below the output panel for these controls:
+
+- **Restore saved draft** restores the latest saved editor state after confirmation.
+- **Restore before replacement** restores the checkpoint before an import, example
+  or clear. The replaced editor becomes the previous checkpoint, so restoration
+  itself is reversible. Ordinary autosaves do not replace this checkpoint.
+- **Export saved recovery** downloads the raw versioned recovery envelope, even
+  when corrupt/unsupported data cannot be restored. It is an inspection/repair
+  artifact, not an ordinary workspace import: valid `current` and `previous`
+  strings contain JSON objects with `name` and Blockly `state` fields.
+  Use ordinary **Export** for a directly importable `.workspace.json` file.
+
+Each read/write transaction compares its expected revision with the saved
+revision before writing. A stale tab fails with `RECOVERY_CONFLICT`; its live
+workspace remains available for export. Export that work before explicitly
+restoring another tab's saved draft. The transaction also rechecks a newer writer
+during explicit recovery; there is no silent last-writer-wins fallback. See the
+[IndexedDB transaction scheduling contract](https://www.w3.org/TR/IndexedDB-3/#transaction-scheduling).
+
+The recovery status is independent of generation success. Writes report success
+only after transaction completion, with strict durability requested. Denied,
+blocked, quota-exhausted or corrupt storage is reported without discarding the
+saved record or substituting the startup example. Import/example/clear fail
+before changing the editor if their required checkpoint cannot be committed.
+If only the later autosave fails, the already-loaded workspace stays visible with
+updated Lua and a recovery warning; the durable previous draft remains intact.
+An unsaved/pending/error state requests the browser's unload warning.
+
+Keep external JSON backups: IndexedDB remains scoped to the browser profile and
+origin, and can be removed by browser data clearing, eviction, private-session
+closure or disk failure. Moving the HTML or changing browser/origin can expose a
+different store. Chromium's tested file-URL behavior is not a promise for every
+browser. No operating-system power-loss or cross-browser migration guarantee is
+claimed, and undo history is not persisted across reloads.
 
 Slow file reads are rejected when the workspace or script name has changed in the
 meantime. A newer import or a confirmed clear supersedes older pending reads.
@@ -1068,9 +1111,13 @@ also checks the browser result. Download resources are released on browser error
 Run `npm run test:coverage:runtime` for per-file 100% lines/branches on the corrected
 scope and `npm run test:browser` for real Chromium regression. The latter checks
 failed/cancelled imports, commit-time rollback, usable undo, successful import,
-disabled-root rejection, root deletion and retained help context. Its pinned
+disabled-root rejection, root deletion and retained help context. Recovery tests
+also exercise actual IndexedDB reload and browser restart with a retained test
+profile, names/empty drafts, pre-replacement backup,
+competing tabs, quota failure, double render/rollback failure and corrupt-record
+export. The pinned
 Blockly CDN request is fulfilled from the local dependency with networking off;
 this is not certification of the still-unfinished offline distribution.
 
-Durable editing checkpoints, complete opaque conversion reporting, all imported
+Complete opaque conversion reporting, all imported
 field/schema semantics and full application-wide legacy coverage remain open.

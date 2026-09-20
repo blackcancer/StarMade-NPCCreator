@@ -6,6 +6,18 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Add browser-local IndexedDB draft/name checkpoints and restoration after
+  reload, including empty drafts and edits made during asynchronous startup.
+  Keep generation and recovery statuses separate; warn before leaving unsaved work.
+- Commit pre-replacement backups before imports, examples or clear. Preserve
+  durable recovery after rendered commit/rollback failures, provide explicit
+  current/previous restoration and raw recovery export, and keep manual export
+  available when storage fails. Do not overwrite corrupt/unknown saved formats.
+- Compare revisions inside serialized IndexedDB transactions so stale tabs cannot
+  overwrite a newer draft. Refuse edits/replacements that race an asynchronous
+  checkpoint. Wait for transaction completion; aborted writes retain old data.
+- Keep Lua output current after a successful editor replacement even if its
+  subsequent autosave fails; the backup and independent recovery warning remain.
 - Preserve simple/advanced quest offers with step zero, empty labels/text,
   escaped/empty quest IDs, internal node comments/durations and custom start
   messages. Preserve wait text/duration for supported linear action families.
@@ -117,7 +129,8 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 - Stage Blockly imports/examples before replacement, require confirmation, preserve
   failed/cancelled edits and undo history, and reject obsolete asynchronous reads.
 - Retain an exportable emergency snapshot if rollback also fails; block Lua export
-  and further imports until recovery. This is not durable autosave.
+  and further imports until recovery. Browser entry-point operations now also
+  commit a durable checkpoint before replacement.
 - Reject absent, disabled or ambiguous roots; clear stale generated output, keep
   the active tab, and report copy/download/import failures without false success.
 - Pin the Blockly test runtime and add real Chromium import/recovery regression.
@@ -133,6 +146,15 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Qualification and limitations
 
+- Chromium/IndexedDB tests restore exact drafts/names after reload and browser
+  restart with a retained test profile, retain empty
+  workspaces, reverse imports/clear, reject competing-tab writes and quota faults,
+  recover after both render/rollback failures, and export corrupt saved records
+  without replacing them. Unit tests add transaction abort/open/version-change,
+  staging, racing edits and name/size boundaries. fake-indexeddb 6.2.5 is a pinned
+  development-only dependency; browser transaction claims use actual Chromium.
+  Local storage is not a portable project format or protection against browser
+  data deletion/eviction, private-profile closure or disk failure.
 - Quest regression scenarios use native hook dispatch, real PlayerState identity
   and isolated HSQLDB before/after actual Blockly reload. They assert offer/check/
   start/objective durations, step zero, Continue ordering, exact Back identity,
@@ -167,7 +189,7 @@ All notable changes to StarMade-NPCCreator are documented in this file.
   isolation, refresh, Continue ordering and real Blockly round trips; deliberate
   discarded-text/shared-message mutations fail. Property/error boundary tests
   use explicit player doubles; the full game conversation lifecycle is not certified.
-  World effects, economy, persistence, durable recovery/conversion reporting and in-game
+  World effects, economy, remaining provider boundaries, conversion reporting and in-game
   stabilization remain unfinished. No corrective release has been published.
 
 ## [1.0.1] - 2026-05-12

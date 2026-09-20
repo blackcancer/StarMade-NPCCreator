@@ -1,6 +1,9 @@
 /** @fileoverview Editor regressions with real Blockly; native ESM avoids injected TS import interop. */
 import assert from "node:assert/strict";
 import Blockly from "blockly";
+import { IDBFactory } from "fake-indexeddb";
+import { createRecoveryStore } from "../ui/src/recoveryStore.js";
+import { createEditorRecovery } from "../ui/src/editorRecovery.js";
 import { JSDOM } from "jsdom";
 import { registerAllBlocks } from "../ui/src/blocks/index.js";
 import { generateWorkspaceLua } from "../ui/src/compileWorkspace.js";
@@ -60,8 +63,8 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.equal(event.target.value, "");
     return readers.at(-1);
   }
-  function importFile(source, name = "replacement.workspace.json") {
-    startFile(source, name).onload();
+  async function importFile(source, name = "replacement.workspace.json") {
+    await startFile(source, name).onload();
   }
   const saved = () => JSON.stringify(Blockly.serialization.workspaces.save(workspace));
   beforeEach(() => {
@@ -71,7 +74,8 @@ describe("Editor safety with Blockly 10.4.3", () => {
     confirmations = 0;
     Blockly.Events.disable();
     workspace = new Blockly.Workspace();
-    dom = new JSDOM('<input id="scriptName" value="original"><input id="fileInput"><pre id="luaOutput">original output</pre><div id="statusBar">original status</div><span id="copyBadge"></span><button class="tab"></button><button class="tab active"></button><section class="tab-content" id="tab-lua"></section><section class="tab-content active" id="tab-help"></section><div id="helpOutput"></div><select id="languageSelect"></select>', { url: "https://editor.invalid/" });
+    dom = new JSDOM('<input id="scriptName" value="original"><input id="fileInput"><pre id="luaOutput">original output</pre><div id="statusBar">original status</div><div id="recoveryStatus"></div><span id="copyBadge"></span><button class="tab"></button><button class="tab active"></button><section class="tab-content" id="tab-lua"></section><section class="tab-content active" id="tab-help"></section><div id="helpOutput"></div><select id="languageSelect"></select>', { url: "https://editor.invalid/" });
+    patch(dom.window, "indexedDB", new IDBFactory());
     patch(globalThis, "window", dom.window);
     patch(globalThis, "document", dom.window.document);
     patch(globalThis, "navigator", dom.window.navigator);
@@ -87,7 +91,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     for (const undo of restore.reverse()) undo();
     dom.window.close();
   });
-  it("throws on absent, disabled and ambiguous roots, including nested greetings", () => {
+  it("throws on absent, disabled and ambiguous roots, including nested greetings", async () => {
     assert.throws(() => compile("empty"), /MISSING_ROOT/);
     const root = workspace.newBlock("npc_greeting");
     root.setEnabled(false);
@@ -105,7 +109,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     workspace.newBlock("npc_cond_greeting");
     assert.match(compile("conditional"), /condGreetingHook/);
   });
-  it("renders honest hire guidance and compiles the free-hire examples with scoped reputation", () => {
+  it("renders honest hire guidance and compiles the free-hire examples with scoped reputation", async () => {
     initHelpPanel("en");
     assert.match(el("helpOutput").textContent, /Free Hire/);
     assert.match(el("helpOutput").textContent, /Nonzero legacy hire prices block export/);
@@ -126,7 +130,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.match(compile("crew-reputation"), /NPCC_PERSISTENCE_SCOPE_V1 crew_recruiter main/);
     assert.match(compile("crew-reputation"), /_message\[1\] = _text/);
   });
-  it("collects declarations, subsystems and missing variables from real blocks", () => {
+  it("collects declarations, subsystems and missing variables from real blocks", async () => {
     const root = workspace.newBlock("npc_greeting");
     root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
     const variable = workspace.newBlock("npc_lua_var");
@@ -160,7 +164,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     compile("missing-name");
     assert.equal(_state.luaVars.length, 0);
   });
-  it("keeps quest and generic memory table dependencies independent", () => {
+  it("keeps quest and generic memory table dependencies independent", async () => {
     const root = workspace.newBlock("npc_greeting");
     root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
     const memory = workspace.newBlock("npc_memory_set");
@@ -176,7 +180,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.equal(_state.usesHsqlMemory, false);
     assert.doesNotMatch(questLua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_MEMORY\\"/);
   });
-  it("exposes explicit persistent scopes on both greeting types and keeps dialog blocks constructible", () => {
+  it("exposes explicit persistent scopes on both greeting types and keeps dialog blocks constructible", async () => {
     for (const type of ["npc_greeting", "npc_cond_greeting", "npc_say", "npc_say_menu", "npc_choice", "npc_goback", "npc_say_value", "npc_confirm"]) {
       const block = workspace.newBlock(type);
       assert.ok(block.getTooltip()); assert.ok(block.previousConnection);
@@ -195,7 +199,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.equal(state.blocks.blocks[0].fields.PROJECT_ID, "campaign");
     assert.equal(state.blocks.blocks[0].fields.MODULE_ID, "chapter");
   });
-  it("activates only consumed, enabled persistence blocks and explicit declarations", () => {
+  it("activates only consumed, enabled persistence blocks and explicit declarations", async () => {
     const root = workspace.newBlock("npc_greeting");
     const actions = ["npc_memory_set", "npc_quest_start", "npc_rep_set", "npc_cooldown_set", "npc_stock_init", "npc_world_set", "npc_flag_set", "npc_quest_reward"];
     for (const type of actions) workspace.newBlock(type);
@@ -228,7 +232,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.match(compile("explicit-table"), /CREATE CACHED TABLE IF NOT EXISTS \\"MY_TABLE\\"/);
     assert.equal(_state.usesQuestTable, false);
   });
-  it("uses nested conditions, rejects disabled expressions and ignores unconsumed successors", () => {
+  it("uses nested conditions, rejects disabled expressions and ignores unconsumed successors", async () => {
     const root = workspace.newBlock("npc_greeting");
     root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
     const branch = workspace.newBlock("npc_if_condition"); connectAction(root, branch);
@@ -247,7 +251,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.doesNotMatch(compile("unconsumed-next"), /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_SHOP_STOCK\\"/);
     assert.equal(_state.usesShopStock, false); assert.equal(_state.usesHsqlMemory, false);
   });
-  it("requires enabled custom HSQLDB declarations for active readers and writers", () => {
+  it("requires enabled custom HSQLDB declarations for active readers and writers", async () => {
     const root = workspace.newBlock("npc_greeting");
     root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
     const write = workspace.newBlock("npc_sqlite_set"); connectAction(root, write);
@@ -264,7 +268,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     table.setEnabled(true);
     assert.match(compile("declared-reader"), /_dbHasPlayerRow/);
   });
-  it("rejects duplicate and reserved custom-table names, including case aliases", () => {
+  it("rejects duplicate and reserved custom-table names, including case aliases", async () => {
     const root = workspace.newBlock("npc_greeting");
     root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
     const first = workspace.newBlock("npc_sqlite_table"); first.setFieldValue("custom", "TABLE");
@@ -362,22 +366,23 @@ describe("Editor safety with Blockly 10.4.3", () => {
     ui.triggerImportInput();
     assert.equal(clicks, 1);
   });
-  it("preserves state, name, output and undo/redo on invalid or cancelled replacement", () => {
+  it("preserves state, name, output and undo/redo on invalid or cancelled replacement", async () => {
     const root = workspace.newBlock("npc_greeting");
     const undo = new Blockly.Events.BlockChange(root, "field", "TEXT", "Before", "After");
     workspace.getUndoStack().push(undo);
     workspace.getRedoStack().push(undo);
     const before = saved();
-    importFile("{");
+    await importFile("{");
     assert.match(el("statusBar").textContent, /Error/);
-    importFile("arbitrary Lua that must not execute", "unsafe.lua");
+    await importFile("arbitrary Lua that must not execute", "unsafe.lua");
     assert.match(el("statusBar").textContent, /Error/);
-    importFile(JSON.stringify({ blocks: { blocks: [{ type: "unknown_block" }] } }));
+    await importFile(JSON.stringify({ blocks: { blocks: [{ type: "unknown_block" }] } }));
     assert.match(el("statusBar").textContent, /unknown_block/);
     assert.equal(confirmations, 0);
     const status = el("statusBar").textContent;
     accept = false;
-    importFile(JSON.stringify(rootState()));
+    assert.equal(replaceWorkspace(Blockly, workspace, rootState(), () => false), false);
+    await importFile(JSON.stringify(rootState()));
     assert.equal(confirmations, 1);
     assert.equal(saved(), before);
     assert.equal(el("scriptName").value, "original");
@@ -386,7 +391,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.deepEqual(workspace.getUndoStack(), [undo]);
     assert.deepEqual(workspace.getRedoStack(), [undo]);
   });
-  it("restores a commit-time failure and keeps real undo usable", () => {
+  it("restores a commit-time failure and keeps real undo usable", async () => {
     const root = workspace.newBlock("npc_greeting");
     root.setFieldValue("After", "TEXT");
     const undo = new Blockly.Events.BlockChange(root, "field", "TEXT", "Before", "After");
@@ -435,23 +440,23 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.equal(ui.exportWorkspace(Blockly, workspace), true);
     assert.deepEqual(JSON.parse(await blob.text()), JSON.parse(before));
   });
-  it("imports JSON/Lua with the right name and keeps generation failures visible", () => {
-    importFile(JSON.stringify(rootState()));
+  it("imports JSON/Lua with the right name and keeps generation failures visible", async () => {
+    await importFile(JSON.stringify(rootState()));
     assert.equal(el("scriptName").value, "replacement");
     assert.match(el("luaOutput").textContent, /replacement/);
     assert.match(el("statusBar").textContent, /Workspace imported/);
     const lua = compile("roundtrip");
-    importFile(lua, "again.LUA");
+    await importFile(lua, "again.LUA");
     assert.equal(el("scriptName").value, "again");
     assert.match(el("statusBar").textContent, /Lua imported/);
-    importFile("{}", ".json");
+    await importFile("{}", ".json");
     assert.equal(el("scriptName").value, "again");
     assert.match(el("statusBar").textContent, /MISSING_ROOT/);
     assert.equal(ui.downloadLua(compile), false);
     assert.equal(workspace.getUndoStack().length, 0);
     assert.equal(workspace.getRedoStack().length, 0);
   });
-  it("bounds input and preserves work on read failure, abort, wrong type and invalid results", () => {
+  it("bounds input and preserves work on read failure, abort, wrong type and invalid results", async () => {
     const event = { target: { files: [], value: "unchanged" } };
     ui.onFileLoad(event, Blockly, workspace, compile);
     assert.equal(event.target.value, "unchanged");
@@ -464,58 +469,58 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.match(el("statusBar").textContent, /IMPORT_READ_FAILED/);
     reader.onabort();
     assert.match(el("statusBar").textContent, /IMPORT_READ_FAILED/);
-    importFile(null);
+    await importFile(null);
     assert.match(el("statusBar").textContent, /IMPORT_LIMIT/);
-    importFile("x".repeat(WORKSPACE_LIMITS.bytes + 1));
+    await importFile("x".repeat(WORKSPACE_LIMITS.bytes + 1));
     assert.match(el("statusBar").textContent, /IMPORT_LIMIT/);
     patch(Reader.prototype, "readAsText", fail);
     startFile("{}");
     assert.match(el("statusBar").textContent, /injected failure/);
   });
-  it("prevents obsolete reads from overwriting newer edits, names, clears or imports", () => {
+  it("prevents obsolete reads from overwriting newer edits, names, clears or imports", async () => {
     const source = JSON.stringify(rootState());
     let old = startFile(source);
     workspace.newBlock("npc_greeting");
-    old.onload();
+    await old.onload();
     assert.match(el("statusBar").textContent, /IMPORT_STALE/);
     old = startFile(source);
     el("scriptName").value = "edited";
-    old.onload();
+    await old.onload();
     assert.match(el("statusBar").textContent, /IMPORT_STALE/);
     old = startFile(source);
-    importFile(source, "new.json");
+    await importFile(source, "new.json");
     const success = el("statusBar").textContent;
-    old.onload();
+    await old.onload();
     old.onerror();
     assert.equal(el("statusBar").textContent, success);
     old = startFile(source);
-    assert.equal(ui.clearWorkspace(workspace), true);
-    old.onload();
+    assert.equal(await ui.clearWorkspace(Blockly, workspace), true);
+    await old.onload();
     assert.equal(workspace.getAllBlocks(false).length, 0);
     assert.equal(el("luaOutput").textContent, "-- Workspace cleared.");
   });
-  it("protects example loading and cancelled clear without switching help", () => {
+  it("protects example loading and cancelled clear without switching help", async () => {
     workspace.newBlock("npc_greeting");
     const before = saved();
     accept = false;
-    assert.equal(ui.clearWorkspace(workspace), false);
+    assert.equal(await ui.clearWorkspace(Blockly, workspace), false);
     assert.equal(saved(), before);
     assert.equal(el("luaOutput").textContent, "original output");
     assert.equal(el("statusBar").textContent, "original status");
-    assert.equal(ui.loadExample("welcome_kiosk", Blockly, workspace, compile), false);
+    assert.equal(await ui.loadExample("welcome_kiosk", Blockly, workspace, compile), false);
     assert.equal(saved(), before);
-    assert.equal(ui.loadExample("not-an-example", Blockly, workspace, compile), false);
+    assert.equal(await ui.loadExample("not-an-example", Blockly, workspace, compile), false);
     assert.equal(saved(), before);
     assert.match(el("statusBar").textContent, /UNKNOWN_EXAMPLE/);
     accept = true;
     const old = startFile("{}");
-    assert.equal(ui.loadExample("welcome_kiosk", Blockly, workspace, compile), true);
+    assert.equal(await ui.loadExample("welcome_kiosk", Blockly, workspace, compile), true);
     const example = saved();
-    old.onload();
+    await old.onload();
     assert.equal(saved(), example);
     assert.equal(el("tab-help").classList.contains("active"), true);
   });
-  it("rejects malformed, recursive, deep and oversized workspaces before Blockly loading", () => {
+  it("rejects malformed, recursive, deep and oversized workspaces before Blockly loading", async () => {
     for (const value of [null, "text", []]) assert.throws(() => validateWorkspaceState(Blockly, value), /INVALID_WORKSPACE/);
     assert.throws(() => validateWorkspaceState(Blockly, { ignored: {} }), /UNSUPPORTED_WORKSPACE_SECTION/);
     for (const blocks of [null, "text", [], {}]) assert.throws(() => validateWorkspaceState(Blockly, { blocks }), /INVALID_WORKSPACE/);
@@ -538,9 +543,61 @@ describe("Editor safety with Blockly 10.4.3", () => {
     bytes.blocks.extra += "x";
     assert.throws(() => validateWorkspaceState(Blockly, bytes), /WORKSPACE_LIMIT/);
   });
+  it("keeps asynchronous checkpoint races from overwriting edits or newer replacements", async () => {
+    workspace.newBlock("npc_greeting");
+    const releases = [];
+    ui.configureRecovery(workspace, { beforeReplace: () => new Promise(resolve => releases.push(resolve)), save: async () => {} });
+    let pending = startFile(JSON.stringify(rootState("Incoming"))).onload();
+    el("scriptName").value = "Changed during checkpoint";
+    releases.shift()(); await pending;
+    assert.match(el("statusBar").textContent, /IMPORT_STALE/);
+    pending = startFile(JSON.stringify(rootState("Old read"))).onload();
+    startFile(JSON.stringify(rootState("New read")));
+    releases.shift()(); await pending;
+    assert.match(el("statusBar").textContent, /IMPORT_STALE/);
+    pending = ui.loadExample("welcome_kiosk", Blockly, workspace, compile);
+    const newer = ui.loadExample("welcome_kiosk", Blockly, workspace, compile);
+    releases.shift()(); assert.equal(await pending, false);
+    assert.match(el("statusBar").textContent, /IMPORT_STALE/);
+    releases.shift()(); assert.equal(await newer, true);
+  });
+  it("retains durable backups, reports post-commit save faults and exports saved raw recovery", async () => {
+    const real = createRecoveryStore(new IDBFactory()); let writes = 0;
+    const store = { ...real, write: (...args) => { writes++; if (writes >= 2) throw new Error("quota fault"); return real.write(...args); } };
+    const manager = createEditorRecovery({ Blockly, workspace, store,
+      getName: () => el("scriptName").value, setName: name => { el("scriptName").value = name; },
+      report: message => { el("recoveryStatus").textContent = message; } });
+    ui.configureRecovery(workspace, manager); await manager.start();
+    Blockly.serialization.workspaces.load(rootState("Original draft"), workspace);
+    const before = saved();
+    await importFile(JSON.stringify(rootState("Committed but unsaved")));
+    assert.match(el("luaOutput").textContent, /Committed but unsaved/);
+    assert.match(el("statusBar").textContent, /Workspace imported/);
+    assert.match(el("recoveryStatus").textContent, /quota fault/);
+    assert.deepEqual(JSON.parse((await real.read()).previous).state, JSON.parse(before));
+    assert.equal(await ui.clearWorkspace(Blockly, workspace), false);
+    assert.match(el("luaOutput").textContent, /Committed but unsaved/);
+    assert.equal(await ui.restoreWorkspace(workspace, false, compile), false);
+    assert.match(el("statusBar").textContent, /quota fault/);
+    writes = -10; accept = false;
+    assert.equal(await ui.restoreWorkspace(workspace, true, compile), false);
+    accept = true; assert.equal(await ui.restoreWorkspace(workspace, true, compile), true);
+    assert.match(el("luaOutput").textContent, /Original draft/);
+    let blob, filename;
+    patch(URL, "createObjectURL", value => { blob = value; return "blob:saved-recovery"; });
+    patch(URL, "revokeObjectURL", () => {});
+    patch(dom.window.HTMLAnchorElement.prototype, "click", function() { filename = this.download; });
+    assert.equal(await ui.exportSavedRecovery(workspace), true);
+    assert.equal(filename, "npc-editor-recovery.json");
+    assert.deepEqual(JSON.parse(await blob.text()), await real.read());
+    ui.configureRecovery(workspace, { exportSaved: async () => undefined });
+    assert.equal(await ui.exportSavedRecovery(workspace), false);
+    assert.match(el("statusBar").textContent, /RECOVERY_EMPTY/);
+  });
   it("wires actual entry-point actions, regeneration and non-destructive delayed startup", async () => {
     const frames = [];
     const loads = [];
+    const unloads = [];
     let changed;
     patch(Blockly, "inject", () => workspace);
     patch(workspace, "addChangeListener", (listener) => {
@@ -548,8 +605,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     });
     patch(dom.window, "Blockly", Blockly);
     patch(dom.window, "addEventListener", (name, listener) => {
-      assert.equal(name, "load");
-      loads.push(listener);
+      if (name === "load") loads.push(listener); else unloads.push(listener);
     });
     patch(globalThis, "requestAnimationFrame", (callback) => {
       frames.push(callback);
@@ -564,20 +620,33 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const app = dom.window;
     app.showTab("help");
     changed();
+    changed({ isUiEvent: true }); changed({ isUiEvent: false });
     assert.match(el("statusBar").textContent, /MISSING_ROOT/);
     for (const load of loads) load();
-    while (frames.length) frames.shift()();
+    while (frames.length) await frames.shift()();
     assert.ok(workspace.getAllBlocks(false).length > 0);
+    const safeUnload = { preventDefault: fail };
+    for (const unload of unloads) unload(safeUnload);
+    assert.equal(safeUnload.returnValue, undefined);
     const before = saved();
     for (const load of loads) load();
-    while (frames.length) frames.shift()();
+    while (frames.length) await frames.shift()();
+    assert.equal(saved(), before);
+    workspace.clear();
+    for (const load of loads) load();
+    while (frames.length) await frames.shift()();
     assert.equal(saved(), before);
     el("scriptName").value = "renamed";
     el("scriptName").dispatchEvent(new dom.window.Event("input"));
     assert.match(el("luaOutput").textContent, /renamed/);
+    let prevented = 0;
+    const dirtyUnload = { preventDefault: () => { prevented++; } };
+    for (const unload of unloads) unload(dirtyUnload);
+    assert.equal(prevented, 1); assert.equal(dirtyUnload.returnValue, "");
+    assert.equal(await app.restoreWorkspace(false), true);
     accept = false;
-    app.clearWorkspace();
-    app.loadExample("welcome_kiosk");
+    await app.clearWorkspace();
+    await app.loadExample("welcome_kiosk");
     app.onFileLoad({ target: { files: [] } });
     let clicks = 0;
     patch(el("fileInput"), "click", () => {
@@ -586,6 +655,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     app.importWorkspace();
     assert.equal(clicks, 1);
     patch(URL, "createObjectURL", fail);
+    assert.equal(await app.exportSavedRecovery(), false);
     assert.equal(app.downloadLua(), false);
     assert.equal(app.exportWorkspace(), false);
     workspace.clear();

@@ -3,13 +3,36 @@ import { highlight } from './highlight.js';
 import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
 import { examples } from './examples/index.js';
 import { localizeWorkspaceState, t } from './i18n.js';
-import { getFailedRecovery, replaceWorkspace, WORKSPACE_LIMITS } from './workspaceImport.js';
+import { getFailedRecovery, prepareWorkspaceReplacement, WORKSPACE_LIMITS } from './workspaceImport.js';
 
 const pendingImports = new WeakMap();
+const recoveryControllers = new WeakMap();
+const replacements = new WeakMap();
 const element = id => document.getElementById(id);
 const scriptName = () => element('scriptName').value || 'my-npc';
 const status = message => { element('statusBar').textContent = message; };
 const errorStatus = error => status(t('✗ Error: {message}', { message: String(error.message) }));
+
+/** Attach browser persistence without coupling the headless importer to storage. */
+export function configureRecovery(workspace, controller) { recoveryControllers.set(workspace, controller); }
+
+/** Persist the old workspace before commit; do not overwrite edits made while waiting. */
+async function replaceEditor(Blockly, workspace, state, confirmReplace, name, stillCurrent) {
+  const commit = prepareWorkspaceReplacement(Blockly, workspace, state, confirmReplace);
+  if (!commit) return false;
+  const beforeName = element('scriptName').value, token = Symbol('replacement');
+  replacements.set(workspace, token);
+  const controller = recoveryControllers.get(workspace);
+  if (controller) await controller.beforeReplace();
+  if (replacements.get(workspace) !== token || beforeName !== element('scriptName').value || !stillCurrent()) {
+    throw new Error('IMPORT_STALE: Editing or another replacement continued during checkpoint creation.');
+  }
+  commit(); element('scriptName').value = name;
+  // The editor commit succeeded. Keep its output current even if the later
+  // autosave fails; the recovery controller retains the backup and warning.
+  if (controller) await controller.save().catch(() => {});
+  return true;
+}
 
 /** Activate a tab only at the user's request, never during regeneration. */
 export function showTab(id) {
@@ -138,7 +161,7 @@ export function onFileLoad(event, Blockly, workspace, generateLua) {
     reader.onerror = reader.onabort = () => {
       if (current()) errorStatus(new Error('IMPORT_READ_FAILED: File could not be read.'));
     };
-    reader.onload = () => {
+    reader.onload = async () => {
       if (!current()) return;
       try {
         if (before !== JSON.stringify(Blockly.serialization.workspaces.save(workspace)) || oldName !== element('scriptName').value) {
@@ -150,8 +173,8 @@ export function onFileLoad(event, Blockly, workspace, generateLua) {
         }
         const isLua = /\.lua$/i.test(file.name);
         const state = isLua ? parseLuaToBlocklyState(source) : JSON.parse(source);
-        if (!replaceWorkspace(Blockly, workspace, state, confirmReplacement)) return;
-        element('scriptName').value = file.name.replace(/(?:\.workspace)?\.(?:json|lua)$/i, '') || oldName;
+        const name = file.name.replace(/(?:\.workspace)?\.(?:json|lua)$/i, '') || oldName;
+        if (!await replaceEditor(Blockly, workspace, state, confirmReplacement, name, current)) return;
         if (generateAndShow(generateLua)) {
           status(t(isLua ? '✓ Lua imported: {name}' : '✓ Workspace imported: {name}', { name: file.name }));
         }
@@ -168,24 +191,46 @@ export function onFileLoad(event, Blockly, workspace, generateLua) {
 }
 
 /** Cancellation leaves blocks, output, status and pending reads untouched. */
-export function clearWorkspace(workspace) {
+export async function clearWorkspace(Blockly, workspace) {
   if (!confirm(t('Clear all blocks?'))) return false;
-  pendingImports.delete(workspace);
-  workspace.clear();
-  element('luaOutput').textContent = t('-- Workspace cleared.');
-  status(t('Workspace cleared.'));
-  return true;
+  try {
+    await replaceEditor(Blockly, workspace, {}, () => true, element('scriptName').value, () => true);
+    pendingImports.delete(workspace);
+    element('luaOutput').textContent = t('-- Workspace cleared.');
+    status(t('Workspace cleared.'));
+    return true;
+  } catch (error) { errorStatus(error); return false; }
 }
 
 /** Stage examples just like imported projects; never silently choose another. */
-export function loadExample(name, Blockly, workspace, generateLua) {
+export async function loadExample(name, Blockly, workspace, generateLua) {
   try {
     if (!Object.hasOwn(examples, name)) throw new Error('UNKNOWN_EXAMPLE: ' + name);
-    if (!replaceWorkspace(Blockly, workspace, localizeWorkspaceState(examples[name]), confirmReplacement)) return false;
+    if (!await replaceEditor(Blockly, workspace, localizeWorkspaceState(examples[name]), confirmReplacement, element('scriptName').value, () => true)) return false;
     pendingImports.delete(workspace);
     return generateAndShow(generateLua);
   } catch (error) {
     errorStatus(error);
     return false;
   }
+}
+
+/** Explicit recovery preserves the replaced editor draft as the previous checkpoint. */
+export async function restoreWorkspace(workspace, previous, generateLua) {
+  try {
+    if (!await recoveryControllers.get(workspace).restore(previous, confirmReplacement)) return false;
+    pendingImports.delete(workspace);
+    generateAndShow(generateLua);
+    return true;
+  } catch (error) { generateAndShow(generateLua); errorStatus(error); return false; }
+}
+
+/** Export raw saved data even when its version or workspace cannot be restored. */
+export async function exportSavedRecovery(workspace) {
+  try {
+    const record = await recoveryControllers.get(workspace).exportSaved();
+    if (record === undefined) throw new Error('RECOVERY_EMPTY: No saved recovery exists.');
+    download(JSON.stringify(record, null, 2), 'npc-editor-recovery.json', 'application/json');
+    return true;
+  } catch (error) { errorStatus(error); return false; }
 }
