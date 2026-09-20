@@ -9,6 +9,10 @@ import { luaTokens, isCompleteLuaCall, isImportScaffolding, maskLuaLongComments 
 import { replaceWorkspace, prepareWorkspaceReplacement } from '../ui/src/workspaceImport.js';
 import { JSDOM } from 'jsdom';
 import { exportOriginalSource, showImportConversion } from '../ui/src/ui.js';
+import { extractGlobalFunctions } from '../ui/src/parser/lua-functions.js';
+import { auditLuaFidelity } from '../ui/src/parser/lua-fidelity.js';
+import { _state, resetState } from '../ui/src/generator/state.js';
+import { inspectGeneration } from '../ui/src/generator/core.js';
 
 registerAllBlocks(Blockly);
 
@@ -43,6 +47,10 @@ describe('Lua conversion loss diagnostics', () => {
       assert.throws(() => generateWorkspaceLua(workspace, 'converted'), /IMPORT_CONVERSION_BLOCKED/);
       const saved = Blockly.serialization.workspaces.save(workspace);
       assert.deepEqual(saved.npcImport, state.npcImport);
+      saved.npcImport.issues = [];
+      Blockly.serialization.workspaces.load(saved, workspace);
+      assert.equal(getImportConversion(workspace).issues.length, 1);
+      assert.throws(() => generateWorkspaceLua(workspace, 'forged-report'), /IMPORT_CONVERSION_BLOCKED/);
       // Removing/replacing a block is not an explicit discard of source data.
       workspace.clear();
       workspace.newBlock('npc_greeting');
@@ -66,6 +74,21 @@ describe('Lua conversion loss diagnostics', () => {
       assert.equal(state.npcImport.issues.length, 1, String(pattern));
       assert.match(state.npcImport.issues[0].text, /EXTRA/);
       assert.equal(state.npcImport.source, source);
+    }
+  });
+
+  it('does not treat extra choice arguments or lookalike native classes as represented', () => {
+    const original = sample();
+    for (const source of [
+      original.replace(/^(  \w+:add\([^\n]*)\)$/m, '$1, extraEffect())'),
+      original.replace('luajava.newInstance(HookLua,', 'luajava.newInstance("foreign.HookLua",'),
+      original.replace('luajava.newInstance(TextEntry,', 'luajava.newInstance("foreign.TextEntry",'),
+      original.replace('luajava.newInstance(TextEntry,', 'luajava.newInstance(CancelDialogEntry,'),
+    ]) {
+      assert.notEqual(source, original);
+      const report = parseLuaToBlocklyState(source).npcImport;
+      assert.equal(report.source, source);
+      assert.ok(report.issues.some(issue => issue.code === 'UNSUPPORTED_CREATE_STATEMENT'));
     }
   });
 
@@ -114,6 +137,114 @@ describe('Lua conversion loss diagnostics', () => {
     }
     const duplicate = original.replace('  dSys:add(factory)', '  dSys:add(factory)\n  dSys : add ( factory ) ;');
     assert.equal(parseLuaToBlocklyState(duplicate).npcImport.issues.length, 1);
+  });
+
+  it('reports extra effects in a recognized hook and in the module preamble', () => {
+    const workspace = new Blockly.Workspace();
+    try {
+      const state = parseLuaToBlocklyState(sample());
+      state.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block = { type: 'npc_give_gravity', fields: { STATE: 'true' } };
+      Blockly.serialization.workspaces.load(state, workspace);
+      const original = generateWorkspaceLua(workspace, 'gravity');
+      const hook = extractGlobalFunctions(original).find(fn => fn.body.includes('return dialogObject:giveGravity'));
+      assert.ok(hook);
+      for (const [source, code] of [
+        [original.replace(hook.rawBody, '\nprint("ADDITIONAL_HOOK_EFFECT")' + hook.rawBody), 'UNREPRESENTED_HOOK_BODY'],
+        ['print("ADDITIONAL_MODULE_EFFECT")\n' + original, 'UNSUPPORTED_MODULE_PREAMBLE'],
+      ]) {
+        const imported = parseLuaToBlocklyState(source);
+        assert.equal(imported.npcImport.source, source);
+        assert.ok(imported.npcImport.issues.some(issue => issue.code === code), code);
+        Blockly.serialization.workspaces.load(imported, workspace);
+        assert.throws(() => generateWorkspaceLua(workspace, 'loss'), /IMPORT_CONVERSION_BLOCKED/);
+      }
+    } finally { workspace.dispose(); }
+  });
+
+  it('does not lose an inlined helper that an opaque custom hook also calls', () => {
+    const original = sample().replace('-- NPCC_CUSTOM_HOOK_V1\n  return 0', '-- NPCC_CUSTOM_HOOK_V1\n  helper()\n  return 0');
+    assert.match(original, /helper\(\)/);
+    const source = 'function helper()\n-- intentionally empty\nend\n'
+      + original.replace('  factory:setRootEntry(', '  helper()\n  factory:setRootEntry(');
+    const imported = parseLuaToBlocklyState(source);
+    assert.equal(imported.npcImport.source, source);
+    assert.ok(imported.npcImport.issues.some(issue => issue.code === 'UNREPRESENTED_FUNCTION' && issue.text.startsWith('helper:')));
+  });
+
+  it('keeps referenced hook names and complete storage implementations in the fidelity boundary', () => {
+    const workspace = new Blockly.Workspace();
+    try {
+      const state = parseLuaToBlocklyState(sample());
+      const root = state.blocks.blocks[0];
+      root.fields.PROJECT_ID = 'fidelity'; root.fields.MODULE_ID = 'main';
+      const choice = root.inputs.CHOICES.block;
+      choice.inputs.ACTIONS.block.fields.BODY = 'return gravityHook_true(dialogObject)';
+      choice.next = { block: { type: 'npc_choice', fields: { LABEL: 'Gravity' }, inputs: {
+        ACTIONS: { block: { type: 'npc_give_gravity', fields: { STATE: 'true' } } },
+      } } };
+      Blockly.serialization.workspaces.load(state, workspace);
+      const original = generateWorkspaceLua(workspace, 'references');
+      assert.match(original, /function gravityHook_true\(/);
+      assert.deepEqual(parseLuaToBlocklyState(original).npcImport.issues, []);
+      const renamed = original.replaceAll('gravityHook_true', 'renamedGravity');
+      const report = parseLuaToBlocklyState(renamed).npcImport;
+      assert.ok(report.issues.some(issue => issue.code === 'UNREPRESENTED_FUNCTION' && issue.text.startsWith('renamedGravity:')));
+
+      for (const type of ['npc_memory_increment', 'npc_quest_offer_advanced', 'npc_stock_sell', 'npc_check_credits']) {
+        choice.inputs.ACTIONS.block = { type };
+        delete choice.next;
+        Blockly.serialization.workspaces.load(state, workspace);
+        const source = generateWorkspaceLua(workspace, type);
+        assert.deepEqual(parseLuaToBlocklyState(source).npcImport.issues, [], type);
+        const functions = extractGlobalFunctions(source);
+        const hooks = functions.filter(fn => fn.parameters.startsWith('dialogObject') && fn.name !== 'create' && !fn.name.startsWith('__npc_result_'));
+        assert.ok(hooks.length > 0);
+        for (const fn of hooks) {
+          const modified = source.slice(0, fn.start) + source.slice(fn.start, fn.end).replace(fn.rawBody, '\nprint("LOST_EFFECT")' + fn.rawBody) + source.slice(fn.end);
+          const imported = parseLuaToBlocklyState(modified);
+          assert.equal(imported.npcImport.source, modified);
+          assert.ok(imported.npcImport.issues.length > 0, type + '/' + fn.name);
+        }
+        if (type === 'npc_memory_increment') {
+          const modified = source.replace('local _dbSchema = "PUBLIC"', 'print("MODULE_INITIALIZATION_EFFECT")\nlocal _dbSchema = "PUBLIC"');
+          assert.ok(parseLuaToBlocklyState(modified).npcImport.issues.some(issue => issue.code === 'UNSUPPORTED_MODULE_PREAMBLE'));
+        }
+      }
+    } finally { workspace.dispose(); }
+  });
+
+  it('reports an action omitted by reconstruction and restores generator state on failures', () => {
+    const source = 'function create(dialogObject, bindings)\nlocal root = luajava.newInstance(TextEntry, "Root", 0)\nfactory:setRootEntry(root)\nend';
+    const state = parseLuaToBlocklyState(source);
+    const previous = _state;
+    previous.nodeCounter = 917;
+    const orphan = { type: 'npc_give_gravity', fields: { STATE: 'true' } };
+    const issues = auditLuaFidelity(source, state, extractGlobalFunctions(source), new Map([[orphan, {
+      name: 'omitted', body: 'return dialogObject:giveGravity(true)', parameters: [], arguments: [],
+    }]]), new Set(), new Set());
+    assert.deepEqual(issues, [{ code: 'UNREPRESENTED_HOOK_BODY', statement: 1, text: 'omitted: return dialogObject:giveGravity(true)' }]);
+    assert.equal(_state, previous); assert.equal(_state.nodeCounter, 917);
+    assert.throws(() => inspectGeneration(() => { resetState(); throw new Error('inspection failed'); }), /inspection failed/);
+    assert.equal(_state, previous); assert.equal(_state.nodeCounter, 917);
+  });
+
+  it('bounds repeated long arguments during lexical fidelity comparison', () => {
+    const state = parseLuaToBlocklyState(sample());
+    const action = state.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+    action.fields.BODY = 'local combined = ' + Array(200).fill('part').join(' .. ') + '\nreturn 0';
+    action.data = JSON.stringify({ parameterNames: ['part'], hookArguments: ['"' + 'x'.repeat(50000) + '"'] });
+    const workspace = new Blockly.Workspace();
+    try {
+      Blockly.serialization.workspaces.load(state, workspace);
+      const source = generateWorkspaceLua(workspace, 'bounded');
+      assert.ok(source.length < 2 * 1024 * 1024);
+      const previous = _state;
+      assert.throws(() => parseLuaToBlocklyState(source), /fidelity work limit/);
+      assert.equal(_state, previous);
+      action.fields.BODY = 'local combined = part .. part\nreturn 0';
+      Blockly.serialization.workspaces.load(state, workspace);
+      assert.deepEqual(parseLuaToBlocklyState(generateWorkspaceLua(workspace, 'bounded-small')).npcImport.issues, []);
+    } finally { workspace.dispose(); }
   });
 
   it('validates records, clones saves, and resets metadata only on whole-workspace replacement', () => {

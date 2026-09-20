@@ -17,9 +17,10 @@ import { registerBranchesBlocks } from './branches.js';
 import { registerExpressionsBlocks } from './expressions.js';
 import { registerAdvancedBlocks } from './advanced.js';
 import { registerImportConversion } from '../importConversion.js';
+import { parseLuaToBlocklyState } from '../parser/lua-to-blocks.js';
 
 export function registerAllBlocks(Blockly) {
-  registerImportConversion(Blockly);
+  registerImportConversion(Blockly, parseLuaToBlocklyState);
   registerDialogBlocks(Blockly);
   registerVariablesBlocks(Blockly);
   registerCrewBlocks(Blockly);

@@ -15,6 +15,7 @@ export function createState() {
     runtimeVariables: new Set(), // SQL destinations; values are allocated per create, never globally.
     menuStack: [], // Lexical menu ancestry; action continuations are not menu parents.
     visitedBlocks: new Set(), // Actual action/expression dispatch, not every connected draft.
+    blockNodes: new Map(), // Source block -> generated primary node, for import fidelity checks.
     usesHsqlMemory: false,
     usesQuestTable: false,
     usesReputation: false,
@@ -30,4 +31,12 @@ export let _state = createState();
 /** Reset the module-level generator state before a new generation pass. */
 export function resetState() {
   _state = createState();
+}
+
+/** Run a synchronous inspection without replacing the caller's generator state. */
+export function withGeneratorState(callback) {
+  const previous = _state;
+  _state = createState();
+  try { return callback(); }
+  finally { _state = previous; }
 }

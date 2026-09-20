@@ -115,3 +115,41 @@ test('real browser: opaque source survives editing/reload and only exports as un
     assert.equal(await page.evaluate('window.downloadLua()'), false);
   } finally { await browser.close(); }
 });
+
+test('real browser: full-body diagnostics cannot be removed through workspace JSON', { timeout: 30000 }, async () => {
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const context = await browser.newContext({ offline: true });
+    await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
+    const page = await context.newPage();
+    page.on('dialog', dialog => dialog.accept());
+    await page.goto(new URL('../../ui/index.html', import.meta.url).href);
+    await page.waitForFunction('window._npcState?.nodes.length > 0');
+    await page.evaluate(`Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{
+      type: 'npc_greeting', fields: { TEXT: 'Fidelity root' }, inputs: { CHOICES: { block: {
+        type: 'npc_choice', inputs: { ACTIONS: { block: { type: 'npc_give_gravity', fields: { STATE: 'true' } } } },
+      } } },
+    }] } }, Blockly.getMainWorkspace())`);
+    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("function gravityHook_true(")');
+    const original = await page.locator('#luaOutput').textContent();
+    const changedHook = original.replace(/(function gravityHook_true\([^\n]*\)\n)/, '$1  print("HOOK_EFFECT")\n');
+    assert.notEqual(changedHook, original);
+    for (const [source, code] of [
+      ['print("MODULE_EFFECT")\n' + original, 'UNSUPPORTED_MODULE_PREAMBLE'],
+      [changedHook, 'UNREPRESENTED_HOOK_BODY'],
+    ]) {
+      await page.locator('#fileInput').setInputFiles({ name: code + '.lua', mimeType: 'text/plain', buffer: Buffer.from(source) });
+      await page.waitForFunction(code => document.getElementById('luaOutput').textContent.includes(code), code);
+      assert.equal(await page.evaluate('window.downloadLua()'), false);
+      const snapshot = await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace())');
+      assert.equal(snapshot.npcImport.source, source);
+      snapshot.npcImport.issues = [];
+      await page.locator('#fileInput').setInputFiles({ name: 'forged-' + code + '.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(snapshot)) });
+      await page.waitForFunction(name => document.getElementById('scriptName').value === name, 'forged-' + code);
+      const restored = await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()).npcImport');
+      assert.equal(restored.source, source);
+      assert.ok(restored.issues.some(issue => issue.code === code));
+      assert.equal(await page.evaluate('window.copyLua()'), false);
+    }
+  } finally { await browser.close(); }
+});

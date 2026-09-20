@@ -8,7 +8,8 @@ export function validateImportConversion(record) {
       || record.source.length > 2 * 1024 * 1024 || !Array.isArray(record.issues)
       || record.issues.length > 50000) throw new Error('INVALID_IMPORT_CONVERSION_RECORD');
   for (const issue of record.issues) {
-    if (!issue || !['UNSUPPORTED_CREATE_STATEMENT', 'UNSUPPORTED_MODULE_TAIL'].includes(issue.code)
+    if (!issue || !['UNSUPPORTED_CREATE_STATEMENT', 'UNSUPPORTED_MODULE_TAIL', 'UNREPRESENTED_HOOK_BODY',
+      'UNREPRESENTED_FUNCTION', 'UNSUPPORTED_MODULE_PREAMBLE', 'UNQUALIFIED_IMPORT_MODEL'].includes(issue.code)
         || !Number.isSafeInteger(issue.statement) || issue.statement < 1
         || typeof issue.text !== 'string' || issue.text.length > 200) {
       throw new Error('INVALID_IMPORT_CONVERSION_ISSUE');
@@ -20,7 +21,7 @@ export function validateImportConversion(record) {
 export function getImportConversion(workspace) { return records.get(workspace); }
 
 /** Install once per Blockly runtime; normal JSON/recovery saves retain the source. */
-export function registerImportConversion(Blockly) {
+export function registerImportConversion(Blockly, inspectSource) {
   if (runtimes.has(Blockly)) return;
   Blockly.serialization.registry.register('npcImport', {
     priority: 100,
@@ -30,8 +31,11 @@ export function registerImportConversion(Blockly) {
     },
     load(record, workspace) {
       validateImportConversion(record);
+      // JSON carries recoverable source, not trusted proof. Recompute diagnostics
+      // without executing Lua; edited/stale issue lists cannot waive a failure.
+      const checked = inspectSource(record.source).npcImport;
       records.set(workspace, Object.freeze({ version: 1, source: record.source,
-        issues: Object.freeze(record.issues.map(issue => Object.freeze({ ...issue }))),
+        issues: Object.freeze(checked.issues.map(issue => Object.freeze({ ...issue }))),
       }));
     },
     clear(workspace) { records.delete(workspace); },
@@ -43,6 +47,6 @@ export function registerImportConversion(Blockly) {
 export function assertImportConversion(workspace) {
   const record = records.get(workspace);
   if (record?.issues.length) {
-    throw new Error(`IMPORT_CONVERSION_BLOCKED: ${record.issues.length} unrepresented Lua statement(s). Original source retained; export the original source or workspace for recovery.`);
+    throw new Error(`IMPORT_CONVERSION_BLOCKED: ${record.issues.length} unrepresented Lua statement(s). ${record.issues[0].code}: ${record.issues[0].text}. Original source retained; export the original source or workspace for recovery.`);
   }
 }

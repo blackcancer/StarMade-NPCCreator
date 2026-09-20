@@ -10,7 +10,7 @@
  * @version 1.0.0
  */
 
-import { _state } from './state.js';
+import { _state, withGeneratorState } from './state.js';
 import { explicitResultReactions, makeResultNode } from '../resultRoutes.js';
 import { LIVE_VALUE_DEFAULTS, liveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
@@ -76,6 +76,16 @@ let _pendingBlockMeta = { comment: null, disabled: false };
  * Saved and restored around each disabled-choice subtree in processChoices().
  */
 let _subtreeDisabled = false;
+
+/** Preserve module-local generation context during read-only import inspection. */
+export function inspectGeneration(callback) {
+  const metadata = _pendingBlockMeta, disabled = _subtreeDisabled;
+  try {
+    _pendingBlockMeta = { comment: null, disabled: false };
+    _subtreeDisabled = false;
+    return withGeneratorState(callback);
+  } finally { _pendingBlockMeta = metadata; _subtreeDisabled = disabled; }
+}
 
 // =============================================================================
 // CORE STATE HELPERS
@@ -321,6 +331,7 @@ function processActionBlock(block, parentVarName) {
   const meta = readBlockData(block);
   const finish = result => {
     const node = getNode(result);
+    _state.blockNodes.set(block, result);
     // Plain Say owns editable TEXT/MS fields; imported wait data must not mask edits.
     if (node.hook && block.type !== 'npc_say') {
       node.text = meta.waitText ?? node.text;

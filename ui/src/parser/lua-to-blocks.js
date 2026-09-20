@@ -15,6 +15,7 @@ import { CUSTOM_HOOK_MARKER, SEQUENCE_HOOK_MARKER, BINARY_RESULT_TYPES, EXACT_RE
 import { readBlockData } from '../generator/helpers.js';
 import { extractGlobalFunctions } from './lua-functions.js';
 import { isCompleteLuaCall, isImportScaffolding, maskLuaLongComments, luaTokens } from './lua-tokens.js';
+import { auditLuaFidelity } from './lua-fidelity.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -39,6 +40,7 @@ function parseLuaToBlocklyState(lua) {
   const constVals   = Object.create(null);  // priceLaser → 100000
   const globalVars  = [];  // standalone global vars before create()
   const contextualHooks = new Set();
+  const importedActions = new Map(), expandedHelpers = new Set(), validatedGuards = new Set();
 
   const functions = extractGlobalFunctions(lua);
   const create = functions.find(fn => fn.name === 'create');
@@ -139,6 +141,7 @@ function parseLuaToBlocklyState(lua) {
     const callM = trimmed.match(/^(\w+)\s*\((.*)\)\s*;?$/s);
     if (callM && Object.hasOwn(fnBodies, callM[1]) && isCompleteLuaCall(trimmed)) {
       const fnName = callM[1];
+      expandedHelpers.add(fnName);
       if (ancestors.includes(fnName)) throw new Error('Recursive Lua helper: ' + [...ancestors, fnName].join(' -> '));
       if (ancestors.length >= LUA_IMPORT_LIMITS.helperDepth) throw new Error('Lua import exceeds the helper depth limit');
       const body = fnBodies[fnName];
@@ -279,6 +282,8 @@ function parseLuaToBlocklyState(lua) {
       const varName = hookInstM2[1];
       const args = readCallArguments(line.slice(line.indexOf('(', line.indexOf('luajava.newInstance'))));
       if (args.length !== 3) throw new Error('Invalid imported hook constructor arity');
+      if (!['HookLua', '"org.schema.game.common.data.player.dialog.DialogTextEntryHookLua"',
+        "'org.schema.game.common.data.player.dialog.DialogTextEntryHookLua'"].includes(args[0])) unrepresented(line);
       let funcName = decodeStringExpression(args[1]);
       validateLuaIdentifier(funcName);
       if (!args[2].startsWith('{') || !args[2].endsWith('}')) throw new Error('Imported hook arguments must be a literal table');
@@ -310,6 +315,8 @@ function parseLuaToBlocklyState(lua) {
       if (Object.hasOwn(nodes, varName) || Object.hasOwn(hookInsts, varName) || liveMessages.has(varName)) throw new Error('Duplicate imported declaration: ' + varName);
       if (++declaredNodes > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the graph node limit');
       const args = readCallArguments(line.slice(line.indexOf('(', line.indexOf('luajava.newInstance'))));
+      if (!['TextEntry', '"org.schema.game.common.data.player.dialog.TextEntry"',
+        "'org.schema.game.common.data.player.dialog.TextEntry'"].includes(args[0])) unrepresented(line);
       const messageArray = liveMessages.has(args[1]) ? args[1] : undefined;
       const text = messageArray === undefined ? extractDialogText(line, constVals) : 'Reading value...';
       const duration = Number(args[2]);
@@ -361,6 +368,7 @@ function parseLuaToBlocklyState(lua) {
     const addM = line.match(/^(\w+):add\s*\(\s*(\w+)\s*,/);
     if (addM) {
       auditCall(line);
+      if (readCallArguments(line.slice(line.indexOf('('))).length !== 2) unrepresented(line);
       const label = extractDialogText(line, constVals);
       addCalls.push({ fromVar: addM[1], targetVar: addM[2], label, disabled: _pendingDisabled || _inDisabledBlock });
       continue;
@@ -409,6 +417,7 @@ function parseLuaToBlocklyState(lua) {
     }
     if (!hookArgDefs[original].includes('...') && hookArgDefs[original].length !== instance.params.length) throw new Error('Imported guarded hook argument count differs from function parameters');
     unwrapped.set(hook, { ...instance, funcName: original });
+    validatedGuards.add(instance.funcName);
   }
   for (const [hook, instance] of unwrapped) hookInsts[hook] = instance;
 
@@ -455,12 +464,13 @@ function parseLuaToBlocklyState(lua) {
 
   const rootChoices = choiceMap[rootVar] || [];
   if (rootChoices.length > 0) {
-    const chain = buildChoiceChain(rootChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set([rootVar]), constVals, { choices: 0, actions: 0, menus: [] });
+    const chain = buildChoiceChain(rootChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set([rootVar]), constVals, { choices: 0, actions: 0, menus: [], importedActions });
     greetingBlock.inputs = { CHOICES: { block: chain } };
   }
 
-  return { npcImport: { version: 1, source: lua, issues },
-    blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock, ...importCustomTables(beforeCreateNoFns)] } };
+  const state = { blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock, ...importCustomTables(beforeCreateNoFns)] } };
+  issues.push(...auditLuaFidelity(lua, state, functions, importedActions, expandedHelpers, validatedGuards));
+  return { npcImport: { version: 1, source: lua, issues }, ...state };
 }
 
 // ── Count unbalanced open parens (for continuation detection) ────────────────
@@ -875,6 +885,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const live = readLiveValueContract(funcName, body, argDefs);
     const action = live ? { type: live.spec.type, fields: live.spec.fields }
       : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation);
+    if (!live) budget.importedActions.set(action, { name: funcName, body, parameters: argDefs, arguments: boundParams });
     if (EXACT_RESULT_TYPES.has(action.type)) {
       if (BINARY_RESULT_TYPES.has(action.type)) {
         delete action.fields.SUCCESS; delete action.fields.FAIL;

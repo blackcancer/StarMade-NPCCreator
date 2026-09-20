@@ -29,9 +29,9 @@ describe('UI helper boundaries and isolated generator state', () => {
     const left = state.createState();
     const right = state.createState();
     assert.notEqual(left, right);
-    for (const key of ['hooks', 'nodes', 'dbTables', 'luaVars', 'visitedBlocks', 'runtimeVariables', 'menuStack']) assert.notEqual(left[key], right[key]);
+    for (const key of ['hooks', 'nodes', 'dbTables', 'luaVars', 'visitedBlocks', 'runtimeVariables', 'menuStack', 'blockNodes']) assert.notEqual(left[key], right[key]);
     assert.deepEqual(left, {
-      nodeCounter: 0, hooks: new Map(), nodes: [], rootVar: 'entry', dbTables: new Map(), luaVars: [], visitedBlocks: new Set(), runtimeVariables: new Set(), menuStack: [],
+      nodeCounter: 0, hooks: new Map(), nodes: [], rootVar: 'entry', dbTables: new Map(), luaVars: [], visitedBlocks: new Set(), runtimeVariables: new Set(), menuStack: [], blockNodes: new Map(),
       usesHsqlMemory: false, usesQuestTable: false, usesReputation: false,
       usesCooldowns: false, usesShopStock: false, usesWorldState: false,
     });
@@ -44,6 +44,7 @@ describe('UI helper boundaries and isolated generator state', () => {
     previous.runtimeVariables.add('oldRead');
     previous.menuStack.push('oldMenu');
     previous.visitedBlocks.add({ type: 'old' });
+    previous.blockNodes.set({ type: 'old' }, 'stale');
     for (const flag of ['usesHsqlMemory', 'usesQuestTable', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesWorldState']) previous[flag] = true;
     state.resetState();
     assert.notEqual(state._state, previous);

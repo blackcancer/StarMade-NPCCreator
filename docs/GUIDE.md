@@ -59,16 +59,40 @@ tails produce blocking conversion diagnostics. Ordinary long comments remain
 inert; text that follows a long comment is still inspected. Diagnostics show up
 to 100 excerpts (200 characters each); workspace JSON retains the complete list
 and source. Statement numbers refer to expanded logical statements, not original
-file line numbers. The source is never evaluated by these checks.
+file line numbers; function/model diagnostics use a summary rather than a source
+position. The source is never evaluated by these checks.
+Extra choice arguments and unqualified constructor classes (including legacy
+`CancelDialogEntry`, which is not silently replaced by `TextEntry`) are reported
+as unrepresented create statements.
+
+The importer also reconstructs the supported block model in an isolated compiler
+state, then compares complete hook bodies with their corresponding generated
+actions (including bound/runtime arguments), module declarations and persistence
+implementations. Additional effects, dropped functions, renamed hooks still
+referenced elsewhere, and expanded helpers still called by opaque hooks block
+validated export. Compilation failures during inspection are explicit
+`UNQUALIFIED_IMPORT_MODEL` diagnostics. Comments, literal quote spelling, final
+semicolons and enclosing if-condition parentheses may differ; arbitrary internal
+semicolons or call parentheses are not discarded. Unknown syntax may be blocked
+conservatively even if its author knows it is equivalent. This is a lexical
+supported-subset check, not an arbitrary Lua AST or dynamic dependency analysis.
+Inspection restores the caller's generator state even on error.
+Comparison work, including repeated bound-argument expansion, is limited to
+8,388,608 processed characters. Oversized comparisons fail before allocating
+their full expanded token representation; normal non-destructive import handling
+retains the previous workspace.
 
 Use **Lua import conversion report → Export original Lua — unvalidated** to
 download original text without block edits or an execution-safety claim. Blocking
 records survive deleting/replacing individual blocks; only replacing the entire
 workspace discards them (with the normal confirmation and recovery checkpoint).
 The complete workspace, including original source, must fit the 2 MiB JSON budget.
-Arbitrary preambles and modified built-in hook bodies are not yet fully
-classified, so an empty report is not a general equivalence guarantee. Keep an
-external source backup. Browser-local recovery is described below.
+Saved diagnostics are not trusted proof: loading JSON or recovery recomputes them
+from the retained source. Removing the saved issue list cannot authorize a lossy
+export. No authenticity guarantee is made for hand-edited files that remove or
+replace the entire source record. An empty report is not a general equivalence
+or execution-safety guarantee. Keep an external source backup. Browser-local
+recovery is described below.
 
 Recognized text entries require an explicit nonnegative safe-integer duration.
 Literal brackets and empty text are preserved. Recognized stock reset operations

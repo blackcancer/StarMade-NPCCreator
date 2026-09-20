@@ -6,13 +6,21 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Compare complete imported hook bodies, module declarations and persistence
+  helpers with the reconstructed supported model in isolated compiler state.
+  Report extra effects, omitted definitions and referenced names that would
+  disappear; do not reduce a modified hook to one recognized method call.
+  Recompute diagnostics from source on JSON/recovery loading so edited or stale
+  issue lists cannot bypass the export gate. This remains a conservative lexical
+  subset check, not a general Lua AST or dynamic-dependency proof.
+- Report extra choice arguments and unknown/legacy native constructor classes
+  instead of silently dropping arguments or changing the instantiated class.
 - Retain original imported Lua in workspace JSON and browser-local recovery;
   show explicit conversion diagnostics and a separately labelled unvalidated
   original-source download. Block ordinary Lua generation for unrepresented
   create statements/helper effects, call suffixes, repeated setup and module
   tails; preserve the block independently of root edits or reload. Keep ordinary
-  long comments inert without hiding following executable code. General
-  preamble/built-in-hook classification remains corrective work in progress.
+  long comments inert without hiding following executable code.
 - Add browser-local IndexedDB draft/name checkpoints and restoration after
   reload, including empty drafts and edits made during asynchronous startup.
   Keep generation and recovery statuses separate; warn before leaving unsaved work.

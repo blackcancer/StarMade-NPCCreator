@@ -69,7 +69,11 @@ describe('Menu and terminal import fidelity', () => {
     const body = [node('root'), node('outer'), node('inner'), 'factory:setRootEntry(root)',
       'root:add(outer, "Open")', 'outer:add(inner, "Nested")',
       '-- [DISABLED] inner:add(inner, "Self draft")', 'inner:add(root, "Home")', 'inner:add(outer, "Parent")'].join('\n');
-    const state = parse(body), menu = actionOf(state).inputs.CHOICES.block.inputs.ACTIONS.block;
+    const withUnusedFunction = parse(body);
+    assert.ok(withUnusedFunction.npcImport.issues.some(issue => issue.code === 'UNREPRESENTED_FUNCTION'));
+    const state = parseLuaToBlocklyState('function create(dialogObject, bindings)\n' + body + '\nend');
+    assert.deepEqual(state.npcImport.issues, []);
+    const menu = actionOf(state).inputs.CHOICES.block.inputs.ACTIONS.block;
     const self = menu.inputs.CHOICES.block, home = self.next.block, parent = home.next.block;
     assert.equal(self.enabled, false); assert.equal(home.enabled, undefined);
     assert.equal(JSON.parse(self.data).menuBackDepth, 0); assert.equal(JSON.parse(home.data).menuBackDepth, 2);

@@ -131,14 +131,20 @@ draft may import successfully but remain unexportable as Lua until fixed.
 Successful Lua imports retain the original text in workspace JSON and local
 recovery. **Lua import conversion report** identifies unrepresented `create()`
 statements (including expanded helpers and extra instructions after recognized
-calls), repeated setup, and executable source after `create()`. Such diagnostics
+calls), repeated setup, and executable source after `create()`. Complete hook
+bodies, module declarations and persistence helpers are also compared with the
+reconstructed supported model. Extra effects, omitted functions or referenced
+hook names that would disappear produce diagnostics. Such diagnostics
 block ordinary Lua copy/download, including after block edits or reload.
 **Export original Lua — unvalidated** downloads the unchanged imported text,
 without incorporating block edits or claiming that the source is safe to execute.
 Clearing/replacing the whole workspace replaces this record; deleting a block
 does not. Original source plus blocks must fit the existing workspace size limit.
-Classification of arbitrary preambles and modified built-in hook bodies is still
-unfinished; an empty report is not proof of general Lua equivalence.
+Diagnostics are recomputed from original source when loading JSON/recovery;
+editing their saved list cannot waive a failure. This conservative lexical
+comparison is not an arbitrary Lua AST/equivalence proof or an execution-safety
+certificate. Unrecognized equivalent syntax can remain blocked; retain the
+original source instead of assuming an empty report qualifies arbitrary Lua.
 
 The browser saves the workspace and exact script name in IndexedDB, including
 drafts that cannot yet generate Lua. Reload restores the saved draft instead of

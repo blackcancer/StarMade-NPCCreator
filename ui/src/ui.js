@@ -144,7 +144,7 @@ export function showImportConversion(workspace) {
     ? `${record.issues.length} unrepresented statement(s). Validated Lua export blocked.\n`
       + record.issues.slice(0, 100).map(issue => `${issue.code} [statement ${issue.statement}]: ${issue.text}`).join('\n')
       + '\nComplete diagnostics and original source are retained in workspace JSON.'
-    : 'Original Lua retained. No unrepresented create or trailing module statements detected. This is not a general Lua equivalence guarantee.';
+    : 'Original Lua retained. No loss detected by the supported-model checks. This is not a general Lua equivalence guarantee.';
 }
 
 /** Export retained original text without edits, never as regenerated or validated Lua. */
