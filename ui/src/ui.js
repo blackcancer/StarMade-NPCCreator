@@ -4,6 +4,7 @@ import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
 import { examples } from './examples/index.js';
 import { localizeWorkspaceState, t } from './i18n.js';
 import { getFailedRecovery, prepareWorkspaceReplacement, WORKSPACE_LIMITS } from './workspaceImport.js';
+import { getImportConversion } from './importConversion.js';
 
 const pendingImports = new WeakMap();
 const recoveryControllers = new WeakMap();
@@ -28,6 +29,7 @@ async function replaceEditor(Blockly, workspace, state, confirmReplace, name, st
     throw new Error('IMPORT_STALE: Editing or another replacement continued during checkpoint creation.');
   }
   commit(); element('scriptName').value = name;
+  showImportConversion(workspace);
   // The editor commit succeeded. Keep its output current even if the later
   // autosave fails; the recovery controller retains the backup and warning.
   if (controller) await controller.save().catch(() => {});
@@ -129,6 +131,32 @@ export function exportWorkspace(Blockly, workspace) {
     errorStatus(error);
     return false;
   }
+}
+
+/** Display diagnostics as inert text; the complete record remains in workspace JSON. */
+export function showImportConversion(workspace) {
+  const panel = element('importConversion');
+  if (!panel) return;
+  const record = getImportConversion(workspace);
+  panel.hidden = !record;
+  if (!record) return;
+  element('importConversionReport').textContent = record.issues.length
+    ? `${record.issues.length} unrepresented statement(s). Validated Lua export blocked.\n`
+      + record.issues.slice(0, 100).map(issue => `${issue.code} [statement ${issue.statement}]: ${issue.text}`).join('\n')
+      + '\nComplete diagnostics and original source are retained in workspace JSON.'
+    : 'Original Lua retained. No unrepresented create or trailing module statements detected. This is not a general Lua equivalence guarantee.';
+}
+
+/** Export retained original text without edits, never as regenerated or validated Lua. */
+export function exportOriginalSource(workspace) {
+  try {
+    const failed = getFailedRecovery(workspace);
+    const record = failed ? failed.npcImport : getImportConversion(workspace);
+    if (!record) throw new Error('NO_IMPORTED_SOURCE: This workspace has no original Lua source.');
+    download(record.source, scriptName() + '.original-unvalidated.lua', 'text/plain');
+    status('Original Lua exported WITHOUT validation or current block edits.');
+    return true;
+  } catch (error) { errorStatus(error); return false; }
 }
 
 /** Open the hidden Import file input. */

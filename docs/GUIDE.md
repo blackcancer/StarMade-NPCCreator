@@ -51,9 +51,24 @@ These are safety limits, not a throughput or browser responsiveness guarantee.
 Duplicate declarations, duplicate reaction results, missing nodes or hook
 functions, mismatched hook bindings and unresolved graph references are errors.
 Straight-line declaration helpers preserve call order, scoped local identifiers,
-short-string contents and positional arguments. Unsupported executable content
-is not fully classified; keep the original Lua file and export a workspace backup
-before using import. Browser-local recovery is described below.
+short-string contents and positional arguments. Successful imports keep exact
+original text in the `npcImport` workspace section, including through JSON and
+browser-local recovery. Unrepresented `create()` statements, helper-expanded
+operations, executable suffixes on recognized calls, repeated setup and module
+tails produce blocking conversion diagnostics. Ordinary long comments remain
+inert; text that follows a long comment is still inspected. Diagnostics show up
+to 100 excerpts (200 characters each); workspace JSON retains the complete list
+and source. Statement numbers refer to expanded logical statements, not original
+file line numbers. The source is never evaluated by these checks.
+
+Use **Lua import conversion report → Export original Lua — unvalidated** to
+download original text without block edits or an execution-safety claim. Blocking
+records survive deleting/replacing individual blocks; only replacing the entire
+workspace discards them (with the normal confirmation and recovery checkpoint).
+The complete workspace, including original source, must fit the 2 MiB JSON budget.
+Arbitrary preambles and modified built-in hook bodies are not yet fully
+classified, so an empty report is not a general equivalence guarantee. Keep an
+external source backup. Browser-local recovery is described below.
 
 Recognized text entries require an explicit nonnegative safe-integer duration.
 Literal brackets and empty text are preserved. Recognized stock reset operations

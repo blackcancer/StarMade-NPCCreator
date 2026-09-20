@@ -656,6 +656,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.equal(clicks, 1);
     patch(URL, "createObjectURL", fail);
     assert.equal(await app.exportSavedRecovery(), false);
+    assert.equal(app.exportOriginalSource(), false);
     assert.equal(app.downloadLua(), false);
     assert.equal(app.exportWorkspace(), false);
     workspace.clear();

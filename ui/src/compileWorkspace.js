@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import { getFailedRecovery } from './workspaceImport.js';
 import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier } from '../../src/db/SqlSchema.ts';
 import { runtimeVariableName } from '../../src/emitter/RuntimeVariables.ts';
+import { assertImportConversion } from './importConversion.js';
 
 /**
  * Compile a Blockly workspace; invalid graphs throw, never return success text.
@@ -19,6 +20,7 @@ export function generateWorkspaceLua(workspace, scriptName) {
   if (getFailedRecovery(workspace)) {
     throw new Error('WORKSPACE_RECOVERY_REQUIRED: Export the recovery workspace before generating Lua.');
   }
+  assertImportConversion(workspace);
   resetState();
 
   const allBlocks = workspace.getAllBlocks(false);

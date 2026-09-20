@@ -14,6 +14,7 @@ import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeReference, readSqlR
 import { CUSTOM_HOOK_MARKER, SEQUENCE_HOOK_MARKER, BINARY_RESULT_TYPES, EXACT_RESULT_TYPES, nativeResultCodes, resultInput, validateResultCodes } from '../resultRoutes.js';
 import { readBlockData } from '../generator/helpers.js';
 import { extractGlobalFunctions } from './lua-functions.js';
+import { isCompleteLuaCall, isImportScaffolding, maskLuaLongComments, luaTokens } from './lua-tokens.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -106,7 +107,7 @@ function parseLuaToBlocklyState(lua) {
 
   function toLogicalLines(body) {
     const lines = [];
-    const rawLines = body.split(/\r?\n/);
+    const rawLines = maskLuaLongComments(body).split(/\r?\n/);
     if (rawLines.length > LUA_IMPORT_LIMITS.processedLines) throw new Error('Lua import exceeds the processed line limit');
     let current = [];
     let balance = 0;
@@ -136,7 +137,7 @@ function parseLuaToBlocklyState(lua) {
     const { line, ancestors } = pendingLines.pop();
     const trimmed = line.trim();
     const callM = trimmed.match(/^(\w+)\s*\((.*)\)\s*;?$/s);
-    if (callM && Object.hasOwn(fnBodies, callM[1])) {
+    if (callM && Object.hasOwn(fnBodies, callM[1]) && isCompleteLuaCall(trimmed)) {
       const fnName = callM[1];
       if (ancestors.includes(fnName)) throw new Error('Recursive Lua helper: ' + [...ancestors, fnName].join(' -> '));
       if (ancestors.length >= LUA_IMPORT_LIMITS.helperDepth) throw new Error('Lua import exceeds the helper depth limit');
@@ -178,8 +179,18 @@ function parseLuaToBlocklyState(lua) {
   let _pendingObjectiveId;
   // Also store per-hook and per-node disabled/comment info
   let _inDisabledBlock = false; // inside --[[ DISABLED ... --]]
+  const issues = [];
+  const moduleTail = lua.slice(create.end);
+  if (luaTokens(moduleTail).some(token => token !== ';')) issues.push({
+    code: 'UNSUPPORTED_MODULE_TAIL', statement: 1, text: moduleTail.trim().slice(0, 200),
+  });
+  const scaffolding = new Set();
+  let statement = 0;
+  const unrepresented = line => issues.push({ code: 'UNSUPPORTED_CREATE_STATEMENT', statement, text: line.slice(0, 200) });
+  const auditCall = line => { if (!isCompleteLuaCall(line)) unrepresented(line); };
 
   for (const rawLine of logicalLines) {
+    statement++;
     let line = rawLine.trim();
 
     // Disabled generated lines are emitted as comments, e.g.
@@ -264,6 +275,7 @@ function parseLuaToBlocklyState(lua) {
     // Both `local hook_FUNC =` and `hookVarName =` (vanilla)
     const hookInstM2 = line.match(/^(?:local\s+)?(\w+)\s*=\s*luajava\.newInstance\s*(\([^,]*(?:DialogTextEntryHookLua|HookLua)[^,]*,)/);
     if (hookInstM2) {
+      auditCall(line);
       const varName = hookInstM2[1];
       const args = readCallArguments(line.slice(line.indexOf('(', line.indexOf('luajava.newInstance'))));
       if (args.length !== 3) throw new Error('Invalid imported hook constructor arity');
@@ -291,8 +303,9 @@ function parseLuaToBlocklyState(lua) {
     // ── TextEntry node declaration ───────────────────────────────────────────
     // Both `local VAR =` (NPCCreator) and `VAR =` (vanilla) are supported
     // CancelDialogEntry and TextEntry both create dialog nodes
-    const nodeM = line.match(/(?:local\s+)?(\w+)\s*=\s*luajava\.newInstance\s*\(\s*(?:"[^"]*(?:TextEntry|CancelDialogEntry)[^"]*"|TextEntry|CancelDialogEntry)\s*,\s*/);
+    const nodeM = line.match(/^(?:local\s+)?(\w+)\s*=\s*luajava\.newInstance\s*\(\s*(?:"[^"]*(?:TextEntry|CancelDialogEntry)[^"]*"|TextEntry|CancelDialogEntry)\s*,\s*/);
     if (nodeM) {
+      auditCall(line);
       const varName = nodeM[1];
       if (Object.hasOwn(nodes, varName) || Object.hasOwn(hookInsts, varName) || liveMessages.has(varName)) throw new Error('Duplicate imported declaration: ' + varName);
       if (++declaredNodes > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the graph node limit');
@@ -320,8 +333,9 @@ function parseLuaToBlocklyState(lua) {
     // (hookInstM check moved to top of loop)
 
     // ── setRootEntry ──────────────────────────────────────────────────────────
-    const rootM = line.match(/factory:setRootEntry\s*\(\s*(\w+)\s*\)/);
+    const rootM = line.match(/^factory:setRootEntry\s*\(\s*(\w+)\s*\)/);
     if (rootM) {
+      auditCall(line);
       if (rootVar !== null) throw new Error('Multiple imported root declarations');
       rootVar = rootM[1]; continue;
     }
@@ -329,12 +343,14 @@ function parseLuaToBlocklyState(lua) {
     // ── setHook ───────────────────────────────────────────────────────────────
     const hookM = line.match(/^(\w+):setHook\s*\(\s*(\w+)\s*\)/);
     if (hookM) {
+      auditCall(line);
       if (Object.hasOwn(hookOf, hookM[1])) throw new Error('Duplicate imported hook attachment: ' + hookM[1]);
       hookOf[hookM[1]] = hookM[2]; continue;
     }
 
     const reactM = line.match(/^(\w+):addReaction\s*\(\s*(\w+)\s*,\s*(-?\d+)\s*,\s*(\w+)\s*\)/);
     if (reactM) {
+      auditCall(line);
       if (!reactionMap[reactM[1]]) reactionMap[reactM[1]] = [];
       reactionMap[reactM[1]].push({ hookVar: reactM[2], code: Number(reactM[3]), targetVar: reactM[4] });
       continue;
@@ -344,10 +360,14 @@ function parseLuaToBlocklyState(lua) {
     // VAR:add(TARGET, "label") or VAR:add(TARGET, dialogObject:format("label"...))
     const addM = line.match(/^(\w+):add\s*\(\s*(\w+)\s*,/);
     if (addM) {
+      auditCall(line);
       const label = extractDialogText(line, constVals);
       addCalls.push({ fromVar: addM[1], targetVar: addM[2], label, disabled: _pendingDisabled || _inDisabledBlock });
       continue;
     }
+    const scaffold = JSON.stringify(luaTokens(line).filter(token => token !== ';'));
+    if (!isImportScaffolding(line) || scaffolding.has(scaffold)) unrepresented(line);
+    else scaffolding.add(scaffold);
   }
 
   if (_pendingMenuKind) throw new Error('UNATTACHED_IMPORTED_MENU_KIND');
@@ -439,7 +459,8 @@ function parseLuaToBlocklyState(lua) {
     greetingBlock.inputs = { CHOICES: { block: chain } };
   }
 
-  return { blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock, ...importCustomTables(beforeCreateNoFns)] } };
+  return { npcImport: { version: 1, source: lua, issues },
+    blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock, ...importCustomTables(beforeCreateNoFns)] } };
 }
 
 // ── Count unbalanced open parens (for continuation detection) ────────────────

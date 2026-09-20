@@ -257,7 +257,7 @@ pre#luaOutput::-webkit-scrollbar-thumb:hover { background: var(--border-focus); 
 }
 
 /* Recovery stays in the output panel instead of widening the fixed header. */
-#recoveryStatus, #recoveryControls {
+#recoveryStatus, #recoveryControls, #importConversion {
   padding: 6px 16px;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
@@ -268,6 +268,7 @@ pre#luaOutput::-webkit-scrollbar-thumb:hover { background: var(--border-focus); 
 }
 #recoveryControls summary { cursor: pointer; }
 #recoveryControls .btn { display: block; width: 100%; margin-top: 6px; }
+#importConversion pre { white-space: pre-wrap; max-height: 160px; overflow: auto; }
 
 /* ── Copy badge ───────────────────────────────────────────────────────────────── */
 #copyBadge {

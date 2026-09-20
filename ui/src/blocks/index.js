@@ -16,8 +16,10 @@ import { registerWorldstateBlocks } from './worldstate.js';
 import { registerBranchesBlocks } from './branches.js';
 import { registerExpressionsBlocks } from './expressions.js';
 import { registerAdvancedBlocks } from './advanced.js';
+import { registerImportConversion } from '../importConversion.js';
 
 export function registerAllBlocks(Blockly) {
+  registerImportConversion(Blockly);
   registerDialogBlocks(Blockly);
   registerVariablesBlocks(Blockly);
   registerCrewBlocks(Blockly);

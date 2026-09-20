@@ -9,7 +9,8 @@ import { syncVariableDisplays,
 import { showTab, generateAndShow, copyLua, downloadLua,
          exportWorkspace, triggerImportInput, onFileLoad,
          clearWorkspace, loadExample, configureRecovery,
-         restoreWorkspace, exportSavedRecovery }      from './ui.js';
+         restoreWorkspace, exportSavedRecovery,
+         showImportConversion, exportOriginalSource } from './ui.js';
 import { createEditorRecovery }                       from './editorRecovery.js';
 import { createRecoveryStore }                        from './recoveryStore.js';
 import { initHelpPanel }                              from './help.js';
@@ -55,6 +56,7 @@ const workspace = Blockly.inject('blocklyDiv', {
 
 /** Compile the current workspace and publish counts only after success. */
 function generateLua(scriptName) {
+  showImportConversion(workspace);
   const lua = generateWorkspaceLua(workspace, scriptName);
   window._npcState = _state;
   return lua;
@@ -81,6 +83,7 @@ window.onFileLoad     = (e) => onFileLoad(e, Blockly, workspace, generateLua);
 window.loadExample    = (n) => loadExample(n, Blockly, workspace, generateLua);
 window.restoreWorkspace = previous => restoreWorkspace(workspace, previous, generateLua);
 window.exportSavedRecovery = () => exportSavedRecovery(workspace);
+window.exportOriginalSource = () => exportOriginalSource(workspace);
 
 // ── Auto-generate on change ───────────────────────────────────────────────────
 

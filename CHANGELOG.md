@@ -6,6 +6,13 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Retain original imported Lua in workspace JSON and browser-local recovery;
+  show explicit conversion diagnostics and a separately labelled unvalidated
+  original-source download. Block ordinary Lua generation for unrepresented
+  create statements/helper effects, call suffixes, repeated setup and module
+  tails; preserve the block independently of root edits or reload. Keep ordinary
+  long comments inert without hiding following executable code. General
+  preamble/built-in-hook classification remains corrective work in progress.
 - Add browser-local IndexedDB draft/name checkpoints and restoration after
   reload, including empty drafts and edits made during asynchronous startup.
   Keep generation and recovery statuses separate; warn before leaving unsaved work.

@@ -128,6 +128,18 @@ Greeting. Copy/download refuse invalid generation; deleting the root displays a
 diagnostic, and automatic regeneration keeps the active tab. An editable JSON
 draft may import successfully but remain unexportable as Lua until fixed.
 
+Successful Lua imports retain the original text in workspace JSON and local
+recovery. **Lua import conversion report** identifies unrepresented `create()`
+statements (including expanded helpers and extra instructions after recognized
+calls), repeated setup, and executable source after `create()`. Such diagnostics
+block ordinary Lua copy/download, including after block edits or reload.
+**Export original Lua — unvalidated** downloads the unchanged imported text,
+without incorporating block edits or claiming that the source is safe to execute.
+Clearing/replacing the whole workspace replaces this record; deleting a block
+does not. Original source plus blocks must fit the existing workspace size limit.
+Classification of arbitrary preambles and modified built-in hook bodies is still
+unfinished; an empty report is not proof of general Lua equivalence.
+
 The browser saves the workspace and exact script name in IndexedDB, including
 drafts that cannot yet generate Lua. Reload restores the saved draft instead of
 an example, even when the saved workspace is empty. The recovery status is
