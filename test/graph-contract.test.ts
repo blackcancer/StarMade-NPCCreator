@@ -27,7 +27,7 @@ describe('Export graph invariants', () => {
   });
 
   it('rejects unsafe node identifiers, reserved locals and invalid durations in both emitters', () => {
-    for (const name of ['bad-name', 'end', 'dialogObject', 'bindings', 'dSys', 'factory', 'TextEntry', 'HookLua', 'hook_instance_1']) {
+    for (const name of ['bad-name', 'end', 'dialogObject', 'bindings', 'dSys', 'factory', 'TextEntry', 'HookLua', 'hook_instance_1', '__npc_text_entry2', '__npc_live_instance_1']) {
       const script = new ScriptDefinition({ name: 'names' });
       script.root = new DialogNode(name, 'Root');
       assert.throws(() => LuaEmitter.emit(script), /identifier|reserved/i);

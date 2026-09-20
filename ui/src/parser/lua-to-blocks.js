@@ -8,6 +8,7 @@ import { createMetaItemHook, itemNumberField } from '../../../src/core/NativeIte
 import { decodeStringExpression, extractDialogText, readCallArguments } from './lua-text.js';
 import { validatePersistenceScope } from '../../../src/db/PersistenceScope.ts';
 import { importCustomTables } from './lua-schema.js';
+import { readLiveValueContract } from '../../../src/emitter/LiveValue.ts';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -88,6 +89,8 @@ function parseLuaToBlocklyState(lua) {
   const hookOf      = Object.create(null); // nodeVarName → hookVarName
   const reactionMap = Object.create(null); // nodeVarName → reactions[]
   const addCalls    = []; // { fromVar, targetVar, label }
+  const liveMessages = new Set();
+  const liveBindings = new Map();
   let   rootVar     = null;
   let declaredNodes = 0;
 
@@ -191,6 +194,23 @@ function parseLuaToBlocklyState(lua) {
 
     if (!line) { _pendingComment = null; _pendingDisabled = false; continue; }
 
+    const liveMessage = /^local (__npc_text_\w+) = dialogObject:format\("Reading value\.\.\."\)$/.exec(line);
+    if (liveMessage) {
+      if (liveMessages.has(liveMessage[1]) || Object.hasOwn(nodes, liveMessage[1]) || Object.hasOwn(hookInsts, liveMessage[1])) throw new Error('Duplicate imported live message');
+      liveMessages.add(liveMessage[1]);
+      _pendingComment = null; _pendingDisabled = false;
+      continue;
+    }
+
+    const liveBinding = /^bindings:put\("(__npc_live_instance_\d+)", function\(_liveDialog\) return (\w+)\(_liveDialog, (__npc_text_\w+)\) end\)$/.exec(line);
+    if (liveBinding) {
+      if (liveBindings.has(liveBinding[1]) || Object.hasOwn(hookBodies, liveBinding[1])) throw new Error('Duplicate imported live binding');
+      if (!liveMessages.has(liveBinding[3]) || !Object.hasOwn(hookBodies, liveBinding[2])) throw new Error('Unknown imported live binding target');
+      liveBindings.set(liveBinding[1], { funcName: liveBinding[2], message: liveBinding[3] });
+      _pendingComment = null; _pendingDisabled = false;
+      continue;
+    }
+
     // ── Hook instance declaration (MUST come before TextEntry check) ─────────────
     // Both `local hook_FUNC =` and `hookVarName =` (vanilla)
     const hookInstM2 = line.match(/^(?:local\s+)?(\w+)\s*=\s*luajava\.newInstance\s*(\([^,]*(?:DialogTextEntryHookLua|HookLua)[^,]*,)/);
@@ -198,17 +218,23 @@ function parseLuaToBlocklyState(lua) {
       const varName = hookInstM2[1];
       const args = readCallArguments(line.slice(line.indexOf('(', line.indexOf('luajava.newInstance'))));
       if (args.length !== 3) throw new Error('Invalid imported hook constructor arity');
-      const funcName = decodeStringExpression(args[1]);
+      let funcName = decodeStringExpression(args[1]);
       validateLuaIdentifier(funcName);
       if (!args[2].startsWith('{') || !args[2].endsWith('}')) throw new Error('Imported hook arguments must be a literal table');
-      if (Object.hasOwn(nodes, varName) || Object.hasOwn(hookInsts, varName)) throw new Error('Duplicate imported declaration: ' + varName);
-      const params = readCallArguments('(' + args[2].slice(1, -1) + ')');
+      if (Object.hasOwn(nodes, varName) || Object.hasOwn(hookInsts, varName) || liveMessages.has(varName)) throw new Error('Duplicate imported declaration: ' + varName);
+      let params = readCallArguments('(' + args[2].slice(1, -1) + ')');
       // Lua permits a trailing table separator, but not missing positional values.
       if (params.at(-1) === '') params.pop();
       if (params.some(param => !param)) throw new Error('Empty imported hook argument');
+      const liveBindingName = liveBindings.has(funcName) ? funcName : undefined;
+      if (liveBindings.has(funcName)) {
+        if (params.length !== 0) throw new Error('Imported live binding must not have native arguments');
+        const binding = liveBindings.get(funcName);
+        funcName = binding.funcName; params = [binding.message];
+      }
       if (!Object.hasOwn(hookBodies, funcName)) throw new Error('Unknown imported hook function: ' + funcName);
       if (!hookArgDefs[funcName].includes('...') && hookArgDefs[funcName].length !== params.length) throw new Error('Imported hook argument count differs from function parameters');
-      hookInsts[varName] = { funcName, params };
+      hookInsts[varName] = { funcName, params, liveBindingName };
       _pendingComment = null; _pendingDisabled = false;
       continue;
     }
@@ -219,14 +245,16 @@ function parseLuaToBlocklyState(lua) {
     const nodeM = line.match(/(?:local\s+)?(\w+)\s*=\s*luajava\.newInstance\s*\(\s*(?:"[^"]*(?:TextEntry|CancelDialogEntry)[^"]*"|TextEntry|CancelDialogEntry)\s*,\s*/);
     if (nodeM) {
       const varName = nodeM[1];
-      if (Object.hasOwn(nodes, varName) || Object.hasOwn(hookInsts, varName)) throw new Error('Duplicate imported declaration: ' + varName);
+      if (Object.hasOwn(nodes, varName) || Object.hasOwn(hookInsts, varName) || liveMessages.has(varName)) throw new Error('Duplicate imported declaration: ' + varName);
       if (++declaredNodes > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the graph node limit');
-      const text = extractDialogText(line, constVals);
       const args = readCallArguments(line.slice(line.indexOf('(', line.indexOf('luajava.newInstance'))));
+      const messageArray = liveMessages.has(args[1]) ? args[1] : undefined;
+      const text = messageArray === undefined ? extractDialogText(line, constVals) : 'Reading value...';
       const duration = Number(args[2]);
       if (args.length !== 3 || !/^\d+$/.test(args[2]) || !Number.isSafeInteger(duration)) throw new Error('Invalid imported TextEntry duration');
       nodes[varName] = {
         text,
+        messageArray,
         ms: duration,
         disabled: _pendingDisabled || _inDisabledBlock,
         comment: _pendingComment,
@@ -304,6 +332,21 @@ function parseLuaToBlocklyState(lua) {
     unwrapped.set(hook, { ...instance, funcName: original });
   }
   for (const [hook, instance] of unwrapped) hookInsts[hook] = instance;
+
+  const bindingOwners = new Map([...liveBindings.keys()].map(name => [name, 0]));
+  for (const hook of Object.values(hookInsts)) {
+    if (hook.liveBindingName !== undefined) bindingOwners.set(hook.liveBindingName, bindingOwners.get(hook.liveBindingName) + 1);
+    if (hook.funcName.startsWith('liveValueHook_') && hook.liveBindingName === undefined) throw new Error('IMPORTED_LIVE_VALUE_REQUIRES_CLOSURE');
+  }
+  for (const count of bindingOwners.values()) if (count !== 1) throw new Error('SHARED_OR_UNUSED_IMPORTED_LIVE_BINDING');
+
+  // A display array belongs to exactly one native text node and one read hook.
+  const liveOwnership = new Map([...liveMessages].map(message => [message, { displays: 0, readers: 0 }]));
+  for (const node of Object.values(nodes)) if (node.messageArray !== undefined) liveOwnership.get(node.messageArray).displays++;
+  for (const hook of Object.values(hookOf)) for (const param of hookInsts[hook].params) {
+    if (liveOwnership.has(param)) liveOwnership.get(param).readers++;
+  }
+  for (const owner of liveOwnership.values()) if (owner.displays !== 1 || owner.readers !== 1) throw new Error('SHARED_OR_UNUSED_IMPORTED_LIVE_MESSAGE');
 
   // ── Step 4: Build choice map ───────────────────────────────────────────────
   const choiceMap = Object.create(null);
@@ -713,14 +756,27 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     if (seen.size >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the action chain limit');
     if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
     seen.add(targetVar);
-    const action = decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
+    const live = readLiveValueContract(funcName, body, argDefs);
+    const action = live ? { type: live.spec.type, fields: live.spec.fields }
+      : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
     if (nodes[targetVar].disabled) action.enabled = false;
     if (nodes[targetVar].comment) action.extraState = { comment: nodes[targetVar].comment };
     if (previous) previous.next = { block: action };
     else head = action;
-    if (!LINEAR_STORAGE_ACTIONS.has(action.type) || reactions.length === 0) return head;
-    if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('UNSUPPORTED_LINEAR_RESULTS: preserve the original Lua');
-    targetVar = reactions[0].targetVar;
+    if (live) {
+      if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('INVALID_IMPORTED_LIVE_VALUE_ROUTING');
+      const displayVar = reactions[0].targetVar, display = nodes[displayVar];
+      if (display.messageArray !== boundParams[0] || hookOf[displayVar] || display.ms !== live.ms || display.disabled !== nodes[targetVar].disabled
+          || nodes[targetVar].ms !== 0 || nodes[targetVar].text !== 'Reading value...' || choiceMap[targetVar]?.length) throw new Error('INVALID_IMPORTED_LIVE_VALUE_DISPLAY');
+      const choices = choiceMap[displayVar] || [];
+      if (choices.length === 0) return head;
+      if (choices.length !== 1 || choices[0].label !== 'Continue') throw new Error('UNSUPPORTED_IMPORTED_LIVE_VALUE_CONTINUATION');
+      targetVar = choices[0].targetVar;
+    } else {
+      if (!LINEAR_STORAGE_ACTIONS.has(action.type) || reactions.length === 0) return head;
+      if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('UNSUPPORTED_LINEAR_RESULTS: preserve the original Lua');
+      targetVar = reactions[0].targetVar;
+    }
     if (choiceMap[targetVar]?.length) throw new Error('UNSUPPORTED_LINEAR_MENU: preserve the original Lua');
     const instance = hookInsts[hookOf[targetVar]];
     if (!instance) {

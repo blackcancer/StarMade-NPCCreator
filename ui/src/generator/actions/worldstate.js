@@ -27,6 +27,7 @@ export function genWorldStateAction(block, ctx) {
     registerStorageHook,
     makeNode,
     getNode,
+    makeLiveValueAction,
     makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
@@ -70,20 +71,7 @@ export function genWorldStateAction(block, ctx) {
     }
 
     case 'npc_world_get': {
-      const key     = block.getFieldValue('KEY');
-      const defVal  = block.getFieldValue('DEFAULT') || '';
-      const success = (block.getFieldValue('SUCCESS') || 'Valeur: {world_val}').replace('{world_val}', `%s`);
-      let hookFn  = `worldGetHook_${sanitizeIdentPart(key)}`;
-      hookFn = registerStorageHook(hookFn, [
-        `local v = _worldGet(${luaStringLiteral(key)}, ${luaStringLiteral(defVal)})`,
-        `return 0`,
-      ]);
-      const waitVn    = makeNode('Reading world state...');
-      const successVn = makeNode(success.replace('%s', `"+_worldGet(${JSON.stringify(key)},${JSON.stringify(defVal)})+"`));
-      const waitNode  = getNode(waitVn);
-      waitNode.hook      = hookFn;
-      waitNode.reactions = [{ code: 0, target: successVn }];
-      return waitVn;
+      return makeLiveValueAction(block);
     }
 
     case 'npc_check_flag_db': {
@@ -114,18 +102,7 @@ export function genWorldStateAction(block, ctx) {
     }
 
     case 'npc_get_world': {
-      const key    = block.getFieldValue('KEY');
-      const defVal = block.getFieldValue('DEFAULT') || '';
-      const text   = block.getFieldValue('TEXT') || 'Current event: %s';
-      let hookFn = `getWorldHook_${sanitizeIdentPart(key)}`;
-      hookFn = registerStorageHook(hookFn, [
-        `local val = _worldGet(${luaStringLiteral(key)}, ${luaStringLiteral(defVal)})`,
-        `return 0`,
-      ]);
-      const waitVn   = makeNode(text.replace('%s', '...'));
-      const waitNode = getNode(waitVn);
-      waitNode.hook  = hookFn;
-      return waitVn;
+      return makeLiveValueAction(block);
     }
     default:
       return undefined;

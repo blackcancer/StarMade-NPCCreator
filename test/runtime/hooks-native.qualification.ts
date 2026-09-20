@@ -23,6 +23,7 @@ import type { PositionMethod } from '../../src/core/PositionHook.js';
 import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
 import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemScript, storageChainScript } from './persistence-corpus.js';
 import { qualifyLegacyMigration } from './migration-corpus.js';
+import { liveValueScript, liveValueBoundaryScript } from './live-values-corpus.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'starmade-hooks-native-'));
@@ -431,6 +432,41 @@ local descriptor = luajava.newInstance("org.schema.game.common.data.player.dialo
 descriptor:getArguments()[1][1] = "After é 100%"
 return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "Independent"}}`);
     javaCase('live-message-primitives', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const roundtrip of [false, true]) {
+    it('displays current native values with isolated messages and explicit Continue; roundtrip=' + roundtrip, () => {
+      const name = 'live-values-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, liveValueScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  it('qualifies the installed empty-message entry failure without masking it', () => {
+    const path = join(reports, 'empty-message-entry.lua');
+    writeFileSync(path, `local entry = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", native:format(""), 0)
+local state = entry:getState(native, nil, luajava.newInstance("javax.script.SimpleBindings"))
+local ok, failure = pcall(function() state:onEnter() end)
+assert(not ok and tostring(failure):find("StringIndexOutOfBoundsException",1,true), "native empty-message contract changed")
+return {{native:format("empty-message-failure-confirmed"), "empty-message-failure-confirmed"}}`);
+    javaCase('empty-message-entry', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('checks live-value expression and read-failure boundaries through LuaJ and native formatting', () => {
+    const path = join(reports, 'live-value-boundaries.lua');
+    writeFileSync(path, liveValueBoundaryScript());
+    javaCase('live-value-boundaries', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('detects native live-display mutations that discard text or share it between players', () => {
+    const source = liveValueScript(false);
+    const mutations = [
+      ['discarded', source.replaceAll('_message[1] = _text', 'local discarded = _text'), /Alice live message 0/],
+      ['shared', source.replace(/local (__npc_text_\w+) = (dialogObject:format\("Reading value\.\.\."\))/g, '$1 = $1 or $2'), /shared live message 0/],
+    ] as const;
+    for (const [name, changed, diagnostic] of mutations) {
+      assert.notEqual(changed, source);
+      const path = join(reports, 'live-value-mutant-' + name + '.lua');
+      writeFileSync(path, changed);
+      javaCase('live-value-mutant-' + name, [path], 1, diagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    }
   });
   for (const roundtrip of [false, true]) {
     it('executes the complete persistent action chain through native edges; roundtrip=' + roundtrip, () => {

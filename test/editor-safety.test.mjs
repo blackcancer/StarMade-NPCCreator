@@ -105,7 +105,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     workspace.newBlock("npc_cond_greeting");
     assert.match(compile("conditional"), /condGreetingHook/);
   });
-  it("renders honest hire guidance and keeps known legacy example failures export-blocked", () => {
+  it("renders honest hire guidance and compiles the free-hire examples with scoped reputation", () => {
     initHelpPanel("en");
     assert.match(el("helpOutput").textContent, /Free Hire/);
     assert.match(el("helpOutput").textContent, /Nonzero legacy hire prices block export/);
@@ -121,9 +121,10 @@ describe("Editor safety with Blockly 10.4.3", () => {
       const hires = workspace.getAllBlocks(false).filter(block => block.type === "npc_hire");
       assert.equal(hires.length, 1);
       assert.equal(hires[0].getFieldValue("PRICE"), 0);
-      if (state === merchant) assert.match(compile("free-crew-example"), /hireConverationPartner/);
-      else assert.throws(() => compile("legacy-reputation-draft"), /HOOK_WITHOUT_REACTIONS/);
+      assert.match(compile("free-crew-example"), /hireConverationPartner/);
     }
+    assert.match(compile("crew-reputation"), /NPCC_PERSISTENCE_SCOPE_V1 crew_recruiter main/);
+    assert.match(compile("crew-reputation"), /_message\[1\] = _text/);
   });
   it("collects declarations, subsystems and missing variables from real blocks", () => {
     const root = workspace.newBlock("npc_greeting");

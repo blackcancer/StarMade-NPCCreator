@@ -15,6 +15,8 @@ export const crewRecruiter = {
         "type": "npc_greeting",
         "fields": {
           "TEXT": "Greetings, {name}! I'm {partner}, crew recruitment officer for {faction}.",
+          "PROJECT_ID": "crew_recruiter",
+          "MODULE_ID": "main",
           "MS": 2000
         },
         "inputs": {

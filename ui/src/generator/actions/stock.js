@@ -27,6 +27,7 @@ export function genStockAction(block, ctx) {
     registerStorageHook,
     makeNode,
     getNode,
+    makeLiveValueAction,
     makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
@@ -106,18 +107,7 @@ export function genStockAction(block, ctx) {
     }
 
     case 'npc_get_stock': {
-      const shopId   = block.getFieldValue('SHOP_ID');
-      const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
-      const text     = block.getFieldValue('TEXT') || 'Available stock: %s';
-      let hookFn   = `getStockHook_${sanitizeIdentPart(shopId)}_${itemType}`;
-      hookFn = registerStorageHook(hookFn, [
-        `local val = _stockGet(${luaStringLiteral(shopId)}, ${itemType})`,
-        `return 0`,
-      ]);
-      const waitVn   = makeNode(text.replace('%s', '...'));
-      const waitNode = getNode(waitVn);
-      waitNode.hook  = hookFn;
-      return waitVn;
+      return makeLiveValueAction(block);
     }
 
     case 'npc_stock_reset': {

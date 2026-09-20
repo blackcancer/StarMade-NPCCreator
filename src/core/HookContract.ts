@@ -23,7 +23,7 @@ export function validateLuaIdentifier(name: unknown): asserts name is string {
 export function validateHookDefinition(definition: HookFunctionShape): void {
   validateLuaIdentifier(definition.funcName);
   if (definition.funcName === 'create') throw new Error('Hook name create is reserved for the script entry point');
-  if (definition.funcName.startsWith('__npc_result_') || ['pcall', 'type', 'error', 'tostring'].includes(definition.funcName)) {
+  if (/^__npc_(?:result_|live_instance_|text_)/.test(definition.funcName) || ['pcall', 'type', 'error', 'tostring'].includes(definition.funcName)) {
     throw new Error('Hook name is reserved for result validation: ' + definition.funcName);
   }
   if (!Array.isArray(definition.body) || definition.body.length === 0 || definition.body.some((line) => typeof line !== 'string')) {

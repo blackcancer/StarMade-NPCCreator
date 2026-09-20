@@ -6,6 +6,12 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Repair seven existing live-value displays with per-dialog captured messages,
+  read-on-entry values, literal-safe interpolation and explicit Continue before
+  a successor. Preserve canonical fields, comments and disabled state on import;
+  reject altered read/display contracts and shared message/binding ownership.
+- Preserve zero Say + Value duration and cooldown duration in real Blockly fields.
+  Assign explicit persistence scope IDs to the bundled crew recruiter example.
 - Preserve successors after persistent mutations and rebuild ordered action chains
   on Lua import, including terminal text and zero durations. Reject cyclic,
   oversized or unsupported linear result/menu paths instead of flattening them.
@@ -85,7 +91,10 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 - Native Java/LuaJ fixtures use locally installed libraries without shipping
   proprietary source, JARs or class files. Coverage gates require 100% lines and
   branches per file in the corrected scope.
-- Incomplete legacy live-value drafts are export-blocked, not certified working.
+- Live display tests exercise native construction/formatting, two-instance
+  isolation, refresh, Continue ordering and real Blockly round trips; deliberate
+  discarded-text/shared-message mutations fail. Property/error boundary tests
+  use explicit player doubles; the full game conversation lifecycle is not certified.
   World effects, economy, persistence, durable recovery/conversion reporting and in-game
   stabilization remain unfinished. No corrective release has been published.
 

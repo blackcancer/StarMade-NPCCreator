@@ -9,7 +9,7 @@ describe('Shared hook function contract', () => {
       expect(() => validateLuaIdentifier(value)).to.throw(/Invalid Lua identifier/);
     }
     expect(() => validateHookDefinition({ ...definition, funcName: 'create' })).to.throw(/entry point/);
-    for (const funcName of ['__npc_result_1', 'pcall', 'type', 'error', 'tostring']) {
+    for (const funcName of ['__npc_result_1', '__npc_live_instance_1', '__npc_text_entry2', 'pcall', 'type', 'error', 'tostring']) {
       expect(() => validateHookDefinition({ ...definition, funcName })).to.throw(/reserved for result validation/);
     }
   });

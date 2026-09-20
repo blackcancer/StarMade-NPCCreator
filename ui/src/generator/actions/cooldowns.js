@@ -27,6 +27,7 @@ export function genCooldownAction(block, ctx) {
     registerStorageHook,
     makeNode,
     getNode,
+    makeLiveValueAction,
     makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
@@ -63,18 +64,7 @@ export function genCooldownAction(block, ctx) {
     }
 
     case 'npc_get_cooldown_remaining': {
-      const actionId = block.getFieldValue('ACTION_ID');
-      const text     = block.getFieldValue('TEXT') || 'Come back in %s seconds.';
-      let hookFn   = `getCooldownHook_${sanitizeIdentPart(actionId)}`;
-      hookFn = registerStorageHook(hookFn, [
-        `local player = _playerKey(dialogObject)`,
-        `local rem = math.ceil(_cooldownRemaining(player, ${luaStringLiteral(actionId)}) / 1000)`,
-        `return 0`,
-      ]);
-      const waitVn   = makeNode(text.replace('%s', '...'));
-      const waitNode = getNode(waitVn);
-      waitNode.hook  = hookFn;
-      return waitVn;
+      return makeLiveValueAction(block);
     }
 
     case 'npc_cooldown_clear': {

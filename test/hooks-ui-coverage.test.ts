@@ -123,17 +123,17 @@ describe('UI generator whole-file boundaries', () => {
     }
   });
 
-  it('handles live-value fallbacks, conversation state and optional continuation', () => {
-    const fallback = getNode(processActionBlock(block('npc_say_value', { VALUE_TYPE: 'unknown' }), 'root'));
-    assert.equal(fallback.text, '(live)'); assert.equal(fallback.ms, 2000);
-    assert.ok(_state.hooks.get(fallback.hook).body.includes('local _val = tostring(ps:getCredits())'));
+  it('validates live-value types and waits for Continue before a successor', () => {
+    assert.throws(() => processActionBlock(block('npc_say_value', { VALUE_TYPE: 'unknown' }), 'root'), /Unsupported player information type/);
     const next = say('After value');
     const conversation = getNode(processActionBlock(block('npc_say_value', { VALUE_TYPE: 'convState', TEXT: 'Value %s', MS: '15' }, {}, next), 'root'));
-    assert.equal(conversation.text, 'Value (live)');
-    assert.equal(_state.hooks.get(conversation.hook).body[0], 'local _val = tostring(dialogObject:getConversationState())');
-    assert.equal(getNode(conversation.reactions[0].target).text, 'After value');
-    const invalidNext = getNode(processActionBlock(block('npc_say_value', { VALUE_TYPE: 'health' }, {}, block('unknown')), 'root'));
-    assert.deepEqual(invalidNext.reactions, []);
+    assert.equal(conversation.text, 'Reading value...');
+    assert.ok(_state.hooks.get(conversation.hook).body.includes('local _value = dialogObject:getConversationState()'));
+    const display = getNode(conversation.reactions[0].target);
+    assert.equal(display.text, 'Value %s'); assert.equal(display.ms, 15); assert.equal(display.hook, null);
+    assert.equal(display.choices[0].label, 'Continue');
+    assert.equal(getNode(display.choices[0].targetVarName).text, 'After value');
+    assert.throws(() => processActionBlock(block('npc_say_value', { VALUE_TYPE: 'health' }, {}, block('unknown')), 'root'), /UNSUPPORTED_ACTION_CONTINUATION/);
   });
 
   it('constructs confirmation defaults and explicit labels/branches', () => {

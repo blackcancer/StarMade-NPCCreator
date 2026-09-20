@@ -132,31 +132,6 @@ function assertLuaContains(action, pattern, msg) {
   assert.match(lua, pattern, msg);
 }
 
-/**
- * Legacy live-value blocks have no result transition and do not display val.
- * Assert that production export rejects the draft. Add a TEST-ONLY terminal
- * edge solely to keep the original definition/parser corpus independently
- * exercised. This is not a qualification of the live-value feature.
- */
-function unqualifiedDraftFixture(action) {
-  resetState(); processGreeting(inChoice(action));
-  assert.throws(() => emitLua('unsupported-live-value', { projectId: 'fixture', moduleId: 'main' }), /HOOK_WITHOUT_REACTIONS/);
-  const node = _state.nodes.find(node => node.hook);
-  assert.deepEqual(node.reactions, []);
-  node.reactions.push({ code: 0, target: makeNode('TEST-ONLY terminal') });
-  return emitLua('parser-fixture-not-a-live-value-qualification', { projectId: 'fixture', moduleId: 'main' });
-}
-
-function assertUnqualifiedDraftContains(action, pattern, msg) {
-  assert.match(unqualifiedDraftFixture(action), pattern, msg);
-}
-
-function assertUnqualifiedDraftRoundTrip(action, expectedType, expectedFields) {
-  const parsed = parseLuaToBlocklyState(unqualifiedDraftFixture(action)).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
-  assert.equal(parsed.type, expectedType);
-  for (const [key, value] of Object.entries(expectedFields)) assert.deepEqual(parsed.fields[key], value);
-}
-
 // =============================================================================
 // CREW
 // =============================================================================
@@ -593,13 +568,13 @@ describe('Generator → Reputation blocks', () => {
       'npc_check_rep', { NPC_ID: 'guild', OP: '>=', VALUE: 100 });
   });
 
-  it('npc_get_rep rejects export; the parser-only fixture contains _repGet hook', () => {
-    assertUnqualifiedDraftContains(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }),
+  it('npc_get_rep emits _repGet hook', () => {
+    assertLuaContains(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }),
       /_repGet\(player, "guild"\)/, 'should read reputation');
   });
 
-  it('npc_get_rep rejects export and preserves parser-only fixture fields', () => {
-    assertUnqualifiedDraftRoundTrip(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }), 'npc_get_rep', { NPC_ID: 'guild' });
+  it('npc_get_rep preserves its authored fields on import', () => {
+    assertRoundTrip(b('npc_get_rep', { NPC_ID: 'guild', TEXT: 'Rep: %s' }), 'npc_get_rep', { NPC_ID: 'guild' });
   });
 });
 
@@ -629,13 +604,13 @@ describe('Generator → Cooldown blocks', () => {
       'npc_check_cooldown', { ACTION_ID: 'daily', STATE: 'expired' });
   });
 
-  it('npc_get_cooldown_remaining rejects export; the parser-only fixture contains _cooldownRemaining', () => {
-    assertUnqualifiedDraftContains(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
+  it('npc_get_cooldown_remaining emits _cooldownRemaining', () => {
+    assertLuaContains(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
       /_cooldownRemaining\(player, "daily"\)/, 'should call _cooldownRemaining');
   });
 
-  it('npc_get_cooldown_remaining rejects export and preserves parser-only fixture fields', () => {
-    assertUnqualifiedDraftRoundTrip(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
+  it('npc_get_cooldown_remaining preserves its authored fields on import', () => {
+    assertRoundTrip(b('npc_get_cooldown_remaining', { ACTION_ID: 'daily', TEXT: 'Wait %s sec.' }),
       'npc_get_cooldown_remaining', { ACTION_ID: 'daily' });
   });
 
@@ -689,13 +664,13 @@ describe('Generator → Stock blocks', () => {
       'npc_check_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12 });
   });
 
-  it('npc_get_stock rejects export; the parser-only fixture contains _stockGet hook', () => {
-    assertUnqualifiedDraftContains(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
+  it('npc_get_stock emits _stockGet hook', () => {
+    assertLuaContains(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
       /_stockGet\("shop1", 12\)/, 'should call _stockGet');
   });
 
-  it('npc_get_stock rejects export and preserves parser-only fixture fields', () => {
-    assertUnqualifiedDraftRoundTrip(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
+  it('npc_get_stock preserves its authored fields on import', () => {
+    assertRoundTrip(b('npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12, TEXT: 'Stock: %s' }),
       'npc_get_stock', { SHOP_ID: 'shop1', ITEM_TYPE: 12 });
   });
 
@@ -777,13 +752,13 @@ describe('Generator → Flags & World State blocks', () => {
       'npc_check_world', { KEY: 'event_active' });
   });
 
-  it('npc_get_world rejects export; the parser-only fixture contains _worldGet hook', () => {
-    assertUnqualifiedDraftContains(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
+  it('npc_get_world emits _worldGet hook', () => {
+    assertLuaContains(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
       /_worldGet\("event", "peace"\)/, 'should call _worldGet in hook');
   });
 
-  it('npc_get_world rejects export and preserves parser-only fixture fields', () => {
-    assertUnqualifiedDraftRoundTrip(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
+  it('npc_get_world preserves its authored fields on import', () => {
+    assertRoundTrip(b('npc_get_world', { KEY: 'event', DEFAULT: 'peace', TEXT: 'Event: %s' }),
       'npc_get_world', { KEY: 'event' });
   });
 });
@@ -793,15 +768,15 @@ describe('Generator → Flags & World State blocks', () => {
 // =============================================================================
 
 describe('Generator → Advanced & Dialog blocks', () => {
-  it('npc_get_info rejects export; the parser-only fixture contains getInfoHook_ with ps:getCredits()', () => {
-    assertUnqualifiedDraftContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
-      /getInfoHook_credits_/, 'should emit getInfoHook_ with type prefix');
-    assertUnqualifiedDraftContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
+  it('npc_get_info emits getInfoHook_ with ps:getCredits()', () => {
+    assertLuaContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
+      /"INFO_TYPE":"credits"/, 'should preserve the information type in its contract');
+    assertLuaContains(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
       /ps:getCredits\(\)/, 'should read credits');
   });
 
-  it('npc_get_info rejects export and preserves parser-only fixture fields', () => {
-    assertUnqualifiedDraftRoundTrip(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
+  it('npc_get_info preserves its authored fields on import', () => {
+    assertRoundTrip(b('npc_get_info', { INFO_TYPE: 'credits', TEXT: 'You have %s credits.' }),
       'npc_get_info', { INFO_TYPE: 'credits' });
   });
 
@@ -829,15 +804,15 @@ describe('Generator → Advanced & Dialog blocks', () => {
     assertRoundTrip(b('npc_set_conv_state', { STATE: 'hired' }), 'npc_set_conv_state', { STATE: 'hired' });
   });
 
-  it('npc_say_value rejects export; the parser-only fixture contains sayValueHook_ with stat type', () => {
-    assertUnqualifiedDraftContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
-      /sayValueHook_health_/, 'hook must include type key');
-    assertUnqualifiedDraftContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
+  it('npc_say_value emits sayValueHook_ with stat type', () => {
+    assertLuaContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
+      /"VALUE_TYPE":"health"/, 'contract must include type key');
+    assertLuaContains(b('npc_say_value', { VALUE_TYPE: 'health', TEXT: 'HP: %s', MS: 2000 }),
       /ps:getHealth\(\)/, 'should read health stat');
   });
 
-  it('npc_say_value rejects export and preserves parser-only fixture fields', () => {
-    assertUnqualifiedDraftRoundTrip(b('npc_say_value', { VALUE_TYPE: 'credits', TEXT: '%s credits', MS: 2000 }),
+  it('npc_say_value preserves its authored fields on import', () => {
+    assertRoundTrip(b('npc_say_value', { VALUE_TYPE: 'credits', TEXT: '%s credits', MS: 2000 }),
       'npc_say_value', { VALUE_TYPE: 'credits' });
   });
 

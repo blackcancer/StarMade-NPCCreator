@@ -27,6 +27,7 @@ export function genReputationAction(block, ctx) {
     registerStorageHook,
     makeNode,
     getNode,
+    makeLiveValueAction,
     makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
@@ -75,18 +76,7 @@ export function genReputationAction(block, ctx) {
     }
 
     case 'npc_get_rep': {
-      const npcId  = block.getFieldValue('NPC_ID');
-      const text   = block.getFieldValue('TEXT') || 'Your reputation: %s';
-      let hookFn = `getRepHook_${sanitizeIdentPart(npcId)}`;
-      hookFn = registerStorageHook(hookFn, [
-        `local player = _playerKey(dialogObject)`,
-        `local val = _repGet(player, ${luaStringLiteral(npcId)})`,
-        `return 0`,
-      ]);
-      const waitVn   = makeNode(text.replace('%s', '...'));
-      const waitNode = getNode(waitVn);
-      waitNode.hook  = hookFn;
-      return waitVn;
+      return makeLiveValueAction(block);
     }
 
     case 'npc_rep_reset': {

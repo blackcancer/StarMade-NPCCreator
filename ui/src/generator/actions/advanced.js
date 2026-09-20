@@ -28,6 +28,7 @@ export function genAdvancedAction(block, ctx) {
     registerHook,
     makeNode,
     getNode,
+    makeLiveValueAction,
     makeBranchAction,
     processActions,
     processActionBlock,
@@ -35,19 +36,7 @@ export function genAdvancedAction(block, ctx) {
 
   switch (block.type) {
     case 'npc_get_info': {
-      const type = block.getFieldValue('INFO_TYPE');
-      const text = block.getFieldValue('TEXT') || '%s';
-      const exprMap = {
-        credits: 'ps:getCredits()', health: 'math.floor(ps:getHealth())', maxHealth: 'math.floor(ps:getMaxHealth())',
-        factionId: 'ps:getFactionId()', creative: 'tostring(ps:isCreativeModeEnabled())', sectorId: 'ps:getCurrentSectorId()',
-      };
-      if (!Object.hasOwn(exprMap, type)) throw new Error('Unsupported player information type: ' + type);
-      const hookFn = `getInfoHook_${type}_${Math.abs(hashCode(text))}`;
-      registerHook(hookFn, ['local ps = dialogObject:getEntity()', 'if ps == nil then return 0 end', `local val = ${exprMap[type]}`, 'return 0']);
-      const waitVn = makeNode(text.replace('%s', '...'));
-      const node = getNode(waitVn);
-      node.hook = hookFn;
-      return waitVn;
+      return makeLiveValueAction(block);
     }
 
     case 'npc_custom_hook': {

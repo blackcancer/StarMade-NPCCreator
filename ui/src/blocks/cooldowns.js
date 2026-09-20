@@ -9,7 +9,7 @@ Blockly.Blocks['npc_cooldown_set'] = {
     this.appendDummyInput()
       .appendField('⏱ Set Cooldown')
       .appendField(new Blockly.FieldTextInput('daily_deal'), 'ACTION_ID')
-      .appendField(new Blockly.FieldNumber(86400, 1), 'DURATION_SEC')
+      .appendField(new Blockly.FieldNumber(86400, 0), 'DURATION_SEC')
       .appendField('s');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);

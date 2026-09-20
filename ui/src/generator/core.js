@@ -11,6 +11,7 @@
  */
 
 import { _state } from './state.js';
+import { LIVE_VALUE_DEFAULTS, liveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 import { buildConditionExpression } from './conditions.js';
 import {
@@ -150,6 +151,29 @@ function registerHook(funcName, bodyLines, opts = {}) {
 /** Distinct SQL bindings must not collide merely because they use the same key. */
 function storageHookName(prefix, body) {
   return sanitizeIdentPart(prefix) + '_' + Math.abs(hashCode(body.join('\n')));
+}
+
+/** Read first, display without a hook, and wait for explicit player continuation. */
+function makeLiveValueAction(block) {
+  const fields = Object.fromEntries(Object.keys(LIVE_VALUE_DEFAULTS[block.type]).map(key => [key, block.getFieldValue(key)]));
+  const contract = liveValueContract(block.type, fields);
+  const waitVn = makeNode('Reading value...', 0);
+  const wait = getNode(waitVn);
+  const displayVn = makeNode(contract.text, contract.ms, { disabled: wait.disabled });
+  const display = getNode(displayVn);
+  display.liveTemplate = contract.text;
+  const hook = 'liveValueHook_' + waitVn;
+  registerHook(hook, contract.body, { parameterNames: contract.parameterNames, disabled: wait.disabled });
+  wait.hook = hook; wait.hookArguments = ['__npc_text_' + displayVn];
+  wait.liveDisplay = displayVn;
+  wait.reactions = [{ code: 0, target: displayVn }];
+  const next = block.getNextBlock();
+  if (next) {
+    const target = processActionBlock(next, displayVn);
+    if (!target) throw new Error('UNSUPPORTED_ACTION_CONTINUATION: ' + next.type);
+    display.choices.push({ label: 'Continue', targetVarName: target });
+  }
+  return waitVn;
 }
 
 /** Reuse identical definitions; the existing compatibility guard rejects hash collisions. */
@@ -311,6 +335,7 @@ function processActionBlock(block, parentVarName) {
     buildConditionExpression,
     makeBranchAction,
     continueAction,
+    makeLiveValueAction,
     hashCode,
     luaStringLiteral,
   };
@@ -442,39 +467,7 @@ function processCondGreeting(block) {
  * @returns {string} Generated node variable name.
  */
 function genSayValue(block) {
-  const valueType = block.getFieldValue('VALUE_TYPE');
-  const text      = block.getFieldValue('TEXT') || '%s';
-  const ms        = parseInt(block.getFieldValue('MS')) || 2000;
-  const hookFn    = `sayValueHook_${valueType}_${Math.abs(hashCode(text))}`;
-  const valueExprMap = {
-    credits:   'ps:getCredits()',
-    health:    'math.floor(ps:getHealth())',
-    maxHealth: 'math.floor(ps:getMaxHealth())',
-    factionId: 'ps:getFactionId()',
-    sectorId:  'ps:getCurrentSectorId()',
-    convState: 'tostring(dialogObject:getConversationState())',
-  };
-  const valExpr = valueExprMap[valueType] || 'ps:getCredits()';
-  const needsPs = valueType !== 'convState';
-  const body = needsPs ? [
-    `local ps = dialogObject:getEntity()`,
-    `if ps == nil then return 0 end`,
-    `local _val = tostring(${valExpr})`,
-    `return 0`,
-  ] : [
-    `local _val = ${valExpr}`,
-    `return 0`,
-  ];
-  registerHook(hookFn, body);
-  // Build text node — %s will show '...' in editor but the hook sets the actual value at runtime
-  const displayText = text.replace('%s', '(live)');
-  const vn   = makeNode(displayText, ms);
-  const node = getNode(vn);
-  node.hook  = hookFn;
-  const nextBlock = block.getNextBlock();
-  const nextVn    = nextBlock ? processActionBlock(nextBlock, vn) : null;
-  if (nextVn) node.reactions = [{ code: 0, target: nextVn }];
-  return vn;
+  return makeLiveValueAction(block);
 }
 
 // npc_confirm: generic yes/no confirmation

@@ -148,11 +148,30 @@ Import recognizes only intact generated guards matching the actual attachment's
 reaction set, then restores the original function and bound arguments. A modified
 guard is rejected, not silently downgraded to an unguarded action.
 
-The legacy live-value blocks `npc_get_info`, `npc_say_value`, `npc_get_rep`,
-`npc_get_cooldown_remaining`, `npc_get_stock` and `npc_get_world` still lack a
-qualified display/continuation implementation. Their unconnected drafts now fail
-export instead of producing a hook with no transition. Parser-only fixtures do
-not qualify these features. They remain corrective work, not completed features.
+The existing value displays `npc_get_info`, `npc_say_value`, `npc_get_rep`,
+`npc_get_cooldown_remaining`, `npc_get_stock`, `npc_get_world` and legacy
+`npc_world_get` now read on entry, then transition to a separate, unhooked text
+node. Each `create()` call owns its message array, captured by a Lua closure:
+native hook arguments accept scalars, not message arrays. A connected successor
+requires the player to select **Continue**; duration does not imply automatic
+progression. `npc_say_value` preserves zero milliseconds, and a zero-second
+cooldown expires immediately rather than being clamped to one second in Blockly.
+
+Every `%s` inserts the current value. `%%` produces a literal percent, `%%s`
+produces literal `%s`, and the six ordinary text placeholders are supported.
+Inserted values are never interpreted again as format strings. Legacy
+`npc_world_get` also accepts `{world_val}`. Empty final messages and failed reads
+stop the action without replacing the display with invented text; native empty
+text entry currently fails. Import validates the complete read body, binding,
+single-owner message, display and Continue wiring before restoring authored
+fields, comments, disabled state and the next action. Altered contracts reject.
+
+The native corpus checks two dialog instances, persistent/player values,
+message isolation, rereading, Continue ordering and real Blockly round trips.
+Negative mutations must detect discarded text and cross-player message sharing.
+Property/format/error boundary tests use explicit player doubles and the real
+LuaJ/native formatters. The game-state recorder is still stubbed: these tests do
+not certify network delivery, in-game timing or the full conversation lifecycle.
 
 ### Position hook bindings
 
@@ -465,8 +484,9 @@ Success-only persistent mutations now retain their connected successors. Imports
 reconstruct these linear chains and their final text/duration, with explicit
 cycle, depth and total-expansion limits. Multiple/unsupported result paths or a
 menu reached through such a chain reject import rather than silently losing
-behavior. General branch-to-action composition and live-value displays remain
-unfinished; there is no general Lua round-trip guarantee.
+behavior. The canonical value-display/Continue chain is also reconstructed.
+General branch-to-action composition remains unfinished; there is no general
+Lua round-trip guarantee.
 
 Persistent dialogs require explicit **Persistent project ID** and **module ID**
 fields on their greeting (including conditional greetings). Each ID contains

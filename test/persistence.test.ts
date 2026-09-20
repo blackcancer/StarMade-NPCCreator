@@ -196,10 +196,12 @@ describe('Player-key propagation through persistence authoring', () => {
     assert.match(action(block('npc_check_world', { KEY: 'key', OP: '==num', VALUE: '0' })).body, /== 0/);
     assert.equal(action(block('npc_quest_objective')).node.text, 'Objective updated.');
   });
-  it('keeps existing unsupported live-value drafts blocked rather than certifying their generation as runtime behavior', () => {
+  it('connects persistent reads to unhooked displays; the separate native corpus checks displayed values', () => {
     for (const type of ['npc_get_rep', 'npc_get_cooldown_remaining', 'npc_get_stock', 'npc_get_world']) {
-      action(block(type, { NPC_ID: 'npc', ACTION_ID: 'daily', SHOP_ID: 'shop', KEY: 'key' }));
-      assert.throws(() => emitLua('legacy-live-value', { projectId: 'fixture', moduleId: 'main' }), /HOOK_WITHOUT_REACTIONS/);
+      const result = action(block(type, { NPC_ID: 'npc', ACTION_ID: 'daily', SHOP_ID: 'shop', KEY: 'key' }));
+      assert.equal(getNode(result.node.reactions[0].target).hook, null);
+      assert.match(result.body, /_message\[1\] = _text/);
+      assert.match(emitLua('live-value', { projectId: 'fixture', moduleId: 'main' }), /bindings:put\("__npc_live_instance_/);
     }
   });
   it('preserves linear follow-ups across the changed player-key actions', () => {

@@ -131,13 +131,14 @@ Blockly.Blocks['npc_say_value'] = {
       .appendField(new Blockly.FieldTextInput('You have %s credits.'), 'TEXT');
     this.appendDummyInput()
       .appendField('Duration (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS');
+      .appendField(new Blockly.FieldNumber(2000, 0, 30000, 1), 'MS');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#1565c0');
     this.setTooltip(
       'SAY WITH VALUE\nShow a text that includes a live player value.\n\n' +
       '%s is replaced by the actual value at runtime.\n' +
+      'A following action requires the player to select Continue.\n' +
       'Placeholders {name} {partner} etc. also work.'
     );
   }
