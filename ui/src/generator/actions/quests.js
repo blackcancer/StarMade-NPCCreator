@@ -65,8 +65,12 @@ export function genQuestAction(block, ctx) {
       const waitNode  = getNode(waitVn);
       const activeVn  = processActions(block, 'ALREADY_ACTIVE', checkVn) || makeNode('You already have this quest active.');
       const completeVn = processActions(block, 'ALREADY_COMPLETE', checkVn) || makeNode('You have already completed this quest.');
-      const acceptedVn = processActions(block, 'ACCEPTED', waitVn) || makeNode('Quest started. Good luck!');
-      const refusedVn  = processActions(block, 'REFUSED', offerVn) || makeNode('Come back if you change your mind.');
+      let acceptedVn, refusedVn;
+      _state.menuStack.push(offerVn);
+      try {
+        acceptedVn = processActions(block, 'ACCEPTED', waitVn) || makeNode('Quest started. Good luck!');
+        refusedVn = processActions(block, 'REFUSED', offerVn) || makeNode('Come back if you change your mind.');
+      } finally { _state.menuStack.pop(); }
       checkNode.hook = checkHookFn;
       checkNode.reactions = [
         { code: 0, target: offerVn },
@@ -260,8 +264,12 @@ export function genQuestAction(block, ctx) {
       const waitVn    = makeNode('Starting quest...');
       const waitNode  = getNode(waitVn);
       waitNode.hook   = hookFn;
-      const acceptedVn = processActions(block, 'ACCEPTED', waitVn) || makeNode('Quest started. Good luck!');
-      const refusedVn  = processActions(block, 'REFUSED',  offerVn) || makeNode('Come back if you change your mind.');
+      let acceptedVn, refusedVn;
+      _state.menuStack.push(offerVn);
+      try {
+        acceptedVn = processActions(block, 'ACCEPTED', waitVn) || makeNode('Quest started. Good luck!');
+        refusedVn = processActions(block, 'REFUSED', offerVn) || makeNode('Come back if you change your mind.');
+      } finally { _state.menuStack.pop(); }
       waitNode.reactions = [{ code: 0, target: acceptedVn }];
       offerNode.choices  = [
         { label: acceptLabel, targetVarName: waitVn },

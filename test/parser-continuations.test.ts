@@ -150,6 +150,6 @@ end`;
     const metadata = source(1).replace('local done =', '-- Preserved terminal comment\n-- [DISABLED] local done =');
     const terminal = read(metadata).inputs.THEN.block;
     assert.equal(terminal.enabled, false);
-    assert.equal(terminal.extraState.comment, 'Preserved terminal comment');
+    assert.equal(terminal.icons.comment.text, 'Preserved terminal comment');
   });
 });

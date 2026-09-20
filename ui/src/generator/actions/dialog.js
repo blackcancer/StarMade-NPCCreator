@@ -58,14 +58,15 @@ export function genDialogAction(block, ctx) {
     }
     case 'npc_say_menu': {
       const text = block.getFieldValue('TEXT');
-      const ms   = parseInt(block.getFieldValue('MS')) || 2000;
+      const ms   = Number(block.getFieldValue('MS') ?? 2000);
       const vn   = makeNode(text, ms);
       const node = getNode(vn);
+      node.menuKind = 'npc_say_menu';
       const choices = processChoices(block, 'CHOICES', vn);
       for (const c of choices) {
         node.choices.push({
           label: c.label,
-          targetVarName: c.targetVarName?.startsWith('__BACK__') ? vn : c.targetVarName,
+          targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
           disabled: c.disabled,
         });
       }

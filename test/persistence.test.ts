@@ -280,7 +280,10 @@ end`;
     const noReaction = source(2, 1).replace('a1:addReaction(h1, 0, done)', '');
     assert.equal(parseLuaToBlocklyState(noReaction).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.next.block.next, undefined);
     const menu = source(1, 1).replace('factory:setRootEntry(root)', 'done:add(root, dialogObject:format("Back"))\nfactory:setRootEntry(root)');
-    assert.throws(() => parseLuaToBlocklyState(menu), /UNSUPPORTED_LINEAR_MENU/);
+    const restoredMenu = parseLuaToBlocklyState(menu).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.next.block;
+    assert.equal(restoredMenu.type, 'npc_say_menu');
+    assert.equal(restoredMenu.inputs.CHOICES.block.type, 'npc_goback');
+    assert.equal(JSON.parse(restoredMenu.inputs.CHOICES.block.data).menuBackDepth, 1);
   });
   it('binds memory values and keeps both raw and explicit variable modes', () => {
     assert.match(action(block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 0 })).body, /_memSet\(player, "key", 0\)/);

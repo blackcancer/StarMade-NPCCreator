@@ -13,6 +13,7 @@ export function createState() {
     dbTables: new Map(),    // table → { cols }
     luaVars: [],            // { name, mode, value }
     runtimeVariables: new Set(), // SQL destinations; values are allocated per create, never globally.
+    menuStack: [], // Lexical menu ancestry; action continuations are not menu parents.
     visitedBlocks: new Set(), // Actual action/expression dispatch, not every connected draft.
     usesHsqlMemory: false,
     usesQuestTable: false,

@@ -171,6 +171,7 @@ function parseLuaToBlocklyState(lua) {
   // Track comments and disabled state from preceding lines
   let _pendingComment = null;
   let _pendingDisabled = false;
+  let _pendingMenuKind;
   // Also store per-hook and per-node disabled/comment info
   let _inDisabledBlock = false; // inside --[[ DISABLED ... --]]
 
@@ -181,6 +182,7 @@ function parseLuaToBlocklyState(lua) {
     //   -- [DISABLED] local entry1 = ...
     // Parse the payload as normal Lua while carrying the disabled flag.
     const disabledCodeM = line.match(/^--\s*\[DISABLED\]\s+(.+)$/);
+    _pendingDisabled = !!disabledCodeM;
     if (disabledCodeM) {
       _pendingDisabled = true;
       line = disabledCodeM[1].trim();
@@ -189,6 +191,23 @@ function parseLuaToBlocklyState(lua) {
     // ── Detect --[[ DISABLED block start / end ────────────────────────────────
     if (line === '--[[ DISABLED') { _inDisabledBlock = true; continue; }
     if (line === '--]]' && _inDisabledBlock) { _inDisabledBlock = false; continue; }
+
+    if (line.startsWith('-- NPCC_MENU_V1 ')) {
+      const kind = line.slice('-- NPCC_MENU_V1 '.length);
+      if (_pendingMenuKind || !['npc_say_menu', 'npc_confirm'].includes(kind)) throw new Error('INVALID_IMPORTED_MENU_KIND');
+      _pendingMenuKind = kind;
+      continue;
+    }
+    if (line.startsWith('-- NPCC_COMMENT_V1 ')) {
+      const comment = JSON.parse(line.slice('-- NPCC_COMMENT_V1 '.length));
+      if (typeof comment !== 'string') throw new Error('INVALID_IMPORTED_COMMENT');
+      _pendingComment = comment;
+      continue;
+    }
+    if (/^-- (Dialog nodes|Hook instances|Root entry|Attach hooks|Hook reactions|Player choices)$/.test(line)) {
+      _pendingComment = null;
+      continue;
+    }
 
     // ── Detect regular comments (potential block comments) ────────────────────
     if (line.startsWith('--') && !line.startsWith('--[[') && !line.startsWith('-- [DISABLED]')) {
@@ -278,7 +297,9 @@ function parseLuaToBlocklyState(lua) {
         ms: duration,
         disabled: _pendingDisabled || _inDisabledBlock,
         comment: _pendingComment,
+        menuKind: _pendingMenuKind,
       };
+      _pendingMenuKind = undefined;
       _pendingComment = null; _pendingDisabled = false;
       continue;
     }
@@ -311,11 +332,12 @@ function parseLuaToBlocklyState(lua) {
     const addM = line.match(/^(\w+):add\s*\(\s*(\w+)\s*,/);
     if (addM) {
       const label = extractDialogText(line, constVals);
-      addCalls.push({ fromVar: addM[1], targetVar: addM[2], label });
+      addCalls.push({ fromVar: addM[1], targetVar: addM[2], label, disabled: _pendingDisabled || _inDisabledBlock });
       continue;
     }
   }
 
+  if (_pendingMenuKind) throw new Error('UNATTACHED_IMPORTED_MENU_KIND');
   if (!rootVar) throw new Error('No factory:setRootEntry() found.');
   if (!Object.hasOwn(nodes, rootVar)) throw new Error('Unknown imported root node: ' + rootVar);
   for (const { fromVar, targetVar } of addCalls) {
@@ -323,6 +345,7 @@ function parseLuaToBlocklyState(lua) {
   }
   for (const [node, hook] of Object.entries(hookOf)) {
     if (!Object.hasOwn(nodes, node) || !Object.hasOwn(hookInsts, hook)) throw new Error('Unknown imported hook attachment');
+    if (nodes[node].menuKind) throw new Error('HOOKED_IMPORTED_MENU');
   }
   for (const [node, reactions] of Object.entries(reactionMap)) {
     const codes = new Set();
@@ -373,7 +396,7 @@ function parseLuaToBlocklyState(lua) {
   const choiceMap = Object.create(null);
   for (const c of addCalls) {
     if (!choiceMap[c.fromVar]) choiceMap[c.fromVar] = [];
-    choiceMap[c.fromVar].push({ targetVar: c.targetVar, label: c.label });
+    choiceMap[c.fromVar].push(c);
   }
 
   // ── Step 5: Build Blockly state ───────────────────────────────────────────
@@ -383,6 +406,7 @@ function parseLuaToBlocklyState(lua) {
     type: 'npc_greeting', x: 30, y: 40 + (globalVars.length * 88) + (globalVars.length ? 40 : 0),
     fields: { TEXT: rootNode.text, MS: rootNode.ms }
   };
+  applyNodeMetadata(greetingBlock, rootNode);
   const scopes = [...beforeCreate.matchAll(/^-- NPCC_PERSISTENCE_SCOPE_V1 ([^\r\n]*)$/gm)];
   if (scopes.length > 1) throw new Error('AMBIGUOUS_PERSISTENCE_SCOPE');
   if (scopes.length === 1) {
@@ -395,7 +419,7 @@ function parseLuaToBlocklyState(lua) {
 
   const rootChoices = choiceMap[rootVar] || [];
   if (rootChoices.length > 0) {
-    const chain = buildChoiceChain(rootChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set([rootVar]), constVals, { choices: 0, actions: 0 });
+    const chain = buildChoiceChain(rootChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set([rootVar]), constVals, { choices: 0, actions: 0, menus: [] });
     greetingBlock.inputs = { CHOICES: { block: chain } };
   }
 
@@ -423,8 +447,13 @@ function textNodeAsSay(varName, nodes) {
       MS: nodes[varName].ms,
     }
   };
-  if (nodes[varName].disabled) block.enabled = false;
-  if (nodes[varName].comment) block.extraState = { comment: nodes[varName].comment };
+  return applyNodeMetadata(block, nodes[varName]);
+}
+
+/** Use Blockly's real icon serialization rather than ignored custom extraState. */
+function applyNodeMetadata(block, node) {
+  if (node.disabled) block.enabled = false;
+  if (node.comment) block.icons = { comment: { text: node.comment, pinned: false, height: 80, width: 160 } };
   return block;
 }
 
@@ -682,101 +711,70 @@ function readQuestOffer(choices, hookOf, hookInsts, hookBodies, reactionMap) {
 // ── Build a linked chain of choice blocks ─────────────────────────────────────
 function buildChoiceChain(list, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, visited, constVals, budget) {
   let head, previous;
-  // Sibling choices form an iterative chain; only nested menus consume depth.
-  for (const choice of list) {
-    if (++budget.choices > LUA_IMPORT_LIMITS.renderedChoices) throw new Error('Lua import exceeds the rendered choice limit');
-    const block = buildSingleChoice(choice, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set(visited), constVals, budget);
-    if (previous) previous.next = { block };
-    else head = block;
-    previous = block;
-  }
-  return head;
+  budget.menus.push(list[0].fromVar);
+  try {
+    for (const choice of list) {
+      if (++budget.choices > LUA_IMPORT_LIMITS.renderedChoices) throw new Error('Lua import exceeds the rendered choice limit');
+      const block = buildSingleChoice(choice, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set(visited), constVals, budget);
+      if (choice.disabled) block.enabled = false;
+      if (previous) previous.next = { block };
+      else head = block;
+      previous = block;
+    }
+    return head;
+  } finally { budget.menus.pop(); }
 }
 
-// ── Build one choice block ────────────────────────────────────────────────────
+/** A terminal button says its target text; only an actual menu back-link navigates. */
 function buildSingleChoice(choice, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, visited, constVals, budget) {
   const { targetVar, label } = choice;
-
-  // Cycle guard — vanilla scripts often have back-links (entry:add(parentEntry,...))
   if (visited.has(targetVar)) {
-    return { type: 'npc_goback', fields: { LABEL: label } };
+    const index = budget.menus.lastIndexOf(targetVar);
+    if (index < 0) throw new Error('UNREPRESENTABLE_ACTION_BACK_LINK: preserve the original Lua');
+    return enrichSerializedBlock({ type: 'npc_goback', fields: { LABEL: label } }, { menuBackDepth: budget.menus.length - 1 - index });
   }
   if (visited.size >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the graph depth limit');
-  visited.add(targetVar);
+  const action = buildContinuationTarget(targetVar, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited);
+  return enrichSerializedBlock({ type: 'npc_choice', fields: { LABEL: label }, inputs: { ACTIONS: { block: action } } },
+    { nodeText: nodes[targetVar].text, nodeMs: nodes[targetVar].ms });
+}
 
-  const hookVarName = hookOf[targetVar];
-  const hookInst    = hookVarName ? hookInsts[hookVarName] : null;
-  const subChoices  = choiceMap[targetVar] || [];
-
-  // Terminal (no hook, no sub-choices) → GoBack
-  if (!hookInst && subChoices.length === 0) {
-    return { type: 'npc_goback', fields: { LABEL: label } };
-  }
-
-  // Has a hook → action block
-  if (hookInst) {
-    const fn     = hookInst.funcName;
-    const body   = hookBodies[fn];
-    const params = hookInst.params;
-    const action = buildActionBlock(fn, body, params, hookArgDefs[fn], constVals, reactionMap[targetVar] || [], nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget);
-    const meta2  = nodes[targetVar];
-    const block  = { type: 'npc_choice', fields: { LABEL: label } };
-    // Metadata belongs to the action node, not to the parent choice wrapper.
-    if (meta2.disabled) action.enabled = false;
-    if (meta2.comment)  action.extraState = { comment: meta2.comment };
-    block.inputs = { ACTIONS: { block: action } };
-    return enrichSerializedBlock(block, { nodeText: meta2.text, nodeMs: meta2.ms });
-  }
-
-  // Has sub-choices (sub-menu) — may be npc_say_menu, npc_confirm, or npc_quest_offer
-  {
-    const nodeText = nodes[targetVar].text;
-    const nodeMs   = nodes[targetVar].ms;
-
-    const offer = readQuestOffer(subChoices, hookOf, hookInsts, hookBodies, reactionMap);
-    if (offer) {
-        const offerBlock = {
-          type: 'npc_quest_offer',
-          fields: {
-            QUEST_ID:     offer.questId,
-            OFFER_TEXT:   nodeText,
-            ACCEPT_LABEL: offer.accept.label,
-            REFUSE_LABEL: offer.refuse.label,
-            STEP:         offer.step,
-          }
-        };
-        attachStatementInput(offerBlock, 'ACCEPTED', buildContinuationTarget(offer.acceptedVar, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited));
-        attachStatementInput(offerBlock, 'REFUSED', buildContinuationTarget(offer.refuse.targetVar, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited));
-        const choiceBlock = { type: 'npc_choice', fields: { LABEL: label }, inputs: { ACTIONS: { block: offerBlock } } };
-        return enrichSerializedBlock(choiceBlock, { nodeText, nodeMs });
-    }
-
-    // npc_confirm: exactly 2 choices, no hook, no actions inside choices
-    if (subChoices.length === 2) {
-      const [yesC, noC] = subChoices;
-      const yesTarget = hookInsts?.[hookOf?.[yesC?.targetVar]] || choiceMap?.[yesC?.targetVar]?.length;
-      const noTarget  = hookInsts?.[hookOf?.[noC?.targetVar]]  || choiceMap?.[noC?.targetVar]?.length;
-      if (!yesTarget && !noTarget) {
-        const confirmBlock = {
-          type: 'npc_choice',
-          fields: { LABEL: label },
-          inputs: { ACTIONS: { block: {
-            type: 'npc_confirm',
-            fields: { TEXT: nodeText, MS: nodeMs, YES_LABEL: yesC.label, NO_LABEL: noC.label }
-          }}}
-        };
-        return enrichSerializedBlock(confirmBlock, { nodeText, nodeMs });
+/** Reconstruct a hookless menu without discarding its button destinations. */
+function buildMenuTarget(targetVar, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, ancestors) {
+  if (ancestors.has(targetVar)) throw new Error('UNREPRESENTABLE_MENU_REENTRY: preserve the original Lua');
+  if (ancestors.size >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the graph depth limit');
+  if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
+  const visited = new Set(ancestors); visited.add(targetVar);
+  const node = nodes[targetVar], subChoices = choiceMap[targetVar] || [];
+  const continuation = child => buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited);
+  const offer = node.menuKind === undefined ? readQuestOffer(subChoices, hookOf, hookInsts, hookBodies, reactionMap) : null;
+  const confirm = node.menuKind === 'npc_confirm' || (node.menuKind === undefined && subChoices.length === 2
+    && subChoices.every(choice => !visited.has(choice.targetVar) && !hookOf[choice.targetVar] && !choiceMap[choice.targetVar]?.length));
+  if (offer || confirm) {
+    if (subChoices.length !== 2) throw new Error('INVALID_IMPORTED_CONFIRM_CHOICES');
+    if (subChoices.some(choice => choice.disabled && !node.disabled)) throw new Error('UNREPRESENTABLE_DISABLED_MENU_BUTTON');
+    budget.choices += 2;
+    if (budget.choices > LUA_IMPORT_LIMITS.renderedChoices) throw new Error('Lua import exceeds the rendered choice limit');
+    budget.menus.push(targetVar);
+    try {
+      const block = offer ? { type: 'npc_quest_offer', fields: { QUEST_ID: offer.questId, OFFER_TEXT: node.text,
+        ACCEPT_LABEL: offer.accept.label, REFUSE_LABEL: offer.refuse.label, STEP: offer.step } }
+        : { type: 'npc_confirm', fields: { TEXT: node.text, MS: node.ms, YES_LABEL: subChoices[0].label, NO_LABEL: subChoices[1].label } };
+      if (offer) {
+        attachStatementInput(block, 'ACCEPTED', continuation(offer.acceptedVar));
+        attachStatementInput(block, 'REFUSED', continuation(offer.refuse.targetVar));
+      } else {
+        // Confirmation action sockets cannot represent a direct ancestor-menu link.
+        if (subChoices.some(choice => visited.has(choice.targetVar))) throw new Error('UNREPRESENTABLE_CONFIRM_BACK_LINK');
+        attachStatementInput(block, 'YES', continuation(subChoices[0].targetVar));
+        attachStatementInput(block, 'NO', continuation(subChoices[1].targetVar));
       }
-    }
-    // npc_say_menu: hookless node with sub-choices
-    const block = { type: 'npc_choice', fields: { LABEL: label } };
-    const sayMenuBlock = { type: 'npc_say_menu', fields: { TEXT: nodeText, MS: nodeMs } };
-    const chain = buildChoiceChain(subChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, visited, constVals, budget);
-    sayMenuBlock.inputs = { CHOICES: { block: chain } };
-    block.inputs = { ACTIONS: { block: sayMenuBlock } };
-    return enrichSerializedBlock(block, { nodeText, nodeMs });
+      return applyNodeMetadata(block, node);
+    } finally { budget.menus.pop(); }
   }
-
+  const menu = { type: 'npc_say_menu', fields: { TEXT: node.text, MS: node.ms } };
+  if (subChoices.length) attachStatementInput(menu, 'CHOICES', buildChoiceChain(subChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, visited, constVals, budget));
+  return applyNodeMetadata(menu, node);
 }
 
 // Success-only actions can preserve a linear chain through their next socket.
@@ -800,11 +798,11 @@ const BINARY_ACTIONS = new Set([
 /** Resolve an action result without flattening a hook into its waiting text. */
 function buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen) {
   if (child === undefined) return undefined;
-  if (choiceMap[child]?.length) throw new Error('UNSUPPORTED_ACTION_MENU: preserve the original Lua');
   const instance = hookInsts[hookOf[child]];
   if (instance) return buildActionBlock(instance.funcName, hookBodies[instance.funcName], instance.params,
     hookArgDefs[instance.funcName], constVals, reactionMap[child] || [], nodes, child,
     choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget, seen);
+  if (choiceMap[child]?.length || nodes[child].menuKind) return buildMenuTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen);
   if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
   return textNodeAsSay(child, nodes);
 }
@@ -813,10 +811,16 @@ function buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hoo
 function buildActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget, ancestors = new Set()) {
   let head, previous;
   const seen = new Set(ancestors);
-  const buildContinuation = child => buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen);
+  const buildContinuation = (child, menuVar) => {
+    if (menuVar === undefined) return buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen);
+    const menuAncestors = new Set(seen); menuAncestors.add(menuVar);
+    budget.menus.push(menuVar);
+    try { return buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, menuAncestors); }
+    finally { budget.menus.pop(); }
+  };
   while (true) {
     if (seen.has(targetVar)) throw new Error('CYCLIC_ACTION_CONTINUATION');
-    if (seen.size >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the action chain limit');
+    if ([...seen].filter(ancestor => hookOf[ancestor]).length >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the action chain limit');
     if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
     seen.add(targetVar);
     const live = readLiveValueContract(funcName, body, argDefs);
@@ -835,8 +839,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
         delete action.fields.SUCCESS; delete action.fields.FAIL;
       }
     }
-    if (nodes[targetVar].disabled) action.enabled = false;
-    if (nodes[targetVar].comment) action.extraState = { comment: nodes[targetVar].comment };
+    applyNodeMetadata(action, nodes[targetVar]);
     if (previous) previous.next = { block: action };
     else head = action;
     if (live) {
@@ -853,11 +856,9 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
       if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('UNSUPPORTED_LINEAR_RESULTS: preserve the original Lua');
       targetVar = reactions[0].targetVar;
     }
-    if (choiceMap[targetVar]?.length) throw new Error('UNSUPPORTED_LINEAR_MENU: preserve the original Lua');
     const instance = hookInsts[hookOf[targetVar]];
     if (!instance) {
-      if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
-      action.next = { block: textNodeAsSay(targetVar, nodes) };
+      action.next = { block: buildContinuation(targetVar) };
       return head;
     }
     previous = action;
@@ -929,8 +930,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
         STEP: offer.step,
       }
     };
-    attachStatementInput(block, 'ACCEPTED', buildContinuation(offer.acceptedVar));
-    attachStatementInput(block, 'REFUSED', buildContinuation(offer.refuse.targetVar));
+    attachStatementInput(block, 'ACCEPTED', buildContinuation(offer.acceptedVar, offerVar));
+    attachStatementInput(block, 'REFUSED', buildContinuation(offer.refuse.targetVar, offerVar));
     attachStatementInput(block, 'ALREADY_ACTIVE', buildContinuation(activeVar));
     attachStatementInput(block, 'ALREADY_COMPLETE', buildContinuation(completeVar));
     return enrichSerializedBlock(block, reactionMeta);

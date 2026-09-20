@@ -12,12 +12,12 @@ function adapter(data: any): any {
   return { type: data.type, getFieldValue: (key: string) => data.fields?.[key],
     getNextBlock: () => data.next ? adapter(data.next.block) : null,
     getInputTargetBlock: (key: string) => data.inputs?.[key] ? adapter(data.inputs[key].block) : null,
-    isEnabled: () => data.enabled !== false, getCommentText: () => data.extraState?.comment ?? '' };
+    isEnabled: () => data.enabled !== false, getCommentText: () => data.icons?.comment.text ?? '' };
 }
 function fixture(next = false, disabled = false) {
   resetState();
   const action: any = { type: 'npc_say_value', fields: { VALUE_TYPE: 'credits', TEXT: 'Value %s %%s', MS: 0 },
-    enabled: !disabled, extraState: { comment: 'Authored note' } };
+    enabled: !disabled, icons: { comment: { text: 'Authored note' } } };
   if (next) action.next = { block: { type: 'npc_say', fields: { TEXT: 'After', MS: 2000 } } };
   processGreeting(adapter({ type: 'npc_greeting', fields: { TEXT: 'Root' }, inputs: { CHOICES: { block: {
     type: 'npc_choice', fields: { LABEL: 'Read' }, inputs: { ACTIONS: { block: action } },
@@ -95,7 +95,7 @@ describe('Native live-value display generation', () => {
       const { lua, display } = fixture(next, disabled);
       const action = imported(lua);
       assert.deepEqual(action.fields, { VALUE_TYPE: 'credits', TEXT: 'Value %s %%s', MS: 0 });
-      assert.equal(action.extraState.comment, 'Authored note');
+      assert.equal(action.icons.comment.text, 'Authored note');
       assert.equal(action.enabled !== false, !disabled);
       assert.equal(display.disabled, disabled);
       assert.equal(action.next?.block.fields.TEXT, next ? 'After' : undefined);
@@ -182,12 +182,15 @@ describe('Native live-value display generation', () => {
       [continueLine, continueLine + '\nentry1:add(entry3, "Skip")', /INVALID_IMPORTED_LIVE_VALUE_DISPLAY/],
       [continueLine, continueLine + '\nentry2:add(entry3, "Other")', /UNSUPPORTED_IMPORTED_LIVE_VALUE_CONTINUATION/],
       [continueLine, continueLine.replace('Continue', 'Changed'), /UNSUPPORTED_IMPORTED_LIVE_VALUE_CONTINUATION/],
-      [continueLine, continueLine + '\nentry3:add(entry, "Menu")', /UNSUPPORTED_LINEAR_MENU/],
     ];
     for (const [before, after, error] of mutations) {
       assert.ok(lua.includes(before), before);
       assert.throws(() => imported(lua.replace(before, after)), error, after);
     }
+    const menu = imported(lua.replace(continueLine, continueLine + '\nentry3:add(entry, "Menu")')).next.block;
+    assert.equal(menu.type, 'npc_say_menu');
+    assert.equal(menu.inputs.CHOICES.block.type, 'npc_goback');
+    assert.equal(JSON.parse(menu.inputs.CHOICES.block.data).menuBackDepth, 1);
     assert.throws(() => imported('function __npc_live_instance_1(dialogObject)\nreturn 0\nend\n' + lua), /Duplicate imported live binding/);
     // Remove only the result guard indirection to independently test graph validation.
     const direct = lua.replace('return __npc_result_1(_liveDialog', 'return liveValueHook_entry1(_liveDialog');

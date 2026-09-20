@@ -25,6 +25,7 @@ import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemSc
 import { qualifyLegacyMigration } from './migration-corpus.js';
 import { liveValueScript, liveValueBoundaryScript } from './live-values-corpus.js';
 import { branchScript } from './branch-corpus.js';
+import { menuScript } from './menu-corpus.js';
 import { runtimeVariablesScript } from './runtime-variables-corpus.js';
 import { RUNTIME_VALUE_CONTEXT } from '../../src/emitter/RuntimeVariables.js';
 
@@ -439,6 +440,12 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     javaCase('live-message-primitives', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const roundtrip of [false, true]) {
+    it('preserves native menu ancestry, confirmations and terminal text; roundtrip=' + roundtrip, () => {
+      const name = 'menus-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, menuScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
     it('isolates runtime SQL variables and evaluates scalar arguments on entry; roundtrip=' + roundtrip, () => {
       const name = 'runtime-variables-' + roundtrip;
       const path = join(reports, name + '.lua');
@@ -460,6 +467,18 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     writeFileSync(path, changed);
     javaCase('nested-branches-mutant', [path], 1, /wrong native branch result/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
+  for (const [name, mutate, diagnostic] of [
+    ['back', (source: string) => source.replace(/:add\(entry\d+, dialogObject:format\("Back to outer"\)\)/, ':add(entry, dialogObject:format("Back to outer"))'), /wrong parent menu/],
+    ['confirmation', (source: string) => source.replace('_memIncrement(player, "accepted", 1)', '_memIncrement(player, "accepted", 0)'), /confirmation effect missing/],
+  ] as const) {
+    it('detects native menu ' + name + ' mutations', () => {
+      const source = menuScript(true), changed = mutate(source);
+      assert.notEqual(changed, source);
+      const path = join(reports, 'menus-mutant-' + name + '.lua');
+      writeFileSync(path, changed);
+      javaCase('menus-mutant-' + name, [path], 1, diagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
   for (const [name, mutate, diagnostic] of [
     ['shared', (source: string) => source.replace('function create(dialogObject, bindings)', 'local __npc_shared_values = {values={},initialized={}}\nfunction create(dialogObject, bindings)')
       .replace(RUNTIME_VALUE_CONTEXT, 'local __npc_values = __npc_shared_values'), /runtime context leaked/],

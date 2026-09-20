@@ -97,7 +97,7 @@ function roundTrip(action) {
   const lua   = genAction(action);
   const state = parseLuaToBlocklyState(lua);
   const ch    = state.blocks.blocks[0].inputs?.CHOICES?.block;
-  return ch?.inputs?.ACTIONS?.block ?? ch;
+  return ch.inputs.ACTIONS.block;
 }
 
 describe('Ordinary greeting and terminal choice helpers', () => {
@@ -109,10 +109,10 @@ describe('Ordinary greeting and terminal choice helpers', () => {
     assert.notInclude(lua, 'undefined');
   });
 
-  it('preserves a terminal choice without an invented action', () => {
+  it('preserves a terminal choice as text without inventing navigation', () => {
     const parsed = roundTrip(null);
-    assert.equal(parsed.type, 'npc_goback');
-    assert.equal(parsed.fields.LABEL, 'Test');
+    assert.equal(parsed.type, 'npc_say');
+    assert.deepEqual(parsed.fields, { TEXT: 'Test', MS: 2000 });
     assert.notProperty(parsed, 'inputs');
   });
 
@@ -709,7 +709,7 @@ describe('Generator → Comment round-trip (Blockly comment → Lua → import)'
   it('block comment appears as Lua comment above TextEntry node', () => {
     const action = m('npc_say', { TEXT: 'Hello!', MS: 2000 }, {}, null, true, 'Greeting node');
     const lua    = genAction(action);
-    assert.match(lua, /-- Greeting node/, 'node comment must appear in Lua');
+    assert.include(lua, '-- NPCC_COMMENT_V1 "Greeting node"', 'node comment must appear in Lua');
   });
 
   it('multi-line block comment each line prefixed with --', () => {

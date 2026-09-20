@@ -102,7 +102,8 @@ describe('Free block grant contract', () => {
     assert.throws(imported, /Unsupported imported block grant result/);
     grant.reactions.pop();
     given.addChoice('Continue', new DialogNode('next', 'Next'));
-    assert.throws(imported, /UNSUPPORTED_ACTION_MENU/);
+    assert.equal(imported().inputs.GIVEN.block.type, 'npc_say_menu');
+    assert.equal(imported().inputs.GIVEN.block.inputs.CHOICES.block.inputs.ACTIONS.block.fields.TEXT, 'Next');
     given.choices.pop();
     given.setHook({ funcName: 'nextEffect', body: ['return 0'] }).addReaction(0, new DialogNode('done', 'Done'));
     assert.equal(imported().inputs.GIVEN.block.fields.NAME, 'nextEffect');
@@ -217,7 +218,11 @@ describe('Native equipment and crew parameter contracts', () => {
     }
     action.hook!.body = ['return dialogObject:spawnCrew(12)'];
     action.addReaction(7, new DialogNode('unknown', 'Unknown')); assert.throws(parse, /item\/crew result/); action.reactions.pop();
-    done.addChoice('Continue', new DialogNode('next', 'Next')); assert.throws(parse, /UNSUPPORTED_ACTION_MENU/); done.choices.pop();
+    done.addChoice('Continue', new DialogNode('next', 'Next'));
+    const menu = parse().blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.inputs.SUCCESS.block;
+    assert.equal(menu.type, 'npc_say_menu');
+    assert.equal(menu.inputs.CHOICES.block.inputs.ACTIONS.block.fields.TEXT, 'Next');
+    done.choices.pop();
     done.setHook({ funcName: 'nextEffect', body: ['return 0'] }).addReaction(0, new DialogNode('last', 'Last'));
     const nested = parse().blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.inputs.SUCCESS.block;
     assert.equal(nested.fields.NAME, 'nextEffect');

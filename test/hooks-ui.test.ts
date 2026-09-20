@@ -121,10 +121,10 @@ describe('UI hook definitions and independent attachments', () => {
     const secondAction = firstChoice.next.block.inputs.ACTIONS.block;
     assert.equal(firstAction.type, 'npc_unhire');
     assert.equal(firstAction.enabled, false);
-    assert.equal(firstAction.extraState.comment, 'Disabled action');
+    assert.equal(firstAction.icons.comment.text, 'Disabled action');
     assert.equal(secondAction.type, 'npc_unhire');
     assert.notEqual(secondAction.enabled, false);
-    assert.equal(secondAction.extraState.comment, 'Active action');
+    assert.equal(secondAction.icons.comment.text, 'Active action');
     assert.equal(firstAction.inputs.SUCCESS.block.fields.TEXT, 'A success');
     assert.equal(secondAction.inputs.SUCCESS.block.fields.TEXT, 'B success');
     assert.deepEqual(JSON.parse(firstAction.data).reactions.map(({ code, text }) => [code, text]), [[0, 'A success'], [-1, 'A failure']]);

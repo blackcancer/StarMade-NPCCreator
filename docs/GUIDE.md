@@ -83,9 +83,9 @@ hire price-variable sockets and nonzero API block-grant prices are export-blocke
 pending qualified payment semantics; they are no longer ignored. Set zero only
 when a free action is intended, not as a workaround for a required payment.
 
-Imports preserve item/crew result action chains as well as terminal text and
-duration. Unsupported result codes or menus reached through a result are rejected
-instead of silently flattened; keep the original Lua. A legacy paid block grant
+Imports preserve item/crew result action chains and menus as well as terminal text
+and duration. Unsupported result codes are rejected instead of silently flattened;
+keep the original Lua. A legacy paid block grant
 is explicitly rejected: converting a purchase into `npc_take_item` would remove
 inventory instead of delivering it. General opaque conversion reporting is pending.
 Hooks on the native root are also rejected (`UNSUPPORTED_ROOT_HOOK`): importing
@@ -511,9 +511,33 @@ Bob, qualify JDBC types/defaults/errors and detect context-sharing, discarded
 argument and stale-value mutations. Inventory delivery in this particular
 corpus is an explicit boundary double, not a game-effect qualification.
 
-Menus reached through an action result remain explicitly rejected. Arbitrary
+Hookless menus reached through supported action results or linear successors are
+preserved, including confirmation YES/NO action children. A terminal choice now
+becomes a Choice followed by Say with the actual target text, not an invented Back.
+Generated Say + Menu and Confirmation nodes carry `NPCC_MENU_V1` metadata so a
+two-button menu is not misidentified as a confirmation. Unknown, duplicate,
+unattached or hooked menu markers fail explicitly.
+
+Back uses lexical menu ancestry, not the last action node. Its default destination
+is the parent menu (the root points to itself); imported self and higher-ancestor
+links retain an explicit depth in block data. Invalid depths block export. This
+also applies to confirmation and quest-offer descendants. Native tests traverse
+real answer edges, assert object identity rather than `State.equals`, and verify
+that returning does not repeat a prior SQL write. Deliberately wrong destinations
+and discarded confirmation writes must fail those tests.
+
+Imported node comments use Blockly's comment icon rather than ignored `extraState`.
+Canonical `NPCC_COMMENT_V1` JSON comments retain multiline text and quoted content;
+generated section headings are not user comments. Disabled menu buttons remain
+disabled without contaminating the next button. Zero and sub-500ms durations are
+retained by the real fields. Preserving an empty text does not qualify native
+display of it: the installed empty-message entry failure remains recorded.
+
+Automatic reentry into an ancestor menu, links back to an ancestor action, and
+individually disabled buttons in canonical confirmations/offers cannot currently
+be reconstructed faithfully and reject; preserve the original Lua. Arbitrary
 result-set/metadata reconstruction remains corrective work; there is no general
-Lua round-trip guarantee. Import now keeps
+Lua round-trip guarantee. Import also keeps
 world comparison operator values valid for their actual Blockly dropdown and
 does not fabricate nonexistent success/free fields.
 

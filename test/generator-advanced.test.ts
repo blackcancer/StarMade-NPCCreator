@@ -92,15 +92,14 @@ function roundTrip(action) {
   const lua   = gen(inChoice(action));
   const state = parseLuaToBlocklyState(lua);
   const choice = state.blocks.blocks[0].inputs?.CHOICES?.block;
-  // The action may be one level deeper when parser wraps it
-  return choice?.inputs?.ACTIONS?.block ?? choice;
+  return choice.inputs.ACTIONS.block;
 }
 
 describe('Terminal choice round-trip', () => {
-  it('preserves an actionless choice as a terminal navigation block', () => {
+  it('preserves an actionless choice as terminal text', () => {
     const parsed = roundTrip(null);
-    assert.equal(parsed.type, 'npc_goback');
-    assert.equal(parsed.fields.LABEL, 'Test');
+    assert.equal(parsed.type, 'npc_say');
+    assert.deepEqual(parsed.fields, { TEXT: 'Test', MS: 2000 });
     assert.notProperty(parsed, 'inputs');
   });
 });

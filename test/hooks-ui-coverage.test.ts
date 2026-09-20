@@ -57,6 +57,7 @@ describe('UI generator whole-file boundaries', () => {
     const child = block('npc_choice', { LABEL: 'Action' }, { ACTIONS: say('Target') }, back);
     const parent = block('parent', { LABEL: 'fallback' }, { ACTIONS: child });
     parent.data = JSON.stringify({ nodeText: 'Stored', nodeMs: 450 });
+    _state.menuStack.push('outer');
     const nested = getNode(processActions(parent, 'ACTIONS', 'outer'));
     assert.equal(nested.text, 'Stored'); assert.equal(nested.ms, 450);
     assert.equal(nested.choices[1].targetVarName, 'outer');
@@ -242,7 +243,7 @@ describe('UI emitter whole-file boundaries', () => {
     const lua = emitLua('disabled', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /--\[\[ DISABLED\nfunction disabled\(dialogObject, \.\.\.\)/);
     assert.ok(lua.includes('-- first\n-- second'));
-    assert.ok(lua.includes('-- root\n  -- comment'));
+    assert.ok(lua.includes('-- NPCC_COMMENT_V1 "root\\ncomment"'));
     assert.ok(lua.includes('  factory:setRootEntry(' + _state.rootVar + ')'));
     assert.doesNotMatch(lua, /-- \[DISABLED\] factory:setRootEntry/);
     assert.ok(lua.includes(`-- [DISABLED] ${root.varName}:addReaction(hook_instance_1, 0, ${target.varName})`));

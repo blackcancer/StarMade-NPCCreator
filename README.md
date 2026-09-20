@@ -27,6 +27,12 @@ block grants instead of turning a purchase into an inventory-removal action.
 late-bound quantities/coordinates and typed conditions. Failed or uninitialized
 reads stop consumption instead of reusing a stale or another dialog's value.
 
+Lua import now retains terminal text, menus after supported action results and
+confirmation branches. Back navigates to the parent menu without replaying the
+preceding action; imported self/ancestor destinations remain explicit. Node
+comments and zero/sub-500ms durations survive real Blockly loading. Native tests
+check exact destination identity and detect deliberately broken navigation.
+
 Quest storage in the visual editor remains **HSQLDB**, using StarMade's installed
 `lib/hsqldb.jar`; it is not being migrated to SQLite. The legacy TypeScript
 `SqliteState` class is a separate SQLite provider, despite earlier documentation

@@ -71,7 +71,7 @@ describe('Imported dialogue graph integrity', () => {
     const first = greeting.inputs.CHOICES.block;
     assert.equal(first.next.block.type, 'npc_choice');
     assert.equal(first.next.block.inputs.ACTIONS.block.type, 'npc_say_menu');
-    assert.deepEqual(first.inputs.ACTIONS.block.inputs.CHOICES.block, { type: 'npc_goback', fields: { LABEL: '' } });
+    assert.deepEqual(first.inputs.ACTIONS.block.inputs.CHOICES.block, { type: 'npc_goback', fields: { LABEL: '' }, data: '{"menuBackDepth":1}' });
   });
 
   it('bounds node declarations at the documented maximum', () => {
@@ -118,7 +118,7 @@ describe('Imported dialogue graph integrity', () => {
     const choice = greeting.inputs.CHOICES.block;
     assert.equal(choice.fields.LABEL, '[Action]');
     assert.equal(choice.inputs.ACTIONS.block.enabled, false);
-    assert.equal(choice.inputs.ACTIONS.block.extraState.comment, 'first line\nsecond line');
+    assert.equal(choice.inputs.ACTIONS.block.icons.comment.text, 'first line\nsecond line');
     const literal = parse(node('root', '[unfinished') + '\nfactory:setRootEntry(root)\n--]]');
     assert.equal(literal.fields.TEXT, '[unfinished');
   });

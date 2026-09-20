@@ -214,11 +214,10 @@ export function emitLua(scriptName, persistenceScope) {
   // Node declarations
   lines.push('  -- Dialog nodes');
   for (const node of _state.nodes) {
+    if (node.menuKind) lines.push('  -- NPCC_MENU_V1 ' + node.menuKind);
     if (node.comment) {
-      // Inline comment above the node declaration
-      for (const cline of node.comment.split('\n')) {
-        lines.push(`  -- ${cline}`);
-      }
+      // One JSON marker preserves exact multiline text without section ambiguity.
+      lines.push('  -- NPCC_COMMENT_V1 ' + JSON.stringify(node.comment));
     }
     const message = node.liveTemplate === undefined ? textExpr(node.text) : '__npc_text_' + node.varName;
     const line = `local ${node.varName} = luajava.newInstance(TextEntry, ${message}, ${node.ms})`;

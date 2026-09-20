@@ -11,7 +11,7 @@ Blockly.Blocks['npc_greeting'] = {
       .appendField(new Blockly.FieldTextInput('Hello {name}! I am {partner} of {faction}.'), 'TEXT');
     this.appendDummyInput()
       .appendField('Show for (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS');
+      .appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS');
     this.appendStatementInput('CHOICES').setCheck(['npc_choice', 'npc_goback']).appendField('Choices');
     this.appendDummyInput().appendField('Persistent project ID').appendField(new Blockly.FieldTextInput(''), 'PROJECT_ID')
       .appendField('module ID').appendField(new Blockly.FieldTextInput(''), 'MODULE_ID');
@@ -29,7 +29,7 @@ Blockly.Blocks['npc_say'] = {
       .appendField(new Blockly.FieldTextInput('...'), 'TEXT');
     this.appendDummyInput()
       .appendField('Duration (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS');
+      .appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#1565c0');
@@ -44,7 +44,7 @@ Blockly.Blocks['npc_say_menu'] = {
       .appendField(new Blockly.FieldTextInput('What can I do for you?'), 'TEXT');
     this.appendDummyInput()
       .appendField('Duration (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS');
+      .appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS');
     this.appendStatementInput('CHOICES').setCheck(['npc_choice', 'npc_goback']).appendField('Choices');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
@@ -89,14 +89,14 @@ Blockly.Blocks['npc_cond_greeting'] = {
       .appendField(new Blockly.FieldTextInput('Welcome back!'), 'TEXT_THEN');
     this.appendDummyInput()
       .appendField('Duration (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS_THEN');
+      .appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS_THEN');
     this.appendStatementInput('CHOICES_THEN').setCheck(['npc_choice', 'npc_goback']).appendField('Choices →');
     this.appendDummyInput()
       .appendField('ELSE — greeting text')
       .appendField(new Blockly.FieldTextInput('Greetings, traveller.'), 'TEXT_ELSE');
     this.appendDummyInput()
       .appendField('Duration (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS_ELSE');
+      .appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS_ELSE');
     this.appendStatementInput('CHOICES_ELSE').setCheck(['npc_choice', 'npc_goback']).appendField('Choices →');
     this.appendDummyInput().appendField('Persistent project ID').appendField(new Blockly.FieldTextInput(''), 'PROJECT_ID')
       .appendField('module ID').appendField(new Blockly.FieldTextInput(''), 'MODULE_ID');
@@ -131,7 +131,7 @@ Blockly.Blocks['npc_say_value'] = {
       .appendField(new Blockly.FieldTextInput('You have %s credits.'), 'TEXT');
     this.appendDummyInput()
       .appendField('Duration (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 0, 30000, 1), 'MS');
+      .appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#1565c0');
@@ -154,7 +154,7 @@ Blockly.Blocks['npc_confirm'] = {
       .appendField(new Blockly.FieldTextInput('Are you sure?'), 'TEXT');
     this.appendDummyInput()
       .appendField('Duration (ms)')
-      .appendField(new Blockly.FieldNumber(2000, 500, 30000, 500), 'MS');
+      .appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS');
     this.appendDummyInput()
       .appendField('Yes label')
       .appendField(new Blockly.FieldTextInput('Yes, proceed.'), 'YES_LABEL');

@@ -6,6 +6,15 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Preserve terminal choice text, action-result menus and confirmation YES/NO
+  actions through actual Blockly import/regeneration. Track menu ancestry
+  separately from action predecessors so Back does not repeat a preceding write.
+  Retain explicit self/ancestor links and disabled buttons; distinguish generated
+  menus from confirmations using canonical metadata. Reject unrepresentable
+  automatic menu reentry and action back-links instead of changing their effects.
+- Store imported node comments in Blockly's real comment-icon serialization;
+  preserve multiline text and avoid treating generated section labels as comments.
+  Retain zero and sub-500ms dialog durations in the actual editor fields.
 - Propagate custom HSQLDB reads to connected actions and typed conditions in
   per-dialog contexts. Preserve false/zero/empty/initialized nil; invalidate stale
   values before a read and reject uninitialized consumption. Bind variable native
@@ -27,7 +36,7 @@ All notable changes to StarMade-NPCCreator are documented in this file.
   Assign explicit persistence scope IDs to the bundled crew recruiter example.
 - Preserve successors after persistent mutations and rebuild ordered action chains
   on Lua import, including terminal text and zero durations. Reject cyclic,
-  oversized or unsupported linear result/menu paths instead of flattening them.
+  oversized or unsupported linear result paths instead of flattening them.
 - Separate storage hook definitions when values differ for the same key; preserve
   explicit zero reputation deltas, stock quantities and cooldown durations.
 - Restore declarative custom HSQLDB tables on import, including quoted canonical
@@ -99,8 +108,11 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 - The nested-branch native corpus asserts the actual emitted result code, SQL
   writes, player isolation and final text before/after real Blockly reimport;
-  an inverted predicate is detected. Menu continuations, arbitrary result-set
-  reconstruction remain corrective work. SQL read isolation/default/fault tests
+  an inverted predicate is detected. Native menu tests check exact state identity,
+  confirmation effects, disabled-button order, terminal text and player isolation;
+  wrong-parent and discarded-confirmation mutations are detected. Native
+  `State.equals` only compares classes and is not used as a destination oracle.
+  Arbitrary result-set reconstruction remains corrective work. SQL read isolation/default/fault tests
   also cover two dialogs for one player, a second player and three detected
   negative mutations; the grant argument probe uses an explicit delivery double.
 - Update and lock Mocha 12.0.2 and tsx 4.23.13; refresh vulnerable transitive

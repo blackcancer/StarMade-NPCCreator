@@ -232,38 +232,43 @@ function continueAction(block, source, successText) {
  */
 function processChoices(block, inputName, parentVarName) {
   const choices = [];
-  let child = block.getInputTargetBlock(inputName);
-  while (child) {
-    // Respect the Blockly disabled state of each choice/go-back block.
-    const choiceDisabled = typeof child.isEnabled === 'function' ? !child.isEnabled() : false;
-    if (child.type === 'npc_choice') {
-      const label  = child.getFieldValue('LABEL');
-      // If the choice block is disabled, propagate that to the pending metadata
-      // so that any action nodes generated inside also carry the disabled flag.
-      // Also set _subtreeDisabled so all actions in the chain inherit it.
-      const prevSubtree = _subtreeDisabled;
-      const previousMetadata = _pendingBlockMeta;
-      if (choiceDisabled) {
-        _subtreeDisabled = true;
-        _pendingBlockMeta = { comment: _pendingBlockMeta.comment, disabled: true };
+  _state.menuStack.push(parentVarName);
+  try {
+    let child = block.getInputTargetBlock(inputName);
+    while (child) {
+      // Respect the Blockly disabled state of each choice/go-back block.
+      const choiceDisabled = typeof child.isEnabled === 'function' ? !child.isEnabled() : false;
+      if (child.type === 'npc_choice') {
+        const label  = child.getFieldValue('LABEL');
+        // If the choice block is disabled, propagate that to the pending metadata
+        // so that any action nodes generated inside also carry the disabled flag.
+        // Also set _subtreeDisabled so all actions in the chain inherit it.
+        const prevSubtree = _subtreeDisabled;
+        const previousMetadata = _pendingBlockMeta;
+        if (choiceDisabled) {
+          _subtreeDisabled = true;
+          _pendingBlockMeta = { comment: _pendingBlockMeta.comment, disabled: true };
+        }
+        let action;
+        try {
+          action = processActions(child, 'ACTIONS', parentVarName);
+        } catch (error) {
+          _pendingBlockMeta = previousMetadata;
+          throw error;
+        } finally {
+          _subtreeDisabled = prevSubtree;
+        }
+        choices.push({ label, targetVarName: action || makeNode(label), disabled: choiceDisabled });
+      } else if (child.type === 'npc_goback') {
+        const label = child.getFieldValue('LABEL');
+        const depth = readBlockData(child).menuBackDepth ?? Math.min(1, _state.menuStack.length - 1);
+        if (!Number.isInteger(depth) || depth < 0 || depth >= _state.menuStack.length) throw new Error('INVALID_MENU_BACK_DEPTH');
+        choices.push({ label, targetVarName: '__BACK__' + _state.menuStack.at(-1 - depth), disabled: choiceDisabled });
       }
-      let action;
-      try {
-        action = processActions(child, 'ACTIONS', parentVarName);
-      } catch (error) {
-        _pendingBlockMeta = previousMetadata;
-        throw error;
-      } finally {
-        _subtreeDisabled = prevSubtree;
-      }
-      choices.push({ label, targetVarName: action || makeNode(label), disabled: choiceDisabled });
-    } else if (child.type === 'npc_goback') {
-      const label = child.getFieldValue('LABEL');
-      choices.push({ label, targetVarName: '__BACK__' + parentVarName, disabled: choiceDisabled });
+      child = child.getNextBlock();
     }
-    child = child.getNextBlock();
-  }
-  return choices;
+    return choices;
+  } finally { _state.menuStack.pop(); }
 }
 
 /**
@@ -277,15 +282,15 @@ function processActions(block, inputName, parentVarName) {
 
   if (child.type === 'npc_choice' || child.type === 'npc_goback') {
     const meta = readBlockData(block);
-    const nodeText = meta.nodeText || block.getFieldValue('LABEL') || '...';
-    const nodeMs   = Number(meta.nodeMs) || 2000;
+    const nodeText = meta.nodeText ?? block.getFieldValue('LABEL') ?? '...';
+    const nodeMs   = Number(meta.nodeMs ?? 2000);
     const vn   = makeNode(nodeText, nodeMs);
     const node = getNode(vn);
-    const choices = processChoices(block, inputName, parentVarName);
+    const choices = processChoices(block, inputName, vn);
     for (const c of choices) {
       node.choices.push({
         label: c.label,
-        targetVarName: c.targetVarName?.startsWith('__BACK__') ? parentVarName : c.targetVarName,
+        targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
         disabled: c.disabled,
       });
     }
@@ -383,15 +388,16 @@ function processActionBlock(block, parentVarName) {
  */
 function processGreeting(block) {
   const text = block.getFieldValue('TEXT');
-  const ms   = parseInt(block.getFieldValue('MS')) || 2000;
+  const ms   = Number(block.getFieldValue('MS') ?? 2000);
   const vn   = block.type === 'npc_greeting' ? 'entry' : nextVar();
   if (vn === 'entry') _state.rootVar = 'entry';
-  _state.nodes.push({ varName: vn, text, ms, hook: null, reactions: [], choices: [] });
+  _state.nodes.push({ varName: vn, text, ms, hook: null, reactions: [], choices: [], comment: _pendingBlockMeta.comment });
+  _pendingBlockMeta = { comment: null, disabled: false };
   const choices = processChoices(block, 'CHOICES', vn);
   const node = _state.nodes.find(n => n.varName === vn);
   for (const c of choices) {
     if (c.targetVarName && c.targetVarName.startsWith('__BACK__')) {
-      node.choices.push({ label: c.label, targetVarName: vn, disabled: c.disabled });
+      node.choices.push({ label: c.label, targetVarName: c.targetVarName.slice(8), disabled: c.disabled });
     } else {
       node.choices.push({ label: c.label, targetVarName: c.targetVarName, disabled: c.disabled });
     }
@@ -422,8 +428,8 @@ function processCondGreeting(block) {
   const rootNode = _state.nodes.find(n => n.varName === rootVn);
 
   // THEN branch — new greeting node
-  const thenText = block.getFieldValue('TEXT_THEN') || '...';
-  const thenMs   = parseInt(block.getFieldValue('MS_THEN')) || 2000;
+  const thenText = block.getFieldValue('TEXT_THEN') ?? '...';
+  const thenMs   = Number(block.getFieldValue('MS_THEN') ?? 2000);
   const thenVn   = nextVar('then');
   _state.nodes.push({ varName: thenVn, text: thenText, ms: thenMs, hook: null, reactions: [], choices: [] });
   const thenNode = _state.nodes.find(n => n.varName === thenVn);
@@ -431,14 +437,14 @@ function processCondGreeting(block) {
   for (const c of thenChoices) {
     thenNode.choices.push({
       label: c.label,
-      targetVarName: c.targetVarName?.startsWith('__BACK__') ? thenVn : c.targetVarName,
+      targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
       disabled: c.disabled,
     });
   }
 
   // ELSE branch — new greeting node
-  const elseText = block.getFieldValue('TEXT_ELSE') || '...';
-  const elseMs   = parseInt(block.getFieldValue('MS_ELSE')) || 2000;
+  const elseText = block.getFieldValue('TEXT_ELSE') ?? '...';
+  const elseMs   = Number(block.getFieldValue('MS_ELSE') ?? 2000);
   const elseVn   = nextVar('else');
   _state.nodes.push({ varName: elseVn, text: elseText, ms: elseMs, hook: null, reactions: [], choices: [] });
   const elseNode = _state.nodes.find(n => n.varName === elseVn);
@@ -446,7 +452,7 @@ function processCondGreeting(block) {
   for (const c of elseChoices) {
     elseNode.choices.push({
       label: c.label,
-      targetVarName: c.targetVarName?.startsWith('__BACK__') ? elseVn : c.targetVarName,
+      targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
       disabled: c.disabled,
     });
   }
@@ -479,19 +485,23 @@ function genSayValue(block) {
  * @returns {string} Generated node variable name.
  */
 function genConfirm(block) {
-  const text     = block.getFieldValue('TEXT')     || 'Are you sure?';
-  const ms       = parseInt(block.getFieldValue('MS')) || 2000;
-  const yesLabel = block.getFieldValue('YES_LABEL') || 'Yes, proceed.';
-  const noLabel  = block.getFieldValue('NO_LABEL')  || 'No, cancel.';
+  const text     = block.getFieldValue('TEXT')     ?? 'Are you sure?';
+  const ms       = Number(block.getFieldValue('MS') ?? 2000);
+  const yesLabel = block.getFieldValue('YES_LABEL') ?? 'Yes, proceed.';
+  const noLabel  = block.getFieldValue('NO_LABEL')  ?? 'No, cancel.';
   const vn   = makeNode(text, ms);
   const node = getNode(vn);
-  const yesVn = processActions(block, 'YES', vn) || makeNode('Done.');
-  const noVn  = processActions(block, 'NO',  vn) || makeNode('Cancelled.');
-  node.choices = [
-    { label: yesLabel, targetVarName: yesVn },
-    { label: noLabel,  targetVarName: noVn  },
-  ];
-  return vn;
+  node.menuKind = 'npc_confirm';
+  _state.menuStack.push(vn);
+  try {
+    const yesVn = processActions(block, 'YES', vn) || makeNode('Done.');
+    const noVn  = processActions(block, 'NO',  vn) || makeNode('Cancelled.');
+    node.choices = [
+      { label: yesLabel, targetVarName: yesVn },
+      { label: noLabel,  targetVarName: noVn  },
+    ];
+    return vn;
+  } finally { _state.menuStack.pop(); }
 }
 
 // =============================================================================
