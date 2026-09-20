@@ -23,7 +23,7 @@ import org.schema.game.common.data.player.dialog.DialogTextState;
 import org.schema.schine.ai.stateMachines.State;
 import org.schema.schine.ai.stateMachines.Transition;
 
-/** Original API-only graph/routing test. World effect methods are STUBBED in Lua. */
+/** Original API-only graph/routing test. Game effect methods are STUBBED in Lua. */
 public final class WorldResultRoutingFixture {
   private WorldResultRoutingFixture() { }
 
@@ -41,6 +41,14 @@ public final class WorldResultRoutingFixture {
     expected.put("giveGravity", new int[] { 0, 1, -1 });
     expected.put("destroyShip", new int[] { 1, -1 });
     expected.put("callTutorial", new int[] { 0 });
+    expected.put("giveType", new int[] { 0, -1 });
+    expected.put("hireConverationPartner", new int[] { 0, -2, -3 });
+    expected.put("unhireConverationPartner", new int[] { 0, -1 });
+    expected.put("spawnCrew", new int[] { 0, -1, -2 });
+    expected.put("giveMetaItem", new int[] { 0, -1, -2 });
+    for (String equipment : new String[] { "giveLaserWeapon", "giveSniperRifle", "giveRocketLauncher", "giveHelmet", "giveHealingBeam", "givePowerSupplyBeam", "giveMarkerBeam", "giveTransporterMarkerBeam", "giveGrappleBeam", "giveTorchBeam", "giveBuildProhibiter", "giveFlashLight" }) {
+      expected.put(equipment, new int[] { 0, -1, -2 });
+    }
     if (!expected.containsKey(method)) throw new IllegalArgumentException("unknown fixture world method");
     NativeHookFixture.FixtureAi ai = NativeHookFixture.fixtureAiForProbe(false);
     Globals lua = JsePlatform.standardGlobals();

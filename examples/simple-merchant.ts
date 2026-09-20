@@ -14,7 +14,7 @@ const script = new DialogBuilder({ name: 'simple-merchant', description: 'Tradin
   .greeting(
     'Greetings, {name}!\n\nI\'m {partner} of {faction}.\nWhat can I do for you today?'
   )
-  .addChoice('I want to join your team.', b => b.hire(50_000))
+  .addChoice('I want to join your team (free).', b => b.hire(0))
   .addChoice('I need a weapon.', b => {
     b.addChoice('Laser Pistol (100 000 credits)', c => c.sell('laser', 100_000))
      .addChoice('Sniper Rifle (500 000 credits)', c => c.sell('sniper', 500_000))

@@ -43,7 +43,7 @@ export function genDialogAction(block, ctx) {
     }
     case 'npc_say': {
       const text = block.getFieldValue('TEXT');
-      const ms   = parseInt(block.getFieldValue('MS')) || 2000;
+      const ms   = Number(block.getFieldValue('MS') ?? 2000);
       const vn   = makeNode(text, ms);
       const nextBlock = block.getNextBlock();
       if (nextBlock) {

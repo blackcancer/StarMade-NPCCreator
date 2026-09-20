@@ -8,6 +8,7 @@
  * @author InitSysRev
  * @version 1.0.0
  */
+import { createPricedHook, itemNumberField } from '../../../../src/core/NativeItemHook.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -23,7 +24,6 @@
 export function genCrewAction(block, ctx) {
   const {
     getOptionalVarName,
-    sanitizeIdentPart,
     registerHook,
     makeNode,
     getNode,
@@ -32,8 +32,10 @@ export function genCrewAction(block, ctx) {
 
   switch (block.type) {
     case 'npc_hire': {
-      const price   = getOptionalVarName(block, 'PRICE_VAR') || block.getFieldValue('PRICE');
-      const hookFn  = 'hireHookFunc_' + sanitizeIdentPart(price);
+      if (getOptionalVarName(block, 'PRICE_VAR') || itemNumberField(block.getFieldValue('PRICE'), 'COST') !== 0) {
+        throw new Error('PAID_HIRE_UNQUALIFIED: Native hiring is free; remove the price variable and use price zero.');
+      }
+      const hookFn  = 'hireHookFunc';
       registerHook(hookFn, ['return dialogObject:hireConverationPartner();']);
       const waitVn  = makeNode('Please wait...');
       const node    = getNode(waitVn);
@@ -57,12 +59,13 @@ export function genCrewAction(block, ctx) {
       return waitVn;
     }
     case 'npc_spawn_crew': {
-      const price  = getOptionalVarName(block, 'PRICE_VAR') || block.getFieldValue('PRICE');
-      const hookFn = 'spawnCrewHook_' + sanitizeIdentPart(price);
-      registerHook(hookFn, ['return dialogObject:spawnCrew(' + price + ');']);
+      const variable = getOptionalVarName(block, 'PRICE_VAR');
+      const definition = createPricedHook('spawnCrew', variable ? 0 : itemNumberField(block.getFieldValue('PRICE'), 'COST'), variable);
+      registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('Please wait...');
       const node   = getNode(waitVn);
-      node.hook    = hookFn;
+      node.hook    = definition.funcName;
+      node.hookArguments = definition.params;
       node.reactions = [
         { code:  0, target: processActions(block, 'SUCCESS',    waitVn) || makeNode('Welcome!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },

@@ -173,7 +173,8 @@ describe('Generator → Crew blocks', () => {
 
   it('npc_spawn_crew emits spawnCrew with price', () => {
     assertLuaContains(b('npc_spawn_crew', { PRICE: 25000 }),
-      /spawnCrew\(25000\)/, 'should call spawnCrew(25000)');
+      /spawnCrew\(cost\)/, 'should call spawnCrew with its bound cost');
+    assertLuaContains(b('npc_spawn_crew', { PRICE: 25000 }), /\{25000\}/, 'should bind the price');
   });
 
   it('npc_spawn_crew round-trips to npc_spawn_crew', () => {
@@ -181,12 +182,12 @@ describe('Generator → Crew blocks', () => {
   });
 
   it('npc_hire hook body uses hireConverationPartner', () => {
-    assertLuaContains(b('npc_hire', { PRICE: 50000 }),
+    assertLuaContains(b('npc_hire', { PRICE: 0 }),
       /hireConverationPartner/, 'hire hook must call hireConverationPartner');
   });
 
   it('npc_hire reactions: 0 hired, -2 crew full, -3 refused', () => {
-    const lua = gen(inChoice(b('npc_hire', { PRICE: 50000 })));
+    const lua = gen(inChoice(b('npc_hire', { PRICE: 0 })));
     assert.match(lua, /addReaction.*0,/, 'should have reaction 0');
     assert.match(lua, /addReaction.*-2,/, 'should have reaction -2');
     assert.match(lua, /addReaction.*-3,/, 'should have reaction -3');
@@ -374,7 +375,8 @@ describe('Generator → Branch blocks', () => {
 describe('Generator → Item blocks', () => {
   it('npc_sell_item emits giveLaserWeapon for laser item', () => {
     assertLuaContains(b('npc_sell_item', { ITEM: 'laser', PRICE: 100000 }),
-      /giveLaserWeapon\(100000\)/, 'should call giveLaserWeapon');
+      /giveLaserWeapon\(cost\)/, 'should call giveLaserWeapon');
+    assertLuaContains(b('npc_sell_item', { ITEM: 'laser', PRICE: 100000 }), /\{100000\}/, 'should bind the price');
   });
 
   it('npc_sell_item round-trips', () => {
@@ -383,7 +385,9 @@ describe('Generator → Item blocks', () => {
 
   it('npc_give_type emits giveType with typeId and count', () => {
     assertLuaContains(b('npc_give_type', { TYPE_ID: 424, COUNT: 5 }),
-      /giveType\(424, 5\)/, 'should call giveType(424, 5)');
+      /giveType\(typeId, count\)/, 'should call giveType with named parameters');
+    assertLuaContains(b('npc_give_type', { TYPE_ID: 424, COUNT: 5 }),
+      /\{424, 5\}/, 'should bind the independent block ID and count');
   });
 
   it('npc_give_type round-trips', () => {
@@ -391,14 +395,16 @@ describe('Generator → Item blocks', () => {
   });
 
   it('npc_give_meta_item emits giveMetaItem with type, subtype, cost', () => {
-    assertLuaContains(b('npc_give_meta_item', { META_TYPE: 'entity', SUB_TYPE: 0, COST: 5000 }),
-      /giveMetaItem\("entity", 0, 5000\)/, 'should call giveMetaItem');
+    assertLuaContains(b('npc_give_meta_item', { META_TYPE: 'WEAPON', SUB_TYPE: 0, COST: 5000 }),
+      /giveMetaItem\(MetaType\[metaType\], subType, cost\)/, 'should call giveMetaItem with an enum');
+    assertLuaContains(b('npc_give_meta_item', { META_TYPE: 'WEAPON', SUB_TYPE: 0, COST: 5000 }),
+      /\{"WEAPON", 0, 5000\}/, 'should bind the enum identifier, subtype and price separately');
   });
 
   it('npc_give_meta_item round-trips with field values', () => {
     assertRoundTrip(
-      b('npc_give_meta_item', { META_TYPE: 'entity', SUB_TYPE: 2, COST: 10000 }),
-      'npc_give_meta_item', { META_TYPE: 'entity', COST: 10000 });
+      b('npc_give_meta_item', { META_TYPE: 'WEAPON', SUB_TYPE: 2, COST: 10000 }),
+      'npc_give_meta_item', { META_TYPE: 'WEAPON', COST: 10000 });
   });
 
   it('npc_check_inventory emits getActiveSlotsMax loop', () => {
@@ -1000,7 +1006,7 @@ describe('Generator → Lua structural integrity', () => {
 
   it('generated Lua always ends with "end" (valid function close)', () => {
     const blocks = [
-      b('npc_hire', { PRICE: 50000 }),
+      b('npc_hire', { PRICE: 0 }),
       b('npc_quest_complete', { QUEST_ID: 'q1', REWARD_CREDITS: 0, REWARD_ITEM: 0, REWARD_COUNT: 0 }),
       b('npc_rep_add', { NPC_ID: 'guild', DELTA: 5 }),
     ];
@@ -1013,7 +1019,7 @@ describe('Generator → Lua structural integrity', () => {
   it('generated Lua has balanced function/end pairs', () => {
     // Use a simple block without HSQLDB preamble (npc_hire has no if/end blocks)
     // to avoid HSQLDB helper if-blocks inflating the 'end' count.
-    const lua = gen(inChoice(b('npc_hire', { PRICE: 50000 })));
+    const lua = gen(inChoice(b('npc_hire', { PRICE: 0 })));
     // Count the hook, per-attachment result guard and create function.
     const declarations = lua.match(/^function\s+\w+/mg);
     assert.isNotNull(declarations, 'generated Lua must declare its functions');

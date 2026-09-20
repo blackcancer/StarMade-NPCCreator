@@ -91,7 +91,7 @@ Add a top-level player-visible choice button on the root node.
 
 ```ts
 builder
-  .addChoice("Hire me (50 000 cr)", b => b.hire(50_000))
+  .addChoice("Hire me (free)", b => b.hire(0))
   .addChoice("Buy a laser", b => b.sell('laser', 100_000))
   .addChoice("Goodbye.", b => b.goBack())
 ```
@@ -152,12 +152,13 @@ b.mark('mission_hub')
 
 ### Crew actions
 
-#### `.hire(price, successText?)`
+#### `.hire(price = 0, successText?)`
 
-Hire the NPC as a crew member. Deducts `price` credits.
+Hire the NPC as a crew member for free. Native hiring does not charge credits.
+Nonzero/invalid prices throw `PAID_HIRE_UNQUALIFIED`; paid hiring is not yet supported.
 
 ```ts
-b.hire(50_000, "Welcome aboard, Commander!")
+b.hire(0, "Welcome aboard, Commander!")
 ```
 
 **Reactions wired automatically**
@@ -165,7 +166,7 @@ b.hire(50_000, "Welcome aboard, Commander!")
 | Return code | Constant | Default text |
 |---|---|---|
 | `0` | `HOOK_RESULT.SUCCESS` | `"I'm honoured to work with you, commander!"` |
-| `-2` | `HOOK_RESULT.CREW_FULL_OR_IN_TEAM` | `"Sorry, your inventory is full!"` |
+| `-2` | `HOOK_RESULT.CREW_FULL_OR_IN_TEAM` | `"Crew full or already in team."` |
 | `-3` | `HOOK_RESULT.FACTION_MISMATCH` | `"I'm not doing that."` |
 
 #### `.unhire(successText?, failText?)`
@@ -201,7 +202,9 @@ b.spawnCrew(25_000)
 
 #### `.sell(item, price, successText?)`
 
-Sell a built-in item type to the player.
+Sell a built-in item type to the player. Prices are integer credits in
+`0..2147483647`; invalid literals fail before export and bound variables are
+checked again in Lua before the native effect.
 
 ```ts
 b.sell('laser', 100_000, "Here is your laser pistol!")
@@ -217,26 +220,31 @@ b.sell('laser', 100_000, "Here is your laser pistol!")
 | `0` | `SUCCESS` | Sold |
 | `-1` | `NOT_ENOUGH_CREDITS` | Not enough credits |
 | `-2` | `INVENTORY_FULL` | Inventory full |
-| `-3` | `REFUSED` | NPC refuses |
 
 #### `.giveType(typeId, count, price?, successText?)`
 
-Give any item by numeric block type ID.
+Give blocks for free: a valid catalog ID in `1..32767` and integer quantity in
+`1..2147483647`. Bounds do not prove catalog membership. The compatibility
+`price` argument must be zero; nonzero/invalid prices throw
+`PAID_BLOCK_GRANT_UNQUALIFIED` instead of being silently ignored.
 
 ```ts
 b.giveType(424, 5)          // 5× Fatanium Ore, free
-b.giveType(424, 5, 1_000)   // 5× Fatanium Ore, 1 000 cr
 ```
 
 | Return code | Constant | Meaning |
 |---|---|---|
 | `0` | `SUCCESS` | Given |
-| `-1` | `NOT_ENOUGH_CREDITS` | Not enough credits |
-| `-2` | `INVENTORY_FULL` | Inventory full |
+| `-1` | Method-specific result | Inventory full; no credit charge |
 
 #### `.giveMetaItem(metaType, subType, cost, successText?, noCreditsText?, invFullText?)`
 
 Give a meta item (ship blueprint, special entity). Charges `cost` credits.
+
+The generated call resolves a native `MetaObjectType` enum, never a raw Java
+string. Subtypes must be signed Java shorts (`-32768..32767`), costs nonnegative
+Java ints (`0..2147483647`). Select a subtype valid for the chosen game catalog;
+range validation alone does not establish item validity or successful delivery.
 
 > **Note:** the third parameter is the **cost in credits**, not a count — confirmed from Java source.
 
@@ -484,7 +492,9 @@ interface HookDefinition {
 }
 ```
 
-The hook function receives `dialogObject` (and any `params`). It must return an integer code:
+The hook function receives `dialogObject` (and any `params`). It must return an
+integer code whose meaning is method-specific; the following are common meanings,
+not a universal mapping (for example, free `giveType` uses `-1` for inventory full):
 
 | Code | Meaning |
 |---|---|
@@ -500,9 +510,12 @@ The hook function receives `dialogObject` (and any `params`). It must return an 
 import { Hooks } from 'starmade-npccreator';
 ```
 
-| Method | Generated Lua body |
+Costs/quantities are validated and bound per attachment. The table shows the
+native call, omitting argument guards and binding declarations.
+
+| Method | Native Lua call (schematic) |
 |---|---|
-| `Hooks.hire(price)` | `return dialogObject:hireConverationPartner();` |
+| `Hooks.hire()` | `return dialogObject:hireConverationPartner();` (free) |
 | `Hooks.unhire()` | `return dialogObject:unhireConverationPartner();` |
 | `Hooks.giveLaser(price)` | `return dialogObject:giveLaserWeapon(price);` |
 | `Hooks.giveSniperRifle(price)` | `return dialogObject:giveSniperRifle(price);` |

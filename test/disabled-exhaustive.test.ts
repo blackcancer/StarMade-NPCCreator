@@ -84,7 +84,7 @@ describe('Exhaustive disabled propagation — all block categories', () => {
   // ── npc_choice disabled ───────────────────────────────────────────────────
   it('npc_choice disabled → :add() commented', () => {
     const choice = b('npc_choice', { LABEL: 'Hire me' }, false,
-      { ACTIONS: b('npc_hire', { PRICE: 50000, SUCCESS: 'Hired.', FAIL: 'Not enough.' }) });
+      { ACTIONS: b('npc_hire', { PRICE: 0, SUCCESS: 'Hired.', FAIL: 'Not enough.' }) });
     const greeting = b('npc_greeting', { TEXT: 'Hi', MS: 2000 }, true, { CHOICES: choice });
     const lua = gen(greeting);
     assertDisabledOnly(lua, /:add\(.*Hire me/, 'npc_choice disabled :add()');
@@ -126,7 +126,7 @@ describe('Exhaustive disabled propagation — all block categories', () => {
 
   // ── npc_hire disabled ─────────────────────────────────────────────────────
   it('npc_hire disabled → hook fn, hook instance, node, setHook, addReaction, :add() commented', () => {
-    const hire = b('npc_hire', { PRICE: 75000, SUCCESS: 'Hired!', FAIL: 'Nope.' }, false);
+    const hire = b('npc_hire', { PRICE: 0, SUCCESS: 'Hired!', FAIL: 'Nope.' }, false);
     const choice = b('npc_choice', { LABEL: 'Hire' }, true, { ACTIONS: hire });
     const greeting = b('npc_greeting', { TEXT: 'Hi', MS: 2000 }, true, { CHOICES: choice });
     const lua = gen(greeting);

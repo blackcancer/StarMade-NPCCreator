@@ -62,7 +62,7 @@ Blockly.Blocks['npc_sell_item'] = {
         ['Build Prohibiter', 'prohibiter'], ['Flash Light', 'flashlight'],
       ]), 'ITEM')
       .appendField('for')
-      .appendField(new Blockly.FieldNumber(100000, 0), 'PRICE')
+      .appendField(new Blockly.FieldNumber(100000, 0, 2147483647, 1), 'PRICE')
       .appendField('credits');
     this.appendValueInput('PRICE_VAR').setCheck(null).appendField('or var');
     this.appendStatementInput('SOLD')      .setCheck(null).appendField('✅ Sold →');
@@ -70,7 +70,7 @@ Blockly.Blocks['npc_sell_item'] = {
     this.appendStatementInput('INV_FULL')  .setCheck(null).appendField('❌ Inv full →');
     this.setPreviousStatement(true, null);
     this.setColour('#d84315');
-    this.setTooltip('SELL ITEM\nSell a weapon or tool to the player for PRICE credits.\nReactions: 0 = sold, -1 = not enough credits, -2 = inventory full, -3 = faction mismatch.');
+    this.setTooltip('SELL ITEM\nSell a weapon or tool for a nonnegative int PRICE (0..2147483647).\nReactions: 0 = sold, -1 = not enough credits, -2 = inventory full.');
   }
 };
 
@@ -79,16 +79,16 @@ Blockly.Blocks['npc_give_type'] = {
   init() {
     this.appendDummyInput()
       .appendField('📦 Give Block Type')
-      .appendField(new Blockly.FieldNumber(424, 0), 'TYPE_ID')
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'TYPE_ID')
       .appendField('×')
-      .appendField(new Blockly.FieldNumber(1, 1), 'COUNT');
+      .appendField(new Blockly.FieldNumber(1, 1, 2147483647, 1), 'COUNT');
     this.appendValueInput('COUNT_VAR').setCheck(null).appendField('or var');
     this.appendStatementInput('GIVEN')     .setCheck(null).appendField('✅ Given →');
-    this.appendStatementInput('NO_CREDITS').setCheck(null).appendField('❌ No credits →');
+    this.appendStatementInput('NO_CREDITS').setCheck(null).appendField('⚠ Legacy credit branch — move/remove →');
     this.appendStatementInput('INV_FULL')  .setCheck(null).appendField('❌ Inv full →');
     this.setPreviousStatement(true, null);
     this.setColour('#d84315');
-    this.setTooltip('GIVE ITEM TYPE\nGive COUNT units of block TYPE_ID to the player for free.\nUse the block/item numeric ID from the game registry.');
+    this.setTooltip('GIVE ITEM TYPE\nFree grant: 0 = given, -1 = inventory full. No credits are charged.\nUse a valid game block ID (1..32767) and quantity (1..2147483647).\nA connected legacy credit branch blocks export until migrated.');
   }
 };
 
@@ -122,15 +122,15 @@ Blockly.Blocks['npc_give_meta_item'] = {
         ['Virtual Blueprint', 'VIRTUAL_BLUEPRINT'],
       ]), 'META_TYPE')
       .appendField('sub')
-      .appendField(new Blockly.FieldNumber(0, 0), 'SUB_TYPE')
+      .appendField(new Blockly.FieldNumber(0, -32768, 32767, 1), 'SUB_TYPE')
       .appendField('cost (credits)')
-      .appendField(new Blockly.FieldNumber(0, 0), 'COST');
+      .appendField(new Blockly.FieldNumber(0, 0, 2147483647, 1), 'COST');
     this.appendStatementInput('GIVEN')     .setCheck(null).appendField('✅ Given →');
     this.appendStatementInput('NO_CREDITS').setCheck(null).appendField('❌ No credits →');
     this.appendStatementInput('INV_FULL')  .setCheck(null).appendField('❌ Inv full →');
     this.setPreviousStatement(true, null);
     this.setColour('#6a0032');
-    this.setTooltip('GIVE META ITEM\nGive a meta/blueprint item to the player.\nMeta type = entity class name, sub type = variant, cost = credits charged.\nReactions: 0 = given, -1 = not enough credits, -2 = inventory full.');
+    this.setTooltip('GIVE META ITEM\nUse a native MetaObjectType enum and a valid subtype from the game catalog.\nSubtype is a signed short; cost is a nonnegative int credit price.\nReactions: 0 = given, -1 = not enough credits, -2 = inventory full.');
   }
 };
 

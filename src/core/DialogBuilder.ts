@@ -99,23 +99,20 @@ export class NodeBuilder {
   // ── Hire / unhire ──────────────────────────────────────────────────────────
 
   /**
-   * Hire the NPC for a given price.
-   * Adds a processing node + success/failure reactions automatically.
+   * Hire the NPC for free. Native hiring does not debit credits.
+   * @param price Must be zero until paid recruitment is qualified.
+   * @throws Error when a nonzero or invalid price would otherwise be ignored.
    */
-  hire(price: number, successText = 'I\'m honoured to work with you, commander!'): this {
-    const hook = this._script.registerHook({
-      funcName: `hireHookFunc_${price}`,
-      body: [`return dialogObject:hireConverationPartner();`],
-    });
+  hire(price = 0, successText = 'I\'m honoured to work with you, commander!'): this {
+    if (price !== 0) throw new Error('PAID_HIRE_UNQUALIFIED: Native hiring is free; price must be zero.');
+    const hook = this._script.registerHook(Hooks.hire());
     const success = makeSuccess(this._script, successText);
-    const failed  = makeFailed(this._script);
-    const failed2 = makeFailed2(this._script);
+    const failed2 = new DialogNode(this._script.nextNodeName(), 'Crew full or already in team.');
     const failed3 = makeFailed3(this._script);
 
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS, success)
-      .addReaction(HOOK_RESULT.NOT_ENOUGH_CREDITS, failed)
       .addReaction(HOOK_RESULT.INVENTORY_FULL, failed2)
       .addReaction(HOOK_RESULT.REFUSED, failed3);
     return this;
@@ -180,21 +177,21 @@ export class NodeBuilder {
   }
 
   /**
-   * Give a block/item by type ID.
+   * Give blocks for free; native giveType has no payment argument.
    * @param typeId  Block type ID
    * @param count   Count
-   * @param price   Credit cost (0 = free)
+   * @param price   Must be zero; paid block grants are not yet qualified.
+   * @throws Error for a nonzero/invalid price or invalid block ID/count.
    */
   giveType(typeId: number, count: number, price = 0, successText = 'Here you go!'): this {
+    if (price !== 0) throw new Error('PAID_BLOCK_GRANT_UNQUALIFIED: giveType supports free grants only; price must be zero.');
     const hook = this._script.registerHook(Hooks.giveType(typeId, count));
     const success = makeSuccess(this._script, successText);
-    const failed  = makeFailed(this._script);
     const failed2 = makeFailed2(this._script);
     this._node
       .setHook(hook)
       .addReaction(HOOK_RESULT.SUCCESS, success)
-      .addReaction(HOOK_RESULT.NOT_ENOUGH_CREDITS, failed)
-      .addReaction(HOOK_RESULT.INVENTORY_FULL, failed2);
+      .addReaction(-1, failed2);
     return this;
   }
 
@@ -433,7 +430,7 @@ export class NodeBuilder {
  * ```ts
  * const script = new DialogBuilder({ name: 'my-merchant' })
  *   .greeting("Hello {name}! I'm {partner}, of {faction}.")
- *   .addChoice("Hire me", b => b.hire(50_000))
+ *   .addChoice("Hire me", b => b.hire(0))
  *   .addChoice("Buy a laser", b => b.sell('laser', 100_000))
  *   .addChoice("Goodbye.")
  *   .build();

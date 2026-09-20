@@ -5,32 +5,113 @@
 --]]
 
 -- Hook functions
-function hireHookFunc_50000(dialogObject)
+function hireHookFunc(dialogObject, ...)
   return dialogObject:hireConverationPartner();
 end
 
-function giveLaserHookFunc_100000(dialogObject)
-  return dialogObject:giveLaserWeapon(100000);
+function giveLaserWeaponHook(dialogObject, cost)
+  if type(cost) ~= "number" or cost < 0 or cost > 2147483647 or cost % 1 ~= 0 then
+    error("INVALID_ITEM_COST: Expected a nonnegative Java int", 0)
+  end
+  return dialogObject:giveLaserWeapon(cost);
 end
 
-function giveSniperHookFunc_500000(dialogObject)
-  return dialogObject:giveSniperRifle(500000);
+function giveSniperRifleHook(dialogObject, cost)
+  if type(cost) ~= "number" or cost < 0 or cost > 2147483647 or cost % 1 ~= 0 then
+    error("INVALID_ITEM_COST: Expected a nonnegative Java int", 0)
+  end
+  return dialogObject:giveSniperRifle(cost);
 end
 
-function giveRocketHookFunc_1000000(dialogObject)
-  return dialogObject:giveRocketLauncher(1000000);
+function giveRocketLauncherHook(dialogObject, cost)
+  if type(cost) ~= "number" or cost < 0 or cost > 2147483647 or cost % 1 ~= 0 then
+    error("INVALID_ITEM_COST: Expected a nonnegative Java int", 0)
+  end
+  return dialogObject:giveRocketLauncher(cost);
 end
 
-function giveHelmetHookFunc_50000(dialogObject)
-  return dialogObject:giveHelmet(50000);
+function giveHelmetHook(dialogObject, cost)
+  if type(cost) ~= "number" or cost < 0 or cost > 2147483647 or cost % 1 ~= 0 then
+    error("INVALID_ITEM_COST: Expected a nonnegative Java int", 0)
+  end
+  return dialogObject:giveHelmet(cost);
 end
 
-function giveGrappleHookFunc_100000(dialogObject)
-  return dialogObject:giveGrappleBeam(100000);
+function giveGrappleBeamHook(dialogObject, cost)
+  if type(cost) ~= "number" or cost < 0 or cost > 2147483647 or cost % 1 ~= 0 then
+    error("INVALID_ITEM_COST: Expected a nonnegative Java int", 0)
+  end
+  return dialogObject:giveGrappleBeam(cost);
 end
 
-function giveFlashHookFunc_3000(dialogObject)
-  return dialogObject:giveFlashLight(3000);
+function giveFlashLightHook(dialogObject, cost)
+  if type(cost) ~= "number" or cost < 0 or cost > 2147483647 or cost % 1 ~= 0 then
+    error("INVALID_ITEM_COST: Expected a nonnegative Java int", 0)
+  end
+  return dialogObject:giveFlashLight(cost);
+end
+
+function __npc_result_1(dialogObject, ...)
+  local _ok, _result = pcall(hireHookFunc, dialogObject, ...)
+  if not _ok then error("HOOK_EXECUTION_FAILED:hireHookFunc: " .. tostring(_result), 0) end
+  if type(_result) ~= "number" or not (_result == 0 or _result == -2 or _result == -3) then
+    error("HOOK_RESULT_UNMAPPED:hireHookFunc", 0)
+  end
+  return _result
+end
+
+function __npc_result_2(dialogObject, ...)
+  local _ok, _result = pcall(giveLaserWeaponHook, dialogObject, ...)
+  if not _ok then error("HOOK_EXECUTION_FAILED:giveLaserWeaponHook: " .. tostring(_result), 0) end
+  if type(_result) ~= "number" or not (_result == 0 or _result == -1 or _result == -2) then
+    error("HOOK_RESULT_UNMAPPED:giveLaserWeaponHook", 0)
+  end
+  return _result
+end
+
+function __npc_result_3(dialogObject, ...)
+  local _ok, _result = pcall(giveSniperRifleHook, dialogObject, ...)
+  if not _ok then error("HOOK_EXECUTION_FAILED:giveSniperRifleHook: " .. tostring(_result), 0) end
+  if type(_result) ~= "number" or not (_result == 0 or _result == -1 or _result == -2) then
+    error("HOOK_RESULT_UNMAPPED:giveSniperRifleHook", 0)
+  end
+  return _result
+end
+
+function __npc_result_4(dialogObject, ...)
+  local _ok, _result = pcall(giveRocketLauncherHook, dialogObject, ...)
+  if not _ok then error("HOOK_EXECUTION_FAILED:giveRocketLauncherHook: " .. tostring(_result), 0) end
+  if type(_result) ~= "number" or not (_result == 0 or _result == -1 or _result == -2) then
+    error("HOOK_RESULT_UNMAPPED:giveRocketLauncherHook", 0)
+  end
+  return _result
+end
+
+function __npc_result_5(dialogObject, ...)
+  local _ok, _result = pcall(giveHelmetHook, dialogObject, ...)
+  if not _ok then error("HOOK_EXECUTION_FAILED:giveHelmetHook: " .. tostring(_result), 0) end
+  if type(_result) ~= "number" or not (_result == 0 or _result == -1 or _result == -2) then
+    error("HOOK_RESULT_UNMAPPED:giveHelmetHook", 0)
+  end
+  return _result
+end
+
+function __npc_result_6(dialogObject, ...)
+  local _ok, _result = pcall(giveGrappleBeamHook, dialogObject, ...)
+  if not _ok then error("HOOK_EXECUTION_FAILED:giveGrappleBeamHook: " .. tostring(_result), 0) end
+  if type(_result) ~= "number" or not (_result == 0 or _result == -1 or _result == -2) then
+    error("HOOK_RESULT_UNMAPPED:giveGrappleBeamHook", 0)
+  end
+  return _result
+end
+
+function __npc_result_7(dialogObject, ...)
+  local _ok, _result = pcall(giveFlashLightHook, dialogObject, ...)
+  if not _ok then error("HOOK_EXECUTION_FAILED:giveFlashLightHook: " .. tostring(_result), 0) end
+  if type(_result) ~= "number" or not (_result == 0 or _result == -1 or _result == -2) then
+    error("HOOK_RESULT_UNMAPPED:giveFlashLightHook", 0)
+  end
+  return _result
 end
 
 function create(dialogObject, bindings)
@@ -40,100 +121,98 @@ function create(dialogObject, bindings)
   local factory = dSys:getFactory(bindings)
 
   -- Hook instances
-  local hook_hireHookFunc_50000 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "hireHookFunc_50000", {})
-  local hook_giveLaserHookFunc_100000 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "giveLaserHookFunc_100000", {})
-  local hook_giveSniperHookFunc_500000 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "giveSniperHookFunc_500000", {})
-  local hook_giveRocketHookFunc_1000000 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "giveRocketHookFunc_1000000", {})
-  local hook_giveHelmetHookFunc_50000 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "giveHelmetHookFunc_50000", {})
-  local hook_giveGrappleHookFunc_100000 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "giveGrappleHookFunc_100000", {})
-  local hook_giveFlashHookFunc_3000 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "giveFlashHookFunc_3000", {})
+  local hook_instance_1 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_1", {})
+  local hook_instance_2 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_2", {100000})
+  local hook_instance_3 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_3", {500000})
+  local hook_instance_4 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_4", {1000000})
+  local hook_instance_5 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_5", {50000})
+  local hook_instance_6 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_6", {100000})
+  local hook_instance_7 = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "__npc_result_7", {3000})
 
   -- Dialog nodes
-  local entry = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Greetings, %s!\n\nI'm %s of %s.\nWhat can I do for you today?", dialogObject:getConverationParterName(), dialogObject:getConverationPartnerAffinity(), dialogObject:getConverationPartnerFactionName()), 2000)
-  local entry1 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[I want to join your team.]"), 2000)
+  local entry = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Greetings, %s!\010\010I'm %s of %s.\010What can I do for you today?", dialogObject:getConverationParterName(), dialogObject:getConverationPartnerAffinity(), dialogObject:getConverationPartnerFactionName()), 2000)
+  local entry1 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[I want to join your team (free).]"), 2000)
   local entrySuccess2 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("I'm honoured to work with you, commander!"), 2000)
-  local entryFailed3 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
-  local entryFailed24 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
-  local entryFailed35 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("I'm not doing that."), 2000)
-  local entry6 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[I need a weapon.]"), 2000)
-  local entry7 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Laser Pistol (100 000 credits)"), 2000)
-  local entrySuccess8 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
-  local entryFailed9 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
-  local entryFailed210 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
-  local entry11 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sniper Rifle (500 000 credits)"), 2000)
-  local entrySuccess12 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
-  local entryFailed13 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
-  local entryFailed214 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
-  local entry15 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Rocket Launcher (1 000 000 credits)"), 2000)
-  local entrySuccess16 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
-  local entryFailed17 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
-  local entryFailed218 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
-  local entry19 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Never mind."), 2000)
-  local entry20 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[I need equipment.]"), 2000)
-  local entry21 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Helmet (50 000 credits)"), 2000)
-  local entrySuccess22 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
-  local entryFailed23 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
-  local entryFailed224 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
-  local entry25 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Grapple Beam (100 000 credits)"), 2000)
-  local entrySuccess26 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
-  local entryFailed27 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
-  local entryFailed228 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
-  local entry29 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Flashlight (3 000 credits)"), 2000)
-  local entrySuccess30 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
-  local entryFailed31 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
-  local entryFailed232 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
-  local entry33 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Never mind."), 2000)
-  local entry34 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[Goodbye.]"), 2000)
+  local entry3 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Crew full or already in team."), 2000)
+  local entryFailed34 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("I'm not doing that."), 2000)
+  local entry5 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[I need a weapon.]"), 2000)
+  local entry6 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Laser Pistol (100 000 credits)"), 2000)
+  local entrySuccess7 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
+  local entryFailed8 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
+  local entryFailed29 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
+  local entry10 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sniper Rifle (500 000 credits)"), 2000)
+  local entrySuccess11 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
+  local entryFailed12 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
+  local entryFailed213 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
+  local entry14 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Rocket Launcher (1 000 000 credits)"), 2000)
+  local entrySuccess15 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
+  local entryFailed16 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
+  local entryFailed217 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
+  local entry18 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Never mind."), 2000)
+  local entry19 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[I need equipment.]"), 2000)
+  local entry20 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Helmet (50 000 credits)"), 2000)
+  local entrySuccess21 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
+  local entryFailed22 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
+  local entryFailed223 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
+  local entry24 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Grapple Beam (100 000 credits)"), 2000)
+  local entrySuccess25 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
+  local entryFailed26 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
+  local entryFailed227 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
+  local entry28 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Flashlight (3 000 credits)"), 2000)
+  local entrySuccess29 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Thank you!"), 2000)
+  local entryFailed30 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("You don't have enough money!"), 2000)
+  local entryFailed231 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Sorry, your inventory is full!"), 2000)
+  local entry32 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("Never mind."), 2000)
+  local entry33 = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", dialogObject:format("[Goodbye.]"), 2000)
 
   -- Root entry
   factory:setRootEntry(entry)
 
   -- Attach hooks
-  entry1:setHook(hook_hireHookFunc_50000)
-  entry7:setHook(hook_giveLaserHookFunc_100000)
-  entry11:setHook(hook_giveSniperHookFunc_500000)
-  entry15:setHook(hook_giveRocketHookFunc_1000000)
-  entry21:setHook(hook_giveHelmetHookFunc_50000)
-  entry25:setHook(hook_giveGrappleHookFunc_100000)
-  entry29:setHook(hook_giveFlashHookFunc_3000)
+  entry1:setHook(hook_instance_1)
+  entry6:setHook(hook_instance_2)
+  entry10:setHook(hook_instance_3)
+  entry14:setHook(hook_instance_4)
+  entry20:setHook(hook_instance_5)
+  entry24:setHook(hook_instance_6)
+  entry28:setHook(hook_instance_7)
 
   -- Hook reactions
-  entry1:addReaction(hook_hireHookFunc_50000, 0, entrySuccess2)
-  entry1:addReaction(hook_hireHookFunc_50000, -1, entryFailed3)
-  entry1:addReaction(hook_hireHookFunc_50000, -2, entryFailed24)
-  entry1:addReaction(hook_hireHookFunc_50000, -3, entryFailed35)
-  entry7:addReaction(hook_giveLaserHookFunc_100000, 0, entrySuccess8)
-  entry7:addReaction(hook_giveLaserHookFunc_100000, -1, entryFailed9)
-  entry7:addReaction(hook_giveLaserHookFunc_100000, -2, entryFailed210)
-  entry11:addReaction(hook_giveSniperHookFunc_500000, 0, entrySuccess12)
-  entry11:addReaction(hook_giveSniperHookFunc_500000, -1, entryFailed13)
-  entry11:addReaction(hook_giveSniperHookFunc_500000, -2, entryFailed214)
-  entry15:addReaction(hook_giveRocketHookFunc_1000000, 0, entrySuccess16)
-  entry15:addReaction(hook_giveRocketHookFunc_1000000, -1, entryFailed17)
-  entry15:addReaction(hook_giveRocketHookFunc_1000000, -2, entryFailed218)
-  entry21:addReaction(hook_giveHelmetHookFunc_50000, 0, entrySuccess22)
-  entry21:addReaction(hook_giveHelmetHookFunc_50000, -1, entryFailed23)
-  entry21:addReaction(hook_giveHelmetHookFunc_50000, -2, entryFailed224)
-  entry25:addReaction(hook_giveGrappleHookFunc_100000, 0, entrySuccess26)
-  entry25:addReaction(hook_giveGrappleHookFunc_100000, -1, entryFailed27)
-  entry25:addReaction(hook_giveGrappleHookFunc_100000, -2, entryFailed228)
-  entry29:addReaction(hook_giveFlashHookFunc_3000, 0, entrySuccess30)
-  entry29:addReaction(hook_giveFlashHookFunc_3000, -1, entryFailed31)
-  entry29:addReaction(hook_giveFlashHookFunc_3000, -2, entryFailed232)
+  entry1:addReaction(hook_instance_1, 0, entrySuccess2)
+  entry1:addReaction(hook_instance_1, -2, entry3)
+  entry1:addReaction(hook_instance_1, -3, entryFailed34)
+  entry6:addReaction(hook_instance_2, 0, entrySuccess7)
+  entry6:addReaction(hook_instance_2, -1, entryFailed8)
+  entry6:addReaction(hook_instance_2, -2, entryFailed29)
+  entry10:addReaction(hook_instance_3, 0, entrySuccess11)
+  entry10:addReaction(hook_instance_3, -1, entryFailed12)
+  entry10:addReaction(hook_instance_3, -2, entryFailed213)
+  entry14:addReaction(hook_instance_4, 0, entrySuccess15)
+  entry14:addReaction(hook_instance_4, -1, entryFailed16)
+  entry14:addReaction(hook_instance_4, -2, entryFailed217)
+  entry20:addReaction(hook_instance_5, 0, entrySuccess21)
+  entry20:addReaction(hook_instance_5, -1, entryFailed22)
+  entry20:addReaction(hook_instance_5, -2, entryFailed223)
+  entry24:addReaction(hook_instance_6, 0, entrySuccess25)
+  entry24:addReaction(hook_instance_6, -1, entryFailed26)
+  entry24:addReaction(hook_instance_6, -2, entryFailed227)
+  entry28:addReaction(hook_instance_7, 0, entrySuccess29)
+  entry28:addReaction(hook_instance_7, -1, entryFailed30)
+  entry28:addReaction(hook_instance_7, -2, entryFailed231)
 
   -- Player choices
-  entry:add(entry1, dialogObject:format("I want to join your team."))
-  entry:add(entry6, dialogObject:format("I need a weapon."))
-  entry:add(entry20, dialogObject:format("I need equipment."))
-  entry:add(entry34, dialogObject:format("Goodbye."))
-  entry6:add(entry7, dialogObject:format("Laser Pistol (100 000 credits)"))
-  entry6:add(entry11, dialogObject:format("Sniper Rifle (500 000 credits)"))
-  entry6:add(entry15, dialogObject:format("Rocket Launcher (1 000 000 credits)"))
-  entry6:add(entry19, dialogObject:format("Never mind."))
-  entry20:add(entry21, dialogObject:format("Helmet (50 000 credits)"))
-  entry20:add(entry25, dialogObject:format("Grapple Beam (100 000 credits)"))
-  entry20:add(entry29, dialogObject:format("Flashlight (3 000 credits)"))
-  entry20:add(entry33, dialogObject:format("Never mind."))
+  entry:add(entry1, dialogObject:format("I want to join your team (free)."))
+  entry:add(entry5, dialogObject:format("I need a weapon."))
+  entry:add(entry19, dialogObject:format("I need equipment."))
+  entry:add(entry33, dialogObject:format("Goodbye."))
+  entry5:add(entry6, dialogObject:format("Laser Pistol (100 000 credits)"))
+  entry5:add(entry10, dialogObject:format("Sniper Rifle (500 000 credits)"))
+  entry5:add(entry14, dialogObject:format("Rocket Launcher (1 000 000 credits)"))
+  entry5:add(entry18, dialogObject:format("Never mind."))
+  entry19:add(entry20, dialogObject:format("Helmet (50 000 credits)"))
+  entry19:add(entry24, dialogObject:format("Grapple Beam (100 000 credits)"))
+  entry19:add(entry28, dialogObject:format("Flashlight (3 000 credits)"))
+  entry19:add(entry32, dialogObject:format("Never mind."))
 
   dSys:add(factory)
   return dSys

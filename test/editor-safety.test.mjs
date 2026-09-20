@@ -7,6 +7,9 @@ import { generateWorkspaceLua } from "../ui/src/compileWorkspace.js";
 import { _state } from "../ui/src/generator/state.js";
 import { getFailedRecovery, replaceWorkspace, validateWorkspaceState, WORKSPACE_LIMITS } from "../ui/src/workspaceImport.js";
 import * as ui from "../ui/src/ui.js";
+import { initHelpPanel } from "../ui/src/help.js";
+import { merchant } from "../ui/src/examples/merchant.js";
+import { crewRecruiter } from "../ui/src/examples/crew_recruiter.js";
 registerAllBlocks(Blockly);
 const rootState = (text = "Imported") => ({ blocks: { languageVersion: 0, blocks: [{ type: "npc_greeting", fields: { TEXT: text } }] } });
 const fail = () => {
@@ -89,6 +92,26 @@ describe("Editor safety with Blockly 10.4.3", () => {
     workspace.clear();
     workspace.newBlock("npc_cond_greeting");
     assert.match(compile("conditional"), /condGreetingHook/);
+  });
+  it("renders honest hire guidance and keeps known legacy example failures export-blocked", () => {
+    initHelpPanel("en");
+    assert.match(el("helpOutput").textContent, /Free Hire/);
+    assert.match(el("helpOutput").textContent, /Nonzero legacy hire prices block export/);
+    const english = el("helpOutput").innerHTML;
+    initHelpPanel("unknown");
+    assert.equal(el("helpOutput").innerHTML, english);
+    initHelpPanel("fr");
+    assert.match(el("helpOutput").textContent, /Équipage/);
+    el("helpOutput").remove();
+    initHelpPanel();
+    for (const state of [merchant, crewRecruiter]) {
+      replaceWorkspace(Blockly, workspace, state, () => true);
+      const hires = workspace.getAllBlocks(false).filter(block => block.type === "npc_hire");
+      assert.equal(hires.length, 1);
+      assert.equal(hires[0].getFieldValue("PRICE"), 0);
+      if (state === merchant) assert.match(compile("free-crew-example"), /hireConverationPartner/);
+      else assert.throws(() => compile("legacy-reputation-draft"), /HOOK_WITHOUT_REACTIONS/);
+    }
   });
   it("collects declarations, subsystems and missing variables from real blocks", () => {
     workspace.newBlock("npc_greeting");

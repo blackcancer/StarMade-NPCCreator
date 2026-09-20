@@ -112,7 +112,7 @@ class MockDialogObject {
 function buildMerchant() {
   return new DialogBuilder({ name: 'merchant' })
     .greeting('Greetings {name}! I\'m {partner} of {faction}.')
-    .addChoice('Hire me',      b => b.hire(50_000))
+    .addChoice('Hire me',      b => b.hire(0))
     .addChoice('Buy laser',    b => b.sell('laser', 100_000))
     .addChoice('Buy helmet',   b => b.sell('helmet', 50_000))
     .addChoice('Goodbye.')
@@ -197,11 +197,13 @@ describe('Hooks — unit', () => {
   });
 
   it('spawnCrew(N) includes cost N', () => {
-    assert.include(Hooks.spawnCrew(75_000).body.join('\n'), '75000');
+    assert.deepEqual(Hooks.spawnCrew(75_000).params, ['75000']);
+    assert.include(Hooks.spawnCrew(75_000).body.join('\n'), 'spawnCrew(cost)');
   });
 
   it('giveLaser(N) includes cost N', () => {
-    assert.include(Hooks.giveLaser(100_000).body.join('\n'), '100000');
+    assert.deepEqual(Hooks.giveLaser(100_000).params, ['100000']);
+    assert.include(Hooks.giveLaser(100_000).body.join('\n'), 'giveLaserWeapon(cost)');
   });
 
   it('activateBlock encodes coordinates', () => {
@@ -765,7 +767,7 @@ describe('Performance — large graphs', () => {
     const buildDeep = (b: NodeBuilder, depth: number): void => {
       if (depth === 0) return;
       b.addChoice(`Depth ${depth}`, inner => {
-        inner.hire(depth * 10_000);
+        inner.hire(0);
         buildDeep(inner, depth - 1);
       });
     };
@@ -780,17 +782,22 @@ describe('Performance — large graphs', () => {
     assert.isBelow(elapsed, 100, `took ${elapsed}ms, expected < 100ms`);
   });
 
-  it('builds 100 distinct hooks and diagnoses their native overflow in < 300ms', function() {
+  it('builds 100 independent grant attachments sharing one hook and diagnoses their native overflow in < 300ms', function() {
     this.timeout(500);
     const start = Date.now();
 
     let b = new DialogBuilder({ name: 'hooks' }).greeting('Pick:');
     for (let i = 0; i < 100; i++) {
-      b = b.addChoice(`Buy item ${i}`, cb => cb.giveType(i, 1));
+      b = b.addChoice(`Get item ${i + 1}`, cb => cb.giveType(i + 1, 1));
     }
     const s = b.build();
-    assert.equal(s.hooks.size, 100);
-    assert.throws(() => LuaEmitter.emit(s), /NATIVE_CREATE_LOCAL_LIMIT: 505 locals/);
+    assert.equal(s.hooks.size, 1);
+    assert.equal(s.root!.choices.length, 100);
+    for (const [index, choice] of s.root!.choices.entries()) {
+      assert.deepEqual(choice.target.hook!.params, [String(index + 1), '1']);
+      assert.deepEqual(choice.target.reactions.map(reaction => reaction.code), [0, -1]);
+    }
+    assert.throws(() => LuaEmitter.emit(s), /NATIVE_CREATE_LOCAL_LIMIT: 405 locals/);
 
     const elapsed = Date.now() - start;
     assert.isBelow(elapsed, 300, `took ${elapsed}ms, expected < 300ms`);
@@ -806,7 +813,8 @@ describe('Performance — large graphs', () => {
     assert.equal(script.root!.choices.length, 100);
     for (const [index, choice] of script.root!.choices.entries()) {
       assert.equal(choice.label, `Option ${index}`);
-      assert.deepEqual(choice.target.hook!.body, [`return dialogObject:giveLaserWeapon(${index * 1000});`]);
+      assert.include(choice.target.hook!.body.join('\n'), 'return dialogObject:giveLaserWeapon(cost);');
+      assert.deepEqual(choice.target.hook!.params, [String(index * 1000)]);
     }
   });
 });
@@ -1036,7 +1044,7 @@ describe('Full round-trip — complex scripts', () => {
           .addChoice('Buy sniper', b => b.sell('sniper',  500_000));
       })
       .addChoice('Crew', crew => {
-        crew.addChoice('Hire me', b => b.hire(50_000));
+        crew.addChoice('Hire me', b => b.hire(0));
       })
       .addChoice('Goodbye.')
       .build();
@@ -1192,7 +1200,8 @@ describe('NodeBuilder — new methods (full API parity)', () => {
       .addChoice('Spawn crew', b => b.spawnCrew(75_000))
       .build();
     const lua = LuaEmitter.emit(s);
-    assert.include(lua, 'spawnCrew(75000)');
+    assert.include(lua, 'spawnCrew(cost)');
+    assert.include(lua, '{75000}');
   });
 
   it('spawnCrew() mock: success deducts cost', () => {
@@ -1218,8 +1227,8 @@ describe('NodeBuilder — new methods (full API parity)', () => {
       .build();
     const lua = LuaEmitter.emit(s);
     assert.include(lua, 'MetaObjectManager$MetaObjectType');
-    assert.include(lua, 'MetaType.WEAPON');
-    assert.include(lua, '50000');
+    assert.include(lua, 'MetaType[metaType]');
+    assert.include(lua, '{"WEAPON", 0, 50000}');
   });
 
   it('giveMetaItem() 3rd param is cost (credits), NOT count', () => {
@@ -1229,8 +1238,8 @@ describe('NodeBuilder — new methods (full API parity)', () => {
       .addChoice('Give', b => b.giveMetaItem('HELMET', 0, 100_000))
       .build();
     const lua = LuaEmitter.emit(s);
-    // The number 100000 must appear as the 3rd argument to giveMetaItem
-    assert.match(lua, /giveMetaItem\(MetaType\.HELMET,\s*0,\s*100000\)/);
+    assert.match(lua, /giveMetaItem\(MetaType\[metaType\], subType, cost\)/);
+    assert.include(lua, '{"HELMET", 0, 100000}');
   });
 
   it('giveMetaItem() has reactions for 0, -1, -2', () => {

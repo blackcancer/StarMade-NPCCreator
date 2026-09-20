@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { registerItemsBlocks } from '../ui/src/blocks/items.js';
+import { registerCrewBlocks } from '../ui/src/blocks/crew.js';
 import { _state, resetState } from '../ui/src/generator/state.js';
 import { getNode, processActionBlock } from '../ui/src/generator/core.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
@@ -14,10 +15,13 @@ describe('Item and notification definitions', () => {
     class Field { constructor(public value: unknown, ...limits: unknown[]) { this.limits = limits; } limits: unknown[]; }
     const Blockly = { Blocks: {} as Record<string, { init: Function }>, FieldNumber: Field, FieldDropdown: Field, FieldTextInput: Field };
     registerItemsBlocks(Blockly);
+    registerCrewBlocks(Blockly);
     const expected: Record<string, string[]> = {
       npc_give_credits: [], npc_check_inventory: ['THEN', 'ELSE'], npc_take_item: ['THEN', 'ELSE'],
       npc_sell_item: ['PRICE_VAR', 'SOLD', 'NO_CREDITS', 'INV_FULL'], npc_give_type: ['COUNT_VAR', 'GIVEN', 'NO_CREDITS', 'INV_FULL'],
       npc_send_message: [], npc_give_meta_item: ['GIVEN', 'NO_CREDITS', 'INV_FULL'],
+      npc_hire: ['PRICE_VAR', 'HIRED', 'CREW_FULL', 'REFUSED'], npc_unhire: ['SUCCESS', 'FAIL'],
+      npc_spawn_crew: ['PRICE_VAR', 'SUCCESS', 'NO_CREDITS', 'CREW_FULL'],
     };
     assert.deepEqual(Object.keys(Blockly.Blocks), Object.keys(expected));
     for (const [id, definition] of Object.entries(Blockly.Blocks)) {
@@ -40,12 +44,24 @@ describe('Item and notification definitions', () => {
       assert.deepEqual(sockets, expected[id]);
       assert.match(metadata[0] as string, /^#[0-9a-f]{6}$/);
       assert.ok((metadata[1] as string).length > 20);
-      assert.ok(fields.size > 0);
+      assert.equal(fields.size === 0, id === 'npc_unhire');
       if (id === 'npc_send_message') {
         assert.deepEqual(fields.get('TYPE')!.value, [['Info', 'info'], ['Warning', 'warn'], ['Error', 'error'], ['Simple', 'simple']]);
         assert.equal(fields.get('TEXT')!.value, 'Quest updated!');
       }
       if (id === 'npc_give_credits') assert.deepEqual(fields.get('AMOUNT')!.limits, [-999999999, 999999999]);
+      if (id === 'npc_give_type') {
+        assert.deepEqual(fields.get('TYPE_ID')!.limits, [1, 32767, 1]);
+        assert.deepEqual(fields.get('COUNT')!.limits, [1, 2147483647, 1]);
+        assert.match(metadata[1] as string, /0 = given, -1 = inventory full/);
+        assert.match(metadata[1] as string, /legacy credit branch blocks export/);
+      }
+      if (['npc_hire', 'npc_spawn_crew', 'npc_sell_item'].includes(id)) assert.deepEqual(fields.get('PRICE')!.limits, [0, 2147483647, 1]);
+      if (id === 'npc_hire') assert.equal(fields.get('PRICE')!.value, 0);
+      if (id === 'npc_give_meta_item') {
+        assert.deepEqual(fields.get('SUB_TYPE')!.limits, [-32768, 32767, 1]);
+        assert.deepEqual(fields.get('COST')!.limits, [0, 2147483647, 1]);
+      }
     }
   });
 

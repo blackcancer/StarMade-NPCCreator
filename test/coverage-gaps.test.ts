@@ -117,9 +117,9 @@ describe('Ordinary greeting and terminal choice helpers', () => {
   });
 
   it('returns a real action when the choice contains a hook', () => {
-    const parsed = roundTrip(b('npc_hire', { PRICE: 73 }));
+    const parsed = roundTrip(b('npc_hire', { PRICE: 0 }));
     assert.equal(parsed.type, 'npc_hire');
-    assert.equal(parsed.fields.PRICE, 73);
+    assert.equal(parsed.fields.PRICE, 0);
   });
 });
 
@@ -470,12 +470,11 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
   });
 
   it('npc_var_ref is resolved by getOptionalVarName when connected', () => {
-    // npc_hire with a var_ref on PRICE_VAR
     const varRef = b('npc_var_ref', { NAME: 'myPrice' });
-    const hire   = b('npc_hire', { PRICE: 0 }, { PRICE_VAR: varRef });
-    const lua    = genAction(hire);
-    // Hook function name should include the var name
-    assert.match(lua, /hireHookFunc_myPrice/, 'hook name must use var ref name');
+    const spawn = b('npc_spawn_crew', { PRICE: 0 }, { PRICE_VAR: varRef });
+    const lua = genAction(spawn);
+    assert.match(lua, /\{myPrice\}/, 'hook attachment must use the variable binding');
+    assert.match(lua, /function spawnCrewHook\(dialogObject, cost\)/);
   });
 
   it('multiple variables appear in order of declaration', () => {
@@ -697,13 +696,13 @@ describe('emitLua — script name in header', () => {
 
 describe('Generator → Comment round-trip (Blockly comment → Lua → import)', () => {
   it('block comment appears as Lua comment above hook function', () => {
-    const action = m('npc_hire', { PRICE: 50000 }, {}, null, true, 'Hire the crew member');
+    const action = m('npc_hire', { PRICE: 0 }, {}, null, true, 'Hire the crew member');
     const lua    = genAction(action);
     // Comment should appear as "-- Hire the crew member" before the function
     assert.match(lua, /-- Hire the crew member/, 'comment must appear as Lua comment');
     // It must appear BEFORE the function definition, not after
     const commentPos = lua.indexOf('-- Hire the crew member');
-    const fnPos      = lua.indexOf('function hireHookFunc_');
+    const fnPos      = lua.indexOf('function hireHookFunc(');
     assert.isBelow(commentPos, fnPos, 'comment must appear before hook function');
   });
 
@@ -727,7 +726,7 @@ describe('Generator → Comment round-trip (Blockly comment → Lua → import)'
     // The parser captures them in hookMeta. The action block.data carries the waitText/reactions.
     // This test verifies the Lua → Lua comment round-trip at generation level:
     // comment from block → Lua "-- Comment" → parseable by the parser's comment tracking.
-    const action = m('npc_hire', { PRICE: 50000 }, {}, null, true, 'Hire the guild master');
+    const action = m('npc_hire', { PRICE: 0 }, {}, null, true, 'Hire the guild master');
     const lua    = genAction(action);
     // 1. Comment must appear in the generated Lua
     assert.match(lua, /-- Hire the guild master/, 'comment must appear in generated Lua');
@@ -740,11 +739,11 @@ describe('Generator → Comment round-trip (Blockly comment → Lua → import)'
   });
 
   it('no comment on block → no spurious -- comment lines before hook', () => {
-    const action = m('npc_hire', { PRICE: 50000 }, {}, null, true, '');
+    const action = m('npc_hire', { PRICE: 0 }, {}, null, true, '');
     const lua    = genAction(action);
     // There should be no comment line immediately before the hook function
     const lines = lua.split('\n');
-    const fnIdx = lines.findIndex(l => l.includes('function hireHookFunc_'));
+    const fnIdx = lines.findIndex(l => l.includes('function hireHookFunc('));
     assert.isAbove(fnIdx, 0, 'hook function must exist after the header');
     // Previous line is either empty or the hook section header
     // '-- Hook functions' is an emitter section header, not a user comment.

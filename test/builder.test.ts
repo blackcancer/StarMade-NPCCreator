@@ -38,20 +38,17 @@ describe('DialogBuilder — basic', () => {
     assert.equal(script.root!.choices[1].label, 'Option B');
   });
 
-  it('hire() attaches a hook with 4 reactions', () => {
+  it('free hire() attaches exactly the three native reactions', () => {
     const script = new DialogBuilder({ name: 'test' })
       .greeting('Hello!')
-      .addChoice('Hire me', b => b.hire(50_000))
+      .addChoice('Hire me', b => b.hire(0))
       .build();
 
     const hireNode = script.root!.choices[0].target;
     assert.isNotNull(hireNode.hook);
     assert.include(hireNode.hook!.funcName, 'hireHookFunc');
-    assert.equal(hireNode.reactions.length, 4);
-    assert.equal(hireNode.reactions[0].code, HOOK_RESULT.SUCCESS);
-    assert.equal(hireNode.reactions[1].code, HOOK_RESULT.NOT_ENOUGH_CREDITS);
-    assert.equal(hireNode.reactions[2].code, HOOK_RESULT.INVENTORY_FULL);
-    assert.equal(hireNode.reactions[3].code, HOOK_RESULT.REFUSED);
+    assert.deepEqual(hireNode.reactions.map(reaction => reaction.code), [0, -2, -3]);
+    assert.match(hireNode.reactions[1].target.text, /Crew full or already in team/);
   });
 
   it('sell() attaches a hook with 3 reactions', () => {
@@ -62,7 +59,7 @@ describe('DialogBuilder — basic', () => {
 
     const sellNode = script.root!.choices[0].target;
     assert.isNotNull(sellNode.hook);
-    assert.include(sellNode.hook!.funcName, 'giveLaserHookFunc');
+    assert.equal(sellNode.hook!.funcName, 'giveLaserWeaponHook');
     assert.equal(sellNode.reactions.length, 3);
     assert.equal(sellNode.reactions[0].code, HOOK_RESULT.SUCCESS);
     assert.equal(sellNode.reactions[1].code, HOOK_RESULT.NOT_ENOUGH_CREDITS);
@@ -107,7 +104,7 @@ describe('LuaEmitter — output', () => {
   it('emits hook functions before create()', () => {
     const script = new DialogBuilder({ name: 'test' })
       .greeting('Hello!')
-      .addChoice('Hire me', b => b.hire(50_000))
+      .addChoice('Hire me', b => b.hire(0))
       .build();
     const lua = LuaEmitter.emit(script);
 
@@ -130,18 +127,20 @@ describe('LuaEmitter — output', () => {
   it('emits entry:addReaction() calls', () => {
     const script = new DialogBuilder({ name: 'test' })
       .greeting('Hello!')
-      .addChoice('Hire me', b => b.hire(50_000))
+      .addChoice('Hire me', b => b.hire(0))
       .build();
     const lua = LuaEmitter.emit(script);
     assert.include(lua, ':addReaction(');
     assert.include(lua, ', 0,');   // SUCCESS
-    assert.include(lua, ', -1,');  // NOT_ENOUGH_CREDITS
+    assert.include(lua, ', -2,');  // Crew full/already in team
+    assert.include(lua, ', -3,');  // Faction mismatch
+    assert.notInclude(lua, ', -1,'); // Native free hiring has no credit failure
   });
 
   it('emits hook:setHook() call for hooked nodes', () => {
     const script = new DialogBuilder({ name: 'test' })
       .greeting('Hello!')
-      .addChoice('Hire me', b => b.hire(50_000))
+      .addChoice('Hire me', b => b.hire(0))
       .build();
     const lua = LuaEmitter.emit(script);
     assert.include(lua, ':setHook(');
@@ -199,7 +198,8 @@ describe('Hooks — built-in factory', () => {
 
     for (const { fn, check } of items) {
       const h = fn();
-      assert.include(h.body[0], check, `expected body to contain ${check}`);
+      assert.include(h.body.join('\n'), check, `expected body to contain ${check}`);
+      assert.deepEqual(h.parameterNames, ['cost']);
     }
   });
 
@@ -318,7 +318,7 @@ describe('Full round-trip — merchant script', () => {
   it('generates a compilable merchant Lua script', () => {
     const script = new DialogBuilder({ name: 'merchant' })
       .greeting('Greetings {name}, I\'m {partner} of {faction}.')
-      .addChoice('Hire me', b => b.hire(50_000))
+      .addChoice('Hire me', b => b.hire(0))
       .addChoice('Buy laser', b => b.sell('laser', 100_000))
       .addChoice('Buy helmet', b => b.sell('helmet', 50_000))
       .addChoice('Goodbye.')
@@ -334,8 +334,8 @@ describe('Full round-trip — merchant script', () => {
 
     // Hook functions
     assert.include(lua, 'function hireHookFunc');
-    assert.include(lua, 'function giveLaserHookFunc');
-    assert.include(lua, 'function giveHelmetHookFunc');
+    assert.include(lua, 'function giveLaserWeaponHook');
+    assert.include(lua, 'function giveHelmetHook');
 
     // Java classes
     assert.include(lua, 'org.schema.game.common.data.player.dialog.DialogSystem');

@@ -10,16 +10,17 @@
 
 import { luaStringLiteral, textExpr } from '../emitter/LuaText.js';
 import { createPositionHook } from './PositionHook.js';
+import { createBlockGrantHook } from './BlockGrantHook.js';
+import { createPricedHook, createMetaItemHook } from './NativeItemHook.js';
 
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
  *
  * When the game calls the hook, it passes `dialogObject` and any
  * bound parameters. The function must return an integer code:
- *   0   = success
- *  -1   = not enough credits
- *  -2   = inventory full / limit reached
- *  -3   = NPC refuses
+ * Result meanings are method-specific: for example, giveType -1 means inventory
+ * full, while priced equipment -1 means insufficient credits. Do not infer a
+ * universal result map from the numeric value alone.
  *
  * Custom codes (e.g. -10, -20) are also supported for custom logic.
  */
@@ -75,60 +76,51 @@ export const Hooks = {
 
   /** Spawn a crew member for a given price. */
   spawnCrew(price: number): HookDefinition {
-    return {
-      funcName: `spawnCrewHookFunc_${price}`,
-      body: [`return dialogObject:spawnCrew(${price});`],
-    };
+    return createPricedHook('spawnCrew', price);
   },
 
   /** Give the player a laser weapon at a given price. */
   giveLaser(price: number): HookDefinition {
-    return {
-      funcName: `giveLaserHookFunc_${price}`,
-      body: [`return dialogObject:giveLaserWeapon(${price});`],
-    };
+    return createPricedHook('giveLaserWeapon', price);
   },
 
   giveSniperRifle(price: number): HookDefinition {
-    return { funcName: `giveSniperHookFunc_${price}`, body: [`return dialogObject:giveSniperRifle(${price});`] };
+    return createPricedHook('giveSniperRifle', price);
   },
   giveRocketLauncher(price: number): HookDefinition {
-    return { funcName: `giveRocketHookFunc_${price}`, body: [`return dialogObject:giveRocketLauncher(${price});`] };
+    return createPricedHook('giveRocketLauncher', price);
   },
   giveHealingBeam(price: number): HookDefinition {
-    return { funcName: `giveHealingHookFunc_${price}`, body: [`return dialogObject:giveHealingBeam(${price});`] };
+    return createPricedHook('giveHealingBeam', price);
   },
   givePowerSupplyBeam(price: number): HookDefinition {
-    return { funcName: `givePowerHookFunc_${price}`, body: [`return dialogObject:givePowerSupplyBeam(${price});`] };
+    return createPricedHook('givePowerSupplyBeam', price);
   },
   giveMarkerBeam(price: number): HookDefinition {
-    return { funcName: `giveMarkerHookFunc_${price}`, body: [`return dialogObject:giveMarkerBeam(${price});`] };
+    return createPricedHook('giveMarkerBeam', price);
   },
   giveTransporterBeacon(price: number): HookDefinition {
-    return { funcName: `giveTransporterHookFunc_${price}`, body: [`return dialogObject:giveTransporterMarkerBeam(${price});`] };
+    return createPricedHook('giveTransporterMarkerBeam', price);
   },
   giveGrappleBeam(price: number): HookDefinition {
-    return { funcName: `giveGrappleHookFunc_${price}`, body: [`return dialogObject:giveGrappleBeam(${price});`] };
+    return createPricedHook('giveGrappleBeam', price);
   },
   giveTorchBeam(price: number): HookDefinition {
-    return { funcName: `giveTorchHookFunc_${price}`, body: [`return dialogObject:giveTorchBeam(${price});`] };
+    return createPricedHook('giveTorchBeam', price);
   },
   giveBuildProhibiter(price: number): HookDefinition {
-    return { funcName: `giveBuildProhibHookFunc_${price}`, body: [`return dialogObject:giveBuildProhibiter(${price});`] };
+    return createPricedHook('giveBuildProhibiter', price);
   },
   giveFlashLight(price: number): HookDefinition {
-    return { funcName: `giveFlashHookFunc_${price}`, body: [`return dialogObject:giveFlashLight(${price});`] };
+    return createPricedHook('giveFlashLight', price);
   },
   giveHelmet(price: number): HookDefinition {
-    return { funcName: `giveHelmetHookFunc_${price}`, body: [`return dialogObject:giveHelmet(${price});`] };
+    return createPricedHook('giveHelmet', price);
   },
 
   /** Give any block type by ID. */
   giveType(typeId: number, count: number): HookDefinition {
-    return {
-      funcName: `giveTypeHookFunc_${typeId}_${count}`,
-      body: [`return dialogObject:giveType(${typeId}, ${count});`],
-    };
+    return createBlockGrantHook(typeId, count);
   },
 
   /**
@@ -228,7 +220,7 @@ export const Hooks = {
   /**
    * Spawn a new crew NPC for a credit cost.
    * Returns 0 (success), -1 (not enough credits), -2 (crew full).
-   * (duplicate removed — kept original at line ~66 with funcName spawnCrewHookFunc_N)
+   * The reusable definition binds the cost independently on each attachment.
    */
 
   /**
@@ -239,14 +231,7 @@ export const Hooks = {
    * Returns 0 (success), -1 (not enough credits), -2 (inventory full).
    */
   giveMetaItem(metaType: string, subType: number, cost: number): HookDefinition {
-    const cls = 'org.schema.game.common.data.element.meta.MetaObjectManager$MetaObjectType';
-    return {
-      funcName: `giveMetaItemHook_${metaType}_${subType}`,
-      body: [
-        `local MetaType = luajava.bindClass("${cls}")`,
-        `return dialogObject:giveMetaItem(MetaType.${metaType}, ${subType}, ${cost});`,
-      ],
-    };
+    return createMetaItemHook(metaType, subType, cost);
   },
 
   /**

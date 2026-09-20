@@ -16,6 +16,12 @@ full import conversion reporting and real in-game acceptance remain
 incomplete. Per-file 100% line/branch gates apply to the corrected scope, not yet
 the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
 
+Inventory/crew corrections validate independently bound prices and quantities,
+use native meta-item enums and preserve terminal result branches on import.
+Native hiring and block gifts are free: nonzero prices on those operations are
+explicitly rejected pending qualified payment semantics. Their game effects are
+not certified by the stubbed native routing tests.
+
 Before new feature work begins, complete corrective acceptance, choose the
 appropriate release version, update the changelog/documentation/README, and push
 the versioned corrective release to `main` as `InitSysRev-Agent`. Do not push an
@@ -87,6 +93,7 @@ npm ci
 npx playwright install chromium
 npm run build
 npm run test:coverage:runtime
+npm run test:example          # Execute/regenerate the simple merchant; 100% source coverage
 npm run test:browser
 ```
 
@@ -112,7 +119,7 @@ import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
 const script = new DialogBuilder({ name: 'trading_npc' })
   .greeting('Welcome, {name}! I am {partner} of {faction}.')
-  .addChoice('Hire me (50 000 cr)', b => b.hire(50_000))
+  .addChoice('Hire me (free)', b => b.hire(0))
   .addChoice('Buy a laser (100 000 cr)', b => b.sell('laser', 100_000))
   .addChoice('Goodbye.', b => b.goBack())
   .build();

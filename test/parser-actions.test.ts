@@ -282,7 +282,7 @@ describe('Import action argument fidelity', () => {
       ['checkFlagHook_invalid', 'if dialogObject:isConverationPartnerInTeam() then return 0 end', /flag check/],
       ['checkCreditsHook_invalid', 'return 0', /credit check/],
       ['sayValueHook_unknown_test', 'return 0', /live value/],
-      ['giveMetaItemHook_invalid', 'return 0', /meta item/],
+      ['giveMetaItemHook_invalid', 'return 0', /native item call/],
       ['checkInvHook_invalid', 'if total >= 1 then return 0 end', /inventory check/],
       ['checkInvHook_invalid', 'if inv:getType(i) == 12 then return 0 end', /inventory check/],
       ['sqliteGetHook_invalid', 'local v = (_dbGet("SELECT score FROM players WHERE player=?", player))', /SQLite lookup/],
@@ -319,7 +319,9 @@ describe('Import action argument fidelity', () => {
       assert.equal(sale.type, 'npc_sell_item');
       assert.deepEqual(sale.fields, { ITEM: 'laser', PRICE: price });
       if (args === 'laserPrice') assert.equal(sale.inputs.PRICE_VAR.block.fields.NAME, 'laserPrice');
-      else assert.equal(sale.inputs, undefined);
+      else assert.equal(sale.inputs.PRICE_VAR, undefined);
+      assert.equal(sale.inputs.SOLD.block.fields.TEXT, 'Success');
+      assert.equal(sale.inputs.NO_CREDITS.block.fields.TEXT, 'Failure');
     }
     const grant = importAction('return dialogObject:giveType(item, count)', {
       formals: ', count, item', args: '3, itemId', globals: 'itemId = 12',

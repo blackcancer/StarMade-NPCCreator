@@ -65,6 +65,40 @@ Imported custom hooks retain their body, formal parameters, per-attachment
 arguments and supported success/failure paths. This is not a guarantee of
 lossless conversion of arbitrary Lua control flow or all native result codes.
 
+### Inventory and crew correction boundaries
+
+Free block grants use native results `0 = given`, `-1 = inventory full`. Their
+Blockly legacy credit socket remains visible to preserve saved work; a connected
+credit branch blocks export until the author moves/removes it. Legacy Lua with
+both `-1` and `-2` branches retains the old sockets for explicit migration.
+
+Equipment sales, meta-item grants and crew spawning bind prices independently
+from their shared hook definitions. Prices are integer credits in `0..2147483647`.
+Block IDs/quantities and meta-item subtypes have explicit short/int bounds;
+runtime checks reject invalid live arguments before calling the game. Meta-items
+use the actual native enum. Valid numeric ranges do not prove catalog membership.
+
+Hiring itself is free in the native profile. Nonzero API/Blockly hire prices,
+hire price-variable sockets and nonzero API block-grant prices are export-blocked
+pending qualified payment semantics; they are no longer ignored. Set zero only
+when a free action is intended, not as a workaround for a required payment.
+
+Imports preserve terminal item/crew result texts and durations. Unsupported
+result codes or hooked/menu continuations are rejected instead of silently
+flattened; keep the original Lua. General opaque conversion reporting is pending.
+Hooks on the native root are also rejected (`UNSUPPORTED_ROOT_HOOK`): importing
+them as an ordinary greeting would lose the initial action and its reactions.
+
+The native corpus checks real graph construction, result dispatch, Lua guards
+and Java enum lookup. Its inventory/crew/world effects are explicitly **STUBBED**;
+successful balances, deliveries, recruitment, crash recovery and idempotency still
+need game-state qualification. SQL and game effects are not one transaction.
+
+The merchant example compiles with free recruitment. The crew-recruiter workspace
+retains its existing reputation-display draft, which remains export-blocked by
+`HOOK_WITHOUT_REACTIONS`; it is not an accepted deployable example. This corrective
+checkpoint does not certify all bundled examples or the legacy persistence paths.
+
 ### Graph validation before native export
 
 Both emitters reject duplicate node IDs, invalid Lua node identifiers, compiler
@@ -190,7 +224,7 @@ import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
 const script = new DialogBuilder({ name: 'my_npc' })
   .greeting('Hello {name}!')
-  .addChoice('Hire me', b => b.hire(50_000))
+  .addChoice('Hire me', b => b.hire(0))
   .addChoice('Goodbye.', b => b.goBack())
   .build();
 
@@ -247,7 +281,7 @@ import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
 const script = new DialogBuilder({ name: 'simple_merchant' })
   .greeting("Greetings {name}! I am {partner} of {faction}.")
-  .addChoice("Hire me (50 000 cr)", b => b.hire(50_000))
+  .addChoice("Hire me (free)", b => b.hire(0))
   .addChoice("Buy a laser (100 000 cr)", b => b.sell('laser', 100_000))
   .addChoice("Goodbye.", b => b.goBack("Safe travels!"))
   .build();
@@ -291,19 +325,18 @@ Generates `entry:setEntryMarking("weapon_shop")` in Lua.
 
 ## Reactions and branching
 
-Most `NodeBuilder` action methods wire reactions automatically. For example, `.hire()` creates four reaction nodes internally:
+Most `NodeBuilder` action methods wire reactions automatically. Free `.hire()` creates three reaction nodes internally:
 
 ```
 hired (0)           → "I'm honoured to work with you!"
-not enough credits (unrelated for hire, -2 = crew full)
-crew full (-2)      → "Sorry, your inventory is full!"
+crew full (-2)      → "Crew full or already in team."
 refused (-3)        → "I'm not doing that."
 ```
 
 To customise the reaction texts, pass them as parameters:
 
 ```ts
-b.hire(50_000, "Welcome to the team, Commander!")
+b.hire(0, "Welcome to the team, Commander!")
 ```
 
 For full control, use `.customHook()` with explicit `DialogNode` targets:
@@ -317,7 +350,7 @@ const refused  = new DialogNode('entryRef',   'I will not serve a rival faction.
 
 b.customHook(
   {
-    funcName: 'hireHookFunc_50000',
+    funcName: 'hireHookFunc',
     body: ['return dialogObject:hireConverationPartner();'],
   },
   {
@@ -524,7 +557,7 @@ writeFileSync('my_npc.lua', lua, 'utf8');
 -- (preamble / HSQLDB init if db was provided)
 
 -- Hook functions
-function hireHookFunc_50000(dialogObject)
+function hireHookFunc(dialogObject)
   return dialogObject:hireConverationPartner();
 end
 
@@ -534,7 +567,7 @@ function create(dialogObject, bindings)
   local factory = dSys:getFactory(bindings)
 
   -- Hook instances
-  local hook_hireHookFunc_50000 = luajava.newInstance("...DialogTextEntryHookLua", "hireHookFunc_50000", {})
+  local hook_hireHookFunc = luajava.newInstance("...DialogTextEntryHookLua", "hireHookFunc", {})
 
   -- Dialog nodes
   local entry        = luajava.newInstance("...TextEntry", dialogObject:format("Hello!"), 2000)
@@ -545,10 +578,10 @@ function create(dialogObject, bindings)
   factory:setRootEntry(entry)
 
   -- Attach hooks
-  entry:setHook(hook_hireHookFunc_50000)
+  entry:setHook(hook_hireHookFunc)
 
   -- Hook reactions
-  entry:addReaction(hook_hireHookFunc_50000, 0, entryHired)
+  entry:addReaction(hook_hireHookFunc, 0, entryHired)
 
   -- Player choices
   entry:add(entryHired, dialogObject:format("Hire me"))
@@ -579,7 +612,7 @@ const successNode = new DialogNode('entrySuccess', 'Welcome aboard!');
 const failNode    = new DialogNode('entryFail',    'Could not hire you.');
 
 const hireHook = script.registerHook({
-  funcName: 'hireHookFunc_50000',
+  funcName: 'hireHookFunc',
   body: ['return dialogObject:hireConverationPartner();'],
 });
 
@@ -588,7 +621,7 @@ hireNode.addReaction(0,  successNode);
 hireNode.addReaction(-2, failNode);
 hireNode.addReaction(-3, failNode);
 
-root.addChoice('Hire me (50 000 cr)', hireNode);
+root.addChoice('Hire me (free)', hireNode);
 root.addChoice('Goodbye.',             new DialogNode('entryBye', 'Safe travels!'));
 
 script.root = root;
@@ -715,7 +748,7 @@ import { writeFileSync, mkdirSync } from 'fs';
 function buildScript(): string {
   const script = new DialogBuilder({ name: 'trading_npc' })
     .greeting('Hello {name}!')
-    .addChoice('Hire me', b => b.hire(50_000))
+    .addChoice('Hire me', b => b.hire(0))
     .addChoice('Goodbye.', b => b.goBack())
     .build();
 

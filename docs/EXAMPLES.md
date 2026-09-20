@@ -31,7 +31,7 @@ import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
 const script = new DialogBuilder({ name: 'minimal_npc' })
   .greeting("Hello {name}! I am {partner} of {faction}.")
-  .addChoice("Hire me (50 000 cr)", b => b.hire(50_000))
+  .addChoice("Hire me (free)", b => b.hire(0))
   .addChoice("Goodbye.",            b => b.goBack("Safe travels!"))
   .done();
 
@@ -42,7 +42,7 @@ process.stdout.write(LuaEmitter.emit(script));
 
 ```
 entry → "Hello …"
-  [Hire me] → hireHookFunc_50000
+  [Hire me] → hireHookFunc
                 0  → "I'm honoured!"
                 -2 → "Crew full."
                 -3 → "I won't."
@@ -92,7 +92,7 @@ import { DialogBuilder, LuaEmitter, DialogNode, HOOK_RESULT } from 'starmade-npc
 const script = new DialogBuilder({ name: 'crew_recruiter' })
   .greeting("Greetings {name}! I'm {partner}, crew recruitment officer.")
   .addChoice("Hire you (50 000 cr)", b => {
-    b.hire(50_000, "Welcome aboard, Commander!")
+    b.hire(0, "Welcome aboard, Commander!")
   })
   .addChoice("Dismiss you", b => {
     // Confirm dialog before dismissal
@@ -505,7 +505,7 @@ const script = new DialogBuilder({
 
   // ── Hire ─────────────────────────────────────────────────────────────────
   .addChoice("Hire you (50 000 cr)", b => {
-    b.hire(50_000, "Welcome aboard, Commander! You now have guild crew.")
+    b.hire(0, "Welcome aboard, Commander! You now have guild crew.")
   })
 
   // ── Sell items ───────────────────────────────────────────────────────────

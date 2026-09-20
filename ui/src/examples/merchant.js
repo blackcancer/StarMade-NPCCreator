@@ -31,8 +31,15 @@ export const merchant = {
                   "block": {
                     "type": "npc_hire",
                     "fields": {
-                      "PRICE": 50000,
-                      "SUCCESS": "I'm honoured to work with you, commander!"
+                      "PRICE": 0
+                    },
+                    "inputs": {
+                      "HIRED": {
+                        "block": {
+                          "type": "npc_say",
+                          "fields": { "TEXT": "I'm honoured to work with you, commander!", "MS": 2000 }
+                        }
+                      }
                     }
                   }
                 }

@@ -6,6 +6,18 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Correct free block-grant result routing (`0` given, `-1` inventory full), preserve
+  authored failure branches and reject obsolete connected credit handling.
+- Share independently bound block, equipment-sale, meta-item and crew-spawn hooks;
+  enforce short/int numeric bounds and validate live arguments before effects.
+- Resolve real Java meta-item enums instead of passing strings; retain independent
+  subtype/cost arguments without value-derived hook-name collisions.
+- Stop ignoring hire/block-grant prices: unqualified paid variants fail explicitly;
+  free hiring uses only native `0/-2/-3` outcomes and accurate crew-full text.
+- Preserve terminal item/crew result texts and zero durations on import; reject
+  unsupported result paths instead of flattening them. Align bundled hire examples.
+- Reject imports with a hooked native root instead of discarding its initial effect.
+
 - Stage Blockly imports/examples before replacement, require confirmation, preserve
   failed/cancelled edits and undo history, and reject obsolete asynchronous reads.
 - Retain an exportable emergency snapshot if rollback also fails; block Lua export

@@ -9,6 +9,8 @@
  * @version 1.0.0
  */
 import { textExpr } from '../helpers.js';
+import { blockGrantField, createBlockGrantHook } from '../../../../src/core/BlockGrantHook.ts';
+import { ITEM_METHODS, createPricedHook, createMetaItemHook, itemNumberField } from '../../../../src/core/NativeItemHook.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -38,17 +40,14 @@ export function genItemAction(block, ctx) {
   switch (block.type) {
     case 'npc_sell_item': {
       const item    = block.getFieldValue('ITEM');
-      const price   = getOptionalVarName(block, 'PRICE_VAR') || block.getFieldValue('PRICE');
-      const methods = { laser:'giveLaserWeapon', sniper:'giveSniperRifle', rocket:'giveRocketLauncher',
-        helmet:'giveHelmet', healing:'giveHealingBeam', power:'givePowerSupplyBeam', marker:'giveMarkerBeam',
-        transporter:'giveTransporterMarkerBeam', grapple:'giveGrappleBeam', torch:'giveTorchBeam',
-        prohibiter:'giveBuildProhibiter', flashlight:'giveFlashLight' };
-      const hookFn = 'give_' + item + '_' + sanitizeIdentPart(price) + '_Hook';
-      if (!Object.hasOwn(methods, item)) throw new Error('Unknown sellable item: ' + item);
-      registerHook(hookFn, ['return dialogObject:' + methods[item] + '(' + price + ');']);
+      if (!Object.hasOwn(ITEM_METHODS, item)) throw new Error('Unknown sellable item: ' + item);
+      const variable = getOptionalVarName(block, 'PRICE_VAR');
+      const definition = createPricedHook(ITEM_METHODS[item], variable ? 0 : itemNumberField(block.getFieldValue('PRICE'), 'COST'), variable);
+      registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('Please wait...');
       const node   = getNode(waitVn);
-      node.hook    = hookFn;
+      node.hook    = definition.funcName;
+      node.hookArguments = definition.params;
       node.reactions = [
         { code:  0, target: processActions(block, 'SOLD',       waitVn) || makeNode('Thank you!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },
@@ -57,29 +56,34 @@ export function genItemAction(block, ctx) {
       return waitVn;
     }
     case 'npc_give_type': {
-      const typeId  = block.getFieldValue('TYPE_ID');
-      const count   = getOptionalVarName(block, 'COUNT_VAR') || block.getFieldValue('COUNT');
-      const hookFn  = 'giveTypeHook_' + sanitizeIdentPart(typeId) + '_' + sanitizeIdentPart(count);
-      registerHook(hookFn, ['return dialogObject:giveType(' + typeId + ', ' + count + ');']);
+      if (block.getInputTargetBlock('NO_CREDITS')) {
+        throw new Error('LEGACY_GIVE_TYPE_CREDITS_BRANCH: Native free grants have no credit result; move the intended failure action to Inventory full.');
+      }
+      const typeId = blockGrantField(block.getFieldValue('TYPE_ID'), 'TYPE');
+      const variable = getOptionalVarName(block, 'COUNT_VAR');
+      const count = variable ? 1 : blockGrantField(block.getFieldValue('COUNT'), 'COUNT');
+      const definition = createBlockGrantHook(typeId, count, variable);
+      registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('Please wait...');
       const node   = getNode(waitVn);
-      node.hook    = hookFn;
+      node.hook    = definition.funcName;
+      node.hookArguments = definition.params;
       node.reactions = [
         { code:  0, target: processActions(block, 'GIVEN',      waitVn) || makeNode('Here you go!') },
-        { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },
-        { code: -2, target: processActions(block, 'INV_FULL',   waitVn) || makeNode('Your inventory is full!') },
+        { code: -1, target: processActions(block, 'INV_FULL',   waitVn) || makeNode('Your inventory is full!') },
       ];
       return waitVn;
     }
     case 'npc_give_meta_item': {
       const metaType = block.getFieldValue('META_TYPE');
-      const subType  = block.getFieldValue('SUB_TYPE');
-      const cost     = block.getFieldValue('COST');
-      const hookFn   = `giveMetaItemHook_${sanitizeIdentPart(metaType)}_${sanitizeIdentPart(subType)}_${sanitizeIdentPart(cost)}`;
-      registerHook(hookFn, [`return dialogObject:giveMetaItem(${luaStringLiteral(metaType)}, ${subType}, ${cost});`]);
+      const subType  = itemNumberField(block.getFieldValue('SUB_TYPE'), 'SUBTYPE');
+      const cost     = itemNumberField(block.getFieldValue('COST'), 'COST');
+      const definition = createMetaItemHook(metaType, subType, cost);
+      registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
       const waitVn = makeNode('Please wait...');
       const node = getNode(waitVn);
-      node.hook = hookFn;
+      node.hook = definition.funcName;
+      node.hookArguments = definition.params;
       node.reactions = [
         { code: 0,  target: processActions(block, 'GIVEN',      waitVn) || makeNode('Here you go!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },

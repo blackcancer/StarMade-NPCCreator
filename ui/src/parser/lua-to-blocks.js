@@ -3,6 +3,8 @@ import { enrichSerializedBlock, reactionText, attachVarRefInput, resolveLuaNumer
 import { decodeLuaStringContent } from '../../../src/emitter/LuaText.ts';
 import { validateLuaIdentifier } from '../../../src/core/HookContract.ts';
 import { resultGuardBody, RESULT_GUARD_PREFIX } from '../../../src/emitter/HookResultGuard.ts';
+import { blockGrantField } from '../../../src/core/BlockGrantHook.ts';
+import { createMetaItemHook, itemNumberField } from '../../../src/core/NativeItemHook.ts';
 import { decodeStringExpression, extractDialogText, readCallArguments } from './lua-text.js';
 
 
@@ -309,6 +311,7 @@ function parseLuaToBlocklyState(lua) {
   }
 
   // ── Step 5: Build Blockly state ───────────────────────────────────────────
+  if (hookOf[rootVar]) throw new Error('UNSUPPORTED_ROOT_HOOK: A greeting cannot preserve this root action; keep the original Lua.');
   const rootNode = nodes[rootVar];
   const greetingBlock = {
     type: 'npc_greeting', x: 30, y: 40 + (globalVars.length * 88) + (globalVars.length ? 40 : 0),
@@ -691,6 +694,25 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   for (let i = 0; i < argDefs.length; i++) {
     namedArgs[argDefs[i]] = boundParams[i];
   }
+  const boundToken = token => Object.hasOwn(namedArgs, token) ? namedArgs[token] : token;
+  const nativeArguments = (method, arity) => {
+    const call = new RegExp('dialogObject:' + method + '\\s*\\(').exec(body);
+    if (!call) throw new Error('Unsupported imported native item call: ' + method);
+    const args = readCallArguments(body.slice(call.index + call[0].length - 1));
+    if (args.length !== arity) throw new Error('Unsupported imported native item arity: ' + method);
+    return args.map(boundToken);
+  };
+  const numericToken = token => Object.hasOwn(constVals, token) ? constVals[token] : /^-?\d+$/.test(token) ? Number(token) : NaN;
+  const resultInputs = (block, mapping) => {
+    for (const reaction of reactions) {
+      if (!Object.hasOwn(mapping, reaction.code)) throw new Error('Unsupported imported item/crew result');
+      if (hookOf[reaction.targetVar] || choiceMap[reaction.targetVar]?.length) {
+        throw new Error('Unsupported imported item/crew continuation; source must be preserved.');
+      }
+      attachStatementInput(block, mapping[reaction.code], textNodeAsSay(reaction.targetVar, nodes));
+    }
+    return enrichSerializedBlock(block, reactionMeta);
+  };
   const firstCallArg = (body.match(/\(\s*([A-Za-z_]\w*|-?\d+(?:\.\d+)?)\s*\)/) || [])[1] || '';
   let price = resolveLuaNumeric(firstCallArg, body, constVals);
   // Hire hook body has no price argument; generated function name carries it.
@@ -784,19 +806,21 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   // ── Crew ──────────────────────────────────────────────────────────────────
   // Test unhire before hire — unhireConverationPartner contains "hire" as substring
   if (/unhireConverationPartner/.test(body) || funcName.includes('unhireHook'))
-    return enrichSerializedBlock({ type: 'npc_unhire', fields: { SUCCESS: reactionText(reactionMeta, 0, 'Yes, commander!') } }, reactionMeta);
+    return resultInputs({ type: 'npc_unhire', fields: { SUCCESS: reactionText(reactionMeta, 0, 'Yes, commander!') } }, { 0: 'SUCCESS', '-1': 'FAIL' });
   if (/hireConverationPartner/.test(body) || funcName.includes('hireHook'))
     return attachVarRefInput(
-      enrichSerializedBlock({ type: 'npc_hire', fields: { PRICE: price, SUCCESS: reactionText(reactionMeta, 0, "I'm honoured to work with you, commander!") } }, reactionMeta),
+      resultInputs({ type: 'npc_hire', fields: { PRICE: price, SUCCESS: reactionText(reactionMeta, 0, "I'm honoured to work with you, commander!") } }, { 0: 'HIRED', '-2': 'CREW_FULL', '-3': 'REFUSED' }),
       'PRICE_VAR',
       priceVarName
     );
-  if (/spawnCrew/.test(body))
+  if (/spawnCrew/.test(body)) {
+    const [token] = nativeArguments('spawnCrew', 1);
     return attachVarRefInput(
-      enrichSerializedBlock({ type: 'npc_spawn_crew', fields: { PRICE: price } }, reactionMeta),
+      resultInputs({ type: 'npc_spawn_crew', fields: { PRICE: itemNumberField(numericToken(token), 'COST') } }, { 0: 'SUCCESS', '-1': 'NO_CREDITS', '-2': 'CREW_FULL' }),
       'PRICE_VAR',
-      priceVarName
+      Object.hasOwn(constVals, token) ? token : ''
     );
+  }
 
   // A paid item action must not be reduced to the giveType call inside it.
   const takeItemM = body.match(/giveType\((-?\d+),\s*(-?\d+)\)/);
@@ -825,12 +849,11 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   ];
   for (const [fn, item] of itemMap) {
     if (body.includes(fn) || funcName.toLowerCase().includes(item)) {
-      // Price from bound params or body
-      const p = boundParams.length ? (parseInt(boundParams[0]) || resolveLuaNumeric(boundParams[0], body, constVals)) : price;
+      const [token] = nativeArguments(fn, 1);
       return attachVarRefInput(
-        enrichSerializedBlock({ type: 'npc_sell_item', fields: { ITEM: item, PRICE: p } }, reactionMeta),
+        resultInputs({ type: 'npc_sell_item', fields: { ITEM: item, PRICE: itemNumberField(numericToken(token), 'COST') } }, { 0: 'SOLD', '-1': 'NO_CREDITS', '-2': 'INV_FULL' }),
         'PRICE_VAR',
-        priceVarName || ((boundParams[0] && constVals && Object.prototype.hasOwnProperty.call(constVals, boundParams[0])) ? boundParams[0] : '')
+        Object.hasOwn(constVals, token) ? token : ''
       );
     }
   }
@@ -841,13 +864,30 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     if (!call) throw new Error('Unsupported imported item grant');
     const args = readCallArguments(body.slice(call.index + call[0].length - 1));
     if (args.length !== 2) throw new Error('Unsupported imported item grant arity');
-    const values = args.map(arg => {
-      const token = Object.hasOwn(namedArgs, arg) ? namedArgs[arg] : arg;
+    const tokens = args.map(arg => Object.hasOwn(namedArgs, arg) ? namedArgs[arg] : arg);
+    const values = tokens.map(token => {
       const value = Object.hasOwn(constVals, token) ? constVals[token] : /^-?\d+$/.test(token) ? Number(token) : NaN;
       if (!Number.isSafeInteger(value)) throw new Error('Unsupported imported item grant number');
       return value;
     });
-    return enrichSerializedBlock({ type: 'npc_give_type', fields: { TYPE_ID: values[0], COUNT: values[1], FREE: 'TRUE' } }, reactionMeta);
+    blockGrantField(values[0], 'TYPE');
+    blockGrantField(values[1], 'COUNT');
+    const block = { type: 'npc_give_type', fields: { TYPE_ID: values[0], COUNT: values[1], FREE: 'TRUE' } };
+    const legacy = reactions.some(r => Number(r.code) === -2);
+    for (const reaction of reactions) {
+      const code = Number(reaction.code);
+      let input;
+      if (code === 0) input = 'GIVEN';
+      else if (code === -1) input = legacy ? 'NO_CREDITS' : 'INV_FULL';
+      else if (code === -2) input = 'INV_FULL';
+      else throw new Error('Unsupported imported block grant result');
+      if (hookOf[reaction.targetVar] || choiceMap[reaction.targetVar]?.length) {
+        throw new Error('Unsupported imported block grant continuation; source must be preserved.');
+      }
+      attachStatementInput(block, input, textNodeAsSay(reaction.targetVar, nodes));
+    }
+    attachVarRefInput(block, 'COUNT_VAR', Object.hasOwn(constVals, tokens[1]) ? tokens[1] : '');
+    return enrichSerializedBlock(block, reactionMeta);
   }
 
   // ── World actions ─────────────────────────────────────────────────────────
@@ -1234,16 +1274,17 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 
   // ── Give meta item ────────────────────────────────────────────────────────────
   if (/giveMetaItem/.test(body) || /^giveMetaItemHook_/.test(funcName)) {
-    const metaM = body.match(/giveMetaItem\(([^,]+),\s*(-?\d+),\s*(-?\d+(?:\.\d+)?)\)/);
-    if (!metaM) throw new Error('Unsupported imported meta item');
-    const meta  = metaM[1].replace(/"/g,'').trim();
-    const sub   = Number(metaM[2]);
-    const cost  = Number(metaM[3]);
+    const [metaToken, subToken, costToken] = nativeArguments('giveMetaItem', 3);
+    let meta;
+    const member = /^MetaType\.([A-Z_]+)$/.exec(metaToken);
+    const lookup = /^MetaType\[([A-Za-z_]\w*)\]$/.exec(metaToken);
+    if (member) meta = member[1];
+    else meta = decodeStringExpression(lookup ? boundToken(lookup[1]) : metaToken);
+    const sub = itemNumberField(numericToken(subToken), 'SUBTYPE');
+    const cost = itemNumberField(numericToken(costToken), 'COST');
+    createMetaItemHook(meta, sub, cost);
     const block = { type: 'npc_give_meta_item', fields: { META_TYPE: meta, SUB_TYPE: sub, COST: cost } };
-    attachStatementInput(block, 'GIVEN',      textNodeAsSay(reactions.find(r=>Number(r.code)===0)?.targetVar,  nodes, "Here you go!"));
-    attachStatementInput(block, 'NO_CREDITS', textNodeAsSay(reactions.find(r=>Number(r.code)===-1)?.targetVar, nodes, "You don't have enough money!"));
-    attachStatementInput(block, 'INV_FULL',   textNodeAsSay(reactions.find(r=>Number(r.code)===-2)?.targetVar, nodes, 'Your inventory is full!'));
-    return enrichSerializedBlock(block, reactionMeta);
+    return resultInputs(block, { 0: 'GIVEN', '-1': 'NO_CREDITS', '-2': 'INV_FULL' });
   }
 
   // ── Send message ──────────────────────────────────────────────────────────────

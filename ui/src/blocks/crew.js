@@ -7,8 +7,8 @@ export function registerCrewBlocks(Blockly) {
 Blockly.Blocks['npc_hire'] = {
   init() {
     this.appendDummyInput()
-      .appendField('🤝 Hire Crew — price')
-      .appendField(new Blockly.FieldNumber(50000, 0), 'PRICE')
+      .appendField('🤝 Hire Crew — legacy price')
+      .appendField(new Blockly.FieldNumber(0, 0, 2147483647, 1), 'PRICE')
       .appendField('credits');
     this.appendValueInput('PRICE_VAR').setCheck(null).appendField('or var');
     this.appendStatementInput('HIRED')    .setCheck(null).appendField('✅ Hired →');
@@ -16,7 +16,7 @@ Blockly.Blocks['npc_hire'] = {
     this.appendStatementInput('REFUSED')  .setCheck(null).appendField('❌ Different faction →');
     this.setPreviousStatement(true, null);
     this.setColour('#1b5e20');
-    this.setTooltip('HIRE CREW\nDeduct PRICE credits and hire the NPC as crew.\nReactions: 0 = hired, -1 = not enough credits, -2 = crew slot full, -3 = faction mismatch.');
+    this.setTooltip('HIRE CREW\nNative hiring is free: 0 = hired, -2 = full/already in team, -3 = faction mismatch.\nA nonzero legacy price or price variable blocks export until paid recruitment is qualified.');
   }
 };
 
@@ -36,7 +36,7 @@ Blockly.Blocks['npc_spawn_crew'] = {
   init() {
     this.appendDummyInput()
       .appendField('👤 Spawn Crew — price')
-      .appendField(new Blockly.FieldNumber(50000, 0), 'PRICE')
+      .appendField(new Blockly.FieldNumber(50000, 0, 2147483647, 1), 'PRICE')
       .appendField('credits');
     this.appendValueInput('PRICE_VAR').setCheck(null).appendField('or var');
     this.appendStatementInput('SUCCESS')   .setCheck(null).appendField('✅ Spawned →');

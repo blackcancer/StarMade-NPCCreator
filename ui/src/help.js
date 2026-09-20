@@ -79,7 +79,7 @@ const HELP_HTML_EN = String.raw`
             </div>
             <div>
               <span style="--c:#1b5e20">👥 Crew</span>
-              <p>Hire (with price), Unhire, Spawn Crew — all with full reaction branches.</p>
+              <p>Free Hire, Unhire, and priced Spawn Crew. Nonzero legacy hire prices block export until paid recruitment is qualified.</p>
             </div>
             <div>
               <span style="--c:#d84315">🛒 Items</span>
@@ -393,9 +393,10 @@ const HELP_BY_LOCALE = { en: HELP_HTML_EN, fr: HELP_HTML_FR, de: HELP_HTML_DE, e
 /**
  * Inject the structured Help tab HTML into the shell container.
  *
+ * @param {string} [locale] Explicit locale for deterministic rendering; defaults to the active locale.
  * @returns {void}
  */
-export function initHelpPanel() {
+export function initHelpPanel(locale = getLocale()) {
   const el = document.getElementById('helpOutput');
-  if (el) el.innerHTML = HELP_BY_LOCALE[getLocale()] || HELP_HTML_EN;
+  if (el) el.innerHTML = HELP_BY_LOCALE[locale] || HELP_HTML_EN;
 }

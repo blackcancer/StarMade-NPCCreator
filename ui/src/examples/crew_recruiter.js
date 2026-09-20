@@ -22,14 +22,14 @@ export const crewRecruiter = {
             "block": {
               "type": "npc_choice",
               "fields": {
-                "LABEL": "I'd like to hire you (50 000 cr)."
+                "LABEL": "I'd like to hire you (free)."
               },
               "inputs": {
                 "ACTIONS": {
                   "block": {
                     "type": "npc_hire",
                     "fields": {
-                      "PRICE": 50000
+                      "PRICE": 0
                     },
                     "inputs": {
                       "HIRED": {

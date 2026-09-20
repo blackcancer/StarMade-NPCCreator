@@ -37,10 +37,13 @@ describe('API builder and emitter boundaries', () => {
     for (const [item, method] of cases) {
       const script = new DialogBuilder({ name: item }).greeting('Root').addChoice(item, child => child.sell(item, 73)).build();
       const action = script.root!.choices[0].target;
-      expect(action.hook!.body).to.deep.equal([`return dialogObject:${method}(73);`]);
+      expect(action.hook!.body).to.include(`return dialogObject:${method}(cost);`);
+      expect(action.hook!.params).to.deep.equal(['73']);
+      expect(action.hook!.parameterNames).to.deep.equal(['cost']);
       expect(action.reactions.map(reaction => reaction.code)).to.deep.equal([0, -1, -2]);
       expect(new Set(action.reactions.map(reaction => reaction.target)).size).to.equal(3);
-      expect(LuaEmitter.emit(script)).to.include(`dialogObject:${method}(73)`);
+      expect(LuaEmitter.emit(script)).to.include(`dialogObject:${method}(cost)`);
+      expect(LuaEmitter.emit(script)).to.include('{73}');
     }
   });
 

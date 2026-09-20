@@ -18,6 +18,7 @@ import { luaStringLiteral, textExpr } from '../../src/emitter/LuaText.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
 import { buildConditionExpression } from '../../ui/src/generator/conditions.js';
 import { Hooks } from '../../src/core/Hook.js';
+import { ITEM_METHODS, META_TYPES } from '../../src/core/NativeItemHook.js';
 import type { PositionMethod } from '../../src/core/PositionHook.js';
 import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
 
@@ -190,26 +191,78 @@ function resultGuardScript(adapter: string): string {
   return emitLua('native-result-policy');
 }
 
-/** Real factory edges and hook dispatch; only the world effect is STUBBED. */
+/** Real factory edges and hook dispatch; game effects are STUBBED. */
 function worldRoutingScript(adapter: string, method: string): string {
-  const capture = ['-- STUBBED world effect, independent native result routing',
+  const capture = ['-- STUBBED game effect, independent native result routing',
     `dialogObject = { ${method} = function() probe_calls = probe_calls + 1; return probe_result end }`];
   if (adapter === 'typescript') {
     const args = { activateBlock: [1, 2, 3, true], activateBlockSwitch: [1, 2, 3], moveTo: [1, 2, 3],
-      giveGravity: [true], destroyShip: ['ENTITY_SHIP_fixture'], callTutorial: ['intro'] };
-    const script = new DialogBuilder({ name: 'world-routing' }).greeting('Root').addChoice('World action', node => node[method](...args[method])).build();
+      giveGravity: [true], destroyShip: ['ENTITY_SHIP_fixture'], callTutorial: ['intro'], giveType: [424, 5],
+      hireConverationPartner: [0], unhireConverationPartner: [], spawnCrew: [42], giveMetaItem: ['HELMET', -1, 42] };
+    const item = Object.entries(ITEM_METHODS).find(([, native]) => native === method);
+    const aliases = { hireConverationPartner: 'hire', unhireConverationPartner: 'unhire' };
+    const script = new DialogBuilder({ name: 'effect-routing' }).greeting('Root').addChoice('Action', node => {
+      if (item) node.sell(item[0] as 'laser', 42);
+      else node[aliases[method] ?? method](...args[method]);
+    }).build();
     script.root = script.root!.choices[0].target;
     script.root.hook!.body = [...capture, ...script.root.hook!.body];
     return LuaEmitter.emit(script);
   }
   resetState();
   const types = { activateBlock: 'npc_activate_block', activateBlockSwitch: 'npc_activate_block', moveTo: 'npc_move_to',
-    giveGravity: 'npc_give_gravity', destroyShip: 'npc_destroy_ship', callTutorial: 'npc_call_tutorial' };
-  const fields = { X: 1, Y: 2, Z: 3, STATE: method === 'activateBlockSwitch' ? 'toggle' : 'true', UID: 'ENTITY_SHIP_fixture', NAME: 'intro' };
-  _state.rootVar = processActionBlock({ type: types[method], getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
+    giveGravity: 'npc_give_gravity', destroyShip: 'npc_destroy_ship', callTutorial: 'npc_call_tutorial', giveType: 'npc_give_type',
+    hireConverationPartner: 'npc_hire', unhireConverationPartner: 'npc_unhire', spawnCrew: 'npc_spawn_crew', giveMetaItem: 'npc_give_meta_item' };
+  const item = Object.entries(ITEM_METHODS).find(([, native]) => native === method);
+  const fields = { X: 1, Y: 2, Z: 3, STATE: method === 'activateBlockSwitch' ? 'toggle' : 'true', UID: 'ENTITY_SHIP_fixture', NAME: 'intro',
+    TYPE_ID: 424, COUNT: 5, PRICE: method === 'hireConverationPartner' ? 0 : 42, META_TYPE: 'HELMET', SUB_TYPE: -1, COST: 42, ITEM: item?.[0] };
+  _state.rootVar = processActionBlock({ type: item ? 'npc_sell_item' : types[method], getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
   const definition = _state.hooks.get(getNode(_state.rootVar).hook);
   definition.body = [...capture, ...definition.body];
   return emitLua('world-routing');
+}
+
+/** Real LuaJ execution and Java enum lookup; inventory/crew mutations remain STUBBED. */
+function inventoryParameterScript(adapter: string, mutate = false): string {
+  const rows: Array<[string, any, string[], string[][]]> = [];
+  const badCost = ['nil', 'false', '"1"', '-1', '2147483648', '1.5', '0/0', 'math.huge'];
+  const add = (method: string, api: any, type: string, fields: Record<string, unknown>, expected: string[], invalid: string[][]) => {
+    resetState();
+    const action = getNode(processActionBlock({ type, getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root'));
+    const definition = adapter === 'typescript' ? api : { ..._state.hooks.get(action.hook), params: action.hookArguments };
+    rows.push([method, definition, expected, invalid]);
+  };
+  add('giveType', Hooks.giveType(32767, 2147483647), 'npc_give_type', { TYPE_ID: 32767, COUNT: 2147483647 }, ['32767', '2147483647'], [
+    ...['nil', 'false', '"1"', '0', '-1', '32768', '1.5', '0/0', 'math.huge'].map(value => [value, '1']),
+    ...['0', ...badCost].map(value => ['1', value]),
+  ]);
+  const factories = { laser: Hooks.giveLaser, sniper: Hooks.giveSniperRifle, rocket: Hooks.giveRocketLauncher,
+    helmet: Hooks.giveHelmet, healing: Hooks.giveHealingBeam, power: Hooks.givePowerSupplyBeam, marker: Hooks.giveMarkerBeam,
+    transporter: Hooks.giveTransporterBeacon, grapple: Hooks.giveGrappleBeam, torch: Hooks.giveTorchBeam,
+    prohibiter: Hooks.giveBuildProhibiter, flashlight: Hooks.giveFlashLight };
+  for (const [item, method] of Object.entries(ITEM_METHODS)) add(method, factories[item](2147483647), 'npc_sell_item',
+    { ITEM: item, PRICE: 2147483647 }, ['2147483647'], badCost.map(value => [value]));
+  add('spawnCrew', Hooks.spawnCrew(2147483647), 'npc_spawn_crew', { PRICE: 2147483647 }, ['2147483647'], badCost.map(value => [value]));
+  for (const meta of META_TYPES) add('giveMetaItem', Hooks.giveMetaItem(meta, -32768, 0), 'npc_give_meta_item',
+    { META_TYPE: meta, SUB_TYPE: -32768, COST: 0 }, [luaStringLiteral(meta), '-32768', '0'], [
+      ...['nil', 'false', '"entity"', '"WEAPON); injected()"'].map(value => [value, '0', '0']),
+      ...['nil', 'false', '"0"', '-32769', '32768', '1.5', '0/0', 'math.huge'].map(value => [luaStringLiteral(meta), value, '0']),
+      ...badCost.map(value => [luaStringLiteral(meta), '0', value]),
+    ]);
+  const lines = ['local cases = {}'];
+  for (const [method, definition, expected, invalid] of rows) {
+    const body = definition.body.join('\n');
+    const guarded = mutate ? body.replace(/if type\([^\n]+ then/g, 'if false then') : body;
+    lines.push('do', 'local calls = 0', 'local args', `local receiver = { ${method} = function(self, ...) calls = calls + 1; args = {...}; return 0 end }`,
+      `local function effect(dialogObject, ${definition.parameterNames.join(', ')})`, guarded, 'end',
+      `assert(effect(receiver, ${definition.params.join(', ')}) == 0, "grant result mismatch")`, 'assert(calls == 1, "grant effect count mismatch")');
+    for (const [index, value] of expected.entries()) lines.push(`assert(${method === 'giveMetaItem' && index === 0 ? 'args[1]:name()' : 'args[' + (index + 1) + ']'} == ${value}, "grant argument mismatch")`);
+    for (const args of invalid) lines.push(`local ok, err = pcall(effect, receiver, ${args.join(', ')})`,
+      'assert(not ok, "invalid grant accepted")', 'assert(string.find(tostring(err), "INVALID_", 1, true), "wrong grant failure")', 'assert(calls == 1, "invalid grant reached effect")');
+    lines.push('end');
+  }
+  lines.push('return { { native:format("item guards and enum bindings checked"), "item guards and enum bindings checked" } }');
+  return lines.join('\n');
 }
 
 /** Exercise actual create() compilation and native construction at 200 locals. */
@@ -401,13 +454,31 @@ describe('Generated hooks: installed-JAR qualification', function () {
     javaCase('messages-receiver-mutant', [path], 1, /server-message receiver mismatch: 0 admin=true/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const adapter of ['typescript', 'blockly']) {
-    for (const method of ['activateBlock', 'activateBlockSwitch', 'moveTo', 'giveGravity', 'destroyShip', 'callTutorial']) {
-      it(adapter + ': native graph routes every ' + method + ' result with STUBBED world effects', () => {
+    for (const method of ['activateBlock', 'activateBlockSwitch', 'moveTo', 'giveGravity', 'destroyShip', 'callTutorial',
+      'giveType', 'hireConverationPartner', 'unhireConverationPartner', 'spawnCrew', 'giveMetaItem', ...Object.values(ITEM_METHODS)]) {
+      it(adapter + ': native graph routes every ' + method + ' result with STUBBED game effects', () => {
         const path = join(reports, adapter + '-world-' + method + '.lua');
         writeFileSync(path, worldRoutingScript(adapter, method));
         javaCase(adapter + '-world-' + method, [path, method], 0, /WORLD_RESULT_ROUTING_FIXTURE_COMPLETE/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');
       });
     }
+    it(adapter + ': checks item argument guards and native enums without game effects', () => {
+      const path = join(reports, adapter + '-item-parameters.lua');
+      writeFileSync(path, inventoryParameterScript(adapter));
+      javaCase(adapter + '-item-parameters', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+    it(adapter + ': detects removed item guards before an invalid grant', () => {
+      const path = join(reports, adapter + '-item-parameters-mutant.lua');
+      writeFileSync(path, inventoryParameterScript(adapter, true));
+      javaCase(adapter + '-item-parameters-mutant', [path], 1, /invalid grant accepted/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+    it(adapter + ': detects the historical inventory-full result -2 mutation', () => {
+      const path = join(reports, adapter + '-grant-result-mutant.lua');
+      const source = worldRoutingScript(adapter, 'giveType');
+      const mutant = source.replace(':addReaction(hook_instance_1, -1,', ':addReaction(hook_instance_1, -2,');
+      assert.notEqual(mutant, source); writeFileSync(path, mutant);
+      javaCase(adapter + '-grant-result-mutant', [path, 'giveType'], 1, /FSMException:[\s\S]*DIALOG_HOOK[\s\S]*not found/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');
+    });
     it(adapter + ': detects the historical destroy-success code 0 mutation', () => {
       const path = join(reports, adapter + '-world-destroy-mutant.lua');
       const source = worldRoutingScript(adapter, 'destroyShip');

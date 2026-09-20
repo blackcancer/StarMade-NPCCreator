@@ -55,8 +55,8 @@ export interface DialogObject {
   isConverationPartnerInTeam(): boolean;
 
   /**
-   * Hire the NPC as crew for the given credit cost.
-   * Returns: 0=success, -1=not enough credits, -2=crew limit reached, -3=NPC refuses
+   * Hire the NPC as crew for free; this method never charges credits.
+   * Returns: 0=success, -2=crew full/already in team, -3=faction mismatch.
    */
   hireConverationPartner(): number;
 
@@ -118,7 +118,7 @@ export interface DialogObject {
    * Give the player any item by block type ID and count.
    * @param type  Block/item type ID (short)
    * @param count Number of items
-   * Returns: 0=success, -1=not enough credits, -2=inventory full
+   * Returns: 0=given, -1=inventory full. This operation does not charge credits.
    */
   giveType(type: number, count: number): number;
 
