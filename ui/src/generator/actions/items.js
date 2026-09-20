@@ -12,6 +12,8 @@ import { textExpr } from '../helpers.js';
 import { blockGrantField, createBlockGrantHook } from '../../../../src/core/BlockGrantHook.ts';
 import { ITEM_METHODS, createPricedHook, createMetaItemHook, itemNumberField } from '../../../../src/core/NativeItemHook.ts';
 
+import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
+
 // =============================================================================
 // ACTION GENERATOR
 // =============================================================================
@@ -44,11 +46,11 @@ export function genItemAction(block, ctx) {
       const variable = getOptionalVarName(block, 'PRICE_VAR');
       const definition = createPricedHook(ITEM_METHODS[item], variable ? 0 : itemNumberField(block.getFieldValue('PRICE'), 'COST'), variable);
       registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('Please wait...');
+      const waitVn = makeResultNode(block, 'Please wait...', makeNode);
       const node   = getNode(waitVn);
       node.hook    = definition.funcName;
       node.hookArguments = definition.params;
-      node.reactions = [
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'SOLD',       waitVn) || makeNode('Thank you!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },
         { code: -2, target: processActions(block, 'INV_FULL',   waitVn) || makeNode('Sorry, your inventory is full!') },
@@ -64,11 +66,11 @@ export function genItemAction(block, ctx) {
       const count = variable ? 1 : blockGrantField(block.getFieldValue('COUNT'), 'COUNT');
       const definition = createBlockGrantHook(typeId, count, variable);
       registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('Please wait...');
+      const waitVn = makeResultNode(block, 'Please wait...', makeNode);
       const node   = getNode(waitVn);
       node.hook    = definition.funcName;
       node.hookArguments = definition.params;
-      node.reactions = [
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'GIVEN',      waitVn) || makeNode('Here you go!') },
         { code: -1, target: processActions(block, 'INV_FULL',   waitVn) || makeNode('Your inventory is full!') },
       ];
@@ -80,11 +82,11 @@ export function genItemAction(block, ctx) {
       const cost     = itemNumberField(block.getFieldValue('COST'), 'COST');
       const definition = createMetaItemHook(metaType, subType, cost);
       registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('Please wait...');
+      const waitVn = makeResultNode(block, 'Please wait...', makeNode);
       const node = getNode(waitVn);
       node.hook = definition.funcName;
       node.hookArguments = definition.params;
-      node.reactions = [
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code: 0,  target: processActions(block, 'GIVEN',      waitVn) || makeNode('Here you go!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },
         { code: -2, target: processActions(block, 'INV_FULL',   waitVn) || makeNode('Your inventory is full!') },
@@ -100,15 +102,19 @@ export function genItemAction(block, ctx) {
         'ps:setCredits(ps:getCredits() + ' + amount + ')',
         'return 0',
       ]);
-      const waitVn   = makeNode(amount >= 0 ? 'Transferring credits...' : 'Charging credits...');
+      const waitVn   = makeResultNode(block, amount >= 0 ? 'Transferring credits...' : 'Charging credits...', makeNode);
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
-      const nextBlock = block.getNextBlock();
-      const nextVn    = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
-      waitNode.reactions = [
-        { code:  0, target: nextVn || makeNode(amount >= 0 ? 'Credits transferred.' : 'Charged.') },
-        { code: -1, target: makeNode('Error: player not found.') },
-      ];
+      const exact = explicitResultReactions(block, waitVn, processActions);
+      if (exact !== undefined) waitNode.reactions = exact;
+      else {
+        const nextBlock = block.getNextBlock();
+        const nextVn = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
+        waitNode.reactions = [
+          { code: 0, target: nextVn || makeNode(amount >= 0 ? 'Credits transferred.' : 'Charged.') },
+          { code: -1, target: makeNode('Error: player not found.') },
+        ];
+      }
       return waitVn;
     }
     case 'npc_check_inventory': {
@@ -158,14 +164,12 @@ export function genItemAction(block, ctx) {
         `end`,
         `return 0`,
       ]);
-      const waitVn    = makeNode('Collecting item...');
+      const waitVn    = makeResultNode(block, 'Collecting item...', makeNode);
       const waitNode  = getNode(waitVn);
       waitNode.hook = hookFn;
-      const thenVnTake = processActions(block, 'THEN', waitVn);
-      const elseVnTake = processActions(block, 'ELSE', waitVn);
-      waitNode.reactions = [
-        { code:  0, target: thenVnTake || makeNode('Done.') },
-        { code: -1, target: elseVnTake || makeNode('Not found.') },
+      waitNode.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
+        { code:  0, target: processActions(block, 'THEN', waitVn) || makeNode('Done.') },
+        { code: -1, target: processActions(block, 'ELSE', waitVn) || makeNode('Not found.') },
       ];
       return waitVn;
     }

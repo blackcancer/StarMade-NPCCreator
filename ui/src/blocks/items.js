@@ -1,4 +1,5 @@
 // blocks/items.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerItemsBlocks(Blockly) {
 
@@ -6,6 +7,7 @@ export function registerItemsBlocks(Blockly) {
 
 // Simple: give credits (always succeeds)
 Blockly.Blocks['npc_give_credits'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('💰 Give Credits')
@@ -19,6 +21,7 @@ Blockly.Blocks['npc_give_credits'] = {
 
 // Branch: check inventory
 Blockly.Blocks['npc_check_inventory'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🎒 Check Inventory — item type')
@@ -35,6 +38,7 @@ Blockly.Blocks['npc_check_inventory'] = {
 
 // Multi-result: take item
 Blockly.Blocks['npc_take_item'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🎒 Take Item — type')
@@ -51,6 +55,7 @@ Blockly.Blocks['npc_take_item'] = {
 
 // Multi-result: sell item
 Blockly.Blocks['npc_sell_item'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🛒 Sell Item')
@@ -76,6 +81,7 @@ Blockly.Blocks['npc_sell_item'] = {
 
 // Multi-result: give type
 Blockly.Blocks['npc_give_type'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📦 Give Block Type')
@@ -112,6 +118,7 @@ Blockly.Blocks['npc_send_message'] = {
 
 // Multi-result: give meta item
 Blockly.Blocks['npc_give_meta_item'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📦 Give Meta Item')

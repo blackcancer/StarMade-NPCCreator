@@ -32,7 +32,7 @@ describe('Import action argument fidelity', () => {
       ['return dialogObject:activateBlockSwitch(-10, 20, -30)', 'npc_activate_block', { X: -10, Y: 20, Z: -30, STATE: 'toggle' }],
       ['return dialogObject:moveTo(-10, 20, -30)', 'npc_move_to', { X: -10, Y: 20, Z: -30 }],
     ] as const) {
-      const action = importAction(body);
+      const action = importAction(body, { codes: type === 'npc_move_to' ? [-1] : [0, -1] });
       assert.equal(action.type, type);
       assert.deepEqual(action.fields, fields);
     }
@@ -48,6 +48,7 @@ describe('Import action argument fidelity', () => {
   it('retains global coordinate variable references and their numeric values', () => {
     const action = importAction('return dialogObject:moveTo(xPos, yPos, zPos)', {
       globals: 'xPos = -10\nyPos = 20\nzPos = 30',
+      codes: [-1],
     });
     assert.deepEqual(action.fields, { X: -10, Y: 20, Z: 30 });
     assert.equal(action.inputs.X_VAR.block.fields.NAME, 'xPos');
@@ -74,7 +75,7 @@ describe('Import action argument fidelity', () => {
     assert.throws(() => importAction('return dialogObject:moveTo(x, 2, 3)', { formals: ', x' }), /argument count/);
     assert.throws(() => importAction('return dialogObject:moveTo(x, 2, 3)', { globals: 'x = 1.5' }), /int range/);
     assert.throws(() => importAction('return dialogObject:moveTo(x, 2, 3)', { globals: 'x = "12"' }), /int range/);
-    assert.deepEqual(importAction('return dialogObject:moveTo(-2147483648, 0, 2147483647)').fields, { X: -2147483648, Y: 0, Z: 2147483647 });
+    assert.deepEqual(importAction('return dialogObject:moveTo(-2147483648, 0, 2147483647)', { codes: [-1] }).fields, { X: -2147483648, Y: 0, Z: 2147483647 });
     assert.deepEqual(importAction('return dialogObject:activateBlock(1, 2, 3, true)').fields, { X: 1, Y: 2, Z: 3, STATE: 'true' });
   });
 
@@ -82,6 +83,7 @@ describe('Import action argument fidelity', () => {
     assert.equal(importAction('return 0', { name: '__proto__' }).fields.NAME, '__proto__');
     const action = importAction('return dialogObject:moveTo(constructor, __proto__, toString)', {
       globals: 'constructor = 1\n__proto__ = 2\ntoString = 3',
+      codes: [-1],
     });
     assert.deepEqual(action.fields, { X: 1, Y: 2, Z: 3 });
     assert.equal(action.inputs.X_VAR.block.fields.NAME, 'constructor');
@@ -274,7 +276,7 @@ describe('Import action argument fidelity', () => {
       ['stockAddHook_fixture', String.raw`_stockAdd("a\"b", 12, 4)`],
       ['checkStockHook_fixture', String.raw`if _stockGet("a\"b", 12) >= 4 then return 0 end`],
     ]) assert.equal(importAction(body, { name, codes: /stockInitHook_|stockAddHook_/.test(name) ? [0] : name === 'stockSellHook_fixture' ? [0, 1] : [0, -1] }).fields.SHOP_ID, 'a"b');
-    assert.throws(() => importAction('_stockTake("shop", 12, 4); if ps:getCredits() < 10 then return -1 end', { name: 'stockSellHook_fixture' }), /Unsupported imported branch result/);
+    assert.throws(() => importAction('_stockTake("shop", 12, 4); if ps:getCredits() < 10 then return -1 end', { name: 'stockSellHook_fixture' }), /UNSUPPORTED_NATIVE_RESULT: npc_stock_sell\/-1/);
     assert.throws(() => importAction('_stockTake("shop", 12, 4); if ps:getCredits() < 1.5 then return -1 end', { name: 'stockSellHook_fixture' }), /stock price/);
   });
 

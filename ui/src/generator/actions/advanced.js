@@ -7,6 +7,7 @@
  * @version 1.0.0
  */
 import { readBlockData } from '../helpers.js';
+import { CUSTOM_HOOK_MARKER, explicitResultReactions } from '../../resultRoutes.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -44,11 +45,11 @@ export function genAdvancedAction(block, ctx) {
       const name = block.getFieldValue('NAME');
       const body = block.getFieldValue('BODY');
       const metadata = readBlockData(block);
-      registerHook(name, [body], { parameterNames: metadata.parameterNames });
+      registerHook(name, [CUSTOM_HOOK_MARKER, body], { parameterNames: metadata.parameterNames });
       const waitVn = makeNode(metadata.waitText ?? 'Please wait...', metadata.waitMs ?? 2000);
       const n = getNode(waitVn); n.hook = name;
       n.hookArguments = metadata.hookArguments ?? [];
-      n.reactions = [
+      n.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'SUCCESS', waitVn) || makeNode('Done!') },
         { code: -1, target: processActions(block, 'FAIL',    waitVn) || makeNode('Something went wrong.') },
       ];

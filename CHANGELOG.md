@@ -6,6 +6,20 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Preserve exact conditional, item/crew, credit-transfer, stock-sale, world-action
+  and custom-hook result sets through Lua import,
+  real Blockly reload and regeneration. Imported blocks expose a labeled socket
+  for each original code, retain nested effects and waiting text/duration, and
+  do not fabricate missing edges. Reject unsupported native codes, duplicate or
+  non-int32 results, missing destinations and ambiguous linear continuations.
+- Keep authored custom hook bodies opaque with canonical metadata, even when
+  they resemble a built-in action; retain formal names and bound arguments with
+  both LF and CRLF source line endings.
+  Serialize exact result sockets with Blockly extraState and protect connected
+  children against destructive shape changes. Default legacy block shapes remain.
+- Reject imported free block grants with impossible legacy result codes instead
+  of remapping credit/inventory outcomes. Existing JSON retains its explicit
+  migration sockets and blocks export while a legacy credit action is connected.
 - Preserve terminal choice text, action-result menus and confirmation YES/NO
   actions through actual Blockly import/regeneration. Track menu ancestry
   separately from action predecessors so Back does not repeat a preceding write.
@@ -112,7 +126,15 @@ All notable changes to StarMade-NPCCreator are documented in this file.
   confirmation effects, disabled-button order, terminal text and player isolation;
   wrong-parent and discarded-confirmation mutations are detected. Native
   `State.equals` only compares classes and is not used as a destination oracle.
-  Arbitrary result-set reconstruction remains corrective work. SQL read isolation/default/fault tests
+  The explicit-result corpus covers all six native world methods, item/crew
+  method result sets and custom
+  int32 limits, actual emitted codes, downstream SQL writes and player isolation;
+  wrong-edge and altered-custom-body mutations are detected. World/item/crew
+  effect methods remain explicit doubles. Native graph inspection covers each
+  singleton result across 23 additional block types and detects an invented edge.
+  Real Blockly tests cover every nonempty subset for these types. Remaining
+  metadata and opaque conversion reporting still need correction.
+  SQL read isolation/default/fault tests
   also cover two dialogs for one player, a second player and three detected
   negative mutations; the grant argument probe uses an explicit delivery double.
 - Update and lock Mocha 12.0.2 and tsx 4.23.13; refresh vulnerable transitive

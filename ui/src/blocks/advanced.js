@@ -1,10 +1,12 @@
 // blocks/advanced.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerAdvancedBlocks(Blockly) {
 
 // ── ADVANCED ───────────────────────────────────────────────────────────────────
 
 Blockly.Blocks['npc_custom_hook'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🔧 Custom Hook')
@@ -16,7 +18,7 @@ Blockly.Blocks['npc_custom_hook'] = {
     this.appendStatementInput('FAIL')   .setCheck(null).appendField('❌ Return -1 →');
     this.setPreviousStatement(true, null);
     this.setColour('#6a0032');
-    this.setTooltip('CUSTOM HOOK\nWrite raw Lua in a hook body.\nReturn 0 for SUCCESS path, -1 for FAIL path.');
+    this.setTooltip('CUSTOM HOOK\nWrite raw Lua returning an integer.\nNew hooks use 0 and -1. Imported hooks retain their exact result codes and labeled paths.');
   }
 };
 

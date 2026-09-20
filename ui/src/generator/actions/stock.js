@@ -7,6 +7,8 @@
  * @version 1.0.0
  */
 
+import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
+
 // =============================================================================
 // ACTION GENERATOR
 // =============================================================================
@@ -67,9 +69,9 @@ export function genStockAction(block, ctx) {
         'dialogObject:giveType(' + itemType + ', ' + count + ')',
         'return 0',
       ]);
-      const waitVn = makeNode('Processing...');
+      const waitVn = makeResultNode(block, 'Processing...', makeNode);
       const n = getNode(waitVn); n.hook = hookFn;
-      n.reactions = [
+      n.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code: 0, target: processActions(block, 'SOLD', waitVn) || makeNode('Here is your item.') },
         { code: 1, target: processActions(block, 'FAIL', waitVn) || makeNode('Sorry, out of stock.') },
       ];

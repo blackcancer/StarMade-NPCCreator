@@ -11,6 +11,8 @@ import { importCustomTables } from './lua-schema.js';
 import { readLiveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { buildRuntimeCondition } from './runtime-values.js';
 import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeReference, readSqlReadContract } from '../../../src/emitter/RuntimeVariables.ts';
+import { CUSTOM_HOOK_MARKER, BINARY_RESULT_TYPES, EXACT_RESULT_TYPES, nativeResultCodes, resultInput, validateResultCodes } from '../resultRoutes.js';
+import { readBlockData } from '../generator/helpers.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -787,14 +789,6 @@ const LINEAR_STORAGE_ACTIONS = new Set([
   'npc_send_message', 'npc_set_conv_state', 'npc_auto_sequence', 'npc_say',
 ]);
 
-// These editor actions expose the same two statement sockets, not text fields.
-const BINARY_ACTIONS = new Set([
-  'npc_if_condition', 'npc_check_credits', 'npc_check_player_value', 'npc_check_flag',
-  'npc_check_custom_condition', 'npc_is_at_block', 'npc_check_inventory', 'npc_take_item',
-  'npc_quest_require_status', 'npc_quest_require_step', 'npc_check_rep', 'npc_check_cooldown',
-  'npc_check_stock', 'npc_check_flag_db', 'npc_check_world',
-]);
-
 /** Resolve an action result without flattening a hook into its waiting text. */
 function buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen) {
   if (child === undefined) return undefined;
@@ -826,18 +820,19 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const live = readLiveValueContract(funcName, body, argDefs);
     const action = live ? { type: live.spec.type, fields: live.spec.fields }
       : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation);
-    const mapping = BINARY_ACTIONS.has(action.type) ? { 0: 'THEN', '-1': 'ELSE' }
-      : action.type === 'npc_stock_sell' ? { 0: 'SOLD', 1: 'FAIL' }
-      : action.type === 'npc_destroy_ship' ? { 1: 'SUCCESS', '-1': 'FAIL' } : null;
-    if (mapping) {
-      for (const reaction of reactions) {
-        if (!Object.hasOwn(mapping, reaction.code)) throw new Error('Unsupported imported branch result: ' + action.type);
-        const input = mapping[reaction.code];
-        if (!action.inputs?.[input]) attachStatementInput(action, input, buildContinuation(reaction.targetVar));
-      }
-      if (BINARY_ACTIONS.has(action.type)) {
+    if (EXACT_RESULT_TYPES.has(action.type)) {
+      if (BINARY_RESULT_TYPES.has(action.type)) {
         delete action.fields.SUCCESS; delete action.fields.FAIL;
       }
+      const allowed = nativeResultCodes(action.type, action.fields.STATE);
+      action.extraState = { resultCodes: validateResultCodes(reactions.map(reaction => reaction.code)) };
+      for (const reaction of reactions) {
+        if (allowed && !allowed.includes(reaction.code)) throw new Error('UNSUPPORTED_NATIVE_RESULT: ' + action.type + '/' + reaction.code);
+        const input = resultInput(action.type, reaction.code);
+        if (!action.inputs?.[input]) attachStatementInput(action, input, buildContinuation(reaction.targetVar));
+      }
+      enrichSerializedBlock(action, { ...readBlockData(action), waitText: nodes[targetVar].text, waitMs: nodes[targetVar].ms,
+        reactions: reactions.map(reaction => ({ code: reaction.code, text: nodes[reaction.targetVar].text, targetVar: reaction.targetVar })) });
     }
     applyNodeMetadata(action, nodes[targetVar]);
     if (previous) previous.next = { block: action };
@@ -869,6 +864,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 
 // ── Map hook body + bound params to a Blockly action block ───────────────────
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
+  if (body.split(/\r?\n/)[0] === CUSTOM_HOOK_MARKER) return customHookBlock(funcName, body.slice(CUSTOM_HOOK_MARKER.length).trimStart(), boundParams, argDefs);
   const sqlRead = readSqlReadContract(body);
   if (sqlRead) return { type: 'npc_sqlite_get', fields: sqlRead.fields };
   // Resolve bound parameter values into named args
@@ -1553,6 +1549,11 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
 
   // ── Catch-all: Custom Hook ─────────────────────────────────────────────────
+  return customHookBlock(funcName, body, boundParams, argDefs);
+}
+
+/** Preserve opaque hook source and bindings independently of its result set. */
+function customHookBlock(funcName, body, boundParams, argDefs) {
   if (argDefs.includes('...') && argDefs.length !== 1) throw new Error('Unsupported mixed variadic hook signature');
   const custom = {
     type: 'npc_custom_hook',
@@ -1561,11 +1562,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       BODY: body,
     }
   };
-  for (const [code, input] of [[0, 'SUCCESS'], [-1, 'FAIL']]) {
-    const reaction = reactions.find(reaction => reaction.code === code);
-    if (reaction) attachStatementInput(custom, input, buildContinuation(reaction.targetVar));
-  }
-  return enrichSerializedBlock(custom, { ...reactionMeta,
+  return enrichSerializedBlock(custom, {
     parameterNames: argDefs.includes('...') ? undefined : argDefs,
     hookArguments: boundParams,
   });

@@ -86,7 +86,7 @@ describe('Free block grant contract', () => {
     assert.equal(processActionBlock(block('unknown'), 'root'), null);
   });
 
-  it('preserves legacy grant branches and rejects unsupported continuations or result codes', () => {
+  it('rejects legacy grant result remapping and preserves supported result continuations', () => {
     const script = new ScriptDefinition({ name: 'legacy-grant' });
     const grant = new DialogNode('grant', 'Grant').setHook({ funcName: 'oldGrant', body: ['return dialogObject:giveType(424, 5)'] });
     script.root = new DialogNode('root', 'Root').addChoice('Get', grant);
@@ -94,13 +94,15 @@ describe('Free block grant contract', () => {
     grant.addReaction(0, given).addReaction(-1, new DialogNode('credits', 'Legacy credits'))
       .addReaction(-2, new DialogNode('full', 'Inventory full'));
     const imported = () => parseLuaToBlocklyState(LuaEmitter.emit(script)).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
-    const action = imported();
-    assert.deepEqual(action.inputs.GIVEN.block.fields, { TEXT: '', MS: 0 });
-    assert.equal(action.inputs.NO_CREDITS.block.fields.TEXT, 'Legacy credits');
-    assert.equal(action.inputs.INV_FULL.block.fields.TEXT, 'Inventory full');
+    assert.throws(imported, /UNSUPPORTED_NATIVE_RESULT: npc_give_type\/-2/);
     grant.addReaction(7, new DialogNode('unknown', 'Unsupported'));
     assert.throws(imported, /Unsupported imported block grant result/);
     grant.reactions.pop();
+    grant.reactions.pop();
+    const action = imported();
+    assert.deepEqual(action.inputs.GIVEN.block.fields, { TEXT: '', MS: 0 });
+    assert.equal(action.inputs.INV_FULL.block.fields.TEXT, 'Legacy credits');
+    assert.deepEqual(action.extraState.resultCodes, [0, -1]);
     given.addChoice('Continue', new DialogNode('next', 'Next'));
     assert.equal(imported().inputs.GIVEN.block.type, 'npc_say_menu');
     assert.equal(imported().inputs.GIVEN.block.inputs.CHOICES.block.inputs.ACTIONS.block.fields.TEXT, 'Next');

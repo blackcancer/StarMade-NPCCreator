@@ -10,6 +10,8 @@
  */
 import { createPositionHook, positionCoordinate } from '../../../../src/core/PositionHook.ts';
 import { Hooks } from '../../../../src/core/Hook.ts';
+import { readBlockData } from '../helpers.js';
+import { explicitResultReactions } from '../../resultRoutes.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -33,6 +35,8 @@ export function genWorldAction(block, ctx) {
     processActions,
     processActionBlock,
   } = ctx;
+  const metadata = readBlockData(block);
+  const worldNode = text => makeNode(metadata.waitText ?? text, metadata.waitMs ?? 2000);
 
   // A next block means immediate continuation after the native call returns,
   // never an implicit wait for path completion or a queued world effect.
@@ -52,14 +56,18 @@ export function genWorldAction(block, ctx) {
       const definition = st === 'toggle' ? createPositionHook('activateBlockSwitch', coordinates) : createPositionHook('activateBlock', coordinates, st === 'true');
       const hookFn = definition.funcName;
       registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('Please wait...');
+      const waitVn = worldNode('Please wait...');
       const node = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
-      const next = continuation(waitVn, 'Activation queued or already set.');
-      node.reactions = [{ code: 0, target: next }];
-      if (st !== 'toggle') node.reactions.push({ code: 1, target: next });
-      node.reactions.push({ code: -1, target: makeNode('Could not change the block activation.') });
+      const explicit = explicitResultReactions(block, waitVn, processActions);
+      if (explicit) node.reactions = explicit;
+      else {
+        const next = continuation(waitVn, 'Activation queued or already set.');
+        node.reactions = [{ code: 0, target: next }];
+        if (st !== 'toggle') node.reactions.push({ code: 1, target: next });
+        node.reactions.push({ code: -1, target: makeNode('Could not change the block activation.') });
+      }
       return waitVn;
     }
     case 'npc_move_to': {
@@ -67,11 +75,11 @@ export function genWorldAction(block, ctx) {
       const definition = createPositionHook('moveTo', coordinates);
       const hookFn = definition.funcName;
       registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('Moving...');
+      const waitVn = worldNode('Moving...');
       const node = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
-      node.reactions = [{ code: -1, target: continuation(waitVn, 'Movement request returned; arrival is unconfirmed.') }];
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [{ code: -1, target: continuation(waitVn, 'Movement request returned; arrival is unconfirmed.') }];
       return waitVn;
     }
     case 'npc_destroy_ship': {
@@ -79,11 +87,11 @@ export function genWorldAction(block, ctx) {
       const definition = Hooks.destroyShip(uid);
       const hookFn = definition.funcName;
       registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('...');
+      const waitVn = worldNode('...');
       const node   = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
-      node.reactions = [
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code: 1,  target: processActions(block, 'SUCCESS', waitVn) || makeNode('Deletion requested for a matching UID prefix.') },
         { code: -1, target: processActions(block, 'FAIL',    waitVn) || makeNode('Entity not found.') },
       ];
@@ -94,21 +102,25 @@ export function genWorldAction(block, ctx) {
       if (!['true', 'false'].includes(state)) throw new Error('Invalid gravity state');
       const hookFn = `gravityHook_${state}`;
       registerHook(hookFn, [`return dialogObject:giveGravity(${state});`]);
-      const waitVn = makeNode('...');
+      const waitVn = worldNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;
-      const next = continuation(waitVn, 'Gravity change requested or already set.');
-      node.reactions = [{ code: 0, target: next }, { code: 1, target: next }, { code: -1, target: makeNode('Could not change gravity.') }];
+      const explicit = explicitResultReactions(block, waitVn, processActions);
+      if (explicit) node.reactions = explicit;
+      else {
+        const next = continuation(waitVn, 'Gravity change requested or already set.');
+        node.reactions = [{ code: 0, target: next }, { code: 1, target: next }, { code: -1, target: makeNode('Could not change gravity.') }];
+      }
       return waitVn;
     }
     case 'npc_call_tutorial': {
       const name = block.getFieldValue('NAME');
       const hookFn = `tutorialHook_${sanitizeIdentPart(name)}`;
       registerHook(hookFn, [`return dialogObject:callTutorial(${luaStringLiteral(name)});`]);
-      const waitVn = makeNode('...');
+      const waitVn = worldNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;
-      node.reactions = [{ code: 0, target: continuation(waitVn, 'Tutorial requested.') }];
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [{ code: 0, target: continuation(waitVn, 'Tutorial requested.') }];
       return waitVn;
     }
     default:

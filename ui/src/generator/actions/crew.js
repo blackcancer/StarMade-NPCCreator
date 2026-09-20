@@ -10,6 +10,8 @@
  */
 import { createPricedHook, itemNumberField } from '../../../../src/core/NativeItemHook.ts';
 
+import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
+
 // =============================================================================
 // ACTION GENERATOR
 // =============================================================================
@@ -37,10 +39,10 @@ export function genCrewAction(block, ctx) {
       }
       const hookFn  = 'hireHookFunc';
       registerHook(hookFn, ['return dialogObject:hireConverationPartner();']);
-      const waitVn  = makeNode('Please wait...');
+      const waitVn  = makeResultNode(block, 'Please wait...', makeNode);
       const node    = getNode(waitVn);
       node.hook     = hookFn;
-      node.reactions = [
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'HIRED',     waitVn) || makeNode("I'm honoured!") },
         { code: -2, target: processActions(block, 'CREW_FULL', waitVn) || makeNode('Crew full or already in team.') },
         { code: -3, target: processActions(block, 'REFUSED',   waitVn) || makeNode("Different faction — I won't follow you.") },
@@ -49,10 +51,10 @@ export function genCrewAction(block, ctx) {
     }
     case 'npc_unhire': {
       registerHook('unhireHookFunc', ['return dialogObject:unhireConverationPartner();']);
-      const waitVn = makeNode('Please wait...');
+      const waitVn = makeResultNode(block, 'Please wait...', makeNode);
       const node   = getNode(waitVn);
       node.hook    = 'unhireHookFunc';
-      node.reactions = [
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'SUCCESS', waitVn) || makeNode('Yes, commander!') },
         { code: -1, target: processActions(block, 'FAIL',    waitVn) || makeNode('No, commander!') },
       ];
@@ -62,11 +64,11 @@ export function genCrewAction(block, ctx) {
       const variable = getOptionalVarName(block, 'PRICE_VAR');
       const definition = createPricedHook('spawnCrew', variable ? 0 : itemNumberField(block.getFieldValue('PRICE'), 'COST'), variable);
       registerHook(definition.funcName, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('Please wait...');
+      const waitVn = makeResultNode(block, 'Please wait...', makeNode);
       const node   = getNode(waitVn);
       node.hook    = definition.funcName;
       node.hookArguments = definition.params;
-      node.reactions = [
+      node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'SUCCESS',    waitVn) || makeNode('Welcome!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },
         { code: -2, target: processActions(block, 'CREW_FULL',  waitVn) || makeNode("You can't have more crew!") },

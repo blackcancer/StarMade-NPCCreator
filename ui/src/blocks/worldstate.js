@@ -1,4 +1,5 @@
 // blocks/worldstate.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerWorldstateBlocks(Blockly) {
 
@@ -55,6 +56,7 @@ Blockly.Blocks['npc_get_world'] = {
 };
 
 Blockly.Blocks['npc_check_world'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🌐 Check World State')

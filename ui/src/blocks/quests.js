@@ -1,4 +1,5 @@
 // blocks/quests.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerQuestsBlocks(Blockly) {
 
@@ -86,6 +87,7 @@ Blockly.Blocks['npc_quest_set_step'] = {
 };
 
 Blockly.Blocks['npc_quest_require_status'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📜 Require Quest Status')
@@ -103,6 +105,7 @@ Blockly.Blocks['npc_quest_require_status'] = {
 };
 
 Blockly.Blocks['npc_quest_require_step'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📜 Require Quest Step')

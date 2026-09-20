@@ -9,6 +9,7 @@
  * @version 1.0.0
  */
 import { createPositionHook, positionCoordinate } from '../../../../src/core/PositionHook.ts';
+import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -75,13 +76,14 @@ export function genBranchAction(block, ctx) {
       const definition = createPositionHook('isAtBlock', coordinates);
       const hookFn = definition.funcName;
       registerHook(hookFn, definition.body, { parameterNames: definition.parameterNames });
-      const waitVn = makeNode('Checking position...');
-      const successVn = processActions(block, 'THEN', waitVn) || makeNode(success || 'You are here.');
-      const failVn    = processActions(block, 'ELSE', waitVn) || makeNode(fail || 'Not there yet.');
+      const waitVn = makeResultNode(block, 'Checking position...', makeNode);
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
       waitNode.hookArguments = definition.params;
-      waitNode.reactions = [{ code: 0, target: successVn }, { code: -1, target: failVn }];
+      waitNode.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
+        { code: 0, target: processActions(block, 'THEN', waitVn) || makeNode(success || 'You are here.') },
+        { code: -1, target: processActions(block, 'ELSE', waitVn) || makeNode(fail || 'Not there yet.') },
+      ];
       return waitVn;
     }
     default:

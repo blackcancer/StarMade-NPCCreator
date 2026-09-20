@@ -1,4 +1,5 @@
 // blocks/stock.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerStockBlocks(Blockly) {
 
@@ -21,6 +22,7 @@ Blockly.Blocks['npc_stock_init'] = {
 };
 
 Blockly.Blocks['npc_stock_sell'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📦 Stock Sell')
@@ -90,6 +92,7 @@ Blockly.Blocks['npc_get_stock'] = {
 };
 
 Blockly.Blocks['npc_check_stock'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📦 Check Stock')

@@ -70,7 +70,8 @@ lossless conversion of arbitrary Lua control flow or all native result codes.
 Free block grants use native results `0 = given`, `-1 = inventory full`. Their
 Blockly legacy credit socket remains visible to preserve saved work; a connected
 credit branch blocks export until the author moves/removes it. Legacy Lua with
-both `-1` and `-2` branches retains the old sockets for explicit migration.
+an impossible `-2` grant result is rejected with `UNSUPPORTED_NATIVE_RESULT`;
+preserve the original source and reconcile its intended behavior explicitly.
 
 Equipment sales, meta-item grants and crew spawning bind prices independently
 from their shared hook definitions. Prices are integer credits in `0..2147483647`.
@@ -535,11 +536,46 @@ display of it: the installed empty-message entry failure remains recorded.
 
 Automatic reentry into an ancestor menu, links back to an ancestor action, and
 individually disabled buttons in canonical confirmations/offers cannot currently
-be reconstructed faithfully and reject; preserve the original Lua. Arbitrary
-result-set/metadata reconstruction remains corrective work; there is no general
-Lua round-trip guarantee. Import also keeps
+be reconstructed faithfully and reject; preserve the original Lua. Complete
+result-set/metadata reconstruction across all block families remains corrective
+work; there is no general Lua round-trip guarantee. Import also keeps
 world comparison operator values valid for their actual Blockly dropdown and
 does not fabricate nonexistent success/free fields.
+
+Conditions, inventory/crew actions, credit transfers, stock sales, world actions
+and custom hooks imported from Lua carry an exact `resultCodes`
+array in Blockly `extraState`. They expose one labeled statement socket per code,
+retaining order, distinct destinations, nested effects and waiting text/duration.
+The imported mode has no implicit next connection and invents no absent result.
+Every declared result needs a connected action; deleting one blocks Lua export.
+An action with no declared results remains an editable draft, not a valid export.
+Existing JSON without this metadata keeps the previous default block shape and
+default paths. Changing an imported activation to Toggle while retaining a code-1
+path blocks export rather than silently removing that path.
+
+Native allowed sets are activation/gravity `0,1,-1`, toggle `0,-1`, movement `-1`,
+destruction `1,-1`, and tutorial `0`. A subset is preserved exactly; an unexpected
+native result is rejected. Custom hooks retain arbitrary distinct signed-int32
+codes, including both extrema, their raw body, formal parameters and bound values.
+The canonical `NPCC_CUSTOM_HOOK_V1` comment prevents new authored custom hooks
+from being misclassified as built-in actions, with LF or CRLF source line endings.
+Imported Lua is still never executed
+to infer behavior. Result arrays are bounded and validated before block shaping;
+reshaping refuses to detach an already connected child.
+
+The native result corpus executes generated guards and installed hook dispatch
+before traversing the corresponding edge and asserting isolated HSQLDB effects.
+Two player fixtures and before/after real Blockly reloads exercise every listed
+code. The custom hook computes the full signed-int32 range from native positive
+credit inputs (PlayerState clamps negative credits); this is not a payment test.
+World/item/crew effect methods are explicit doubles. Wrong-edge and modified-custom-body
+mutations fail. A separate native graph corpus inspects every singleton result
+for the 15 binary checks and eight item/crew/stock/credit blocks, verifies that all
+other native result edges are absent, and detects an invented edge. Real Blockly
+tests cover every nonempty subset, repeated reloads, and empty/zero wait metadata.
+This qualifies graph preservation, not payment, inventory delivery or recruitment.
+Quest-offer/objective metadata and general opaque conversion reporting remain
+unfinished; this is not a general Lua round-trip guarantee.
 
 Persistent dialogs require explicit **Persistent project ID** and **module ID**
 fields on their greeting (including conditional greetings). Each ID contains

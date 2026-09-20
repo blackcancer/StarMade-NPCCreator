@@ -32,6 +32,13 @@ confirmation branches. Back navigates to the parent menu without replaying the
 preceding action; imported self/ancestor destinations remain explicit. Node
 comments and zero/sub-500ms durations survive real Blockly loading. Native tests
 check exact destination identity and detect deliberately broken navigation.
+Imported conditions, inventory/crew operations, credit transfers, stock sales,
+world actions and custom hooks expose their exact result codes as labeled
+branches, including distinct `0`, `1` and `-1` paths. Missing original
+edges stay absent; incomplete edited paths block export. Custom bodies and bindings
+remain intact instead of being reclassified solely by a matching method name.
+Legacy Lua that assigns impossible results to a free block grant is rejected;
+it cannot be silently remapped to a different native outcome.
 
 Quest storage in the visual editor remains **HSQLDB**, using StarMade's installed
 `lib/hsqldb.jar`; it is not being migrated to SQLite. The legacy TypeScript

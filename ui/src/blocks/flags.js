@@ -1,4 +1,5 @@
 // blocks/flags.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerFlagsBlocks(Blockly) {
 
@@ -18,6 +19,7 @@ Blockly.Blocks['npc_flag_set'] = {
 };
 
 Blockly.Blocks['npc_check_flag'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🚦 Check Flag')
@@ -36,6 +38,7 @@ Blockly.Blocks['npc_check_flag'] = {
 };
 
 Blockly.Blocks['npc_check_flag_db'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🚩 Check Named Flag')

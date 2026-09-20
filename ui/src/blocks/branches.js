@@ -1,4 +1,5 @@
 // blocks/branches.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerBranchesBlocks(Blockly) {
 
@@ -6,6 +7,7 @@ export function registerBranchesBlocks(Blockly) {
 // Note: NO setNextStatement — flow is entirely through THEN/ELSE
 
 Blockly.Blocks['npc_if_condition'] = {
+  ...resultInputsMixin,
   init() {
     this.appendValueInput('COND').setCheck('npc_condition').appendField('🔀 If');
     this.appendStatementInput('THEN').setCheck(null).appendField('✅ True →');
@@ -17,6 +19,7 @@ Blockly.Blocks['npc_if_condition'] = {
 };
 
 Blockly.Blocks['npc_check_credits'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('💰 Check Credits ≥')
@@ -31,6 +34,7 @@ Blockly.Blocks['npc_check_credits'] = {
 };
 
 Blockly.Blocks['npc_check_player_value'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🧪 Check Player')
@@ -52,6 +56,7 @@ Blockly.Blocks['npc_check_player_value'] = {
 };
 
 Blockly.Blocks['npc_check_custom_condition'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🔧 Custom Condition')
@@ -65,6 +70,7 @@ Blockly.Blocks['npc_check_custom_condition'] = {
 };
 
 Blockly.Blocks['npc_is_at_block'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📍 Player At Block X')

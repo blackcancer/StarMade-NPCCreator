@@ -26,6 +26,7 @@ import { qualifyLegacyMigration } from './migration-corpus.js';
 import { liveValueScript, liveValueBoundaryScript } from './live-values-corpus.js';
 import { branchScript } from './branch-corpus.js';
 import { menuScript } from './menu-corpus.js';
+import { resultScript, sparseResultScript } from './result-corpus.js';
 import { runtimeVariablesScript } from './runtime-variables-corpus.js';
 import { RUNTIME_VALUE_CONTEXT } from '../../src/emitter/RuntimeVariables.js';
 
@@ -440,6 +441,18 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     javaCase('live-message-primitives', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const roundtrip of [false, true]) {
+    it('preserves sparse native result graphs across every mapped family; roundtrip=' + roundtrip, () => {
+      const name = 'sparse-results-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, sparseResultScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+    it('preserves every explicit world/item/crew/custom result and downstream SQL effect; roundtrip=' + roundtrip, () => {
+      const name = 'explicit-results-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, resultScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
     it('preserves native menu ancestry, confirmations and terminal text; roundtrip=' + roundtrip, () => {
       const name = 'menus-' + roundtrip;
       const path = join(reports, name + '.lua');
@@ -467,6 +480,35 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     writeFileSync(path, changed);
     javaCase('nested-branches-mutant', [path], 1, /wrong native branch result/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
+  it('preserves explicit results and custom source identity after CRLF import', () => {
+    const path = join(reports, 'explicit-results-crlf.lua');
+    writeFileSync(path, resultScript(true, '\r\n'));
+    javaCase('explicit-results-crlf', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('detects a fabricated native result edge in a sparse imported action', () => {
+    const source = sparseResultScript(true);
+    const changed = source.replace(/(entry\d+):addReaction\((\w+), 0, (\w+)\)/, '$&\\n  $1:addReaction($2, -1, $3)');
+    assert.notEqual(changed, source);
+    const path = join(reports, 'sparse-results-mutant.lua');
+    writeFileSync(path, changed);
+    javaCase('sparse-results-mutant', [path], 1, /fabricated or missing native result/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const [name, mutate, diagnostic] of [
+    ['edge', (source: string) => {
+      const first = /^  (\w+):addReaction\((\w+), 0, (\w+)\)$/m.exec(source)!;
+      const other = new RegExp(first[1] + ':addReaction\\(' + first[2] + ', 1, (\\w+)\\)').exec(source)!;
+      return source.replace(first[0], first[0].replace(first[3] + ')', other[1] + ')'));
+    }, /wrong result effect or player/],
+    ['custom', (source: string) => source.replace('return dialogObject:getEntity():getCredits() - 2147483648', 'return -1'), /wrong native branch result/],
+  ] as const) {
+    it('detects explicit result ' + name + ' mutations', () => {
+      const source = resultScript(true), changed = mutate(source);
+      assert.notEqual(changed, source);
+      const path = join(reports, 'explicit-results-mutant-' + name + '.lua');
+      writeFileSync(path, changed);
+      javaCase('explicit-results-mutant-' + name, [path], 1, diagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
   for (const [name, mutate, diagnostic] of [
     ['back', (source: string) => source.replace(/:add\(entry\d+, dialogObject:format\("Back to outer"\)\)/, ':add(entry, dialogObject:format("Back to outer"))'), /wrong parent menu/],
     ['confirmation', (source: string) => source.replace('_memIncrement(player, "accepted", 1)', '_memIncrement(player, "accepted", 0)'), /confirmation effect missing/],

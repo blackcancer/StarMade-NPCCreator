@@ -1,10 +1,12 @@
 // blocks/world.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerWorldBlocks(Blockly) {
 
 // ── WORLD — simple actions ─────────────────────────────────────────────────────
 
 Blockly.Blocks['npc_activate_block'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('⚡ Activate Block X')
@@ -25,6 +27,7 @@ Blockly.Blocks['npc_activate_block'] = {
 };
 
 Blockly.Blocks['npc_move_to'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🚶 Request NPC movement X')
@@ -42,6 +45,7 @@ Blockly.Blocks['npc_move_to'] = {
 };
 
 Blockly.Blocks['npc_destroy_ship'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('💥 DANGER: Delete Entity UID Prefix')
@@ -55,6 +59,7 @@ Blockly.Blocks['npc_destroy_ship'] = {
 };
 
 Blockly.Blocks['npc_give_gravity'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🌍 Set Player Gravity')
@@ -67,6 +72,7 @@ Blockly.Blocks['npc_give_gravity'] = {
 };
 
 Blockly.Blocks['npc_call_tutorial'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📖 Start Tutorial')

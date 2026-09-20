@@ -1,10 +1,12 @@
 // blocks/crew.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerCrewBlocks(Blockly) {
 
 // ── CREW — multi-result ─────────────────────────────────────────────────────────
 
 Blockly.Blocks['npc_hire'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🤝 Hire Crew — legacy price')
@@ -21,6 +23,7 @@ Blockly.Blocks['npc_hire'] = {
 };
 
 Blockly.Blocks['npc_unhire'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('🚪 Dismiss Crew');
@@ -33,6 +36,7 @@ Blockly.Blocks['npc_unhire'] = {
 };
 
 Blockly.Blocks['npc_spawn_crew'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('👤 Spawn Crew — price')

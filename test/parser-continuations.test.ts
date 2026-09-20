@@ -144,7 +144,7 @@ end`;
     assert.throws(() => read(source(16, true)), /rendered action limit/);
     assert.throws(() => read(source(1).replace('root:add(n0, "Run")', Array(3334).fill('root:add(n0, "Run")').join('\n'))), /rendered action limit/);
     assert.throws(() => read(source(2).replace('n0:addReaction(h, 0, n1)', 'n0:addReaction(h, 0, n0)')), /CYCLIC_ACTION_CONTINUATION/);
-    assert.throws(() => read(source(1).replace('n0:addReaction(h, 0, done)', 'n0:addReaction(h, 7, done)')), /Unsupported imported branch result/);
+    assert.throws(() => read(source(1).replace('n0:addReaction(h, 0, done)', 'n0:addReaction(h, 7, done)')), /UNSUPPORTED_NATIVE_RESULT: npc_check_credits\/7/);
     const missing = source(2).replace('n1:addReaction(h, 0, done)\nn1:addReaction(h, -1, done)', '');
     assert.equal(read(missing).inputs.THEN.block.inputs, undefined);
     const metadata = source(1).replace('local done =', '-- Preserved terminal comment\n-- [DISABLED] local done =');

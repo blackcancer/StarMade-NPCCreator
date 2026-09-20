@@ -1,4 +1,5 @@
 // blocks/cooldowns.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerCooldownsBlocks(Blockly) {
 
@@ -46,6 +47,7 @@ Blockly.Blocks['npc_get_cooldown_remaining'] = {
 };
 
 Blockly.Blocks['npc_check_cooldown'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('⏱ Check Cooldown')

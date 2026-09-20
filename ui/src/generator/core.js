@@ -11,6 +11,7 @@
  */
 
 import { _state } from './state.js';
+import { explicitResultReactions, makeResultNode } from '../resultRoutes.js';
 import { LIVE_VALUE_DEFAULTS, liveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 import { buildConditionExpression } from './conditions.js';
@@ -200,14 +201,12 @@ function makeStorageBranchAction(prefix, body, block, waitText) {
  */
 function makeBranchAction(hookFn, bodyLines, block, waitText) {
   registerHook(hookFn, bodyLines);
-  const waitVn   = makeNode(waitText || 'Checking...');
+  const waitVn   = makeResultNode(block, waitText ?? 'Checking...', makeNode);
   const waitNode = getNode(waitVn);
   waitNode.hook  = hookFn;
-  const thenVn = processActions(block, 'THEN', waitVn);
-  const elseVn = processActions(block, 'ELSE', waitVn);
-  waitNode.reactions = [
-    { code: 0,  target: thenVn || makeNode('Done.') },
-    { code: -1, target: elseVn || makeNode('Condition not met.') },
+  waitNode.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
+    { code: 0,  target: processActions(block, 'THEN', waitVn) || makeNode('Done.') },
+    { code: -1, target: processActions(block, 'ELSE', waitVn) || makeNode('Condition not met.') },
   ];
   return waitVn;
 }

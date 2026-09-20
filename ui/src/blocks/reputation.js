@@ -1,4 +1,5 @@
 // blocks/reputation.js — Blockly block definitions
+import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerReputationBlocks(Blockly) {
 
@@ -59,6 +60,7 @@ Blockly.Blocks['npc_get_rep'] = {
 };
 
 Blockly.Blocks['npc_check_rep'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('⭐ Check Rep')

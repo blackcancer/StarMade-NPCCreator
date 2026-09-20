@@ -12,6 +12,7 @@ function adapter(data: any): any {
     getFieldValue: (key: string) => data.fields[key],
     getInputTargetBlock: (key: string) => data.inputs?.[key] ? adapter(data.inputs[key].block) : null,
     getNextBlock: () => data.next ? adapter(data.next.block) : null,
+    getResultCodes: () => data.extraState?.resultCodes,
   };
 }
 
@@ -51,12 +52,15 @@ describe('Custom hook import preservation', () => {
     assert.equal(greeting.inputs.CHOICES.block.inputs.ACTIONS.block.fields.BODY, '');
     resetState();
     processGreeting(adapter(greeting));
-    assert.deepEqual(_state.hooks.get('empty').body, ['']);
+    assert.deepEqual(_state.hooks.get('empty').body, ['-- NPCC_CUSTOM_HOOK_V1', '']);
+    assert.throws(() => emitLua('missing-results'), /HOOK_WITHOUT_REACTIONS/);
     assert.throws(() => parseLuaToBlocklyState(lua.replace('empty(dialogObject)', 'empty(dialogObject, first, ...)')), /Unsupported mixed variadic hook signature/);
   });
 
   it('generates connected conversation-state continuations and rejects unknown information types', () => {
     resetState();
+    const legacy = getNode(processActionBlock(adapter({ type: 'npc_custom_hook', fields: { NAME: 'legacy', BODY: 'return 0' } }), 'root'));
+    assert.deepEqual(legacy.reactions.map(reaction => [reaction.code, getNode(reaction.target).text]), [[0, 'Done!'], [-1, 'Something went wrong.']]);
     const action = getNode(processActionBlock(adapter({ type: 'npc_set_conv_state', fields: { STATE: 'done' }, next: {
       block: { type: 'npc_say', fields: { TEXT: 'Next', MS: 1 } },
     } }), 'root'));
