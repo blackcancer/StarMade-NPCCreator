@@ -9,6 +9,8 @@ import { decodeStringExpression, extractDialogText, readCallArguments } from './
 import { validatePersistenceScope } from '../../../src/db/PersistenceScope.ts';
 import { importCustomTables } from './lua-schema.js';
 import { readLiveValueContract } from '../../../src/emitter/LiveValue.ts';
+import { buildRuntimeCondition } from './runtime-values.js';
+import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeReference, readSqlReadContract } from '../../../src/emitter/RuntimeVariables.ts';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -32,6 +34,7 @@ function parseLuaToBlocklyState(lua) {
   const fnArgDefs   = Object.create(null);  // any pre-create function arg names
   const constVals   = Object.create(null);  // priceLaser → 100000
   const globalVars  = [];  // standalone global vars before create()
+  const contextualHooks = new Set();
 
   const createIdx    = lua.search(/^function create\s*\(/m);
   const beforeCreate = createIdx >= 0 ? lua.slice(0, createIdx) : lua;
@@ -46,7 +49,9 @@ function parseLuaToBlocklyState(lua) {
     fnArgDefs[fnName] = argDefs;
     if (argDefs[0] === 'dialogObject') {
       hookBodies[fnName] = body;
-      hookArgDefs[fnName] = argDefs.slice(1);
+      const contextual = argDefs[1] === '__npc_values';
+      if (contextual) contextualHooks.add(fnName);
+      hookArgDefs[fnName] = argDefs.slice(contextual ? 2 : 1);
     }
   }
 
@@ -82,6 +87,8 @@ function parseLuaToBlocklyState(lua) {
   const createMatch = lua.match(/function create\s*\(dialogObject,\s*bindings\)\r?\n([\s\S]+?)^end/m);
   if (!createMatch) throw new Error('No create() function found.');
   const createBody = createMatch[1];
+  const contexts = createBody.split('\n').filter(line => line.trim() === RUNTIME_VALUE_CONTEXT);
+  if (contextualHooks.size && (contexts.length !== 1 || !beforeCreate.includes(RUNTIME_VALUE_HELPER))) throw new Error('INVALID_IMPORTED_RUNTIME_CONTEXT');
 
   // ── Step 3: Parse all declarations and wiring calls ───────────────────────
   const nodes       = Object.create(null); // varName → { text, ms }
@@ -206,7 +213,20 @@ function parseLuaToBlocklyState(lua) {
     if (liveBinding) {
       if (liveBindings.has(liveBinding[1]) || Object.hasOwn(hookBodies, liveBinding[1])) throw new Error('Duplicate imported live binding');
       if (!liveMessages.has(liveBinding[3]) || !Object.hasOwn(hookBodies, liveBinding[2])) throw new Error('Unknown imported live binding target');
-      liveBindings.set(liveBinding[1], { funcName: liveBinding[2], message: liveBinding[3] });
+      liveBindings.set(liveBinding[1], { funcName: liveBinding[2], params: [liveBinding[3]], contextual: false });
+      _pendingComment = null; _pendingDisabled = false;
+      continue;
+    }
+
+    const contextBinding = /^bindings:put\("(__npc_context_instance_\d+)", function\(_contextDialog\) return (\w+)\(_contextDialog, __npc_values(.*?)\) end\)$/.exec(line);
+    if (contextBinding) {
+      if (contexts.length !== 1 || !beforeCreate.includes(RUNTIME_VALUE_HELPER)) throw new Error('INVALID_IMPORTED_RUNTIME_CONTEXT');
+      if (liveBindings.has(contextBinding[1]) || Object.hasOwn(hookBodies, contextBinding[1])) throw new Error('Duplicate imported context binding');
+      if (!Object.hasOwn(hookBodies, contextBinding[2])) throw new Error('Unknown imported context binding target');
+      const suffix = contextBinding[3];
+      if (suffix && !suffix.startsWith(', ')) throw new Error('INVALID_IMPORTED_CONTEXT_ARGUMENTS');
+      const params = suffix ? readCallArguments('(' + suffix.slice(2) + ')') : [];
+      liveBindings.set(contextBinding[1], { funcName: contextBinding[2], params, contextual: true });
       _pendingComment = null; _pendingDisabled = false;
       continue;
     }
@@ -230,7 +250,7 @@ function parseLuaToBlocklyState(lua) {
       if (liveBindings.has(funcName)) {
         if (params.length !== 0) throw new Error('Imported live binding must not have native arguments');
         const binding = liveBindings.get(funcName);
-        funcName = binding.funcName; params = [binding.message];
+        funcName = binding.funcName; params = binding.params;
       }
       if (!Object.hasOwn(hookBodies, funcName)) throw new Error('Unknown imported hook function: ' + funcName);
       if (!hookArgDefs[funcName].includes('...') && hookArgDefs[funcName].length !== params.length) throw new Error('Imported hook argument count differs from function parameters');
@@ -337,6 +357,7 @@ function parseLuaToBlocklyState(lua) {
   for (const hook of Object.values(hookInsts)) {
     if (hook.liveBindingName !== undefined) bindingOwners.set(hook.liveBindingName, bindingOwners.get(hook.liveBindingName) + 1);
     if (hook.funcName.startsWith('liveValueHook_') && hook.liveBindingName === undefined) throw new Error('IMPORTED_LIVE_VALUE_REQUIRES_CLOSURE');
+    if (contextualHooks.has(hook.funcName) !== !!liveBindings.get(hook.liveBindingName)?.contextual) throw new Error('IMPORTED_CONTEXT_REQUIRES_CLOSURE');
   }
   for (const count of bindingOwners.values()) if (count !== 1) throw new Error('SHARED_OR_UNUSED_IMPORTED_LIVE_BINDING');
 
@@ -451,6 +472,20 @@ function splitTopLevelBool(expr, op) {
   return null;
 }
 
+function numericInput(token) {
+  if (runtimeReference(token)) return 0;
+  if (!/^-?\d+(?:\.\d+)?$/.test(token)) throw new Error('Unsupported imported numeric input');
+  return Number(token);
+}
+
+function attachRuntimeInput(block, field, token, mode) {
+  const name = runtimeReference(token);
+  if (name) {
+    block.fields[field] = mode === 'number' ? 0 : '';
+    attachVarRefInput(block, field + '_VAR', name);
+  }
+}
+
 function buildConditionBlockFromExpression(expr, depth = 0) {
   if (depth > 64) throw new Error('Condition nesting exceeds 64 levels');
   expr = stripOuterParensExpr(expr);
@@ -488,6 +523,9 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
       inputs: { COND: { block: buildConditionBlockFromExpression(expr.slice(4).trim(), depth + 1) } }
     };
   }
+
+  const runtimeCondition = buildRuntimeCondition(expr);
+  if (runtimeCondition) return runtimeCondition;
 
   m = expr.match(/^dialogObject:getEntity\(\):(getCredits|getHealth|getMaxHealth|getFactionId|getCurrentSectorId)\(\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)$/);
   if (m) {
@@ -743,6 +781,7 @@ function buildSingleChoice(choice, nodes, hookOf, hookInsts, hookBodies, hookArg
 
 // Success-only actions can preserve a linear chain through their next socket.
 const LINEAR_STORAGE_ACTIONS = new Set([
+  'npc_sqlite_get',
   'npc_sqlite_set', 'npc_sqlite_increment', 'npc_memory_set', 'npc_memory_increment',
   'npc_rep_add', 'npc_rep_set', 'npc_rep_reset', 'npc_cooldown_set', 'npc_cooldown_clear',
   'npc_stock_init', 'npc_stock_add', 'npc_stock_reset', 'npc_flag_set', 'npc_world_set',
@@ -829,6 +868,8 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 
 // ── Map hook body + bound params to a Blockly action block ───────────────────
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
+  const sqlRead = readSqlReadContract(body);
+  if (sqlRead) return { type: 'npc_sqlite_get', fields: sqlRead.fields };
   // Resolve bound parameter values into named args
   // argDefs = ['x','y','z'] from function signature (if any)
   // boundParams = ['8','9','9','true'] from hook instance
@@ -844,7 +885,9 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     if (args.length !== arity) throw new Error('Unsupported imported native item arity: ' + method);
     return args.map(boundToken);
   };
-  const numericToken = token => Object.hasOwn(constVals, token) ? constVals[token] : /^-?\d+$/.test(token) ? Number(token) : NaN;
+  // The placeholder is never a runtime value: the connected reference owns it.
+  const numericToken = token => runtimeReference(token) ? 1 : Object.hasOwn(constVals, token) ? constVals[token] : /^-?\d+$/.test(token) ? Number(token) : NaN;
+  const referenceToken = token => runtimeReference(token) || (Object.hasOwn(constVals, token) ? token : '');
   const resultInputs = (block, mapping) => {
     for (const reaction of reactions) {
       if (!Object.hasOwn(mapping, reaction.code)) throw new Error('Unsupported imported item/crew result');
@@ -957,7 +1000,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     return attachVarRefInput(
       resultInputs({ type: 'npc_spawn_crew', fields: { PRICE: itemNumberField(numericToken(token), 'COST') } }, { 0: 'SUCCESS', '-1': 'NO_CREDITS', '-2': 'CREW_FULL' }),
       'PRICE_VAR',
-      Object.hasOwn(constVals, token) ? token : ''
+      referenceToken(token)
     );
   }
 
@@ -989,7 +1032,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       return attachVarRefInput(
         resultInputs({ type: 'npc_sell_item', fields: { ITEM: item, PRICE: itemNumberField(numericToken(token), 'COST') } }, { 0: 'SOLD', '-1': 'NO_CREDITS', '-2': 'INV_FULL' }),
         'PRICE_VAR',
-        Object.hasOwn(constVals, token) ? token : ''
+        referenceToken(token)
       );
     }
   }
@@ -1002,7 +1045,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     if (args.length !== 2) throw new Error('Unsupported imported item grant arity');
     const tokens = args.map(arg => Object.hasOwn(namedArgs, arg) ? namedArgs[arg] : arg);
     const values = tokens.map(token => {
-      const value = Object.hasOwn(constVals, token) ? constVals[token] : /^-?\d+$/.test(token) ? Number(token) : NaN;
+      const value = numericToken(token);
       if (!Number.isSafeInteger(value)) throw new Error('Unsupported imported item grant number');
       return value;
     });
@@ -1019,7 +1062,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       else throw new Error('Unsupported imported block grant result');
       attachStatementInput(block, input, buildContinuation(reaction.targetVar));
     }
-    attachVarRefInput(block, 'COUNT_VAR', Object.hasOwn(constVals, tokens[1]) ? tokens[1] : '');
+    attachVarRefInput(block, 'COUNT_VAR', referenceToken(tokens[1]));
     return enrichSerializedBlock(block, reactionMeta);
   }
 
@@ -1035,8 +1078,8 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     const values = tokens.slice(0, 3).map(token => {
       if (typeof token !== 'string') throw new Error('Unbound imported coordinate');
       const literal = /^-?\d+$/.test(token);
-      if (!literal && !Object.hasOwn(constVals, token)) throw new Error('Unsupported imported coordinate: ' + token);
-      const value = literal ? Number(token) : constVals[token];
+      if (!literal && !referenceToken(token)) throw new Error('Unsupported imported coordinate: ' + token);
+      const value = numericToken(token);
       if (!Number.isInteger(value) || value < -2147483648 || value > 2147483647) throw new Error('Imported coordinate is outside the Java int range');
       return value;
     });
@@ -1049,7 +1092,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     }
     let block = { type: method === 'moveTo' ? 'npc_move_to' : method === 'isAtBlock' ? 'npc_is_at_block' : 'npc_activate_block', fields };
     for (const [index, input] of ['X_VAR', 'Y_VAR', 'Z_VAR'].entries()) {
-      block = attachVarRefInput(block, input, Object.hasOwn(constVals, tokens[index]) ? tokens[index] : '');
+      block = attachVarRefInput(block, input, referenceToken(tokens[index]));
     }
     return block;
   }
@@ -1116,11 +1159,15 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     let mode = 'raw', value = m2[2].trim();
     if (/^".*"$/.test(value)) { mode = 'text'; value = decodeLuaStringContent(value.slice(1, -1)); }
     else if (/^-?\d+(?:\.\d+)?$/.test(value)) { mode = 'number'; }
-    return enrichSerializedBlock({ type: 'npc_memory_set', fields: { KEY: m2[1], MODE: mode, VALUE: value } }, reactionMeta);
+    const block = { type: 'npc_memory_set', fields: { KEY: m2[1], MODE: mode, VALUE: value } };
+    attachRuntimeInput(block, 'VALUE', value, 'raw');
+    return enrichSerializedBlock(block, reactionMeta);
   }
-  m2 = body.match(/_memIncrement\(player,\s*"([^"]+)",\s*(-?\d+(?:\.\d+)?)\)/);
+  m2 = body.match(/_memIncrement\(player,\s*"([^"]+)",\s*(.+)\)/);
   if (m2) {
-    return enrichSerializedBlock({ type: 'npc_memory_increment', fields: { KEY: m2[1], AMOUNT: Number(m2[2]) } }, reactionMeta);
+    const block = { type: 'npc_memory_increment', fields: { KEY: m2[1], AMOUNT: numericInput(m2[2]) } };
+    attachRuntimeInput(block, 'AMOUNT', m2[2], 'number');
+    return enrichSerializedBlock(block, reactionMeta);
   }
 
   // ── Conditions ────────────────────────────────────────────────────────────
@@ -1356,14 +1403,15 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
 
   // ── Check player value (checkValueHook_) — npc_check_player_value ───────────
   if (/^checkValueHook_/.test(funcName)) {
-    const methodToType = { getCredits:'credits', getHealth:'health', getMaxHealth:'maxHealth', getFactionId:'factionId', getSectorId:'sectorId' };
-    const comparison = body.match(/dialogObject:getEntity\(\):(getCredits|getHealth|getMaxHealth|getFactionId|getSectorId)\(\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?)/);
+    const methodToType = { getCredits:'credits', getHealth:'health', getMaxHealth:'maxHealth', getFactionId:'factionId', getSectorId:'sectorId', getCurrentSectorId:'sectorId' };
+    const comparison = body.match(/dialogObject:getEntity\(\):(getCredits|getHealth|getMaxHealth|getFactionId|getSectorId|getCurrentSectorId)\(\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+(?:\.\d+)?|__npc_value\(__npc_values, "\w+"\))/);
     if (!comparison) throw new Error('Unsupported imported player value comparison');
     const block = { type: 'npc_check_player_value', fields: {
       VALUE_TYPE: methodToType[comparison[1]],
       OP: comparison[2],
-      VALUE: Number(comparison[3]),
+      VALUE: numericInput(comparison[3]),
     }};
+    attachRuntimeInput(block, 'VALUE', comparison[3], 'number');
     attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
     attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
@@ -1386,9 +1434,10 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
 
   // ── Check credits (checkCreditsHook_) — npc_check_credits ────────────────────
   if (/^checkCreditsHook_/.test(funcName)) {
-    const amtM = body.match(/getCredits\(\)\s*>=\s*(-?\d+(?:\.\d+)?)/);
+    const amtM = body.match(/getCredits\(\)\s*>=\s*(-?\d+(?:\.\d+)?|__npc_value\(__npc_values, "\w+"\))/);
     if (!amtM) throw new Error('Unsupported imported credit check');
-    const block = { type: 'npc_check_credits', fields: { AMOUNT: Number(amtM[1]) } };
+    const block = { type: 'npc_check_credits', fields: { AMOUNT: numericInput(amtM[1]) } };
+    attachRuntimeInput(block, 'AMOUNT', amtM[1], 'number');
     attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
     attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);
@@ -1474,11 +1523,19 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
   if (/_dbUpsert/.test(body)) {
     const upsM = body.match(/_dbUpsert\("([^"]+)",\s*"[^"]+",\s*player,\s*"([^"]+)",\s*(.+)\)/);
-    if (upsM) return enrichSerializedBlock({ type: 'npc_sqlite_set', fields: { TABLE: upsM[1], COL: upsM[2], VALUE: upsM[3].trim() } }, reactionMeta);
+    if (upsM) {
+      const block = { type: 'npc_sqlite_set', fields: { TABLE: upsM[1], COL: upsM[2], VALUE: upsM[3].trim() } };
+      attachRuntimeInput(block, 'VALUE', upsM[3].trim(), 'raw');
+      return enrichSerializedBlock(block, reactionMeta);
+    }
   }
   if (/_dbIncrement/.test(body)) {
-    const incrM = body.match(/_dbIncrement\("([^"]+)",\s*"[^"]+",\s*player,\s*"([^"]+)",\s*(-?\d+)\)/);
-    if (incrM) return enrichSerializedBlock({ type: 'npc_sqlite_increment', fields: { TABLE: incrM[1], COL: incrM[2], AMOUNT: Number(incrM[3]) } }, reactionMeta);
+    const incrM = body.match(/_dbIncrement\("([^"]+)",\s*"[^"]+",\s*player,\s*"([^"]+)",\s*(.+)\)/);
+    if (incrM) {
+      const block = { type: 'npc_sqlite_increment', fields: { TABLE: incrM[1], COL: incrM[2], AMOUNT: numericInput(incrM[3]) } };
+      attachRuntimeInput(block, 'AMOUNT', incrM[3], 'number');
+      return enrichSerializedBlock(block, reactionMeta);
+    }
   }
 
   // ── World get (worldGetHook_) — npc_world_get ────────────────────────────────

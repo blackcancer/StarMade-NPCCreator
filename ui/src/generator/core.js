@@ -23,6 +23,7 @@ import {
   reactionText,
   sanitizeIdentPart,
   getOptionalVarName,
+  getOptionalVarExpression,
   serializedVarRef,
   attachVarRefInput,
   collectDeclaredVariablesFromBlocks,
@@ -319,6 +320,7 @@ function processActionBlock(block, parentVarName) {
   // action files easy to read/test without importing mutable generator state.
   const actionCtx = {
     getOptionalVarName,
+    getOptionalVarExpression,
     sanitizeIdentPart,
     registerHook,
     registerStorageHook,

@@ -428,7 +428,7 @@ describe('Generator → Item blocks', () => {
 describe('Generator → Persistence blocks', () => {
   it('npc_sqlite_get emits _dbGet SELECT query', () => {
     assertLuaContains(b('npc_sqlite_get', { TABLE: 'my_tbl', COL: 'score', DEFAULT: '0', VAR: 'v' }),
-      /SELECT score FROM my_tbl/, 'should emit SELECT query');
+      /SELECT \\"SCORE\\" FROM \\"MY_TBL\\"/, 'should emit a quoted SELECT query');
   });
 
   it('npc_sqlite_get round-trips with table and column', () => {

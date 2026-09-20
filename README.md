@@ -23,6 +23,10 @@ explicitly rejected pending qualified payment semantics. Their game effects are
 not certified by the stubbed native routing tests. Imports reject legacy paid
 block grants instead of turning a purchase into an inventory-removal action.
 
+`Get` values now survive into connected actions in a per-dialog context, including
+late-bound quantities/coordinates and typed conditions. Failed or uninitialized
+reads stop consumption instead of reusing a stale or another dialog's value.
+
 Quest storage in the visual editor remains **HSQLDB**, using StarMade's installed
 `lib/hsqldb.jar`; it is not being migrated to SQLite. The legacy TypeScript
 `SqliteState` class is a separate SQLite provider, despite earlier documentation

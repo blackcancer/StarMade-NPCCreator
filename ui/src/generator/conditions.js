@@ -9,7 +9,7 @@
  * @version 1.0.0
  */
 
-import { getOptionalVarName, luaStringLiteral } from './helpers.js';
+import { getOptionalVarExpression as getOptionalVarName, luaStringLiteral } from './helpers.js';
 import { _state } from './state.js';
 
 // =============================================================================

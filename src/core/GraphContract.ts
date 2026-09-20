@@ -48,7 +48,7 @@ export function validateDialogGraph(nodes: readonly GraphNodeShape[], rootId: st
   const markings = new Set<string>();
   for (const node of nodes) {
     validateLuaIdentifier(node.id);
-    if (compilerLocals.has(node.id) || /^(?:hook_instance_\d+$|__npc_(?:live_instance_|text_))/.test(node.id)) throw new Error('Dialog identifier is reserved by the compiler: ' + node.id);
+    if (compilerLocals.has(node.id) || /^(?:hook_instance_\d+$|__npc_(?:live_instance_|context_instance_|values$|text_))/.test(node.id)) throw new Error('Dialog identifier is reserved by the compiler: ' + node.id);
     if (byId.has(node.id)) throw new Error('Duplicate dialog node: ' + node.id);
     if (typeof node.text !== 'string') throw new Error('Dialog text must be a string: ' + node.id);
     if (!Number.isSafeInteger(node.duration) || node.duration < 0) throw new Error('Invalid dialog duration: ' + node.id);

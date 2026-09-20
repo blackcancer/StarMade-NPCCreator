@@ -25,6 +25,8 @@ import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemSc
 import { qualifyLegacyMigration } from './migration-corpus.js';
 import { liveValueScript, liveValueBoundaryScript } from './live-values-corpus.js';
 import { branchScript } from './branch-corpus.js';
+import { runtimeVariablesScript } from './runtime-variables-corpus.js';
+import { RUNTIME_VALUE_CONTEXT } from '../../src/emitter/RuntimeVariables.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'starmade-hooks-native-'));
@@ -279,8 +281,10 @@ function compilerBoundaryScript(adapter: string, mutate: boolean): string {
     source = LuaEmitter.emit(script);
   } else {
     resetState(); _state.rootVar = makeNode('Root');
+    const contextual = adapter === 'context';
+    if (contextual) _state.runtimeVariables.add('probe');
     const root = getNode(_state.rootVar);
-    for (let index = 1; index < 194; index++) root.choices.push({ label: 'Choice', targetVarName: makeNode('Node') });
+    for (let index = 1; index < 194 - Number(contextual); index++) root.choices.push({ label: 'Choice', targetVarName: makeNode('Node') });
     source = emitLua('native-compiler-boundary');
   }
   if (mutate) source = source.replace('function create(dialogObject, bindings)', 'function create(dialogObject, bindings)\n  local excessLocal = 0');
@@ -435,6 +439,12 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     javaCase('live-message-primitives', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const roundtrip of [false, true]) {
+    it('isolates runtime SQL variables and evaluates scalar arguments on entry; roundtrip=' + roundtrip, () => {
+      const name = 'runtime-variables-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, runtimeVariablesScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
     it('executes nested branch actions and records actual native outcomes; roundtrip=' + roundtrip, () => {
       const name = 'nested-branches-' + roundtrip;
       const path = join(reports, name + '.lua');
@@ -450,6 +460,20 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     writeFileSync(path, changed);
     javaCase('nested-branches-mutant', [path], 1, /wrong native branch result/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
+  for (const [name, mutate, diagnostic] of [
+    ['shared', (source: string) => source.replace('function create(dialogObject, bindings)', 'local __npc_shared_values = {values={},initialized={}}\nfunction create(dialogObject, bindings)')
+      .replace(RUNTIME_VALUE_CONTEXT, 'local __npc_values = __npc_shared_values'), /runtime context leaked/],
+    ['argument', (source: string) => source.replace(/(_contextDialog, __npc_values, 12, )__npc_value\(__npc_values, "quantity"\)/, '$10'), /native scalar argument was captured too early/],
+    ['stale', (source: string) => source.replace('__npc_values.initialized["flag"] = nil', ''), /failed read exposed stale value/],
+  ] as const) {
+    it('detects runtime SQL variable ' + name + ' mutations', () => {
+      const source = runtimeVariablesScript(true), changed = mutate(source);
+      assert.notEqual(changed, source);
+      const path = join(reports, 'runtime-variables-mutant-' + name + '.lua');
+      writeFileSync(path, changed);
+      javaCase('runtime-variables-mutant-' + name, [path], 1, diagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
   for (const roundtrip of [false, true]) {
     it('displays current native values with isolated messages and explicit Continue; roundtrip=' + roundtrip, () => {
       const name = 'live-values-' + roundtrip;
@@ -673,6 +697,16 @@ return {{native:format("empty-message-failure-confirmed"), "empty-message-failur
   it('rejects a guard fixture invocation without input', () => {
     javaCase('result-guard-missing-input', [], 1, /IllegalArgumentException: expected one guarded Lua path/, 'HookResultGuardFixture', 'HOOK_RESULT_GUARD_FIXTURE_COMPLETE');
   });
+  for (const mutate of [false, true]) {
+    it('counts the runtime SQL context in the native create-local boundary; excess=' + mutate, () => {
+      const name = 'runtime-variables-locals-' + mutate;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, compilerBoundaryScript('context', mutate));
+      javaCase(name, [path], mutate ? 1 : 0,
+        mutate ? /LuaError: load generated-text.lua: java.lang.NullPointerException.*LuaC\.pushfstring/ : /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/,
+        'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
   it('rejects invalid world fixture invocations', () => {
     javaCase('world-missing-input', [], 1, /IllegalArgumentException: expected Lua path and world method/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');
     javaCase('world-invalid-method', ['unused.lua', 'unknown'], 1, /IllegalArgumentException: unknown fixture world method/, 'WorldResultRoutingFixture', 'WORLD_RESULT_ROUTING_FIXTURE_COMPLETE');

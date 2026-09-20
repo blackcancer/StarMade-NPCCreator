@@ -8,6 +8,9 @@
  * @author InitSysRev
  * @version 1.0.0
  */
+import { _state } from '../state.js';
+import { sqlReadContract } from '../../../../src/emitter/RuntimeVariables.ts';
+import { sqlIdentifier } from '../../../../src/db/SqlSchema.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -22,7 +25,7 @@
  */
 export function genPersistenceAction(block, ctx) {
   const {
-    getOptionalVarName,
+    getOptionalVarExpression: getOptionalVarName,
     luaStringLiteral,
     registerStorageHook,
     makeNode,
@@ -32,18 +35,12 @@ export function genPersistenceAction(block, ctx) {
 
   switch (block.type) {
     case 'npc_sqlite_get': {
-      const table = block.getFieldValue('TABLE');
-      const col   = block.getFieldValue('COL');
-      const def   = block.getFieldValue('DEFAULT');
-      const varN  = block.getFieldValue('VAR');
-      let hookFn = `sqliteGetHook_${table}_${col}`;
-      hookFn = registerStorageHook(hookFn, [
-        `local player = _playerKey(dialogObject)`,
-        `local ${varN} = (_dbGet("SELECT ${col} FROM ${table} WHERE player = ?", player) or ${def})`,
-        `return 0`,
-      ]);
+      const contract = sqlReadContract(Object.fromEntries(['TABLE', 'COL', 'DEFAULT', 'VAR'].map(name => [name, block.getFieldValue(name)])));
+      const { TABLE: table, COL: col, VAR: varN } = contract.fields;
+      _state.runtimeVariables.add(varN);
+      const hookFn = registerStorageHook(`sqliteGetHook_${table}_${col}`, contract.body);
       const waitVn = makeNode('...');
-      const successVn = makeNode(`Read: ${varN}`);
+      const successVn = continueAction(block, waitVn, `Read: ${varN}`);
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];
@@ -52,11 +49,12 @@ export function genPersistenceAction(block, ctx) {
     case 'npc_sqlite_set': {
       const table = block.getFieldValue('TABLE');
       const col   = block.getFieldValue('COL');
+      sqlIdentifier(table); sqlIdentifier(col);
       const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE');
       let hookFn = `sqliteSetHook_${table}_${col}`;
       hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
-        `_dbUpsert("${table}", "player", player, "${col}", ${value})`,
+        `_dbUpsert(${luaStringLiteral(table)}, "player", player, ${luaStringLiteral(col)}, ${value})`,
         `return 0`,
       ]);
       const waitVn = makeNode('Saving...');
@@ -69,11 +67,12 @@ export function genPersistenceAction(block, ctx) {
     case 'npc_sqlite_increment': {
       const table  = block.getFieldValue('TABLE');
       const col    = block.getFieldValue('COL');
+      sqlIdentifier(table); sqlIdentifier(col);
       const amount = getOptionalVarName(block, 'AMOUNT_VAR') || block.getFieldValue('AMOUNT');
       let hookFn = `sqliteIncrHook_${table}_${col}`;
       hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
-        `_dbIncrement("${table}", "player", player, "${col}", ${amount})`,
+        `_dbIncrement(${luaStringLiteral(table)}, "player", player, ${luaStringLiteral(col)}, ${amount})`,
         `return 0`,
       ]);
       const waitVn = makeNode('...');

@@ -6,6 +6,13 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Propagate custom HSQLDB reads to connected actions and typed conditions in
+  per-dialog contexts. Preserve false/zero/empty/initialized nil; invalidate stale
+  values before a read and reject uninitialized consumption. Bind variable native
+  quantities/coordinates at invocation, not construction; preserve the full read
+  contract, successors and reference sockets through actual Blockly reimport.
+- Validate SQL read defaults and identifiers, reject constant/destination name
+  collisions, and include the context in the native 200-local compiler budget.
 - Preserve nested actions in supported conditional, inventory/crew, quest-offer,
   stock-sale, destruction and custom-hook result sockets. Retain notification,
   conversation-state and sequence successors; share cycle/depth/expansion bounds.
@@ -93,7 +100,9 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 - The nested-branch native corpus asserts the actual emitted result code, SQL
   writes, player isolation and final text before/after real Blockly reimport;
   an inverted predicate is detected. Menu continuations, arbitrary result-set
-  reconstruction and custom SQL read variables remain corrective work.
+  reconstruction remain corrective work. SQL read isolation/default/fault tests
+  also cover two dialogs for one player, a second player and three detected
+  negative mutations; the grant argument probe uses an explicit delivery double.
 - Update and lock Mocha 12.0.2 and tsx 4.23.13; refresh vulnerable transitive
   dependencies without overrides. The complete development dependency audit
   reports zero known advisories at this checkpoint. Add a blocking audit command

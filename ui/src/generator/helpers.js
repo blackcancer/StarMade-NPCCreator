@@ -13,6 +13,7 @@ import { _state } from './state.js';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 export { resolvePlaceholders, formatArgs, textExpr, luaStringLiteral } from '../../../src/emitter/LuaText.ts';
 import { luaStringLiteral } from '../../../src/emitter/LuaText.ts';
+import { runtimeValueExpression } from '../../../src/emitter/RuntimeVariables.ts';
 
 // =============================================================================
 // NODE HELPERS
@@ -115,6 +116,12 @@ export function getOptionalVarName(block, inputName) {
   const child = block?.getInputTargetBlock ? block.getInputTargetBlock(inputName) : null;
   if (!child || child.type !== 'npc_var_ref') return '';
   return String(child.getFieldValue('NAME') || '').trim();
+}
+
+/** Body expressions read SQL variables at invocation; native argument names stay separate. */
+export function getOptionalVarExpression(block, inputName) {
+  const name = getOptionalVarName(block, inputName);
+  return _state.runtimeVariables.has(name) ? runtimeValueExpression(name) : name;
 }
 
 /** Build serialized Blockly state for a Var Reference block. */

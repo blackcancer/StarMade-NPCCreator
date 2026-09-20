@@ -38,15 +38,17 @@ export const VAR_SYNC_BINDINGS = [
 ];
 
 /** Collect declared Variable blocks from the workspace. */
-function collectDeclaredVariablesFromBlocks(blocks) {
+export function collectDeclaredVariablesFromBlocks(blocks) {
   const vars = new Map();
   for (const b of blocks || []) {
-    if (b.type !== 'npc_lua_var') continue;
-    const name = String(b.getFieldValue('NAME') || '').trim();
+    if (b.type !== 'npc_lua_var' && b.type !== 'npc_sqlite_get') continue;
+    const runtime = b.type === 'npc_sqlite_get';
+    const name = String(b.getFieldValue(runtime ? 'VAR' : 'NAME') || '').trim();
     if (!name) continue;
     vars.set(name, {
       value: String(b.getFieldValue('VALUE') || ''),
       mode:  b.getFieldValue('MODE') || 'raw',
+      runtime,
     });
   }
   return vars;
@@ -72,7 +74,7 @@ export function syncVariableDisplays(workspace) {
       for (const b of allBlocks) {
         if (b.type !== type) continue;
         const varName = getOptionalVarName(b, inputName);
-        if (!varName || !vars.has(varName)) continue;
+        if (!varName || !vars.has(varName) || vars.get(varName).runtime) continue;
         const rawValue  = vars.get(varName).value;
         const parsedNum = Number(rawValue);
         if (numeric && !Number.isFinite(parsedNum)) continue;

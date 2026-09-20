@@ -6,6 +6,7 @@ import { getMissingConnectedVariables } from './varSync.js';
 import { t } from './i18n.js';
 import { getFailedRecovery } from './workspaceImport.js';
 import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier } from '../../src/db/SqlSchema.ts';
+import { runtimeVariableName } from '../../src/emitter/RuntimeVariables.ts';
 
 /**
  * Compile a Blockly workspace; invalid graphs throw, never return success text.
@@ -32,6 +33,9 @@ export function generateWorkspaceLua(workspace, scriptName) {
   }
 
   const enabledBlocks = allBlocks.filter(b => b.isEnabled() && !b.getInheritedDisabled());
+  for (const b of enabledBlocks) if (b.type === 'npc_sqlite_get') {
+    _state.runtimeVariables.add(runtimeVariableName(b.getFieldValue('VAR')));
+  }
   // Disabled declarations must not satisfy active variable references.
   const missingVars = getMissingConnectedVariables(enabledBlocks);
   if (missingVars.length > 0)
@@ -43,6 +47,7 @@ export function generateWorkspaceLua(workspace, scriptName) {
     if (b.type === 'npc_lua_var') {
       const name = String(b.getFieldValue('NAME') || '').trim();
       if (!name) continue;
+      if (_state.runtimeVariables.has(name)) throw new Error('AMBIGUOUS_RUNTIME_VARIABLE: ' + name);
       _state.luaVars.push({
         name,
         mode:  b.getFieldValue('MODE')  || 'raw',

@@ -24,6 +24,7 @@ import { createPositionHook, positionCoordinate } from '../../../../src/core/Pos
 export function genBranchAction(block, ctx) {
   const {
     getOptionalVarName,
+    getOptionalVarExpression,
     sanitizeIdentPart,
     hashCode,
     buildConditionExpression,
@@ -36,7 +37,7 @@ export function genBranchAction(block, ctx) {
 
   switch (block.type) {
     case 'npc_check_credits': {
-      const amount = getOptionalVarName(block, 'AMOUNT_VAR') || block.getFieldValue('AMOUNT');
+      const amount = getOptionalVarExpression(block, 'AMOUNT_VAR') || block.getFieldValue('AMOUNT');
       return makeBranchAction(`checkCreditsHook_${sanitizeIdentPart(amount)}`, [
         'local ps = dialogObject:getEntity()',
         'if ps ~= nil and ps:getCredits() >= ' + amount + ' then return 0 end',
@@ -46,7 +47,7 @@ export function genBranchAction(block, ctx) {
     case 'npc_check_player_value': {
       const valueType = block.getFieldValue('VALUE_TYPE');
       const op = block.getFieldValue('OP');
-      const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE');
+      const value = getOptionalVarExpression(block, 'VALUE_VAR') || block.getFieldValue('VALUE');
       const expr = buildConditionExpression({ type: 'npc_cond_player_value', getFieldValue: (n) => ({ VALUE_TYPE:valueType, OP:op, VALUE:value }[n]), getInputTargetBlock: () => null });
       return makeBranchAction(`checkValueHook_${valueType}_${String(op).replace(/\W/g,'_')}_${sanitizeIdentPart(value)}`,
         [`if ${expr} then return 0 end`, 'return -1'], block, 'Checking...');

@@ -492,9 +492,28 @@ successors. Native tests assert the actual emitted branch code before following
 its edge, then check two players' SQL writes and final messages before and after
 real Blockly reimport. An inverted predicate must fail that native oracle.
 
+Custom SQL `Get` declares its `VAR` destination in the current dialog instance.
+Connect a Var Reference to a following action or typed condition; no floating
+constant with the same name is needed or permitted. Repeated reads of the same
+name replace that dialog's value. Another dialog, even for the same player,
+cannot replace it. Quantities and coordinates are evaluated when their native
+hook runs, not when the dialog is created. The editor does not copy an unknown
+runtime value into the literal fallback field.
+
+`DEFAULT` accepts `nil`, booleans, finite numbers or double-quoted Lua string
+literals. It applies only to a missing row or SQL NULL, not false, zero or an
+empty string. Read failure invalidates the previous value; consumption before
+a successful read reports `UNINITIALIZED_RUNTIME_VARIABLE`. SQL table/column
+identifiers and the Lua destination name are validated before export. Canonical
+read bodies, context closures, successor chains and typed reference sockets are
+preserved on import. Native tests interleave two dialogs for Alice and one for
+Bob, qualify JDBC types/defaults/errors and detect context-sharing, discarded
+argument and stale-value mutations. Inventory delivery in this particular
+corpus is an explicit boundary double, not a game-effect qualification.
+
 Menus reached through an action result remain explicitly rejected. Arbitrary
-result-set/metadata reconstruction and custom SQL read-variable propagation remain
-corrective work; there is no general Lua round-trip guarantee. Import now keeps
+result-set/metadata reconstruction remains corrective work; there is no general
+Lua round-trip guarantee. Import now keeps
 world comparison operator values valid for their actual Blockly dropdown and
 does not fabricate nonexistent success/free fields.
 

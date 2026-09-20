@@ -12,6 +12,7 @@ export function createState() {
     rootVar: 'entry',
     dbTables: new Map(),    // table → { cols }
     luaVars: [],            // { name, mode, value }
+    runtimeVariables: new Set(), // SQL destinations; values are allocated per create, never globally.
     visitedBlocks: new Set(), // Actual action/expression dispatch, not every connected draft.
     usesHsqlMemory: false,
     usesQuestTable: false,
