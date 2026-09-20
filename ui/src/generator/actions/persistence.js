@@ -24,9 +24,10 @@ export function genPersistenceAction(block, ctx) {
   const {
     getOptionalVarName,
     luaStringLiteral,
-    registerHook,
+    registerStorageHook,
     makeNode,
     getNode,
+    continueAction,
   } = ctx;
 
   switch (block.type) {
@@ -35,8 +36,8 @@ export function genPersistenceAction(block, ctx) {
       const col   = block.getFieldValue('COL');
       const def   = block.getFieldValue('DEFAULT');
       const varN  = block.getFieldValue('VAR');
-      const hookFn = `sqliteGetHook_${table}_${col}`;
-      registerHook(hookFn, [
+      let hookFn = `sqliteGetHook_${table}_${col}`;
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `local ${varN} = (_dbGet("SELECT ${col} FROM ${table} WHERE player = ?", player) or ${def})`,
         `return 0`,
@@ -52,14 +53,14 @@ export function genPersistenceAction(block, ctx) {
       const table = block.getFieldValue('TABLE');
       const col   = block.getFieldValue('COL');
       const value = getOptionalVarName(block, 'VALUE_VAR') || block.getFieldValue('VALUE');
-      const hookFn = `sqliteSetHook_${table}_${col}`;
-      registerHook(hookFn, [
+      let hookFn = `sqliteSetHook_${table}_${col}`;
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `_dbUpsert("${table}", "player", player, "${col}", ${value})`,
         `return 0`,
       ]);
       const waitVn = makeNode('Saving...');
-      const successVn = makeNode('Saved!');
+      const successVn = continueAction(block, waitVn, 'Saved!');
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];
@@ -69,14 +70,14 @@ export function genPersistenceAction(block, ctx) {
       const table  = block.getFieldValue('TABLE');
       const col    = block.getFieldValue('COL');
       const amount = getOptionalVarName(block, 'AMOUNT_VAR') || block.getFieldValue('AMOUNT');
-      const hookFn = `sqliteIncrHook_${table}_${col}`;
-      registerHook(hookFn, [
+      let hookFn = `sqliteIncrHook_${table}_${col}`;
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `_dbIncrement("${table}", "player", player, "${col}", ${amount})`,
         `return 0`,
       ]);
       const waitVn = makeNode('...');
-      const successVn = makeNode('Done!');
+      const successVn = continueAction(block, waitVn, 'Done!');
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];
@@ -87,18 +88,18 @@ export function genPersistenceAction(block, ctx) {
       const mode  = block.getFieldValue('MODE');
       const variable = getOptionalVarName(block, 'VALUE_VAR');
       const value = block.getFieldValue('VALUE');
-      const hookFn = `memorySetHook_${String(key).replace(/\W/g,'_')}`;
+      let hookFn = `memorySetHook_${String(key).replace(/\W/g,'_')}`;
       const luaVal = variable ? variable
                    : mode === 'text' ? luaStringLiteral(value)
                    : mode === 'number' ? String(Number(value) || 0)
                    : String(value || 'nil');
-      registerHook(hookFn, [
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `_memSet(player, ${luaStringLiteral(key)}, ${luaVal})`,
         `return 0`,
       ]);
       const waitVn = makeNode('Saving memory...');
-      const successVn = makeNode('Memory updated.');
+      const successVn = continueAction(block, waitVn, 'Memory updated.');
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];
@@ -107,14 +108,14 @@ export function genPersistenceAction(block, ctx) {
     case 'npc_memory_increment': {
       const key    = block.getFieldValue('KEY');
       const amount = getOptionalVarName(block, 'AMOUNT_VAR') || block.getFieldValue('AMOUNT');
-      const hookFn = `memoryIncrHook_${String(key).replace(/\W/g,'_')}`;
-      registerHook(hookFn, [
+      let hookFn = `memoryIncrHook_${String(key).replace(/\W/g,'_')}`;
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `_memIncrement(player, ${luaStringLiteral(key)}, ${amount})`,
         `return 0`,
       ]);
       const waitVn = makeNode('Updating memory...');
-      const successVn = makeNode('Memory counter updated.');
+      const successVn = continueAction(block, waitVn, 'Memory counter updated.');
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];

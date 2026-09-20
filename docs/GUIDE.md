@@ -437,6 +437,11 @@ Generated DDL quotes identifiers with HSQLDB's uppercase name convention and
 places literal defaults before constraints. Custom declarations accept a
 restricted type/constraint grammar, not arbitrary SQL. `TEXT` normalizes to
 `LONGVARCHAR`; composite primary keys must reference declared columns.
+Canonical uppercase quoted identifiers are accepted on reimport without altering
+quotes, commas or parentheses inside SQL string defaults. Lua imports recover
+standalone custom table declarations; duplicate/case-aliased declarations,
+modified built-in schemas and unrepresentable DDL are rejected. Custom tables
+cannot use reserved built-in table names.
 Quest and generic-memory blocks no longer automatically initialize each other's
 subsystem. Dependencies come from actions and conditions actually dispatched
 from the active greeting, not all blocks present in the workspace. Detached
@@ -449,8 +454,19 @@ respective reputation/memory dependencies, not the quest table.
 
 The native subsystem corpus checks all 64 built-in combinations, including a
 second initialization and detached/disabled drafts, against actual HSQLDB table
-metadata. This does not qualify legacy action-chain composition or reward
-delivery/replay semantics.
+metadata. A separate native corpus follows a 19-action chain through the actual
+factory entry/answer/reaction edges, before and after real Blockly reimport.
+It verifies ordered memory, reputation, cooldown, stock, flag, world, quest and
+custom-table writes, SQL defaults and a separate player's unchanged memory.
+This does not qualify the full game conversation lifecycle or reward
+delivery/replay semantics; the fixture's game-state recorder remains stubbed.
+
+Success-only persistent mutations now retain their connected successors. Imports
+reconstruct these linear chains and their final text/duration, with explicit
+cycle, depth and total-expansion limits. Multiple/unsupported result paths or a
+menu reached through such a chain reject import rather than silently losing
+behavior. General branch-to-action composition and live-value displays remain
+unfinished; there is no general Lua round-trip guarantee.
 
 Persistent dialogs require explicit **Persistent project ID** and **module ID**
 fields on their greeting (including conditional greetings). Each ID contains

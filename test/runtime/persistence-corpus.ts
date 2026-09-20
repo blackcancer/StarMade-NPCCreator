@@ -1,4 +1,5 @@
 /** Generated-Lua assertions execute on the installed HSQLDB, not a SQL emulator. */
+import assert from 'node:assert/strict';
 import { emitJdbcRuntime } from '../../src/db/JdbcRuntime.js';
 import { resetState, _state } from '../../ui/src/generator/state.js';
 import { makeNode, getNode, processActionBlock } from '../../ui/src/generator/core.js';
@@ -7,6 +8,91 @@ import Blockly from 'blockly';
 import { registerAllBlocks } from '../../ui/src/blocks/index.js';
 import { generateWorkspaceLua } from '../../ui/src/compileWorkspace.js';
 import { luaStringLiteral } from '../../src/emitter/LuaText.js';
+import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
+
+/** Follow real native reaction edges while SQL mutations execute on isolated HSQLDB. */
+export function storageChainScript(roundtrip: boolean): string {
+  registerAllBlocks(Blockly);
+  const workspace = new Blockly.Workspace();
+  let source: string;
+  const actions: [string, Record<string, string>][] = [
+    ['npc_memory_set', { KEY: 'counter', VALUE: '1' }], ['npc_memory_set', { KEY: 'counter', VALUE: '2' }],
+    ['npc_memory_increment', { KEY: 'counter', AMOUNT: '3' }],
+    ['npc_rep_set', { NPC_ID: 'guild', VALUE: '-5' }], ['npc_rep_add', { NPC_ID: 'guild', DELTA: '0' }],
+    ['npc_rep_reset', { NPC_ID: 'other' }], ['npc_cooldown_set', { ACTION_ID: 'daily', DURATION_SEC: '0' }],
+    ['npc_cooldown_clear', { ACTION_ID: 'daily' }], ['npc_stock_init', { SHOP_ID: 'shop', ITEM_TYPE: '12', QTY: '4' }],
+    ['npc_stock_add', { SHOP_ID: 'shop', ITEM_TYPE: '12', QTY: '0' }],
+    ['npc_stock_reset', { SHOP_ID: 'shop', ITEM_TYPE: '12', QTY: '2' }],
+    ['npc_flag_set', { FLAG_NAME: 'ready', VALUE: 'true' }],
+    ['npc_world_set', { KEY: 'phase', VALUE: 'first' }], ['npc_world_set', { KEY: 'phase', VALUE: 'second' }],
+    ['npc_quest_start', { QUEST_ID: 'q', STEP: '1' }], ['npc_quest_set_step', { QUEST_ID: 'q', STEP: '2' }],
+    ['npc_sqlite_set', { TABLE: 'custom', COL: 'score', VALUE: '7' }],
+    ['npc_sqlite_set', { TABLE: 'custom', COL: 'score', VALUE: '9' }],
+    ['npc_sqlite_increment', { TABLE: 'custom', COL: 'score', AMOUNT: '3' }],
+  ];
+  try {
+    const greeting = workspace.newBlock('npc_greeting');
+    greeting.setFieldValue('chain', 'PROJECT_ID'); greeting.setFieldValue('main', 'MODULE_ID');
+    greeting.setFieldValue('Root', 'TEXT');
+    const table = workspace.newBlock('npc_sqlite_table');
+    table.setFieldValue('custom', 'TABLE');
+    table.setFieldValue("player VARCHAR(255) NOT NULL, score INTEGER DEFAULT 0, note TEXT DEFAULT 'it''s, (safe)', PRIMARY KEY(player)", 'COLS');
+    const choice = workspace.newBlock('npc_choice');
+    greeting.getInput('CHOICES')!.connection!.connect(choice.previousConnection!);
+    let connection = choice.getInput('ACTIONS')!.connection!;
+    for (const [type, fields] of actions) {
+      const block = workspace.newBlock(type);
+      for (const [name, value] of Object.entries(fields)) block.setFieldValue(value, name);
+      connection.connect(block.previousConnection!); connection = block.nextConnection!;
+    }
+    const final = workspace.newBlock('npc_say'); final.setFieldValue('Chain complete', 'TEXT');
+    connection.connect(final.previousConnection!);
+    source = generateWorkspaceLua(workspace, 'chain');
+    if (roundtrip) {
+      const state = parseLuaToBlocklyState(source);
+      let action = state.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+      for (const [type] of actions) {
+        assert.equal(action.type, type);
+        const original = workspace.getBlocksByType(type, false)[0];
+        for (const field of Object.keys(action.fields)) assert.ok(original.getField(field), 'unknown imported field: ' + type + '.' + field);
+        action = action.next.block;
+      }
+      assert.equal(action.type, 'npc_say'); assert.equal(action.fields.TEXT, 'Chain complete');
+      workspace.clear(); Blockly.serialization.workspaces.load(state, workspace);
+      source = generateWorkspaceLua(workspace, 'chain-imported');
+    }
+  } finally { workspace.dispose(); }
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+    .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:action_chain"');
+  return source + `
+native:getEntity():setName("Alice")
+local bindings = luajava.newInstance("javax.script.SimpleBindings")
+for key, value in pairs(_G) do if type(value) == "function" then bindings:put(key,value) end end
+local system = create(native, bindings)
+local Transition = luajava.bindClass("org.schema.schine.ai.stateMachines.Transition")
+-- The native factory's main state is its end state, not the authored greeting.
+local start = system:getFromState():getStateData():getOutput(Transition.NEXT,0)
+local root = start:getStateData():getOutput(Transition.NEXT,0)
+assert(root:getMessage()[1] == "Root", "native entry did not reach the greeting")
+local current = root:getStateData():getOutput(Transition.DIALOG_AWNSER,0)
+assert(current:getMessage()[1] == "Saving memory...", "wrong first authored action")
+for index = 1, ${actions.length} do
+  assert(current:onEnter(), "native entry refused at " .. index)
+  current = current:getStateData():getOutput(Transition.DIALOG_HOOK,0)
+  assert(current ~= nil, "missing native continuation at " .. index)
+end
+assert(current:getMessage()[1] == "Chain complete", "chain did not reach its authored terminal")
+local player = _playerKey(native)
+assert(_memGetNumber(player,"counter",0) == 5 and _repGet(player,"guild") == -5, "ordered player mutations or zero delta lost")
+assert(_repGet(player,"other") == 0 and not _cooldownActive(player,"daily"))
+assert(_stockGet("shop",12) == 2 and _flagGet(player,"ready") and _worldGet("phase","") == "second")
+assert(_questStep(player,"q") == 2 and _questStatus(player,"q") == "active")
+assert(_dbGet("SELECT score FROM custom WHERE player=?", player) == 12, "custom table continuation lost")
+assert(_dbGet("SELECT note FROM custom WHERE player=?", player) == "it's, (safe)", "SQL literal default changed")
+assert(_memGetNumber("ENTITY_PLAYERSTATE_Bob","counter",0) == 0, "player isolation lost")
+_dbExec("SHUTDOWN")
+return {{native:format("chain-ok"), "chain-ok"}}`;
+}
 
 /** Every built-in subsystem combination, compiled from real connected Blockly blocks. */
 export function subsystemScript(mutate: boolean): string {
@@ -93,9 +179,9 @@ native:getEntity():setName("Alice")
 nativeOther:getEntity():setName("Bob")
 local alice, bob = _playerKey(native), _playerKey(nativeOther)
 assert(alice == "ENTITY_PLAYERSTATE_Alice" and bob == "ENTITY_PLAYERSTATE_Bob" and alice ~= bob, "player keys must match distinct native identities")
-assert(questStartHook_identity_quest(native) == 0)
+assert(${getNode(startQuest).hook}(native) == 0)
 assert(_questStatus(alice, "identity_quest") == "active" and _questStatus(bob, "identity_quest") == "none")
-assert(questStartHook_identity_quest(nativeOther) == 0)
+assert(${getNode(startQuest).hook}(nativeOther) == 0)
 _questSet(alice, "identity_quest", "complete", 2)
 assert(_questStatus(bob, "identity_quest") == "active" and _questStep(bob, "identity_quest") == 1)
 local renamedNpc = {getEntity=function() return native:getEntity() end, getOwnName=function() error("NPC names must never identify players") end}

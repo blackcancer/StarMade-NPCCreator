@@ -240,11 +240,11 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.throws(() => compile("disabled-expression"), /DISABLED_CONDITION/);
     branch.setEnabled(false);
     assert.doesNotMatch(compile("disabled-condition-parent"), /jdbc:hsqldb/);
-    const memoryAction = workspace.newBlock("npc_memory_set"); connectAction(root, memoryAction);
-    memoryAction.nextConnection.connect(workspace.newBlock("npc_stock_init").previousConnection);
-    // Legacy memory actions do not dispatch a successor; it is not a stock consumer.
+    const menu = workspace.newBlock("npc_say_menu"); connectAction(root, menu);
+    menu.nextConnection.connect(workspace.newBlock("npc_stock_init").previousConnection);
+    // A menu dispatches its choices, not an implicit successor after player interaction.
     assert.doesNotMatch(compile("unconsumed-next"), /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_SHOP_STOCK\\"/);
-    assert.equal(_state.usesShopStock, false); assert.equal(_state.usesHsqlMemory, true);
+    assert.equal(_state.usesShopStock, false); assert.equal(_state.usesHsqlMemory, false);
   });
   it("requires enabled custom HSQLDB declarations for active readers and writers", () => {
     const root = workspace.newBlock("npc_greeting");
@@ -262,6 +262,17 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.throws(() => compile("undeclared-reader"), /UNDECLARED_PERSISTENCE_TABLE/);
     table.setEnabled(true);
     assert.match(compile("declared-reader"), /_dbHasPlayerRow/);
+  });
+  it("rejects duplicate and reserved custom-table names, including case aliases", () => {
+    const root = workspace.newBlock("npc_greeting");
+    root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
+    const first = workspace.newBlock("npc_sqlite_table"); first.setFieldValue("custom", "TABLE");
+    const second = workspace.newBlock("npc_sqlite_table"); second.setFieldValue("CUSTOM", "TABLE");
+    assert.throws(() => compile("duplicate"), /DUPLICATE_PERSISTENCE_TABLE/);
+    second.setEnabled(false);
+    assert.match(compile("single"), /CREATE CACHED TABLE/);
+    first.setFieldValue("npc_memory", "TABLE");
+    assert.throws(() => compile("reserved"), /RESERVED_PERSISTENCE_TABLE/);
   });
   it("keeps help selected, renders errors and never copies or downloads invalid Lua", async () => {
     assert.equal(ui.generateAndShow(compile), false);

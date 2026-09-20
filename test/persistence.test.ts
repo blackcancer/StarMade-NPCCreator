@@ -77,6 +77,24 @@ describe('Persistent schema and JDBC contracts', () => {
     }
     assert.throws(() => schemaColumns('x INTEGER, X TEXT'), /DUPLICATE_SQL_COLUMN/);
   });
+  it('accepts its canonical quoted schema output without changing SQL string defaults', () => {
+    const source = 'player VARCHAR(255), value TEXT DEFAULT \'say "Hello", it\'\'s (fine)\', PRIMARY KEY(player)';
+    const canonical = schemaColumns(source);
+    assert.equal(schemaColumns(canonical), canonical);
+    for (const invalid of ['"mixed" TEXT', '"X""Y" TEXT', 'x TEXT, PRIMARY KEY("mixed")']) {
+      assert.throws(() => schemaColumns(invalid), /INVALID_SQL_/);
+    }
+  });
+  it('restores custom HSQLDB declarations alongside ordered actions during Lua import', () => {
+    resetState(); _state.rootVar = makeNode('Root');
+    const cols = 'player VARCHAR(255) NOT NULL, score INTEGER DEFAULT 0, note TEXT DEFAULT \'it\'\'s, (safe)\', PRIMARY KEY(player)';
+    _state.dbTables.set('custom', { cols });
+    const lua = emitLua('custom', { projectId: 'fixture', moduleId: 'main' });
+    const imported = parseLuaToBlocklyState(lua).blocks.blocks;
+    assert.equal(imported[0].type, 'npc_greeting');
+    assert.deepEqual(imported[1].fields, { TABLE: 'CUSTOM', COLS: schemaColumns(cols) });
+    assert.equal(imported[1].type, 'npc_sqlite_table');
+  });
   it('emits scoped connections, typed nil-aware binding and cleanup in the shared runtime', () => {
     const lua = emitJdbcRuntime('openFixture()');
     assert.match(lua, /return openFixture\(\)/);
@@ -168,6 +186,11 @@ describe('Player-key propagation through persistence authoring', () => {
       ['npc_quest_require_step', '_questStep(player, "quest") == 0'],
     ]) assert.ok(action(block(type, fields)).body.includes(expected), type);
     assert.match(action(block('npc_rep_add', { NPC_ID: 'npc', DELTA: -5 })).body, /_repAdd\(player, "npc", -5\)/);
+    assert.match(action(block('npc_rep_add', { NPC_ID: 'npc', DELTA: 0 })).body, /_repAdd\(player, "npc", 0\)/);
+    assert.match(action(block('npc_rep_set', { NPC_ID: 'npc', VALUE: -5 })).body, /_repSet\(player, "npc", -5\)/);
+    assert.match(action(block('npc_cooldown_set', { ACTION_ID: 'daily', DURATION_SEC: 0 })).body, /_cooldownSet\(player, "daily", 0\)/);
+    assert.match(action(block('npc_stock_add', { SHOP_ID: 'shop', QTY: 0 })).body, /_stockAdd\("shop", 0, 0\)/);
+    assert.match(action(block('npc_check_stock', { SHOP_ID: 'shop', VALUE: 0 })).body, /_stockGet\("shop", 0\) >= 0/);
     assert.match(action(block('npc_quest_require_status', { QUEST_ID: 'q', STATUS: 'failed' })).body, /== "failed"/);
     assert.match(action(block('npc_check_world', { KEY: 'key', OP: '>num', VALUE: 3 })).body, /_worldGetNumber\("key", 0\) > 3/);
     assert.match(action(block('npc_check_world', { KEY: 'key', OP: '==num', VALUE: '0' })).body, /== 0/);
@@ -187,6 +210,75 @@ describe('Player-key propagation through persistence authoring', () => {
     const incompleteReward = action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 0 }));
     assert.doesNotMatch(incompleteReward.body, /giveType/);
     assert.match(action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 2 })).body, /giveType\(1, 2\)/);
+  });
+  it('does not discard successors after any persistent mutation', () => {
+    const fields = { TABLE: 'custom', COL: 'score', VALUE: 3, KEY: 'key', MODE: 'number', AMOUNT: 2,
+      NPC_ID: 'guild', ACTION_ID: 'daily', FLAG_NAME: 'flag', SHOP_ID: 'shop', ITEM_TYPE: 12, QTY: 3 };
+    for (const type of ['npc_sqlite_set', 'npc_sqlite_increment', 'npc_memory_set', 'npc_memory_increment',
+      'npc_rep_reset', 'npc_cooldown_clear', 'npc_stock_init', 'npc_stock_add', 'npc_stock_reset', 'npc_flag_set', 'npc_world_set']) {
+      const result = action(block(type, fields, {}, block('npc_say', { TEXT: 'Authored successor', MS: 0 })));
+      assert.equal(getNode(result.node.reactions[0].target).text, 'Authored successor', type);
+    }
+    assert.throws(() => action(block('npc_memory_increment', { KEY: 'key', AMOUNT: 1 }, {}, block('unsupported_block'))), /UNSUPPORTED_ACTION_CONTINUATION/);
+  });
+  it('allows distinct writes to the same storage key without hook-definition collisions', () => {
+    const first = block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 1 }, {},
+      block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 2 }));
+    const result = action(first);
+    const successor = getNode(result.node.reactions[0].target);
+    assert.notEqual(result.node.hook, successor.hook);
+    assert.match(result.body, /_memSet\(player, "key", 1\)/);
+    assert.match(_state.hooks.get(successor.hook).body.join('\n'), /_memSet\(player, "key", 2\)/);
+  });
+  it('imports ordered mutation chains instead of flattening their success reactions', () => {
+    const input = block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 1 }, {},
+      block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 2 }, {}, block('npc_say', { TEXT: 'Finished', MS: 0 })));
+    const result = action(input);
+    const root = makeNode('Root'); _state.rootVar = root;
+    getNode(root).choices.push({ label: 'Run', targetVarName: result.node.varName });
+    _state.usesHsqlMemory = true;
+    const lua = emitLua('chain', { projectId: 'fixture', moduleId: 'main' });
+    const imported = parseLuaToBlocklyState(lua).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+    assert.equal(imported.type, 'npc_memory_set'); assert.equal(imported.fields.VALUE, '1');
+    assert.equal(imported.next.block.type, 'npc_memory_set'); assert.equal(imported.next.block.fields.VALUE, '2');
+    assert.deepEqual(imported.next.block.next.block.fields, { TEXT: 'Finished', MS: 0 });
+    const edge = result.node.varName + ':addReaction(hook_instance_1, 0, ' + result.node.reactions[0].target + ')';
+    assert.ok(lua.includes(edge));
+    assert.throws(() => parseLuaToBlocklyState(lua.replace(edge, result.node.varName + ':addReaction(hook_instance_1, 0, ' + result.node.varName + ')')), /CYCLIC_ACTION_CONTINUATION/);
+  });
+  it('bounds action-chain depth and repeated expansion, including terminal nodes', () => {
+    const source = (count: number, choices: number, leadingDraft = false) => {
+      const nodes = Array.from({ length: count }, (_, i) => `local a${i} = luajava.newInstance(TextEntry, dialogObject:format("Action"), 0)
+local h${i} = luajava.newInstance(HookLua, "increment", {})
+a${i}:setHook(h${i})`);
+      const edges = Array.from({ length: count }, (_, i) => `a${i}:addReaction(h${i}, 0, ${i === count - 1 ? 'done' : 'a' + (i + 1)})`);
+      return `function increment(dialogObject)
+_memIncrement(player, "counter", 1)
+return 0
+end
+function create(dialogObject, bindings)
+local root = luajava.newInstance(TextEntry, dialogObject:format("Root"), 0)
+local done = luajava.newInstance(TextEntry, dialogObject:format("Done"), 0)
+${nodes.join('\n')}
+${edges.join('\n')}
+${leadingDraft ? 'local draft = luajava.newInstance(TextEntry, dialogObject:format("Draft"), 0)\ndraft:setHook(h0)\nroot:add(draft, dialogObject:format("Draft"))' : ''}
+${Array.from({ length: choices }, (_, i) => `root:add(a0, dialogObject:format("Choice ${i}"))`).join('\n')}
+factory:setRootEntry(root)
+return factory
+end`;
+    };
+    const accepted = parseLuaToBlocklyState(source(128, 1));
+    let action = accepted.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+    let count = 0;
+    while (action.next) { count++; action = action.next.block; }
+    assert.equal(count, 128); assert.equal(action.fields.TEXT, 'Done');
+    assert.throws(() => parseLuaToBlocklyState(source(129, 1)), /action chain limit/);
+    assert.throws(() => parseLuaToBlocklyState(source(128, 79)), /rendered action limit/);
+    assert.throws(() => parseLuaToBlocklyState(source(1, 5000, true)), /rendered action limit/);
+    const noReaction = source(2, 1).replace('a1:addReaction(h1, 0, done)', '');
+    assert.equal(parseLuaToBlocklyState(noReaction).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.next.block.next, undefined);
+    const menu = source(1, 1).replace('factory:setRootEntry(root)', 'done:add(root, dialogObject:format("Back"))\nfactory:setRootEntry(root)');
+    assert.throws(() => parseLuaToBlocklyState(menu), /UNSUPPORTED_LINEAR_MENU/);
   });
   it('binds memory values and keeps both raw and explicit variable modes', () => {
     assert.match(action(block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 0 })).body, /_memSet\(player, "key", 0\)/);

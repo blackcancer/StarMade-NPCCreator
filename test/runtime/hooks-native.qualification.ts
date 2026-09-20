@@ -21,7 +21,7 @@ import { Hooks } from '../../src/core/Hook.js';
 import { ITEM_METHODS, META_TYPES } from '../../src/core/NativeItemHook.js';
 import type { PositionMethod } from '../../src/core/PositionHook.js';
 import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
-import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemScript } from './persistence-corpus.js';
+import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemScript, storageChainScript } from './persistence-corpus.js';
 import { qualifyLegacyMigration } from './migration-corpus.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -418,6 +418,28 @@ describe('Generated hooks: installed-JAR qualification', function () {
     writeFileSync(path, persistenceScopeScript());
     javaCase('jdbc-scopes', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
+  it('qualifies native message-array identity across TextEntry construction and bound hook arguments', () => {
+    const path = join(reports, 'live-message-primitives.lua');
+    writeFileSync(path, `local message = native:format("Before")
+local other = native:format("Independent")
+local firstEntry = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", message, 2000)
+local otherEntry = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", other, 2000)
+local bindings = luajava.newInstance("javax.script.SimpleBindings")
+local firstState = firstEntry:getState(native, nil, bindings)
+local otherState = otherEntry:getState(nativeOther, nil, bindings)
+local descriptor = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogTextEntryHookLua", "unused", {message})
+descriptor:getArguments()[1][1] = "After é 100%"
+return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "Independent"}}`);
+    javaCase('live-message-primitives', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const roundtrip of [false, true]) {
+    it('executes the complete persistent action chain through native edges; roundtrip=' + roundtrip, () => {
+      const name = 'storage-chain-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, storageChainScript(roundtrip));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
   it('closes all acquired JDBC resources after every injected failure, preserving primary and cleanup errors', () => {
     const path = join(reports, 'jdbc-faults.lua');
     writeFileSync(path, jdbcFaultScript());

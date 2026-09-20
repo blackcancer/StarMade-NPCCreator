@@ -7,6 +7,7 @@ import { blockGrantField } from '../../../src/core/BlockGrantHook.ts';
 import { createMetaItemHook, itemNumberField } from '../../../src/core/NativeItemHook.ts';
 import { decodeStringExpression, extractDialogText, readCallArguments } from './lua-text.js';
 import { validatePersistenceScope } from '../../../src/db/PersistenceScope.ts';
+import { importCustomTables } from './lua-schema.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -330,11 +331,11 @@ function parseLuaToBlocklyState(lua) {
 
   const rootChoices = choiceMap[rootVar] || [];
   if (rootChoices.length > 0) {
-    const chain = buildChoiceChain(rootChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set([rootVar]), constVals, { choices: 0 });
+    const chain = buildChoiceChain(rootChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set([rootVar]), constVals, { choices: 0, actions: 0 });
     greetingBlock.inputs = { CHOICES: { block: chain } };
   }
 
-  return { blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock] } };
+  return { blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock, ...importCustomTables(beforeCreateNoFns)] } };
 }
 
 // ── Count unbalanced open parens (for continuation detection) ────────────────
@@ -634,7 +635,7 @@ function buildSingleChoice(choice, nodes, hookOf, hookInsts, hookBodies, hookArg
     const fn     = hookInst.funcName;
     const body   = hookBodies[fn];
     const params = hookInst.params;
-    const action = buildActionBlock(fn, body, params, hookArgDefs[fn], constVals, reactionMap[targetVar] || [], nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
+    const action = buildActionBlock(fn, body, params, hookArgDefs[fn], constVals, reactionMap[targetVar] || [], nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget);
     const meta2  = nodes[targetVar];
     const block  = { type: 'npc_choice', fields: { LABEL: label } };
     // Metadata belongs to the action node, not to the parent choice wrapper.
@@ -695,8 +696,46 @@ function buildSingleChoice(choice, nodes, hookOf, hookInsts, hookBodies, hookArg
 
 }
 
+// Success-only actions can preserve a linear chain through their next socket.
+const LINEAR_STORAGE_ACTIONS = new Set([
+  'npc_sqlite_set', 'npc_sqlite_increment', 'npc_memory_set', 'npc_memory_increment',
+  'npc_rep_add', 'npc_rep_set', 'npc_rep_reset', 'npc_cooldown_set', 'npc_cooldown_clear',
+  'npc_stock_init', 'npc_stock_add', 'npc_stock_reset', 'npc_flag_set', 'npc_world_set',
+  'npc_quest_start', 'npc_quest_set_step', 'npc_quest_complete', 'npc_quest_fail', 'npc_quest_reward',
+]);
+
+/** Rebuild successive actions iteratively, retaining terminal text and rejecting cycles. */
+function buildActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget) {
+  let head, previous;
+  const seen = new Set();
+  while (true) {
+    if (seen.has(targetVar)) throw new Error('CYCLIC_ACTION_CONTINUATION');
+    if (seen.size >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the action chain limit');
+    if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
+    seen.add(targetVar);
+    const action = decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
+    if (nodes[targetVar].disabled) action.enabled = false;
+    if (nodes[targetVar].comment) action.extraState = { comment: nodes[targetVar].comment };
+    if (previous) previous.next = { block: action };
+    else head = action;
+    if (!LINEAR_STORAGE_ACTIONS.has(action.type) || reactions.length === 0) return head;
+    if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('UNSUPPORTED_LINEAR_RESULTS: preserve the original Lua');
+    targetVar = reactions[0].targetVar;
+    if (choiceMap[targetVar]?.length) throw new Error('UNSUPPORTED_LINEAR_MENU: preserve the original Lua');
+    const instance = hookInsts[hookOf[targetVar]];
+    if (!instance) {
+      if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
+      action.next = { block: textNodeAsSay(targetVar, nodes) };
+      return head;
+    }
+    previous = action;
+    funcName = instance.funcName; body = hookBodies[funcName]; boundParams = instance.params; argDefs = hookArgDefs[funcName];
+    reactions = reactionMap[targetVar] || [];
+  }
+}
+
 // ── Map hook body + bound params to a Blockly action block ───────────────────
-function buildActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap) {
+function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap) {
   // Resolve bound parameter values into named args
   // argDefs = ['x','y','z'] from function signature (if any)
   // boundParams = ['8','9','9','true'] from hook instance
@@ -800,7 +839,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const credits = body.match(/getCredits\(\)\s*\+\s*(\d+)/);
     const item = body.match(/giveType\(\s*(\d+)\s*,\s*(\d+)\s*\)/);
     return { type: 'npc_quest_complete', fields: {
-      QUEST_ID: completeQuest[1], SUCCESS: reactionText(reactionMeta, 0, 'Quest complete!'),
+      QUEST_ID: completeQuest[1],
       REWARD_CREDITS: credits ? Number(credits[1]) : 0,
       REWARD_ITEM: item ? Number(item[1]) : 0, REWARD_COUNT: item ? Number(item[2]) : 0,
     } };
@@ -964,29 +1003,29 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   let m2 = body.match(/_questSet\(player,\s*"([^"]+)",\s*"active",\s*(\d+)\)/);
   if (m2) {
     if (/Quest updated|Updating quest/.test(reactionMeta.waitText)) {
-      return { type: 'npc_quest_set_step', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]), SUCCESS: reactionText(reactionMeta, 0, 'Quest updated.') } };
+      return { type: 'npc_quest_set_step', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]) } };
     }
-    return { type: 'npc_quest_start', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]), SUCCESS: reactionText(reactionMeta, 0, 'Quest started.') } };
+    return { type: 'npc_quest_start', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]) } };
   }
   m2 = body.match(/_questSet\(player,\s*"([^"]+)",\s*"failed"/);
   if (m2) {
-    return { type: 'npc_quest_fail', fields: { QUEST_ID: m2[1], SUCCESS: reactionText(reactionMeta, 0, 'Quest failed.') } };
+    return { type: 'npc_quest_fail', fields: { QUEST_ID: m2[1] } };
   }
   // Import: ancien format _memSet (rétro-compat)
   m2 = body.match(/_memSet\(player,\s*"quest:([^":]+):status",\s*"active"\)[\s\S]*?_memSet\(player,\s*"quest:\1:step",\s*(-?\d+(?:\.\d+)?)\)/);
   if (m2) {
     if (/Quest updated|Updating quest/.test(reactionMeta.waitText)) {
-      return { type: 'npc_quest_set_step', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]), SUCCESS: reactionText(reactionMeta, 0, 'Quest updated.') } };
+      return { type: 'npc_quest_set_step', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]) } };
     }
-    return { type: 'npc_quest_start', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]), SUCCESS: reactionText(reactionMeta, 0, 'Quest started.') } };
+    return { type: 'npc_quest_start', fields: { QUEST_ID: m2[1], STEP: Number(m2[2]) } };
   }
   m2 = body.match(/_memSet\(player,\s*"quest:([^":]+):status",\s*"complete"\)/);
   if (m2) {
-    return { type: 'npc_quest_complete', fields: { QUEST_ID: m2[1], SUCCESS: reactionText(reactionMeta, 0, 'Quest complete!'), REWARD_CREDITS: 0, REWARD_ITEM: 0, REWARD_COUNT: 0 } };
+    return { type: 'npc_quest_complete', fields: { QUEST_ID: m2[1], REWARD_CREDITS: 0, REWARD_ITEM: 0, REWARD_COUNT: 0 } };
   }
   m2 = body.match(/_memSet\(player,\s*"quest:([^":]+):status",\s*"failed"\)/);
   if (m2) {
-    return { type: 'npc_quest_fail', fields: { QUEST_ID: m2[1], SUCCESS: reactionText(reactionMeta, 0, 'Quest failed.') } };
+    return { type: 'npc_quest_fail', fields: { QUEST_ID: m2[1] } };
   }
   m2 = body.match(/_memSet\(player,\s*"([^"]+)",\s*(.+)\)/);
   if (m2) {
@@ -1093,7 +1132,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   // Reputation reset must be tested before repSet to avoid false match on _repSet(..., 0)
   if (/repResetHook_/.test(funcName)) {
     const npcM = body.match(/_repSet\(player,\s*"([^"]+)"/);
-    if (npcM) return enrichSerializedBlock({ type: 'npc_rep_reset', fields: { NPC_ID: npcM[1], SUCCESS: reactionText(reactionMeta, 0, 'Reputation reset.') } }, reactionMeta);
+    if (npcM) return enrichSerializedBlock({ type: 'npc_rep_reset', fields: { NPC_ID: npcM[1] } }, reactionMeta);
   }
   const repAddM = body.match(/_repAdd\(player,\s*"([^"]+)",\s*(-?\d+(?:\.\d+)?)\)/);
   if (repAddM) {
@@ -1124,7 +1163,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   if (coolClearM || /cooldownClearHook_/.test(funcName)) {
     if (!coolClearM) throw new Error('Unsupported imported cooldown deletion');
     const actionId = decodeLuaStringContent(coolClearM[1]);
-    return enrichSerializedBlock({ type: 'npc_cooldown_clear', fields: { ACTION_ID: actionId, SUCCESS: reactionText(reactionMeta, 0, 'Cooldown cleared.') } }, reactionMeta);
+    return enrichSerializedBlock({ type: 'npc_cooldown_clear', fields: { ACTION_ID: actionId } }, reactionMeta);
   }
   const coolRemM = body.match(/_cooldownRemaining\(player,\s*"([^"]+)"/);
   if (coolRemM) {
@@ -1150,14 +1189,14 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   }
   const stockAddM = body.match(/_stockAdd\("((?:[^"\\]|\\.)*)",\s*(-?\d+),\s*(-?\d+)\)/);
   if (stockAddM) {
-    return enrichSerializedBlock({ type: 'npc_stock_add', fields: { SHOP_ID: decodeLuaStringContent(stockAddM[1]), ITEM_TYPE: Number(stockAddM[2]), QTY: Number(stockAddM[3]), SUCCESS: reactionText(reactionMeta, 0, 'Stock restocked.') } }, reactionMeta);
+    return enrichSerializedBlock({ type: 'npc_stock_add', fields: { SHOP_ID: decodeLuaStringContent(stockAddM[1]), ITEM_TYPE: Number(stockAddM[2]), QTY: Number(stockAddM[3]) } }, reactionMeta);
   }
   if (/stockResetHook_/.test(funcName)) {
     const set = body.match(/_stockSet\("((?:[^"\\]|\\.)*)",\s*(\d+),\s*(\d+)\)/);
     if (set) {
       const item = Number(set[2]), quantity = Number(set[3]);
       if (!Number.isSafeInteger(item) || !Number.isSafeInteger(quantity)) throw new Error('Invalid imported stock reset numbers');
-      return enrichSerializedBlock({ type: 'npc_stock_reset', fields: { SHOP_ID: decodeLuaStringContent(set[1]), ITEM_TYPE: item, QTY: quantity, SUCCESS: reactionText(reactionMeta, 0, 'Stock reset.') } }, reactionMeta);
+      return enrichSerializedBlock({ type: 'npc_stock_reset', fields: { SHOP_ID: decodeLuaStringContent(set[1]), ITEM_TYPE: item, QTY: quantity } }, reactionMeta);
     }
     const calls = Array.from(body.matchAll(/\b_dbExec\s*\(/g), match => readCallArguments(body.slice(match.index + match[0].length - 1)));
     if (calls.length !== 2 || calls.some(args => args.length !== 4)) throw new Error('Unsupported imported stock reset calls');
@@ -1169,7 +1208,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const quantity = Number(insert[3]);
     if (!/^\d+$/.test(insert[2]) || !/^\d+$/.test(insert[3]) || !Number.isSafeInteger(item) || !Number.isSafeInteger(quantity)) throw new Error('Invalid imported stock reset numbers');
     if (decodeStringExpression(update[2]) !== shop || Number(update[3]) !== item || Number(update[1]) !== quantity) throw new Error('Inconsistent imported stock reset bindings');
-    return enrichSerializedBlock({ type: 'npc_stock_reset', fields: { SHOP_ID: shop, ITEM_TYPE: item, QTY: quantity, SUCCESS: reactionText(reactionMeta, 0, 'Stock reset.') } }, reactionMeta);
+    return enrichSerializedBlock({ type: 'npc_stock_reset', fields: { SHOP_ID: shop, ITEM_TYPE: item, QTY: quantity } }, reactionMeta);
   }
   const checkStockM = body.match(/_stockGet\("((?:[^"\\]|\\.)*)",\s*(-?\d+)\)\s*(>=|<=|==|~=|>|<)\s*(-?\d+)[\s\S]*?return\s+0/);
   if (checkStockM) {
@@ -1184,7 +1223,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   // ── Flags & World state ───────────────────────────────────────────────────
   const flagSetM2 = body.match(/_flagSet\(player,\s*"([^"]+)",\s*(true|false)\)/);
   if (flagSetM2) {
-    return enrichSerializedBlock({ type: 'npc_flag_set', fields: { FLAG_NAME: flagSetM2[1], VALUE: flagSetM2[2], SUCCESS: reactionText(reactionMeta, 0, 'Flag updated.') } }, reactionMeta);
+    return enrichSerializedBlock({ type: 'npc_flag_set', fields: { FLAG_NAME: flagSetM2[1], VALUE: flagSetM2[2] } }, reactionMeta);
   }
   const checkFlagDbM = body.match(/_flagGet\(player,\s*"([^"]+)"\)\s*==\s*(true|false)[\s\S]*?return\s+0[\s\S]*?return\s+-1/);
   if (checkFlagDbM) {
@@ -1192,7 +1231,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
   }
   const worldSetM = body.match(/_worldSet\("([^"]+)",\s*"([^"]+)"\)/);
   if (worldSetM) {
-    return enrichSerializedBlock({ type: 'npc_world_set', fields: { KEY: worldSetM[1], VALUE: worldSetM[2], SUCCESS: reactionText(reactionMeta, 0, 'World state updated.') } }, reactionMeta);
+    return enrichSerializedBlock({ type: 'npc_world_set', fields: { KEY: worldSetM[1], VALUE: worldSetM[2] } }, reactionMeta);
   }
   const worldGetM = body.match(/_worldGet\("([^"]+)",\s*"([^"]*)"\)/);
   if (worldGetM && /^getWorldHook_/.test(funcName)) {

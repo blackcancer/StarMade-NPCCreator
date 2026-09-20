@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 
 /** Original Lua import fixture; no execution and no external game source. */
-function importAction(body: string, options: { name?: string; formals?: string; args?: string; globals?: string; wait?: string; reactions?: boolean } = {}) {
-  const { name = 'originalAction', formals = '', args = '', globals = '', wait = 'Action', reactions = true } = options;
+function importAction(body: string, options: { name?: string; formals?: string; args?: string; globals?: string; wait?: string; reactions?: boolean; codes?: number[] } = {}) {
+  const { name = 'originalAction', formals = '', args = '', globals = '', wait = 'Action', reactions = true, codes = [0, -1] } = options;
   const lua = `${globals}
 function ${name}(dialogObject${formals})
 ${body}
@@ -17,7 +17,7 @@ local descriptor = luajava.newInstance(HookLua, "${name}", {${args}})
 factory:setRootEntry(root)
 root:add(action, dialogObject:format("Action"))
 action:setHook(descriptor)
-${reactions ? 'action:addReaction(descriptor, 0, success)\naction:addReaction(descriptor, -1, failure)' : ''}
+${reactions ? codes.map(code => 'action:addReaction(descriptor, ' + code + ', ' + (code === 0 ? 'success' : 'failure') + ')').join('\n') : ''}
 return factory
 end
 `;
@@ -88,9 +88,10 @@ describe('Import action argument fidelity', () => {
   });
 
   it('retains quest completion and reward values instead of classifying it as a gift', () => {
-    const action = importAction('local player = dialogObject:getOwnName()\n_questSet(player, "delivery", "complete", 4)\ndialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() + 50)\ndialogObject:giveType(12, 3)\nreturn 0');
+    const action = importAction('local player = dialogObject:getOwnName()\n_questSet(player, "delivery", "complete", 4)\ndialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() + 50)\ndialogObject:giveType(12, 3)\nreturn 0', { codes: [0] });
     assert.equal(action.type, 'npc_quest_complete');
-    assert.deepEqual(action.fields, { QUEST_ID: 'delivery', SUCCESS: 'Success', REWARD_CREDITS: 50, REWARD_ITEM: 12, REWARD_COUNT: 3 });
+    assert.deepEqual(action.fields, { QUEST_ID: 'delivery', REWARD_CREDITS: 50, REWARD_ITEM: 12, REWARD_COUNT: 3 });
+    assert.deepEqual(action.next.block.fields, { TEXT: 'Success', MS: 100 });
   });
 
   it('preserves an item sale price instead of turning the sale into a free gift', () => {
@@ -100,17 +101,17 @@ describe('Import action argument fidelity', () => {
   });
 
   const legacyCases: Array<[string, string, Record<string, unknown>]> = [
-    ['_memSet(player, "quest:q:status", "active")\n_memSet(player, "quest:q:step", 3)\nreturn 0', 'npc_quest_start', { QUEST_ID: 'q', STEP: 3, SUCCESS: 'Success' }],
-    ['_memSet(player, "quest:q:status", "complete")\nreturn 0', 'npc_quest_complete', { QUEST_ID: 'q', SUCCESS: 'Success', REWARD_CREDITS: 0, REWARD_ITEM: 0, REWARD_COUNT: 0 }],
-    ['_memSet(player, "quest:q:status", "failed")\nreturn 0', 'npc_quest_fail', { QUEST_ID: 'q', SUCCESS: 'Success' }],
-    ['_questSet(player, "q", "active", 3)\nreturn 0', 'npc_quest_start', { QUEST_ID: 'q', STEP: 3, SUCCESS: 'Success' }],
-    ['_questSet(player, "q", "complete", 3)\nreturn 0', 'npc_quest_complete', { QUEST_ID: 'q', SUCCESS: 'Success', REWARD_CREDITS: 0, REWARD_ITEM: 0, REWARD_COUNT: 0 }],
+    ['_memSet(player, "quest:q:status", "active")\n_memSet(player, "quest:q:step", 3)\nreturn 0', 'npc_quest_start', { QUEST_ID: 'q', STEP: 3 }],
+    ['_memSet(player, "quest:q:status", "complete")\nreturn 0', 'npc_quest_complete', { QUEST_ID: 'q', REWARD_CREDITS: 0, REWARD_ITEM: 0, REWARD_COUNT: 0 }],
+    ['_memSet(player, "quest:q:status", "failed")\nreturn 0', 'npc_quest_fail', { QUEST_ID: 'q' }],
+    ['_questSet(player, "q", "active", 3)\nreturn 0', 'npc_quest_start', { QUEST_ID: 'q', STEP: 3 }],
+    ['_questSet(player, "q", "complete", 3)\nreturn 0', 'npc_quest_complete', { QUEST_ID: 'q', REWARD_CREDITS: 0, REWARD_ITEM: 0, REWARD_COUNT: 0 }],
     ['_memSet(player, "key", -3.5)\nreturn 0', 'npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: '-3.5' }],
     ['_memSet(player, "key", counter + 1)\nreturn 0', 'npc_memory_set', { KEY: 'key', MODE: 'raw', VALUE: 'counter + 1' }],
     [String.raw`_memSet(player, "key", "a\010b\\n")`, 'npc_memory_set', { KEY: 'key', MODE: 'text', VALUE: 'a\nb\\n' }],
     ['_repAdd(player, "guild", -3)\nreturn 0', 'npc_rep_add', { NPC_ID: 'guild', DELTA: -3 }],
     ['_cooldownSet(player, "daily", 1500)\nreturn 0', 'npc_cooldown_set', { ACTION_ID: 'daily', DURATION_SEC: 1.5 }],
-    ['_flagSet(player, "ready", false)\nreturn 0', 'npc_flag_set', { FLAG_NAME: 'ready', VALUE: 'false', SUCCESS: 'Success' }],
+    ['_flagSet(player, "ready", false)\nreturn 0', 'npc_flag_set', { FLAG_NAME: 'ready', VALUE: 'false' }],
     ['local credits = ps:getCredits()\nif credits >= 50 then return 0 end\nreturn -1', 'npc_check_credits', { AMOUNT: 50, SUCCESS: 'You have enough credits!', FAIL: "You don't have enough credits." }],
     ['local val = ps:getMaxHealth()\nif val < 90 then return 0 end\nreturn -1', 'npc_check_player_value', { VALUE_TYPE: 'maxHealth', OP: '<', VALUE: 90, SUCCESS: 'Condition met.', FAIL: 'Condition failed.' }],
     ['local ok = dialogObject:isConverationPartnerInTeam()\nif ok == false then return 0 end\nreturn -1', 'npc_check_flag', { FLAG: 'inTeam', EXPECT: 'false', SUCCESS: 'Yes.', FAIL: 'No.' }],
@@ -119,17 +120,20 @@ describe('Import action argument fidelity', () => {
   ];
   for (const [body, type, fields] of legacyCases) {
     it('preserves legacy ' + type + ': ' + body.split('\n')[0], () => {
-      const action = importAction(body);
+      const linear = ['npc_quest_start', 'npc_quest_complete', 'npc_quest_fail', 'npc_memory_set', 'npc_rep_add', 'npc_cooldown_set', 'npc_flag_set'].includes(type);
+      const action = importAction(body, { codes: linear ? [0] : [0, -1] });
       assert.equal(action.type, type);
       assert.deepEqual(action.fields, fields);
+      if (linear) assert.deepEqual(action.next.block.fields, { TEXT: 'Success', MS: 100 });
     });
   }
 
   it('distinguishes quest updates from initial starts in both recognized formats', () => {
     for (const body of ['_questSet(player, "q", "active", 2)', '_memSet(player, "quest:q:status", "active")\n_memSet(player, "quest:q:step", 2)']) {
-      const action = importAction(body, { wait: 'Updating quest' });
+      const action = importAction(body, { wait: 'Updating quest', codes: [0] });
       assert.equal(action.type, 'npc_quest_set_step');
-      assert.deepEqual(action.fields, { QUEST_ID: 'q', STEP: 2, SUCCESS: 'Success' });
+      assert.deepEqual(action.fields, { QUEST_ID: 'q', STEP: 2 });
+      assert.deepEqual(action.next.block.fields, { TEXT: 'Success', MS: 100 });
     }
   });
 
@@ -215,7 +219,7 @@ describe('Import action argument fidelity', () => {
   });
 
   it('retains omitted optional rewards as zero without inventing item, reputation or flag grants', () => {
-    const action = importAction('return 0', { name: 'questRewardHook_empty' });
+    const action = importAction('return 0', { name: 'questRewardHook_empty', codes: [0] });
     assert.deepEqual(action.fields, { SUCCESS: 'Success', CREDITS: 0, ITEM: 0, COUNT: 0, NPC_ID: '', REP_DELTA: 0, FLAG_NAME: '', FLAG_VALUE: 'true' });
   });
 
@@ -239,8 +243,9 @@ describe('Import action argument fidelity', () => {
     }
     const insert = '"INSERT INTO npc_shop_stock(shop_id,item_type,quantity) VALUES(?,?,?)", "shop", 12, 10';
     const update = '"UPDATE npc_shop_stock SET quantity=? WHERE shop_id=? AND item_type=?", 10, "shop", 12';
-    const reset = (first: string, second: string) => importAction(`_dbExec(${first})\n_dbExec(${second})\nreturn 0`, { name: 'stockResetHook_fixture' });
-    assert.deepEqual(reset(insert, update).fields, { SHOP_ID: 'shop', ITEM_TYPE: 12, QTY: 10, SUCCESS: 'Success' });
+    const reset = (first: string, second: string) => importAction(`_dbExec(${first})\n_dbExec(${second})\nreturn 0`, { name: 'stockResetHook_fixture', codes: [0] });
+    assert.deepEqual(reset(insert, update).fields, { SHOP_ID: 'shop', ITEM_TYPE: 12, QTY: 10 });
+    assert.deepEqual(reset(insert, update).next.block.fields, { TEXT: 'Success', MS: 100 });
     assert.equal(reset(insert.replace(', 10', ', 0'), update.replace(', 10', ', 0')).fields.QTY, 0);
     assert.throws(() => importAction(`_dbExec(${insert})`, { name: 'stockResetHook_fixture' }), /stock reset calls/);
     for (const [first, second, diagnostic] of [
@@ -264,12 +269,12 @@ describe('Import action argument fidelity', () => {
       ['stockSellHook_fixture', String.raw`_stockTake("a\"b", 12, 4); if ps:getCredits() < 10 then return -1 end`],
       ['stockAddHook_fixture', String.raw`_stockAdd("a\"b", 12, 4)`],
       ['checkStockHook_fixture', String.raw`if _stockGet("a\"b", 12) >= 4 then return 0 end`],
-    ]) assert.equal(importAction(body, { name }).fields.SHOP_ID, 'a"b');
+    ]) assert.equal(importAction(body, { name, codes: /stockInitHook_|stockAddHook_/.test(name) ? [0] : [0, -1] }).fields.SHOP_ID, 'a"b');
     assert.throws(() => importAction('_stockTake("shop", 12, 4); if ps:getCredits() < 1.5 then return -1 end', { name: 'stockSellHook_fixture' }), /stock price/);
   });
 
   it('imports legacy cooldown deletion without losing escaped action IDs', () => {
-    const action = importAction(String.raw`_dbExec("DELETE FROM npc_cooldowns WHERE player=? AND action_id=?", player, "daily\"special")`, { name: 'legacyDeletion' });
+    const action = importAction(String.raw`_dbExec("DELETE FROM npc_cooldowns WHERE player=? AND action_id=?", player, "daily\"special")`, { name: 'legacyDeletion', codes: [0] });
     assert.equal(action.type, 'npc_cooldown_clear');
     assert.equal(action.fields.ACTION_ID, 'daily"special');
   });
@@ -277,6 +282,12 @@ describe('Import action argument fidelity', () => {
     const action = importAction('if _questStatus(player, "q") == "complete" then return 0 end\nreturn -1', { reactions: false });
     assert.equal(action.type, 'npc_quest_require_status');
     assert.equal(action.inputs, undefined);
+  });
+  it('refuses incompatible result paths for success-only storage actions', () => {
+    for (const codes of [[0, -1], [-1]]) {
+      assert.throws(() => importAction('_memSet(player, "key", 1)\nreturn 0', { codes }), /UNSUPPORTED_LINEAR_RESULTS/);
+    }
+    assert.equal(importAction('_memSet(player, "key", 1)\nreturn 0', { reactions: false }).next, undefined);
   });
 
   it('checks unsupported action signatures rather than inventing fields', () => {

@@ -6,6 +6,16 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ### Fixed
 
+- Preserve successors after persistent mutations and rebuild ordered action chains
+  on Lua import, including terminal text and zero durations. Reject cyclic,
+  oversized or unsupported linear result/menu paths instead of flattening them.
+- Separate storage hook definitions when values differ for the same key; preserve
+  explicit zero reputation deltas, stock quantities and cooldown durations.
+- Restore declarative custom HSQLDB tables on import, including quoted canonical
+  identifiers, composite keys and literal defaults. Validate reserved built-in
+  schemas; reject duplicate/case-aliased declarations and reserved custom names.
+- Remove nonexistent success fields from imported linear storage actions; retain
+  the actual success text in the following dialog block.
 - Keep editor quest storage on HSQLDB and correct documentation that incorrectly
   described the separate legacy `SqliteState` API as an HSQLDB provider.
 - Repair generated built-in DDL, reserved identifiers, DEFAULT ordering and

@@ -5,7 +5,7 @@ import { processActionBlock } from './generator/core.js';
 import { getMissingConnectedVariables } from './varSync.js';
 import { t } from './i18n.js';
 import { getFailedRecovery } from './workspaceImport.js';
-import { sqlIdentifier } from '../../src/db/SqlSchema.ts';
+import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier } from '../../src/db/SqlSchema.ts';
 
 /**
  * Compile a Blockly workspace; invalid graphs throw, never return success text.
@@ -38,6 +38,7 @@ export function generateWorkspaceLua(workspace, scriptName) {
     throw new Error(t('Undefined variable references: {vars}. Add matching Variable block(s).', { vars: missingVars.join(', ') }));
 
   // Enabled standalone declarations are explicit requests, even without consumers.
+  const tableNames = new Set();
   for (const b of enabledBlocks) {
     if (b.type === 'npc_lua_var') {
       const name = String(b.getFieldValue('NAME') || '').trim();
@@ -49,6 +50,10 @@ export function generateWorkspaceLua(workspace, scriptName) {
       });
     }
     if (b.type === 'npc_sqlite_table') {
+      const name = sqlIdentifier(b.getFieldValue('TABLE')).slice(1, -1);
+      if (tableNames.has(name)) throw new Error('DUPLICATE_PERSISTENCE_TABLE: ' + name);
+      if (Object.hasOwn(PERSISTENCE_TABLE_SCHEMAS, name)) throw new Error('RESERVED_PERSISTENCE_TABLE: ' + name);
+      tableNames.add(name);
       _state.dbTables.set(b.getFieldValue('TABLE'), { cols: b.getFieldValue('COLS') });
     }
   }

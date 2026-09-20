@@ -24,12 +24,13 @@ export function genStockAction(block, ctx) {
     sanitizeIdentPart,
     hashCode,
     luaStringLiteral,
-    registerHook,
+    registerStorageHook,
     makeNode,
     getNode,
-    makeBranchAction,
+    makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
+    continueAction,
   } = ctx;
 
   switch (block.type) {
@@ -37,13 +38,13 @@ export function genStockAction(block, ctx) {
       const shopId   = block.getFieldValue('SHOP_ID');
       const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
       const qty      = Number(block.getFieldValue('QTY') || 0);
-      const hookFn   = `stockInitHook_${sanitizeIdentPart(shopId)}_${itemType}`;
-      registerHook(hookFn, [
+      let hookFn   = `stockInitHook_${sanitizeIdentPart(shopId)}_${itemType}`;
+      hookFn = registerStorageHook(hookFn, [
         `_stockInit(${luaStringLiteral(shopId)}, ${itemType}, ${qty})`,
         `return 0`,
       ]);
       const waitVn   = makeNode('Initializing stock...');
-      const doneVn   = makeNode('Stock initialized.');
+      const doneVn   = continueAction(block, waitVn, 'Stock initialized.');
       const waitNode = getNode(waitVn);
       waitNode.hook      = hookFn;
       waitNode.reactions = [{ code: 0, target: doneVn }];
@@ -56,8 +57,8 @@ export function genStockAction(block, ctx) {
       const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
       const price    = Number(block.getFieldValue('PRICE')     || 0);
       const count    = Number(block.getFieldValue('COUNT')     || 1);
-      const hookFn   = 'stockSellHook_' + sanitizeIdentPart(shopId) + '_' + itemType;
-      registerHook(hookFn, [
+      let hookFn   = 'stockSellHook_' + sanitizeIdentPart(shopId) + '_' + itemType;
+      hookFn = registerStorageHook(hookFn, [
         'local player = _playerKey(dialogObject)',
         'if dialogObject:getEntity():getCredits() < ' + price + ' then return 1 end',
         'if not _stockTake(' + luaStringLiteral(shopId) + ', ' + itemType + ', ' + count + ') then return 1 end',
@@ -77,15 +78,15 @@ export function genStockAction(block, ctx) {
     case 'npc_stock_add': {
       const shopId   = block.getFieldValue('SHOP_ID');
       const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
-      const qty      = Number(block.getFieldValue('QTY') || 1);
+      const qty      = Number(block.getFieldValue('QTY') ?? 1);
       const success  = block.getFieldValue('SUCCESS') || 'Stock restocked.';
-      const hookFn   = `stockAddHook_${sanitizeIdentPart(shopId)}_${itemType}`;
-      registerHook(hookFn, [
+      let hookFn   = `stockAddHook_${sanitizeIdentPart(shopId)}_${itemType}`;
+      hookFn = registerStorageHook(hookFn, [
         `_stockAdd(${luaStringLiteral(shopId)}, ${itemType}, ${qty})`,
         `return 0`,
       ]);
       const waitVn    = makeNode('Restocking...');
-      const successVn = makeNode(success);
+      const successVn = continueAction(block, waitVn, success);
       const waitNode  = getNode(waitVn);
       waitNode.hook      = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];
@@ -96,8 +97,8 @@ export function genStockAction(block, ctx) {
       const shopId   = block.getFieldValue('SHOP_ID');
       const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
       const op       = block.getFieldValue('OP') || '>=';
-      const value    = Number(block.getFieldValue('VALUE') || 1);
-      const hookFn   = `checkStockHook_${sanitizeIdentPart(shopId)}_${itemType}`;
+      const value    = Number(block.getFieldValue('VALUE') ?? 1);
+      let hookFn   = `checkStockHook_${sanitizeIdentPart(shopId)}_${itemType}`;
       return makeBranchAction(hookFn, [
         `if _stockGet(${luaStringLiteral(shopId)}, ${itemType}) ${op} ${value} then return 0 end`,
         `return -1`,
@@ -108,8 +109,8 @@ export function genStockAction(block, ctx) {
       const shopId   = block.getFieldValue('SHOP_ID');
       const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
       const text     = block.getFieldValue('TEXT') || 'Available stock: %s';
-      const hookFn   = `getStockHook_${sanitizeIdentPart(shopId)}_${itemType}`;
-      registerHook(hookFn, [
+      let hookFn   = `getStockHook_${sanitizeIdentPart(shopId)}_${itemType}`;
+      hookFn = registerStorageHook(hookFn, [
         `local val = _stockGet(${luaStringLiteral(shopId)}, ${itemType})`,
         `return 0`,
       ]);
@@ -124,13 +125,13 @@ export function genStockAction(block, ctx) {
       const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
       const qty      = Number(block.getFieldValue('QTY') || 0);
       const success  = block.getFieldValue('SUCCESS') || 'Stock reset.';
-      const hookFn   = `stockResetHook_${sanitizeIdentPart(shopId)}_${itemType}`;
-      registerHook(hookFn, [
+      let hookFn   = `stockResetHook_${sanitizeIdentPart(shopId)}_${itemType}`;
+      hookFn = registerStorageHook(hookFn, [
         `_stockSet(${luaStringLiteral(shopId)}, ${itemType}, ${qty})`,
         `return 0`,
       ]);
       const waitVn    = makeNode('Resetting stock...');
-      const successVn = makeNode(success);
+      const successVn = continueAction(block, waitVn, success);
       const waitNode  = getNode(waitVn);
       waitNode.hook      = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];

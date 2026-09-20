@@ -1,5 +1,16 @@
 /** @fileoverview Restricted HSQLDB schema grammar; raw SQL is not a schema definition. */
 
+/** Reserved built-in tables share one declaration contract with the Lua importer. */
+export const PERSISTENCE_TABLE_SCHEMAS = Object.freeze({
+  NPC_CREATOR_SCHEMA: 'id INTEGER PRIMARY KEY, version INTEGER NOT NULL, project_id VARCHAR(48) NOT NULL',
+  NPC_QUESTS: 'player VARCHAR(255) NOT NULL, quest_id VARCHAR(255) NOT NULL, status VARCHAR(32) NOT NULL DEFAULT \'none\', step INTEGER NOT NULL DEFAULT 0, started_at BIGINT NOT NULL DEFAULT 0, completed_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (player, quest_id)',
+  NPC_MEMORY: 'player VARCHAR(255) NOT NULL, k VARCHAR(255) NOT NULL, v LONGVARCHAR, PRIMARY KEY(player, k)',
+  NPC_REPUTATION: 'player VARCHAR(255) NOT NULL, npc_id VARCHAR(255) NOT NULL, score INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (player, npc_id)',
+  NPC_COOLDOWNS: 'player VARCHAR(255) NOT NULL, action_id VARCHAR(255) NOT NULL, expires_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (player, action_id)',
+  NPC_SHOP_STOCK: 'shop_id VARCHAR(255) NOT NULL, item_type INTEGER NOT NULL, quantity INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (shop_id, item_type)',
+  NPC_WORLD_STATE: 'key VARCHAR(255) PRIMARY KEY, value LONGVARCHAR',
+});
+
 /** Normalize and quote one ASCII identifier; reject qualified names and SQL fragments. */
 export function sqlIdentifier(value: string): string {
   if (typeof value !== 'string' || value.length > 128 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) {
@@ -7,6 +18,11 @@ export function sqlIdentifier(value: string): string {
   }
   // Preserve the identity of existing unquoted HSQLDB names.
   return '"' + value.toUpperCase() + '"';
+}
+
+/** Accept canonical quoted names, without case-folding a distinct quoted identifier. */
+function schemaIdentifier(value: string): string {
+  return sqlIdentifier(value.replace(/^"([A-Z_][A-Z0-9_]*)"$/, '$1'));
 }
 
 /** Validate one supported type/constraint list and normalize HSQLDB DEFAULT ordering. */
@@ -46,13 +62,13 @@ export function schemaColumns(source: string): string {
   const columns = parts.map(part => {
     const primary = /^\s*PRIMARY KEY\s*\(([^)]+)\)\s*$/i.exec(part);
     if (primary) {
-      const refs = primary[1].split(',').map(name => sqlIdentifier(name.trim()));
+      const refs = primary[1].split(',').map(name => schemaIdentifier(name.trim()));
       keys.push(...refs);
       return 'PRIMARY KEY (' + refs.join(', ') + ')';
     }
-    const column = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s+(.+?)\s*$/s.exec(part);
+    const column = /^\s*("[A-Z_][A-Z0-9_]*"|[A-Za-z_][A-Za-z0-9_]*)\s+(.+?)\s*$/s.exec(part);
     if (!column) throw new Error('INVALID_SQL_SCHEMA');
-    const name = sqlIdentifier(column[1]);
+    const name = schemaIdentifier(column[1]);
     if (names.has(name)) throw new Error('DUPLICATE_SQL_COLUMN');
     names.add(name);
     return name + ' ' + columnDefinition(column[2]);

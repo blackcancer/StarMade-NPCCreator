@@ -24,12 +24,13 @@ export function genWorldStateAction(block, ctx) {
     sanitizeIdentPart,
     hashCode,
     luaStringLiteral,
-    registerHook,
+    registerStorageHook,
     makeNode,
     getNode,
-    makeBranchAction,
+    makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
+    continueAction,
   } = ctx;
 
   switch (block.type) {
@@ -37,14 +38,14 @@ export function genWorldStateAction(block, ctx) {
       const flagName = block.getFieldValue('FLAG_NAME');
       const value    = block.getFieldValue('VALUE') === 'true';
       const success  = block.getFieldValue('SUCCESS') || 'Flag updated.';
-      const hookFn   = `flagSetHook_${sanitizeIdentPart(flagName)}_${value ? 't' : 'f'}`;
-      registerHook(hookFn, [
+      let hookFn   = `flagSetHook_${sanitizeIdentPart(flagName)}_${value ? 't' : 'f'}`;
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `_flagSet(player, ${luaStringLiteral(flagName)}, ${value})`,
         `return 0`,
       ]);
       const waitVn    = makeNode('Updating flag...');
-      const successVn = makeNode(success);
+      const successVn = continueAction(block, waitVn, success);
       const waitNode  = getNode(waitVn);
       waitNode.hook      = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];
@@ -55,13 +56,13 @@ export function genWorldStateAction(block, ctx) {
       const key     = block.getFieldValue('KEY');
       const value   = block.getFieldValue('VALUE');
       const success = block.getFieldValue('SUCCESS') || 'World state updated.';
-      const hookFn  = `worldSetHook_${sanitizeIdentPart(key)}`;
-      registerHook(hookFn, [
+      let hookFn  = `worldSetHook_${sanitizeIdentPart(key)}`;
+      hookFn = registerStorageHook(hookFn, [
         `_worldSet(${luaStringLiteral(key)}, ${luaStringLiteral(value)})`,
         `return 0`,
       ]);
       const waitVn    = makeNode('Updating world state...');
-      const successVn = makeNode(success);
+      const successVn = continueAction(block, waitVn, success);
       const waitNode  = getNode(waitVn);
       waitNode.hook      = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];
@@ -72,8 +73,8 @@ export function genWorldStateAction(block, ctx) {
       const key     = block.getFieldValue('KEY');
       const defVal  = block.getFieldValue('DEFAULT') || '';
       const success = (block.getFieldValue('SUCCESS') || 'Valeur: {world_val}').replace('{world_val}', `%s`);
-      const hookFn  = `worldGetHook_${sanitizeIdentPart(key)}`;
-      registerHook(hookFn, [
+      let hookFn  = `worldGetHook_${sanitizeIdentPart(key)}`;
+      hookFn = registerStorageHook(hookFn, [
         `local v = _worldGet(${luaStringLiteral(key)}, ${luaStringLiteral(defVal)})`,
         `return 0`,
       ]);
@@ -88,7 +89,7 @@ export function genWorldStateAction(block, ctx) {
     case 'npc_check_flag_db': {
       const flagName = block.getFieldValue('FLAG_NAME');
       const value    = block.getFieldValue('VALUE') || 'true';
-      const hookFn   = `checkFlagDbHook_${sanitizeIdentPart(flagName)}_${value}`;
+      let hookFn   = `checkFlagDbHook_${sanitizeIdentPart(flagName)}_${value}`;
       return makeBranchAction(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `if _flagGet(player, ${luaStringLiteral(flagName)}) == ${value} then return 0 end`,
@@ -100,7 +101,7 @@ export function genWorldStateAction(block, ctx) {
       const key    = block.getFieldValue('KEY');
       const op     = block.getFieldValue('OP') || '==text';
       const value  = block.getFieldValue('VALUE') || 'true';
-      const hookFn = `checkWorldHook_${sanitizeIdentPart(key)}`;
+      let hookFn = `checkWorldHook_${sanitizeIdentPart(key)}`;
       let condLine;
       if (op.endsWith('text')) {
         const luaOp = op.replace('text', '').trim();
@@ -116,8 +117,8 @@ export function genWorldStateAction(block, ctx) {
       const key    = block.getFieldValue('KEY');
       const defVal = block.getFieldValue('DEFAULT') || '';
       const text   = block.getFieldValue('TEXT') || 'Current event: %s';
-      const hookFn = `getWorldHook_${sanitizeIdentPart(key)}`;
-      registerHook(hookFn, [
+      let hookFn = `getWorldHook_${sanitizeIdentPart(key)}`;
+      hookFn = registerStorageHook(hookFn, [
         `local val = _worldGet(${luaStringLiteral(key)}, ${luaStringLiteral(defVal)})`,
         `return 0`,
       ]);

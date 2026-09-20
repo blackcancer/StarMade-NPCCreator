@@ -33,6 +33,10 @@ the greeting before exporting persistent dialogs; script/NPC display names are
 not storage IDs. Existing unclassified tables stop initialization and remain
 untouched. Only dispatched, enabled storage operations and explicit enabled
 table declarations activate persistence; detached and disabled drafts do not.
+Success-only storage mutations preserve their authored action chains and terminal
+text on Lua import. Custom HSQLDB table declarations also round-trip; duplicate,
+reserved or unrepresentable declarations fail explicitly. These checks do not
+certify game-effect transactions, live-value displays or conversation restart.
 A separate [offline quarantine tool](docs/GUIDE.md#offline-legacy-quarantine-and-recovery)
 provides dry-run fingerprints, native backups and a resumable migration journal.
 It never infers player/project ownership. Explicit legacy-data reconciliation and

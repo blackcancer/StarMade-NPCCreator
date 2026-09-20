@@ -24,21 +24,22 @@ export function genReputationAction(block, ctx) {
     sanitizeIdentPart,
     hashCode,
     luaStringLiteral,
-    registerHook,
+    registerStorageHook,
     makeNode,
     getNode,
-    makeBranchAction,
+    makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
+    continueAction,
   } = ctx;
 
   switch (block.type) {
     case 'npc_rep_add': {
 
       const npcId  = block.getFieldValue('NPC_ID');
-      const delta  = Number(block.getFieldValue('DELTA') || 10);
-      const hookFn = 'repAddHook_' + sanitizeIdentPart(npcId) + '_' + (delta < 0 ? 'n' + Math.abs(delta) : delta);
-      registerHook(hookFn, ['local player = _playerKey(dialogObject)', '_repAdd(player, ' + luaStringLiteral(npcId) + ', ' + delta + ')', 'return 0']);
+      const delta  = Number(block.getFieldValue('DELTA') ?? 10);
+      let hookFn = 'repAddHook_' + sanitizeIdentPart(npcId) + '_' + (delta < 0 ? 'n' + Math.abs(delta) : delta);
+      hookFn = registerStorageHook(hookFn, ['local player = _playerKey(dialogObject)', '_repAdd(player, ' + luaStringLiteral(npcId) + ', ' + delta + ')', 'return 0']);
       const waitVn = makeNode('Updating reputation...');
       const n = getNode(waitVn); n.hook = hookFn;
       const nextBlock = block.getNextBlock();
@@ -51,8 +52,8 @@ export function genReputationAction(block, ctx) {
 
       const npcId  = block.getFieldValue('NPC_ID');
       const value  = Number(block.getFieldValue('VALUE') || 0);
-      const hookFn = 'repSetHook_' + sanitizeIdentPart(npcId) + '_' + value;
-      registerHook(hookFn, ['local player = _playerKey(dialogObject)', '_repSet(player, ' + luaStringLiteral(npcId) + ', ' + value + ')', 'return 0']);
+      let hookFn = 'repSetHook_' + sanitizeIdentPart(npcId) + '_' + value;
+      hookFn = registerStorageHook(hookFn, ['local player = _playerKey(dialogObject)', '_repSet(player, ' + luaStringLiteral(npcId) + ', ' + value + ')', 'return 0']);
       const waitVn = makeNode('Setting reputation...');
       const n = getNode(waitVn); n.hook = hookFn;
       const nextBlock = block.getNextBlock();
@@ -65,7 +66,7 @@ export function genReputationAction(block, ctx) {
       const npcId  = block.getFieldValue('NPC_ID');
       const op     = block.getFieldValue('OP') || '>=';
       const value  = Number(block.getFieldValue('VALUE') || 0);
-      const hookFn = `checkRepHook_${sanitizeIdentPart(npcId)}_${String(op).replace(/\W/g,'_')}_${value}`;
+      let hookFn = `checkRepHook_${sanitizeIdentPart(npcId)}_${String(op).replace(/\W/g,'_')}_${value}`;
       return makeBranchAction(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `if _repGet(player, ${luaStringLiteral(npcId)}) ${op} ${value} then return 0 end`,
@@ -76,8 +77,8 @@ export function genReputationAction(block, ctx) {
     case 'npc_get_rep': {
       const npcId  = block.getFieldValue('NPC_ID');
       const text   = block.getFieldValue('TEXT') || 'Your reputation: %s';
-      const hookFn = `getRepHook_${sanitizeIdentPart(npcId)}`;
-      registerHook(hookFn, [
+      let hookFn = `getRepHook_${sanitizeIdentPart(npcId)}`;
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `local val = _repGet(player, ${luaStringLiteral(npcId)})`,
         `return 0`,
@@ -91,14 +92,14 @@ export function genReputationAction(block, ctx) {
     case 'npc_rep_reset': {
       const npcId   = block.getFieldValue('NPC_ID');
       const success = block.getFieldValue('SUCCESS') || 'Reputation reset.';
-      const hookFn  = `repResetHook_${sanitizeIdentPart(npcId)}`;
-      registerHook(hookFn, [
+      let hookFn  = `repResetHook_${sanitizeIdentPart(npcId)}`;
+      hookFn = registerStorageHook(hookFn, [
         `local player = _playerKey(dialogObject)`,
         `_repSet(player, ${luaStringLiteral(npcId)}, 0)`,
         `return 0`,
       ]);
       const waitVn    = makeNode('Resetting reputation...');
-      const successVn = makeNode(success);
+      const successVn = continueAction(block, waitVn, success);
       const waitNode  = getNode(waitVn);
       waitNode.hook      = hookFn;
       waitNode.reactions = [{ code: 0, target: successVn }];

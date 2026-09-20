@@ -26,10 +26,10 @@ export function genQuestAction(block, ctx) {
     sanitizeIdentPart,
     hashCode,
     luaStringLiteral,
-    registerHook,
+    registerStorageHook,
     makeNode,
     getNode,
-    makeBranchAction,
+    makeStorageBranchAction: makeBranchAction,
     processActions,
     processActionBlock,
   } = ctx;
@@ -43,16 +43,16 @@ export function genQuestAction(block, ctx) {
       const acceptLabel = block.getFieldValue('ACCEPT_LABEL') || 'Yes, I will do it!';
       const refuseLabel = block.getFieldValue('REFUSE_LABEL') || 'Not now.';
       const step        = block.getFieldValue('STEP') || 1;
-      const checkHookFn = 'questOfferCheckHook_' + sanitizeIdentPart(questId);
-      const startHookFn = 'questOfferStartHook_' + sanitizeIdentPart(questId);
-      registerHook(checkHookFn, [
+      let checkHookFn = 'questOfferCheckHook_' + sanitizeIdentPart(questId);
+      let startHookFn = 'questOfferStartHook_' + sanitizeIdentPart(questId);
+      checkHookFn = registerStorageHook(checkHookFn, [
         'local player = _playerKey(dialogObject)',
         'local status = _questStatus(player, ' + luaStringLiteral(questId) + ')',
         'if status == "complete" then return 2 end',
         'if status == "active" then return 1 end',
         'return 0',
       ]);
-      registerHook(startHookFn, [
+      startHookFn = registerStorageHook(startHookFn, [
         'local player = _playerKey(dialogObject)',
         '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
         'return 0',
@@ -87,8 +87,8 @@ export function genQuestAction(block, ctx) {
 
       const questId = block.getFieldValue('QUEST_ID');
       const step    = block.getFieldValue('STEP');
-      const hookFn  = 'questStartHook_' + sanitizeIdentPart(questId);
-      registerHook(hookFn, [
+      let hookFn  = 'questStartHook_' + sanitizeIdentPart(questId);
+      hookFn = registerStorageHook(hookFn, [
         'local player = _playerKey(dialogObject)',
         '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
         'return 0',
@@ -107,8 +107,8 @@ export function genQuestAction(block, ctx) {
 
       const questId = block.getFieldValue('QUEST_ID');
       const step    = block.getFieldValue('STEP');
-      const hookFn  = 'questSetStepHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(step);
-      registerHook(hookFn, [
+      let hookFn  = 'questSetStepHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(step);
+      hookFn = registerStorageHook(hookFn, [
         'local player = _playerKey(dialogObject)',
         '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
         'return 0',
@@ -127,7 +127,7 @@ export function genQuestAction(block, ctx) {
 
       const questId = block.getFieldValue('QUEST_ID');
       const status  = block.getFieldValue('STATUS') || 'active';
-      const hookFn  = 'questRequireStatusHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(status);
+      let hookFn  = 'questRequireStatusHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(status);
       return makeBranchAction(hookFn, [
         'local player = _playerKey(dialogObject)',
         'if _questStatus(player, ' + luaStringLiteral(questId) + ') == ' + luaStringLiteral(status) + ' then return 0 end',
@@ -141,7 +141,7 @@ export function genQuestAction(block, ctx) {
       const questId = block.getFieldValue('QUEST_ID');
       const op      = block.getFieldValue('OP') || '==';
       const step    = Number(block.getFieldValue('STEP') || 0);
-      const hookFn  = 'questRequireStepHook_' + sanitizeIdentPart(questId) + '_' + String(op).replace(/\W/g, '_') + '_' + step;
+      let hookFn  = 'questRequireStepHook_' + sanitizeIdentPart(questId) + '_' + String(op).replace(/\W/g, '_') + '_' + step;
       return makeBranchAction(hookFn, [
         'local player = _playerKey(dialogObject)',
         'if _questStep(player, ' + luaStringLiteral(questId) + ') ' + op + ' ' + step + ' then return 0 end',
@@ -172,7 +172,7 @@ export function genQuestAction(block, ctx) {
       const repDelta   = Number(block.getFieldValue('REP_DELTA') || 0);
       const flagName   = block.getFieldValue('FLAG_NAME') || '';
       const flagValue  = block.getFieldValue('FLAG_VALUE') === 'true';
-      const hookFn     = 'questRewardHook_' + Math.abs(hashCode([success, credits, item, count, npcId, repDelta, flagName, flagValue].join('|')));
+      let hookFn     = 'questRewardHook_' + Math.abs(hashCode([success, credits, item, count, npcId, repDelta, flagName, flagValue].join('|')));
       const hookBody   = [];
       if (credits > 0) hookBody.push('dialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() + ' + credits + ')');
       if (item > 0 && count > 0) hookBody.push('dialogObject:giveType(' + item + ', ' + count + ')');
@@ -187,7 +187,7 @@ export function genQuestAction(block, ctx) {
         hookBody.push('_flagSet(player, ' + luaStringLiteral(flagName) + ', ' + flagValue + ')');
       }
       hookBody.push('return 0');
-      registerHook(hookFn, hookBody);
+      hookFn = registerStorageHook(hookFn, hookBody);
       const waitVn   = makeNode('Giving reward...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
@@ -204,7 +204,7 @@ export function genQuestAction(block, ctx) {
       const rewardCreds = Number(block.getFieldValue('REWARD_CREDITS') || 0);
       const rewardItem  = Number(block.getFieldValue('REWARD_ITEM')    || 0);
       const rewardCount = Number(block.getFieldValue('REWARD_COUNT')   || 0);
-      const hookFn      = 'questCompleteHook_' + sanitizeIdentPart(questId);
+      let hookFn      = 'questCompleteHook_' + sanitizeIdentPart(questId);
       const hookBody    = [
         'local player = _playerKey(dialogObject)',
         '_questSet(player, ' + luaStringLiteral(questId) + ', "complete", _questStep(player, ' + luaStringLiteral(questId) + '))',
@@ -212,7 +212,7 @@ export function genQuestAction(block, ctx) {
       if (rewardCreds > 0) hookBody.push('dialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() + ' + rewardCreds + ')');
       if (rewardItem > 0 && rewardCount > 0) hookBody.push('dialogObject:giveType(' + rewardItem + ', ' + rewardCount + ')');
       hookBody.push('return 0');
-      registerHook(hookFn, hookBody);
+      hookFn = registerStorageHook(hookFn, hookBody);
       const waitVn   = makeNode('Completing quest...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
@@ -226,8 +226,8 @@ export function genQuestAction(block, ctx) {
       _state.usesQuestTable = true;
 
       const questId = block.getFieldValue('QUEST_ID');
-      const hookFn  = 'questFailHook_' + sanitizeIdentPart(questId);
-      registerHook(hookFn, [
+      let hookFn  = 'questFailHook_' + sanitizeIdentPart(questId);
+      hookFn = registerStorageHook(hookFn, [
         'local player = _playerKey(dialogObject)',
         '_questSet(player, ' + luaStringLiteral(questId) + ', "failed", _questStep(player, ' + luaStringLiteral(questId) + '))',
         'return 0',
@@ -249,8 +249,8 @@ export function genQuestAction(block, ctx) {
       const acceptLabel = block.getFieldValue('ACCEPT_LABEL') || 'Yes, I will do it!';
       const refuseLabel = block.getFieldValue('REFUSE_LABEL') || 'Not now.';
       const step        = block.getFieldValue('STEP') || 1;
-      const hookFn      = 'questOfferHook_' + sanitizeIdentPart(questId);
-      registerHook(hookFn, [
+      let hookFn      = 'questOfferHook_' + sanitizeIdentPart(questId);
+      hookFn = registerStorageHook(hookFn, [
         'local player = _playerKey(dialogObject)',
         '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
         'return 0',

@@ -7,7 +7,7 @@ import { luaLongComment } from '../../../src/emitter/LuaText.ts';
 import { validateCreateLocalCount, validateDialogGraph } from '../../../src/core/GraphContract.ts';
 import { emitResultGuard, RESULT_GUARD_PREFIX } from '../../../src/emitter/HookResultGuard.ts';
 import { emitJdbcRuntime } from '../../../src/db/JdbcRuntime.ts';
-import { sqlIdentifier, schemaColumns } from '../../../src/db/SqlSchema.ts';
+import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier, schemaColumns } from '../../../src/db/SqlSchema.ts';
 import { emitPlayerIdentity, emitIdentityProfileGuard } from '../../../src/db/PersistenceIdentity.ts';
 import { emitProjectScope } from '../../../src/db/PersistenceScope.ts';
 
@@ -89,13 +89,9 @@ export function emitLua(scriptName, persistenceScope) {
     lines.push(scopeSource);
     lines.push('');
 
-    if (_state.usesQuestTable)  lines.push(...tableBlock('npc_quests',
-      'player VARCHAR(255) NOT NULL, quest_id VARCHAR(255) NOT NULL, ' +
-      'status VARCHAR(32) NOT NULL DEFAULT \'none\', step INTEGER NOT NULL DEFAULT 0, ' +
-      'started_at BIGINT NOT NULL DEFAULT 0, completed_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (player, quest_id)'));
+    if (_state.usesQuestTable)  lines.push(...tableBlock('npc_quests', PERSISTENCE_TABLE_SCHEMAS.NPC_QUESTS));
 
-    if (_state.usesHsqlMemory)  lines.push(...tableBlock('npc_memory',
-      'player VARCHAR(255) NOT NULL, k VARCHAR(255) NOT NULL, v LONGVARCHAR, PRIMARY KEY(player, k)'));
+    if (_state.usesHsqlMemory)  lines.push(...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
 
     for (const [tbl, { cols }] of _state.dbTables.entries())
       lines.push(...tableBlock(tbl, cols));
@@ -264,26 +260,22 @@ function tableBlock(name, colsDef) {
 
 /** Emit the reputation table definition. */
 function repTable() {
-  return tableBlock('npc_reputation',
-    'player VARCHAR(255) NOT NULL, npc_id VARCHAR(255) NOT NULL, score INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (player, npc_id)');
+  return tableBlock('npc_reputation', PERSISTENCE_TABLE_SCHEMAS.NPC_REPUTATION);
 }
 
 /** Emit the cooldown table definition. */
 function cooldownTable() {
-  return tableBlock('npc_cooldowns',
-    'player VARCHAR(255) NOT NULL, action_id VARCHAR(255) NOT NULL, expires_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (player, action_id)');
+  return tableBlock('npc_cooldowns', PERSISTENCE_TABLE_SCHEMAS.NPC_COOLDOWNS);
 }
 
 /** Emit the shop stock table definition. */
 function stockTable() {
-  return tableBlock('npc_shop_stock',
-    'shop_id VARCHAR(255) NOT NULL, item_type INTEGER NOT NULL, quantity INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (shop_id, item_type)');
+  return tableBlock('npc_shop_stock', PERSISTENCE_TABLE_SCHEMAS.NPC_SHOP_STOCK);
 }
 
 /** Emit the world-state table definition. */
 function worldTable() {
-  return tableBlock('npc_world_state',
-    'key VARCHAR(255) PRIMARY KEY, value LONGVARCHAR');
+  return tableBlock('npc_world_state', PERSISTENCE_TABLE_SCHEMAS.NPC_WORLD_STATE);
 }
 
 // ── Lua helper code blocks ────────────────────────────────────────────────────

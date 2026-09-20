@@ -147,6 +147,23 @@ function registerHook(funcName, bodyLines, opts = {}) {
   }
 }
 
+/** Distinct SQL bindings must not collide merely because they use the same key. */
+function storageHookName(prefix, body) {
+  return sanitizeIdentPart(prefix) + '_' + Math.abs(hashCode(body.join('\n')));
+}
+
+/** Reuse identical definitions; the existing compatibility guard rejects hash collisions. */
+function registerStorageHook(prefix, body) {
+  const name = storageHookName(prefix, body);
+  registerHook(name, body);
+  return name;
+}
+
+/** Bind a persistent predicate's complete body to its own compatible definition. */
+function makeStorageBranchAction(prefix, body, block, waitText) {
+  return makeBranchAction(storageHookName(prefix, body), body, block, waitText);
+}
+
 // =============================================================================
 // SHARED ACTION BUILDERS
 // =============================================================================
@@ -168,6 +185,15 @@ function makeBranchAction(hookFn, bodyLines, block, waitText) {
     { code: -1, target: elseVn || makeNode('Condition not met.') },
   ];
   return waitVn;
+}
+
+/** Keep an authored successor; terminal success text is only a fallback. */
+function continueAction(block, source, successText) {
+  const next = block.getNextBlock();
+  if (!next) return makeNode(successText);
+  const target = processActionBlock(next, source);
+  if (!target) throw new Error('UNSUPPORTED_ACTION_CONTINUATION: ' + next.type);
+  return target;
 }
 
 // =============================================================================
@@ -271,6 +297,8 @@ function processActionBlock(block, parentVarName) {
     getOptionalVarName,
     sanitizeIdentPart,
     registerHook,
+    registerStorageHook,
+    makeStorageBranchAction,
     makeNode,
     getNode,
     processActions,
@@ -282,6 +310,7 @@ function processActionBlock(block, parentVarName) {
     genConfirm,
     buildConditionExpression,
     makeBranchAction,
+    continueAction,
     hashCode,
     luaStringLiteral,
   };
