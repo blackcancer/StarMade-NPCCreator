@@ -57,6 +57,8 @@ export interface HookDefinition {
 
   /** Preserve an explicitly authored custom body as opaque code on editor import. */
   opaque?: boolean;
+  /** Keep legacy descriptors inspectable while refusing unsupported native exports. */
+  unsupportedNative?: string;
 }
 
 /** Built-in hooks for common dialogObject actions. */
@@ -153,9 +155,10 @@ export const Hooks = {
     return createPositionHook('moveTo', [x, y, z]);
   },
 
-  /** Trigger a tutorial. */
+  /** Legacy descriptor only: StarMade 0.304.7 removed tutorial execution. */
   callTutorial(name: string): HookDefinition {
     return {
+      unsupportedNative: 'UNSUPPORTED_NATIVE_TUTORIAL: StarMade 0.304.7 no longer runs legacy tutorials.',
       funcName: `callTutorialHookFunc_${name.replace(/\W/g, '_')}`,
       body: [`return dialogObject:callTutorial(${luaStringLiteral(name)});`],
     };

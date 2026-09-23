@@ -1,5 +1,6 @@
 // varSync.js — Variable sync + reference warnings
 // All functions take `workspace` as parameter — no global dependency
+import { t } from './i18n.js';
 
 export const VAR_SYNC_BINDINGS = [
   ['npc_hire', 'PRICE_VAR', 'PRICE', true],
@@ -98,9 +99,9 @@ export function updateVariableReferenceWarnings(workspace) {
     const name        = String(b.getFieldValue('NAME') || '').trim();
     const isConnected = !!(b.getParent && b.getParent());
     if (!name) {
-      b.setWarningText(isConnected ? 'Select a variable.' : null);
+      b.setWarningText(isConnected ? t('Select a variable.') : null);
     } else if (isConnected && !vars.has(name)) {
-      b.setWarningText(`Variable not initialized: ${name}`);
+      b.setWarningText(t('Variable not initialized: {name}', { name }));
     } else {
       b.setWarningText(null);
     }

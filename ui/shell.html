@@ -93,16 +93,16 @@
 
     <div id="statusBar" data-i18n="Ready — drag blocks from the toolbox.">Ready — drag blocks from the toolbox.</div>
     <details id="importConversion" hidden>
-      <summary>Lua import conversion report</summary>
+      <summary data-i18n="Lua import conversion report">Lua import conversion report</summary>
       <pre id="importConversionReport"></pre>
-      <button class="btn btn-secondary" onclick="exportOriginalSource()">Export original Lua — unvalidated</button>
+      <button class="btn btn-secondary" onclick="exportOriginalSource()" data-i18n="Export original Lua — unvalidated">Export original Lua — unvalidated</button>
     </details>
-    <div id="recoveryStatus" role="status" aria-live="polite">Checking saved draft…</div>
+    <div id="recoveryStatus" role="status" aria-live="polite" data-i18n="Checking saved draft…">Checking saved draft…</div>
     <details id="recoveryControls">
-      <summary>Recovery</summary>
-      <button class="btn btn-secondary" onclick="restoreWorkspace(false)">Restore saved draft</button>
-      <button class="btn btn-secondary" onclick="restoreWorkspace(true)">Restore before replacement</button>
-      <button class="btn btn-secondary" onclick="exportSavedRecovery()">Export saved recovery</button>
+      <summary data-i18n="Recovery">Recovery</summary>
+      <button class="btn btn-secondary" onclick="restoreWorkspace(false)" data-i18n="Restore saved draft">Restore saved draft</button>
+      <button class="btn btn-secondary" onclick="restoreWorkspace(true)" data-i18n="Restore before replacement">Restore before replacement</button>
+      <button class="btn btn-secondary" onclick="exportSavedRecovery()" data-i18n="Export saved recovery">Export saved recovery</button>
     </details>
   </div>
 </div>

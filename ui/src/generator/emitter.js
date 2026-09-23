@@ -10,6 +10,10 @@ import { validateCreateLocalCount, validateDialogGraph } from '../../../src/core
 import { emitResultGuard, RESULT_GUARD_PREFIX } from '../../../src/emitter/HookResultGuard.ts';
 import { emitHsqlConnection, HSQL_STORAGE_HELPERS } from '../../../src/db/HsqlRuntime.ts';
 import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier, schemaColumns } from '../../../src/db/SqlSchema.ts';
+import { emitEffectJournal } from '../../../src/db/EffectJournal.ts';
+import { emitQuestEffects, emitQuestStore, QUEST_STATE_HELPERS as QUEST_HELPERS } from '../../../src/db/QuestEffects.ts';
+import { emitStockPurchaseRuntime } from '../../../src/db/StockPurchase.ts';
+import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from '../../../src/db/PaidActivation.ts';
 
 /**
  * Emit the complete Lua script for the current generator state.
@@ -19,6 +23,8 @@ import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier, schemaColumns } from '../../.
  * @returns {string} Full Lua script.
  */
 export function emitLua(scriptName, persistenceScope) {
+  const unsupported = _state.nodes.find(node => node._unsupportedNative && !node.disabled);
+  if (unsupported) throw new Error(unsupported._unsupportedNative);
   if (_state.nodes.some(node => node._delayedFollowup)) {
     throw new Error('UNQUALIFIED_DELAYED_FOLLOWUP: installed queue lifecycle is not qualified; draft metadata cannot be exported');
   }
@@ -88,12 +94,12 @@ export function emitLua(scriptName, persistenceScope) {
   // HSQLDB persistent state
   const needsHsql = _state.usesHsqlMemory || _state.usesQuestTable || _state.usesReputation ||
                     _state.usesCooldowns  || _state.usesShopStock  || _state.usesWorldState ||
-                    _state.dbTables.size > 0;
+                    _state.dbTables.size > 0 || _state.usesPaidActivations;
 
   if (needsHsql) {
     lines.push(...emitHsqlConnection(persistenceScope, [..._state.dbTables.keys()]));
 
-    if (_state.usesQuestTable)  lines.push(...tableBlock('npc_quests', PERSISTENCE_TABLE_SCHEMAS.NPC_QUESTS));
+    if (_state.usesQuestTable) lines.push(emitQuestStore());
 
     if (_state.usesHsqlMemory)  lines.push(...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
 
@@ -111,6 +117,10 @@ export function emitLua(scriptName, persistenceScope) {
     if (_state.usesReputation)  lines.push(...repTable(), ...REP_HELPERS);
     if (_state.usesCooldowns)   lines.push(...cooldownTable(), ...COOLDOWN_HELPERS);
     if (_state.usesShopStock)   lines.push(...stockTable(), ...STOCK_HELPERS);
+    if (_state.usesStockPurchases || _state.usesQuestEffects || _state.usesPaidActivations) lines.push(emitEffectJournal());
+    if (_state.usesPaidActivations) lines.push(emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
+    if (_state.usesStockPurchases) lines.push(emitStockPurchaseRuntime());
+    if (_state.usesQuestEffects) lines.push(emitQuestEffects());
     if (_state.usesWorldState)  lines.push(...worldTable(), ...WORLD_HELPERS);
   }
 
@@ -176,7 +186,19 @@ export function emitLua(scriptName, persistenceScope) {
       const contextual = runtimeValues;
       const bindingName = contextual ? `__npc_context_instance_${attachment.name.slice('hook_instance_'.length)}` : attachment.binding;
       if (contextual) {
-        const args = attachment.args.map(arg => _state.runtimeVariables.has(arg) ? runtimeValueExpression(arg) : arg);
+        const slot = `__npc_values.bound_${attachment.name.slice('hook_instance_'.length)}`;
+        const capturedArgs = [];
+        const args = attachment.args.map(arg => {
+          if (_state.runtimeVariables.has(arg)) return runtimeValueExpression(arg);
+          capturedArgs.push(arg);
+          return `${slot}[${capturedArgs.length}]`;
+        });
+        if (capturedArgs.length) {
+          // Ordinary native arguments are evaluated once at create(), including
+          // operation UUIDs. Only explicit SQL-value references are late-bound.
+          const capture = `${slot} = {${capturedArgs.join(', ')}}`;
+          lines.push(node.disabled ? disabledLine(capture) : `  ${capture}`);
+        }
         const binding = `bindings:put("${bindingName}", function(_contextDialog) return ${target}(_contextDialog, __npc_values${args.length ? ', ' + args.join(', ') : ''}) end)`;
         lines.push(node.disabled ? disabledLine(binding) : `  ${binding}`);
       } else if (live) {
@@ -305,26 +327,6 @@ function worldTable() {
 
 // ── Lua helper code blocks ────────────────────────────────────────────────────
 
-const QUEST_HELPERS = [
-  '-- Quest helpers (npc_quests)',
-  'local function _questSet(player, qid, status, step)',
-  '  qid = _moduleKey(qid)',
-  '  local now = luajava.bindClass("java.lang.System"):currentTimeMillis()',
-  '  local ca = (status == "complete" or status == "failed") and now or 0',
-  '  _dbExec("MERGE INTO npc_quests AS q USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(32)),CAST(? AS INTEGER),CAST(? AS BIGINT),CAST(? AS BIGINT))) AS v(p,id,s,step,started,completed) ON q.player=v.p AND q.quest_id=v.id WHEN MATCHED THEN UPDATE SET status=v.s,step=v.step,completed_at=v.completed WHEN NOT MATCHED THEN INSERT(player,quest_id,status,step,started_at,completed_at) VALUES(v.p,v.id,v.s,v.step,v.started,v.completed)", player, qid, status, step, now, ca)',
-  'end',
-  'local function _questStatus(player, qid)',
-  '  qid = _moduleKey(qid)',
-  '  local v = _dbGet("SELECT status FROM npc_quests WHERE player=? AND quest_id=?", player, qid)',
-  '  return v ~= nil and tostring(v) or "none"',
-  'end',
-  'local function _questStep(player, qid)',
-  '  qid = _moduleKey(qid)',
-  '  local v = _dbGet("SELECT step FROM npc_quests WHERE player=? AND quest_id=?", player, qid)',
-  '  return v ~= nil and tonumber(v) or 0',
-  'end',
-  '',
-];
 
 const MEMORY_HELPERS = [
   '-- Generic memory helpers (npc_memory)',

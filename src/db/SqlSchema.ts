@@ -1,7 +1,24 @@
 /** @fileoverview Restricted HSQLDB schema grammar; raw SQL is not a schema definition. */
 
+/** Journal names are reserved even in projects that do not activate purchases. */
+export const EFFECT_JOURNAL_SCHEMAS = Object.freeze({
+  NPC_EFFECT_CONTRACT: 'id INTEGER PRIMARY KEY, version INTEGER NOT NULL',
+  NPC_EFFECT_OPERATIONS: 'player VARCHAR(255) NOT NULL, operation_id VARCHAR(1024) NOT NULL, payload LONGVARCHAR NOT NULL, owner VARCHAR(255) NOT NULL, status VARCHAR(32) NOT NULL, phase VARCHAR(64) NOT NULL, PRIMARY KEY(player,operation_id)',
+  NPC_EFFECT_LOCKS: 'player VARCHAR(255) PRIMARY KEY, operation_id VARCHAR(1024) NOT NULL, owner VARCHAR(255) NOT NULL',
+  NPC_EFFECT_EVENTS: 'player VARCHAR(255) NOT NULL, operation_id VARCHAR(1024) NOT NULL, event_no INTEGER NOT NULL, owner VARCHAR(255) NOT NULL, phase VARCHAR(64) NOT NULL, evidence LONGVARCHAR NOT NULL, PRIMARY KEY(player,operation_id,event_no)',
+});
+
+/** Immutable callback bindings keep old dialogue callbacks on their original run. */
+export const QUEST_EFFECT_SCHEMAS = Object.freeze({
+  NPC_QUEST_CONTRACT: 'id INTEGER PRIMARY KEY, version INTEGER NOT NULL',
+  NPC_QUEST_INSTANCES: 'player VARCHAR(255) NOT NULL, quest_id VARCHAR(255) NOT NULL, instance_id VARCHAR(64) NOT NULL, PRIMARY KEY(player,quest_id)',
+  NPC_QUEST_INVOCATIONS: 'player VARCHAR(255) NOT NULL, invocation_id VARCHAR(200) NOT NULL, quest_id VARCHAR(255) NOT NULL, instance_id VARCHAR(64) NOT NULL, PRIMARY KEY(player,invocation_id)',
+});
+
 /** Reserved built-in tables share one declaration contract with the Lua importer. */
 export const PERSISTENCE_TABLE_SCHEMAS = Object.freeze({
+  ...EFFECT_JOURNAL_SCHEMAS,
+  ...QUEST_EFFECT_SCHEMAS,
   NPC_CREATOR_SCHEMA: 'id INTEGER PRIMARY KEY, version INTEGER NOT NULL, project_id VARCHAR(48) NOT NULL',
   NPC_QUESTS: 'player VARCHAR(255) NOT NULL, quest_id VARCHAR(255) NOT NULL, status VARCHAR(32) NOT NULL DEFAULT \'none\', step INTEGER NOT NULL DEFAULT 0, started_at BIGINT NOT NULL DEFAULT 0, completed_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (player, quest_id)',
   NPC_MEMORY: 'player VARCHAR(255) NOT NULL, k VARCHAR(255) NOT NULL, v LONGVARCHAR, PRIMARY KEY(player, k)',

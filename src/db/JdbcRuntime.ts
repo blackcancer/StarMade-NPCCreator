@@ -2,6 +2,8 @@
 
 /**
  * Emit helpers that close acquired JDBC resources in reverse order, including failures.
+ * SQL-only transaction callbacks reuse one connection and roll back on failure.
+ * Commit/close errors are ambiguous and must never cause automatic effect replay.
  * @param openConnection Trusted compiler-owned Lua expression returning a connection.
  * @param schemaExpression Optional trusted Lua expression selecting the SQL schema.
  * @returns Lua helper declarations; no connection opens during code generation.
@@ -20,13 +22,43 @@ local function _dbDefault(value, fallback)
   if value == nil then return fallback end
   return value
 end
+local _dbTransactionContext = luajava.newInstance("java.lang.ThreadLocal")
+-- SQL only: never put inventory, credit or other game effects inside this callback.
+local function _dbTransaction(callback)
+  if _dbTransactionContext:get() ~= nil then error("NESTED_JDBC_TRANSACTION", 0) end
+  local connection = _dbOpen()
+  local ok, result = pcall(function()
+    connection:setAutoCommit(false)
+${schemaExpression ? `    connection:setSchema(${schemaExpression})` : ''}
+    _dbTransactionContext:set(connection)
+    local value = callback()
+    _dbTransactionContext:remove()
+    connection:commit()
+    return value
+  end)
+  _dbTransactionContext:remove()
+  if not ok then
+    local rolledBack, failure = pcall(function() connection:rollback() end)
+    if not rolledBack then result = tostring(result) .. "; JDBC rollback failed: " .. tostring(failure) end
+  end
+  local closed, failure = pcall(function() connection:close() end)
+  if not closed then
+    if ok then ok, result = false, failure
+    else result = tostring(result) .. "; JDBC cleanup failed: " .. tostring(failure) end
+  end
+  if not ok then error(result, 0) end
+  return result
+end
 local function _dbRun(query, sql, ...)
   local args, count, resources = {...}, select("#", ...), {}
   local ok, result = pcall(function()
-    local connection = _dbOpen()
-    resources[#resources + 1] = connection
-    connection:setAutoCommit(true)
-${schemaExpression ? `    connection:setSchema(${schemaExpression})` : ''}
+    local connection = _dbTransactionContext:get()
+    if connection == nil then
+      connection = _dbOpen()
+      resources[#resources + 1] = connection
+      connection:setAutoCommit(true)
+${schemaExpression ? `      connection:setSchema(${schemaExpression})` : ''}
+    end
     local ps = connection:prepareStatement(sql)
     resources[#resources + 1] = ps
     for i = 1, count do

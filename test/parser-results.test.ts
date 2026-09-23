@@ -22,8 +22,11 @@ const cases = [
 ] as const;
 
 function fixture(definition: any, codes: readonly number[]) {
+  // Construct historical Lua without the new export policy marker. The import
+  // must preserve its authored graph, then current export must refuse it.
+  const { unsupportedNative, ...historicalDefinition } = definition;
   const script = new ScriptDefinition({ name: 'result-import' });
-  const action = new DialogNode('action', 'Authored wait', 0).setHook(definition);
+  const action = new DialogNode('action', 'Authored wait', 0).setHook(historicalDefinition);
   for (const [index, code] of codes.entries()) action.addReaction(code, new DialogNode('result' + index, 'Result ' + code, index));
   script.root = new DialogNode('root', 'Root').addChoice('Run', action);
   return { script, action };
@@ -85,6 +88,10 @@ describe('Exact native and custom result import', () => {
         workspace.clear(); Blockly.serialization.workspaces.load(state, workspace);
         const block = workspace.getBlocksByType(type, false)[0];
         assert.deepEqual(block.saveExtraState(), { resultCodes: codes });
+        if (type === 'npc_call_tutorial') {
+          assert.throws(() => generateWorkspaceLua(workspace, 'regenerated'), /UNSUPPORTED_NATIVE_TUTORIAL/);
+          continue;
+        }
         const source = generateWorkspaceLua(workspace, 'regenerated');
         const generated = _state.nodes.find(node => node.hook);
         assert.equal(generated.text, 'Authored wait'); assert.equal(generated.ms, 0);

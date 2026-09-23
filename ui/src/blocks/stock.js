@@ -28,17 +28,22 @@ Blockly.Blocks['npc_stock_sell'] = {
       .appendField('📦 Stock Sell')
       .appendField(new Blockly.FieldTextInput('guild_shop'), 'SHOP_ID')
       .appendField('item')
-      .appendField(new Blockly.FieldNumber(0, 0), 'ITEM_TYPE');
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE');
     this.appendDummyInput()
       .appendField('price')
-      .appendField(new Blockly.FieldNumber(1000, 0), 'PRICE')
+      .appendField(new Blockly.FieldNumber(1000, 0, Number.MAX_SAFE_INTEGER, 1), 'PRICE')
       .appendField('qty')
-      .appendField(new Blockly.FieldNumber(1, 1), 'COUNT');
+      .appendField(new Blockly.FieldNumber(1, 1, 2147483647, 1), 'COUNT');
+    this.appendDummyInput()
+      .appendField('Purchase cooldown (optional)')
+      .appendField(new Blockly.FieldTextInput(''), 'COOLDOWN_ID')
+      .appendField('seconds')
+      .appendField(new Blockly.FieldNumber(86400, 1, 2147483647, 1), 'COOLDOWN_SEC');
     this.appendStatementInput('SOLD').setCheck(null).appendField('✅ Sold →');
-    this.appendStatementInput('FAIL').setCheck(null).appendField('❌ No credits / out of stock →');
+    this.appendStatementInput('FAIL').setCheck(null).appendField('❌ No credits / no stock / inventory full →');
     this.setPreviousStatement(true, null);
     this.setColour('#33691e');
-    this.setTooltip('STOCK SELL\nDeduct credits and remove items from shop stock.\nReactions: 0 = sold, 1 = not enough credits or out of stock.');
+    this.setTooltip("STOCK SELL\nOne intent per hook instance; replay never charges again.\nOptional cooldown: checked under the player lock and committed with the receipt; replay does not extend it.\nResults: 0 = sold, 1 = insufficient credits/stock, full inventory or active cooldown.\nUncertain game effects stop for reconciliation; SQL and game saves are not one transaction.");
   }
 };
 

@@ -3,6 +3,27 @@ import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerWorldBlocks(Blockly) {
 
+Blockly.Blocks['npc_paid_activate'] = {
+  init() {
+    this.appendDummyInput().appendField('Paid activation')
+      .appendField(new Blockly.FieldNumber(5000, 0, Number.MAX_SAFE_INTEGER, 1), 'PRICE');
+    this.appendDummyInput().appendField('X').appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'X')
+      .appendField('Y').appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'Y')
+      .appendField('Z').appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'Z')
+      .appendField(new Blockly.FieldDropdown([['ON', 'true'], ['OFF', 'false']]), 'STATE');
+    this.appendDummyInput().appendField('Confirmation text')
+      .appendField(new Blockly.FieldTextInput('Activation pending. Continue to check again; no additional payment.'), 'PENDING_TEXT');
+    this.appendDummyInput().appendField('Continue')
+      .appendField(new Blockly.FieldTextInput('Continue'), 'CONFIRM_LABEL');
+    this.appendStatementInput('SUCCESS').appendField('✅ Success →');
+    this.appendStatementInput('REFUSED').appendField('❌ Refunded →');
+    this.appendStatementInput('NO_CREDITS').appendField('❌ Not enough credits →');
+    this.setPreviousStatement(true, null);
+    this.setColour('#283593');
+    this.setTooltip('PAID ACTIVATION\nJournal one payment and confirm the target state before completion.\nContinue checks the same operation without another debit. Uncertain effects require reconciliation. Native doors open with OFF.');
+  }
+};
+
 // ── WORLD — simple actions ─────────────────────────────────────────────────────
 
 Blockly.Blocks['npc_activate_block'] = {
@@ -75,12 +96,12 @@ Blockly.Blocks['npc_call_tutorial'] = {
   ...resultInputsMixin,
   init() {
     this.appendDummyInput()
-      .appendField('📖 Start Tutorial')
+      .appendField('📖 Legacy Tutorial (unsupported)')
       .appendField(new Blockly.FieldTextInput('intro_tutorial'), 'NAME');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#283593');
-    this.setTooltip('CALL TUTORIAL\nTrigger a StarMade tutorial step by name.');
+    this.setTooltip('LEGACY TUTORIAL\nStarMade 0.304.7 no longer runs legacy tutorials. Active export is blocked; disabled blocks remain editable.');
   }
 };
 

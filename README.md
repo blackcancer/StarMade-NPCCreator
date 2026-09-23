@@ -7,14 +7,33 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 - **Visual editor** — drag-and-drop Blockly workspace → live Lua output
 - **TypeScript API** — fluent programmatic builder for scripts and tooling
 
-## Corrective development status
+## Hosted development preview
 
-The corrective branch is not yet a stabilized release. Native hook bindings,
+Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).
+This is a development snapshot, not the stabilized corrective release. Editing,
+imports, Lua generation and draft recovery run in your browser; this static site
+does not upload projects or access game saves. Export workspace JSON backups:
+browser-local recovery is tied to this address and can be cleared by the browser.
+
+## Version 2.0.0 — corrective stabilization
+
+This corrective major version replaces the 1.x SQLite API with explicitly scoped
+HSQLDB persistence. Back up legacy projects/databases and follow the
+[migration procedure](docs/GUIDE.md) before changing scripts. The planned L07+
+shared-core/project-format rewrite is not included. Native hook bindings,
 result guards, graph checks, bounded import and transactional editor replacement
-have focused qualification; economy, persistence lifecycle acceptance,
-remaining import limitations and real in-game acceptance remain
-incomplete. Per-file 100% line/branch gates apply to the corrected scope, not yet
+have focused qualification. Bounded live economy, two-player isolation and
+native save/restart recipes have passed on the current engine, including a
+second real NPC retaining shared stock and each player's receipts/cooldown.
+Import limitations
+remain explicit. Per-file 100% line/branch gates apply to the corrected scope, not yet
 the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
+
+The current qualification target is **StarMade 0.304.7**. Its legacy
+`callTutorial` binding returns without starting a tutorial: active built-in
+tutorial exports are rejected explicitly, while imported disabled drafts remain
+editable. Qualification is bounded to the documented 0.304.7 scenarios; these
+results must not be treated as proof for a replacement engine.
 
 Inventory/crew corrections validate independently bound prices and quantities,
 use native meta-item enums and preserve nested result action chains on import.
@@ -26,6 +45,17 @@ block grants instead of turning a purchase into an inventory-removal action.
 `Get` values now survive into connected actions in a per-dialog context, including
 late-bound quantities/coordinates and typed conditions. Failed or uninitialized
 reads stop consumption instead of reusing a stale or another dialog's value.
+
+The editor's **Paid activation** block journals the toll payment and uses an
+explicit Continue button to confirm the same operation without another debit.
+It requires a persistent target structure; regenerating native shops are not
+valid paid-gate supports. On the current 0.304.7 target, the real ship/door recipe
+covered one payment, explicit confirmation, native save/shutdown, restart and
+committed-intent replay without another debit. A separate abrupt-restart replay
+also passed. These bounded cases do not prove every crash window, distributed
+atomicity or global release approval; see the
+[live evidence and limits](docs/LIVE_AUTOMATION.md#reloaded-payment-and-committed-replay)
+and [world-effect boundaries](docs/GUIDE.md#world-action-result-routing).
 
 Lua import now retains terminal text, menus after supported action results and
 confirmation branches. Back navigates to the parent menu without replaying the
@@ -69,11 +99,12 @@ reserved or unrepresentable declarations fail explicitly. These checks do not
 certify game-effect transactions or conversation restart. Existing value-display
 blocks now reread on entry, keep messages separate per dialog instance and wait
 for **Continue** before a connected successor. Native LuaJ/formatter tests cover
-the generated wiring; full in-game conversation acceptance is still pending.
+the generated wiring; bounded live conversation results are recorded separately.
 A separate [offline quarantine tool](docs/GUIDE.md#offline-legacy-quarantine-and-recovery)
 provides dry-run fingerprints, native backups and a resumable migration journal.
 It never infers player/project ownership. Explicit legacy-data reconciliation and
-reward replay safety still prevent persistence from being release-ready.
+coherent game-save recovery remain subject to the explicit migration/restore
+contract; no automatic ownership inference or mixed-checkpoint repair is offered.
 
 Credit adjustments reject insufficient funds before writing and validate exact
 integer balances and the resulting write. Missing players return failure;
@@ -81,10 +112,36 @@ out-of-range or unconfirmed balances stop execution. Native PlayerState tests
 cover these individual adjustments, not atomic purchases, reward replay or
 crash recovery across game effects and SQL.
 
-Before new feature work begins, complete corrective acceptance, choose the
-appropriate release version, update the changelog/documentation/README, and push
-the versioned corrective release to `main` as `InitSysRev-Agent`. Do not push an
-intermediate checkpoint or publish an npm package under this release instruction.
+Stock Sell now uses the HSQLDB journal: confirmed full-inventory refusals do not
+charge, and repeated callbacks for one native dialog instance do not repeat a
+purchase. Uncertain delivery/payment retains a reconciliation barrier. Purchases
+currently allow one successful intent per block per dialog instance; see the
+[purchase contract and limits](docs/GUIDE.md#journaled-stock-purchases).
+Quest rewards now use explicit operation IDs within durable quest instances.
+Confirmed inventory refusal leaves the quest active; replay does not grant again.
+See the [quest contract and migration limits](docs/GUIDE.md#journaled-quest-rewards).
+Concurrent-purchase tests use independent generated instances, JVM threads,
+native inventories and real SQL arbitration. Native entity saves now precede
+purchase/reward confirmation. Actual player-file restart tests pass, including
+inert replay and a new purchase without blanket restart approval. Restoration
+requires a coherent complete world, including native entities and NPC HSQLDB
+files from the same checkpoint. Mixed/partial restores are unsupported: an
+executed diagnostic retains evidence that newer SQL success cannot validate an
+older player file; the runtime does not automatically detect this mixture.
+Cargo regressions also exercise native routing, whole-ship save/reload and
+failures between the player file, cargo file and native metadata update.
+Their synthetic startup/catalog/voxel boundaries are not live-world acceptance.
+Permanent player/cargo writer tests also check that native serialization waits
+for the shared file lock before reading the current object. Bypassed locks,
+stale duplicate objects and observation timeouts are detected by the test oracle;
+this is not cross-process locking or interruption-safe file replacement.
+Pending effects retain the documented reconciliation barriers; autosave and
+separate files are not a globally atomic transaction. The hosted preview is a
+fixed earlier snapshot and does not acquire these changes merely from rebuilding.
+
+The [2.0.0 release evidence](https://github.com/blackcancer/StarMade-NPCCreator/blob/v2.0.0/docs/RELEASE_2.0.0.md) records compatibility,
+qualification, artifact contents and limitations. The major version reflects
+the persistence API break, not delivery of the later feature roadmap.
 
 ---
 
@@ -186,7 +243,27 @@ npm run build
 npm run test:coverage:runtime
 npm run test:example          # Execute merchant and HSQLDB examples; 100% source coverage
 npm run test:browser
+npm run test:live:unit       # Live recipe runner; 100% per-file coverage, no game mutation
 ```
+
+For routine corrections, `npm run test:quick` runs the runner and application
+tests with blocking 100% per-file coverage. Before delivery, run
+`npm run test:qualification` for the complete sequential gate (also required by
+`prepublishOnly`). Neither command publishes a package. A quick pass is not
+complete release acceptance.
+
+After client connection and positioning, native-game recipes can run unattended
+with fresh journal assertions, bounded
+waits, mandatory cleanup attempts and private JSON reports:
+
+```bash
+npm run test:live -- --allow-live-mutations /private/recipe.json /private/new-report.json
+```
+
+This requires an authorized disposable world and a reviewed **trusted local**
+recipe. It is not an upload interface or a replacement for native assertions.
+See [live automation](docs/LIVE_AUTOMATION.md) for prerequisites, failure handling
+and the distinction between runner coverage and completed in-game scenarios.
 
 ### Deploy to StarMade
 
@@ -268,16 +345,38 @@ npm run test:security        # Audit all dependencies; any advisory blocks
 npm run test:contracts:all   # L01 qualification in a development checkout/CI
 npm run test:contracts:coverage # Per-file 100% Node contract tooling coverage
 npm run test:contracts:engine   # Real Java fixtures plus Bash failure controls
+npm run test:runtime:native   # Generated Lua/native IO and per-file coverage gates
 ```
+
+The current per-block evidence index is
+`runtime/compatibility/current-block-contracts.mjs`. It supersedes the historical
+L01 block classifications, covers all 97 IDs, and separates export behavior from
+native proof and live-effect limits. Its structural checker returns `INDEX_VALID`,
+not a runtime PASS; qualification of the referenced tests remains mandatory.
 
 The security gate requires registry access and fails on an unavailable audit
 service as well as reported advisories; an offline run is not a clean audit.
 It is included in the existing prepublication validation pipeline. Passing it
 is not a general security certification or authorization to publish a package.
 
+The native runtime suite additionally requires Linux `strace` with syscall fault
+injection (qualified tool: 6.14), a JDK, and access to the pinned JaCoCo downloads.
+It injects an IO error only for a synthetic player file in its temporary directory;
+it never attaches to a running game server. The replacement-failure regression
+checks deletion-before-error and both leftover copies, then checks the native
+reader in a fresh JVM. An intact-primary control must reject that failure claim.
+This diagnoses an engine recovery limitation; it does not repair engine files.
+
+Run heavy native qualification and graphical game acceptance sequentially on a
+shared host. Software-rendered clients allocate memory beyond their Java heap.
+An observed host OOM terminated a client and coincided with fixture timeouts;
+that run failed qualification. Do not increase timeouts, skip cases or reuse its
+partial coverage as a pass. Close only owned test clients, verify host resources,
+and rerun the complete affected gate before proceeding to live acceptance.
+
 `test:contracts:all` is development/CI qualification, not a consumer or tarball
 command. It requires the locally installed `/srv/StarMade` runtime and the
-development-only `/srv/dev/StarMade-Open` source reference; neither is imported,
+development-only StarMade-Open source reference (`L01_SOURCE_REFERENCE`); neither is imported,
 packaged, or required by the published library.
 StarMade source implementations, JARs and compiled classes must never be added
 to Git or release archives. The qualification ledger stores only provenance,

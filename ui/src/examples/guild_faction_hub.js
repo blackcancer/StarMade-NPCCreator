@@ -14,10 +14,12 @@ export const guildFactionHub = {
       {
         "type": "npc_cond_greeting",
         "fields": {
-          "TEXT_THEN": "Welcome back, Commander {name}! The guild salutes you.",
+          "TEXT_THEN": "Welcome back, Commander {entity}! The guild salutes you.",
           "MS_THEN": 2000,
           "TEXT_ELSE": "Halt, stranger. You are not yet known to this guild.",
-          "MS_ELSE": 2000
+          "MS_ELSE": 2000,
+          "PROJECT_ID": "guild_faction_hub",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "COND": {
@@ -62,10 +64,10 @@ export const guildFactionHub = {
                                 "inputs": {
                                   "THEN": {
                                     "block": {
-                                      "type": "npc_cooldown_set",
+                                      "type": "npc_quest_start",
                                       "fields": {
-                                        "ACTION_ID": "hub_daily_bonus",
-                                        "DURATION_SEC": 86400
+                                        "QUEST_ID": "hub_daily_bonus",
+                                        "STEP": 1
                                       },
                                       "next": {
                                         "block": {
@@ -78,7 +80,38 @@ export const guildFactionHub = {
                                             "NPC_ID": "trading_guild",
                                             "REP_DELTA": 5,
                                             "FLAG_NAME": "",
-                                            "FLAG_VALUE": "true"
+                                            "FLAG_VALUE": "true",
+                                            "QUEST_ID": "hub_daily_bonus",
+                                            "OPERATION_ID": "loyalty_reward"
+                                          },
+                                          "next": {
+                                            "block": {
+                                              "type": "npc_quest_complete",
+                                              "fields": {
+                                                "QUEST_ID": "hub_daily_bonus",
+                                                "REWARD_CREDITS": 0,
+                                                "REWARD_ITEM": 0,
+                                                "REWARD_COUNT": 0
+                                              },
+                                              "next": {
+                                                "block": {
+                                                  "type": "npc_cooldown_set",
+                                                  "fields": {
+                                                    "ACTION_ID": "hub_daily_bonus",
+                                                    "DURATION_SEC": 86400
+                                                  },
+                                                  "next": {
+                                                    "block": {
+                                                      "type": "npc_say",
+                                                      "fields": {
+                                                        "TEXT": "Daily bonus: 10 000 credits and +5 reputation!",
+                                                        "MS": 2000
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
                                           }
                                         }
                                       }
@@ -109,7 +142,7 @@ export const guildFactionHub = {
                                     "type": "npc_quest_offer_advanced",
                                     "fields": {
                                       "QUEST_ID": "ore_survey",
-                                      "OFFER_TEXT": "Survey the ore field in sector 12. Reward: 15 000 cr + 10 reputation.",
+                                      "OFFER_TEXT": "Report a Threns Ore sample (block 488) from sector (1, 2, 4). Reward: 15 000 cr + 10 reputation. You keep the sample.",
                                       "ACCEPT_LABEL": "I'll do it.",
                                       "REFUSE_LABEL": "Not now.",
                                       "STEP": 1
@@ -120,7 +153,7 @@ export const guildFactionHub = {
                                           "type": "npc_quest_objective",
                                           "fields": {
                                             "QUEST_ID": "ore_survey",
-                                            "TEXT": "Objective: Fly to sector 12, scan the ore field, then return."
+                                            "TEXT": "Carry at least one Threns Ore (block 488), travel to sector (1, 2, 4), then contact this guild hub again to report the sample."
                                           },
                                           "next": {
                                             "block": {
@@ -170,7 +203,9 @@ export const guildFactionHub = {
                                                       "NPC_ID": "trading_guild",
                                                       "REP_DELTA": 10,
                                                       "FLAG_NAME": "ore_survey_done",
-                                                      "FLAG_VALUE": "true"
+                                                      "FLAG_VALUE": "true",
+                                                      "QUEST_ID": "ore_survey",
+                                                      "OPERATION_ID": "loyalty_reward"
                                                     },
                                                     "next": {
                                                       "block": {
@@ -186,10 +221,58 @@ export const guildFactionHub = {
                                             },
                                             "ELSE": {
                                               "block": {
-                                                "type": "npc_say",
+                                                "type": "npc_check_custom_condition",
                                                 "fields": {
-                                                  "TEXT": "Survey not complete yet. Fly to sector 12 first.",
-                                                  "MS": 2000
+                                                  "EXPR": "dialogObject:getEntity() ~= nil and dialogObject:getEntity():getCurrentSector() ~= nil and dialogObject:getEntity():getCurrentSector().x == 1 and dialogObject:getEntity():getCurrentSector().y == 2 and dialogObject:getEntity():getCurrentSector().z == 4"
+                                                },
+                                                "inputs": {
+                                                  "THEN": {
+                                                    "block": {
+                                                      "type": "npc_check_inventory",
+                                                      "fields": {
+                                                        "ITEM_TYPE": 488,
+                                                        "COUNT": 1
+                                                      },
+                                                      "inputs": {
+                                                        "THEN": {
+                                                          "block": {
+                                                            "type": "npc_quest_set_step",
+                                                            "fields": {
+                                                              "QUEST_ID": "ore_survey",
+                                                              "STEP": 2
+                                                            },
+                                                            "next": {
+                                                              "block": {
+                                                                "type": "npc_say",
+                                                                "fields": {
+                                                                  "TEXT": "Sample report recorded. Contact the guild hub again to collect your reward. Your sample was not taken.",
+                                                                  "MS": 2000
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        },
+                                                        "ELSE": {
+                                                          "block": {
+                                                            "type": "npc_say",
+                                                            "fields": {
+                                                              "TEXT": "Carry at least one Threns Ore sample (block 488) before reporting.",
+                                                              "MS": 2000
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  "ELSE": {
+                                                    "block": {
+                                                      "type": "npc_say",
+                                                      "fields": {
+                                                        "TEXT": "Report from sector (1, 2, 4). These are sector coordinates.",
+                                                        "MS": 2000
+                                                      }
+                                                    }
+                                                  }
                                                 }
                                               }
                                             }
@@ -275,7 +358,7 @@ export const guildFactionHub = {
                                                               "block": {
                                                                 "type": "npc_give_meta_item",
                                                                 "fields": {
-                                                                  "META_TYPE": "org.schema.game.common.data.player.inventory.ItemStack",
+                                                                  "META_TYPE": "BLUEPRINT",
                                                                   "SUB_TYPE": 0,
                                                                   "COST": 1000000
                                                                 }
@@ -331,7 +414,7 @@ export const guildFactionHub = {
                                                 "type": "npc_check_world",
                                                 "fields": {
                                                   "KEY": "sector_event",
-                                                  "OP": "==text",
+                                                  "OP": "== text",
                                                   "VALUE": "siege"
                                                 },
                                                 "inputs": {

@@ -42,14 +42,21 @@ Blockly.Blocks['npc_take_item'] = {
   init() {
     this.appendDummyInput()
       .appendField('🎒 Take Item — type')
-      .appendField(new Blockly.FieldNumber(424, 0), 'ITEM_TYPE')
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE')
       .appendField('qty')
-      .appendField(new Blockly.FieldNumber(1, 1), 'COUNT');
+      .appendField(new Blockly.FieldNumber(1, 1, 2147483647, 1), 'COUNT');
+    this.appendDummyInput()
+      .appendField('Quest handover (optional)')
+      .appendField(new Blockly.FieldTextInput(''), 'QUEST_ID')
+      .appendField('Operation ID')
+      .appendField(new Blockly.FieldTextInput('handover'), 'OPERATION_ID')
+      .appendField('step')
+      .appendField(new Blockly.FieldNumber(2, 1, 2147483647, 1), 'STEP');
     this.appendStatementInput('THEN').setCheck(null).appendField('✅ Taken →');
     this.appendStatementInput('ELSE').setCheck(null).appendField('❌ Not enough →');
     this.setPreviousStatement(true, null);
     this.setColour('#d84315');
-    this.setTooltip('TAKE ITEM\nRemove N items from the player\'s inventory.');
+    this.setTooltip("TAKE ITEM\nRemove N items from the player's inventory.\nOptional quest handover: one operation per quest instance; save withdrawal before committing its receipt and next step.\nAmbiguous effects stop for reconciliation. Standalone withdrawals are not journaled.");
   }
 };
 

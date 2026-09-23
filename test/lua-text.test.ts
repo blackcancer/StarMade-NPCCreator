@@ -90,7 +90,7 @@ describe('Native dialog placeholder expressions', () => {
 
   it('uses the shared literal encoder for controls, quotes, backslashes and Unicode', () => {
     assert.equal(textExpr('"quote"\\path\r\n\0😀 {name}'), String.raw`dialogObject:format("\"quote\"\\path\013\010\000😀 %s", dialogObject:getConverationParterName())`);
-    assert.equal(textExpr(''), 'dialogObject:format("")');
+    assert.equal(textExpr(''), 'dialogObject:format("%s", "")');
   });
 
   it('supports one through six native arguments including the text argument', () => {

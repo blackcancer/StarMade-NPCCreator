@@ -58,7 +58,7 @@ end`);
         workspace.clear(); Blockly.serialization.workspaces.load(imported, workspace);
         source = generateWorkspaceLua(workspace, 'sparse-imported');
       }
-      source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+      source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
         .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:sparse' + ordinal + '"');
       scripts.push(source + `
 local bindings = luajava.newInstance("javax.script.SimpleBindings")
@@ -94,7 +94,9 @@ export function resultScript(roundtrip: boolean, lineEnding = '\n'): string {
     ['npc_move_to', 'moveTo', { X: 1, Y: -2, Z: 3 }, [-1]],
     ['npc_give_gravity', 'giveGravity', { STATE: 'false' }, [0, 1, -1]],
     ['npc_destroy_ship', 'destroyShip', { UID: 'ENTITY_SHIP_fixture' }, [1, -1]],
-    ['npc_call_tutorial', 'callTutorial', { NAME: 'intro' }, [0]],
+    // Legacy raw-source return dispatch only. The supported tutorial block now
+    // refuses export: 0.304.7 preserves this method as a no-op, not an action.
+    ['npc_custom_hook', 'callTutorial', { NAME: 'legacyTutorialNoop', BODY: 'return dialogObject:callTutorial("intro")' }, [0]],
     ['npc_custom_hook', '', { NAME: 'customResults', BODY: 'return dialogObject:getEntity():getCredits() - 2147483648' }, [-2147483648, -1, 0, 7, 2147483647]],
     ['npc_give_type', 'giveType', { TYPE_ID: 424, COUNT: 2 }, [0, -1]],
     ['npc_give_meta_item', 'giveMetaItem', { META_TYPE: 'WEAPON', SUB_TYPE: 0, COST: 0 }, [0, -1, -2]],
@@ -143,7 +145,7 @@ ${hook} = function(dialogObject, ...)
 end end`);
     }
   } finally { workspace.dispose(); }
-  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
     .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:results"');
   return source + '\n-- STUBBED world/item/crew effects; original hooks, descriptors, guards and edges execute.\n' + wrappers.join('\n') + `
 native:getEntity():setName("Alice")

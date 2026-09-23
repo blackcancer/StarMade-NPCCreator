@@ -1,0 +1,366 @@
+{
+  "passed": true,
+  "version": "2.0.0",
+  "files": [
+    {
+      "path": "CHANGELOG.md",
+      "size": 4486,
+      "sha256": "a506463e62a6dec1a4f9098b4acba627210805dcf11643fcbf11a3be6895a5b2"
+    },
+    {
+      "path": "LICENSE",
+      "size": 1062,
+      "sha256": "9819eafd6ab88a7dcd10872dfbc4f875b66d458862ea89610184ddea7650319a"
+    },
+    {
+      "path": "README.md",
+      "size": 22695,
+      "sha256": "3f9c90db26b9cdb0b567283df2c6efa0832b995defbe55985d06831854ce3347"
+    },
+    {
+      "path": "dist/core/BlockGrantHook.d.ts",
+      "size": 974,
+      "sha256": "d8284287b0161f5f4b88e83ca0883dd556b84da5afc7cba91b7c70fef90476e4"
+    },
+    {
+      "path": "dist/core/BlockGrantHook.js",
+      "size": 2191,
+      "sha256": "a4f43feea760910c7ac6e730791157c18fd3495adc2c30b343aab1dbf37eeb35"
+    },
+    {
+      "path": "dist/core/CreditHook.d.ts",
+      "size": 619,
+      "sha256": "925529dbd4b63d873ed93c4d23172c649a1b4a31af8a446157800bd4358c658b"
+    },
+    {
+      "path": "dist/core/CreditHook.js",
+      "size": 1559,
+      "sha256": "679d2fdcbff16d477b421e4cc2abde6c0a118a17d90da72991492137d68cc85c"
+    },
+    {
+      "path": "dist/core/DialogBuilder.d.ts",
+      "size": 7764,
+      "sha256": "1229362a2d75c652a9607084509fa9a761afa6eb1755d958bf195992141b5127"
+    },
+    {
+      "path": "dist/core/DialogBuilder.js",
+      "size": 21515,
+      "sha256": "214a402ff9f1219bdb2e70ced226a2f4a83205474618cfe13c7878d8963cfe15"
+    },
+    {
+      "path": "dist/core/DialogNode.d.ts",
+      "size": 1951,
+      "sha256": "6b684737c427206c825bd746606267980cb935ae90103e876ad60d3dd4a786e5"
+    },
+    {
+      "path": "dist/core/DialogNode.js",
+      "size": 1993,
+      "sha256": "e78ba16d62859ba70313389aa8a62ccc2ea7a431e92332834823d2273f57630a"
+    },
+    {
+      "path": "dist/core/DialogObject.d.ts",
+      "size": 8398,
+      "sha256": "520df8a3093e17dad0500ab672488ddd2d48cacd6dfca894d33efa6f675c08b7"
+    },
+    {
+      "path": "dist/core/DialogObject.js",
+      "size": 1802,
+      "sha256": "b1efb50ce83f329712b5d77a4d5e65a5b772fcf0ddc562f84ecaa966a572697c"
+    },
+    {
+      "path": "dist/core/GraphContract.d.ts",
+      "size": 1603,
+      "sha256": "d06502fa97f6a1ff9c0a5dc738cc8be161f95f72ac733bb696039cd0a37d83f4"
+    },
+    {
+      "path": "dist/core/GraphContract.js",
+      "size": 5600,
+      "sha256": "0c2d31d37c0eb588ef192517436861d56cef397759220985a3c00c0ecdb1cc45"
+    },
+    {
+      "path": "dist/core/Hook.d.ts",
+      "size": 6861,
+      "sha256": "8693653ef66645b3887c4168263a5d6c3238d5ec7337926585bffd8d3d9afb24"
+    },
+    {
+      "path": "dist/core/Hook.js",
+      "size": 8356,
+      "sha256": "8884877241ac971c382e36c91f99c22172db4b98cd7b82aab62cfe365f8ccbaf"
+    },
+    {
+      "path": "dist/core/HookContract.d.ts",
+      "size": 1161,
+      "sha256": "07ee3f481c018e3518de3655f0878716bf1cde2213cb7386bac36cbe1dded1d8"
+    },
+    {
+      "path": "dist/core/HookContract.js",
+      "size": 3925,
+      "sha256": "4d1126f0dd7ae6452767f1b3273dedebf04aad05e999f9c527448034cfb88ded"
+    },
+    {
+      "path": "dist/core/NativeItemHook.d.ts",
+      "size": 2024,
+      "sha256": "67c05566e4dc52f9a19ed08b3c1f9eacb0d5f81a2318defa6fbd87705e620e65"
+    },
+    {
+      "path": "dist/core/NativeItemHook.js",
+      "size": 4091,
+      "sha256": "73c3cce5e4d6d3e72f473a1f083ec1d23a14ce9c07b6e42d4ad77b1e20b25976"
+    },
+    {
+      "path": "dist/core/PositionHook.d.ts",
+      "size": 1602,
+      "sha256": "38e163e18e3f53086b2e2506db68dbb2af31c76c479b0b1e9394bcf2e8f7ee89"
+    },
+    {
+      "path": "dist/core/PositionHook.js",
+      "size": 2661,
+      "sha256": "5afefca0d0c3aef28f2ea1e9a2b1ad0c5a9701a42b50a7bea279e19f32e8dc63"
+    },
+    {
+      "path": "dist/core/ScriptDefinition.d.ts",
+      "size": 1912,
+      "sha256": "dbe1f39e0dba3bfe664843b60f096a0ef747e3d3fe518f2539444b03d78a663f"
+    },
+    {
+      "path": "dist/core/ScriptDefinition.js",
+      "size": 1686,
+      "sha256": "35665745f3dce751856f9701ab1f02b9b47bbd80a7e46ce6b8fb492caafd9cf7"
+    },
+    {
+      "path": "dist/db/DailyReward.d.ts",
+      "size": 146,
+      "sha256": "0ba1b25f8bd1e0a656b0cc5568886bb7db794c5e66005cec39fd5e175b0f127b"
+    },
+    {
+      "path": "dist/db/DailyReward.js",
+      "size": 3857,
+      "sha256": "8c510839caa83cf0a9e1c7c22499fe4616e4ad2875b423bb4b62c55e4b1537bf"
+    },
+    {
+      "path": "dist/db/EffectJournal.d.ts",
+      "size": 394,
+      "sha256": "fac212434f64dfa70d582dc7c8d7d9911f6fd287ee18bf6828d4bbfde8973e3b"
+    },
+    {
+      "path": "dist/db/EffectJournal.js",
+      "size": 6737,
+      "sha256": "787d543adb4f6ba5abea0667b287b235c630ddb191b29cccb3b29f48e91484a4"
+    },
+    {
+      "path": "dist/db/HsqlRuntime.d.ts",
+      "size": 382,
+      "sha256": "b6d43778086892a7794106a3c29c2269ffcd07f46040271f2ab85d765ed11d83"
+    },
+    {
+      "path": "dist/db/HsqlRuntime.js",
+      "size": 2504,
+      "sha256": "dac9e672dde2b94bdc855d8c8f881a09bc39760ceed332a7c51dd2fe72cdcb79"
+    },
+    {
+      "path": "dist/db/HsqlState.d.ts",
+      "size": 3805,
+      "sha256": "09435e3118e018dd824991d5c5cb11eccf13051910c58a4ecc4cd509764d5057"
+    },
+    {
+      "path": "dist/db/HsqlState.js",
+      "size": 10308,
+      "sha256": "48d5142977283f0a88fe6d954ff3efb5ae2730be3bf3b4dea2efdecc96ad750e"
+    },
+    {
+      "path": "dist/db/JdbcRuntime.d.ts",
+      "size": 693,
+      "sha256": "a839dc0daf9952a5acee8266fab372330997dd1ad32d26795ddc88a3e01cc510"
+    },
+    {
+      "path": "dist/db/JdbcRuntime.js",
+      "size": 4983,
+      "sha256": "7cc675d4e245fc71b921ba1086703d2b172c99bebc7db07397e1d6f4d63762a2"
+    },
+    {
+      "path": "dist/db/LegacyMigration.d.ts",
+      "size": 1285,
+      "sha256": "2c4ced5da586e6c89d4c25e9542dc2ba3c197bd2c49b5c5dc267ee8b15625759"
+    },
+    {
+      "path": "dist/db/LegacyMigration.js",
+      "size": 11538,
+      "sha256": "eba2ed2106de5f65437e99b7460db22f7951a3ce97efae57bd38c36b935a2533"
+    },
+    {
+      "path": "dist/db/NativeEffectSave.d.ts",
+      "size": 139,
+      "sha256": "946873f27cb1c1e68b1322136691ffe5bb06e4c8616aafd354301ea85d067235"
+    },
+    {
+      "path": "dist/db/NativeEffectSave.js",
+      "size": 2471,
+      "sha256": "1044aa210191ea8e5c6536fd08c6e2c4bca91ece32cc44cfc3894ca9f2ddc18d"
+    },
+    {
+      "path": "dist/db/PaidActivation.d.ts",
+      "size": 1337,
+      "sha256": "01bf0c4638bf9d661ea39c349c78ccaac5059e2b9bb033ca64b04d2d5d18b5ef"
+    },
+    {
+      "path": "dist/db/PaidActivation.js",
+      "size": 8852,
+      "sha256": "b56257631fe091839d276d74e573cd785825fc4d47811fed61c0aefcc4f0ac43"
+    },
+    {
+      "path": "dist/db/PersistenceIdentity.d.ts",
+      "size": 392,
+      "sha256": "7f0cbc27bb5f2842da4dd0ad79cf0b33e635bab1ec973ab247ebbcd62425cd02"
+    },
+    {
+      "path": "dist/db/PersistenceIdentity.js",
+      "size": 2916,
+      "sha256": "e4eeaa8860e28814348b9bc67cc88e775f98a211b0ba3823ea287db5a2228f32"
+    },
+    {
+      "path": "dist/db/PersistenceScope.d.ts",
+      "size": 397,
+      "sha256": "9eeabc214bc3b4f6866edfb3584692fa7bd53a2b6e7dc7a3e5634f4ab13906b7"
+    },
+    {
+      "path": "dist/db/PersistenceScope.js",
+      "size": 3057,
+      "sha256": "326d5d5786cc24995a0356c16cdc8bbb96697ca7ccd0f85b7cdcd8ebaf61d001"
+    },
+    {
+      "path": "dist/db/QuestEffects.d.ts",
+      "size": 1473,
+      "sha256": "e8f1502ce516f86c87bcf3423064ceefc45d8c5792d38d14c15de53984b1f3da"
+    },
+    {
+      "path": "dist/db/QuestEffects.js",
+      "size": 17382,
+      "sha256": "d191edc8ecbeff154e16afcf93698922a4748dc927fa313376e9b3536fad46f5"
+    },
+    {
+      "path": "dist/db/SqliteState.d.ts",
+      "size": 267,
+      "sha256": "3791323b8a5160f37586c94bf4c2fbf794c5e390917e247201dad801d0ccbf5c"
+    },
+    {
+      "path": "dist/db/SqliteState.js",
+      "size": 442,
+      "sha256": "fe9ad88962cd0d9d9a91d169cb2fa6901406e76c1340ca3a5fa32088fcdeab8a"
+    },
+    {
+      "path": "dist/db/SqlSchema.d.ts",
+      "size": 4234,
+      "sha256": "5a02552903c79b26b7ddb83faeb1e5b020229cc1a8dd311fc7084400b08ce7ec"
+    },
+    {
+      "path": "dist/db/SqlSchema.js",
+      "size": 6278,
+      "sha256": "14a043b893f16f389bc6cba51ceb6c27b32441d74bef508064599bc743a3e314"
+    },
+    {
+      "path": "dist/db/StockPurchase.d.ts",
+      "size": 1088,
+      "sha256": "c4e0d472d625529ba84b4a8cc6e5a257682965e6a6d25900c579fcb578b9f5aa"
+    },
+    {
+      "path": "dist/db/StockPurchase.js",
+      "size": 6604,
+      "sha256": "ad108e84f39b3494e229646f4f9922083bb069bd828bec7d5cab6c4dc8ef467e"
+    },
+    {
+      "path": "dist/emitter/HookResultGuard.d.ts",
+      "size": 1053,
+      "sha256": "84ed517b12ecef6595d2d2172b688f841012ddb3d2725bf0657399f6ed9cbd17"
+    },
+    {
+      "path": "dist/emitter/HookResultGuard.js",
+      "size": 1493,
+      "sha256": "2aab96c6785273dfacedb6a3f29d334d29adbd0022a9caadbfb06ab894e622d5"
+    },
+    {
+      "path": "dist/emitter/LiveValue.d.ts",
+      "size": 1520,
+      "sha256": "d4fcfe1fcc9484cd86f160e5ea0c15e9c885d85bf680b4a8fc6298e0cc386cb7"
+    },
+    {
+      "path": "dist/emitter/LiveValue.js",
+      "size": 5926,
+      "sha256": "8d926af8f589f70a38c6fe2cf6e2307ef1ead2aae999a2903e0ab87a49adb638"
+    },
+    {
+      "path": "dist/emitter/LuaEmitter.d.ts",
+      "size": 947,
+      "sha256": "5a5af4b34eed5a09c931bc5c60627632b8adc87b73d7082bf8d505dca30bbd9f"
+    },
+    {
+      "path": "dist/emitter/LuaEmitter.js",
+      "size": 8655,
+      "sha256": "5fa40477fc5a80dc6fe1013e4727373f22fdbb0467c3540cb638c14aa69b379b"
+    },
+    {
+      "path": "dist/emitter/LuaText.d.ts",
+      "size": 2904,
+      "sha256": "930a05fea3c7fe7b94e85e83a79ab1124e7d91e3c7d6aa3111b5b665c06424ec"
+    },
+    {
+      "path": "dist/emitter/LuaText.js",
+      "size": 7061,
+      "sha256": "cd686c69191b21989c046b8901182b473bd3bfe0fca267a85046b76a0c75bb17"
+    },
+    {
+      "path": "dist/emitter/RuntimeVariables.d.ts",
+      "size": 1468,
+      "sha256": "171fa619956e9aca196ae6a38abb697587c4667c543579db54145fd27f816819"
+    },
+    {
+      "path": "dist/emitter/RuntimeVariables.js",
+      "size": 3701,
+      "sha256": "77454e56d6cd21b8deb9bce5eceb615b7cbfad1ee2080d0b7dff07edbc7ba3ac"
+    },
+    {
+      "path": "dist/index.d.ts",
+      "size": 1278,
+      "sha256": "19011f38c9cd47b93ade316130817b1f3139e74a90a808bd3eee98c37301f84e"
+    },
+    {
+      "path": "dist/index.js",
+      "size": 1086,
+      "sha256": "7d665aae6fd7ef97f74f279bc1aa75734ad4031f3b7c366d4878d5086c7b86b3"
+    },
+    {
+      "path": "docs/API.md",
+      "size": 32741,
+      "sha256": "ea9a89bd6cce4916f2a59e2b14fced28320d5265df035329c82a746faa16324f"
+    },
+    {
+      "path": "docs/EXAMPLES.md",
+      "size": 25013,
+      "sha256": "de306f9b66174bf3fab6b48865174aaf35dd1a236723cd919260ec1c8ba52e48"
+    },
+    {
+      "path": "docs/GUIDE.md",
+      "size": 87866,
+      "sha256": "14d469122b953d4e6c406779f15e61370764fe26d7659636c8545386fe053db3"
+    },
+    {
+      "path": "docs/LIVE_AUTOMATION.md",
+      "size": 21700,
+      "sha256": "e9910c729279bc897921b3f2821317a8dc3ef01565430dc62d5d8c05978cb023"
+    },
+    {
+      "path": "package.json",
+      "size": 6699,
+      "sha256": "a47c2c0cdec35f866d432319ef0342b2068282117af2324d936c9557e5e04453"
+    },
+    {
+      "path": "ui/index.html",
+      "size": 921785,
+      "sha256": "9fd90ce519127288a92a52d11280aa910a80051c851cd27adf6b02e768d413cc"
+    }
+  ],
+  "archive": {
+    "filename": "starmade-npccreator-2.0.0.tgz",
+    "sha256": "20f3f79024b4041055fc59c46ccb85ee9ee62ffa1bcbb166195bed583c025f3e"
+  },
+  "note": "Content/clean-install verification only; release acceptance is documented separately."
+}

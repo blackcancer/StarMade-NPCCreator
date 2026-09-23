@@ -13,6 +13,7 @@ import { extractGlobalFunctions } from '../ui/src/parser/lua-functions.js';
 import { auditLuaFidelity } from '../ui/src/parser/lua-fidelity.js';
 import { _state, resetState } from '../ui/src/generator/state.js';
 import { inspectGeneration } from '../ui/src/generator/core.js';
+import { t } from '../ui/src/i18n.js';
 
 registerAllBlocks(Blockly);
 
@@ -276,6 +277,39 @@ describe('Lua conversion loss diagnostics', () => {
       assert.equal(replaceWorkspace(Blockly, workspace, {}, () => true), true);
       assert.equal(getImportConversion(workspace), undefined);
     } finally { workspace.dispose(); }
+  });
+
+  it('renders conversion reports in six locales while retaining inert original diagnostics', () => {
+    const workspace = new Blockly.Workspace();
+    const dom = new JSDOM('<details id="importConversion"><pre id="importConversionReport"></pre></details>');
+    const oldDocument = globalThis.document, oldStorage = globalThis.localStorage;
+    try {
+      globalThis.document = dom.window.document;
+      const original = sample();
+      const unsupported = original.replace('  factory:setRootEntry(', '  unknown("<img onerror=bad()>")\n  factory:setRootEntry(');
+      for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
+        globalThis.localStorage = { getItem: () => locale };
+        Blockly.serialization.workspaces.load(parseLuaToBlocklyState(unsupported), workspace);
+        showImportConversion(workspace);
+        const report = document.getElementById('importConversionReport');
+        const record = getImportConversion(workspace);
+        assert.equal(report.textContent, t('{count} unrepresented statement(s). Validated Lua export blocked.', { count: 1 }) + '\n'
+          + t('{code} [statement {statement}]: {text}', record.issues[0]) + '\n'
+          + t('Complete diagnostics and original source are retained in workspace JSON.'));
+        assert.match(report.textContent, /UNSUPPORTED_CREATE_STATEMENT/);
+        assert.match(report.textContent, /<img onerror=bad\(\)>/);
+        assert.equal(report.querySelector('img'), null);
+        assert.equal(record.source, unsupported);
+        assert.throws(() => generateWorkspaceLua(workspace, 'blocked'), /IMPORT_CONVERSION_BLOCKED/);
+        Blockly.serialization.workspaces.load(parseLuaToBlocklyState(original), workspace);
+        showImportConversion(workspace);
+        assert.equal(report.textContent, t('Original Lua retained. No loss detected by the supported-model checks. This is not a general Lua equivalence guarantee.'));
+        assert.equal(getImportConversion(workspace).source, original);
+      }
+    } finally {
+      globalThis.document = oldDocument; globalThis.localStorage = oldStorage;
+      dom.window.close(); workspace.dispose();
+    }
   });
 
   it('renders inert diagnostics and exports only explicitly unvalidated original text', async () => {

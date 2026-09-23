@@ -38,7 +38,7 @@ export function menuScript(roundtrip: boolean): string {
   try {
     Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: {
       TEXT: 'Root', MS: 0, PROJECT_ID: 'menus', MODULE_ID: 'main',
-    }, inputs: { CHOICES: { block: choice('Open', write('opened', outer)) } } }] } }, workspace);
+    }, inputs: { CHOICES: { block: choice('Open', { ...say('Read before opening'), next: { block: write('opened', outer) } }) } } }] } }, workspace);
     source = generateWorkspaceLua(workspace, 'menus');
     if (roundtrip) {
       const imported = parseLuaToBlocklyState(source);
@@ -46,7 +46,7 @@ export function menuScript(roundtrip: boolean): string {
       source = generateWorkspaceLua(workspace, 'menus-imported');
     }
   } finally { workspace.dispose(); }
-  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
     .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:menus"');
   return source + `
 native:getEntity():setName("Alice")
@@ -77,8 +77,16 @@ local function step(state, ai)
 end
 local a,b = _playerKey(native),_playerKey(nativeOther)
 local ar,br = root(alice),root(bob)
-local ao = step(choose(ar,0),native)
-local bo = step(choose(br,0),nativeOther)
+local aspeech,bspeech = choose(ar,0),choose(br,0)
+assert(aspeech:onEnter() and bspeech:onEnter())
+assert(aspeech:getMessage()[1]=="Read before opening")
+assert(aspeech:getAwnsers().length==2, "plain speech requires Continue and Goodbye")
+local StateData = luajava.bindClass("org.schema.schine.ai.stateMachines.FSMStateData")
+assert(not aspeech:getStateData():getTransitions():containsKey(StateData:getId(Transition.DIALOG_HOOK,0)), "plain speech must not auto-advance")
+assert(_memGetNumber(a,"opened",0)==0 and _memGetNumber(b,"opened",0)==0, "speech skipped before Continue")
+local ao = step(choose(aspeech,0),native)
+assert(_memGetNumber(a,"opened",0)==1 and _memGetNumber(b,"opened",0)==0, "speech Continue leaked across players")
+local bo = step(choose(bspeech,0),nativeOther)
 local ai = step(choose(ao,0),native)
 assert(same(choose(ai,0),ao), "wrong parent menu")
 assert(same(choose(ai,1),ar), "wrong ancestor menu")

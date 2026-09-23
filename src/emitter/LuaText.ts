@@ -101,6 +101,9 @@ export function formatArgs(text: string): string[] {
  */
 export function textExpr(text: string, receiver = 'dialogObject'): string {
   validateLuaIdentifier(receiver);
+  // Native TextEntry logging crashes on a raw empty template. A nonempty
+  // format with one empty argument renders exactly empty without that crash.
+  if (text === '') return `${receiver}:format("%s", "")`;
   const tokens = tokenize(text);
   const args = argumentsFor(tokens.placeholders, receiver);
   const argumentsSuffix = args.length === 0 ? '' : ', ' + args.join(', ');

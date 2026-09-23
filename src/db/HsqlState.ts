@@ -4,6 +4,12 @@ import { validateLuaIdentifier } from '../core/HookContract.js';
 import { PERSISTENCE_TABLE_SCHEMAS, schemaColumns, sqlIdentifier } from './SqlSchema.js';
 import { validatePersistenceScope, type PersistenceScope } from './PersistenceScope.js';
 import { emitHsqlConnection, HSQL_STORAGE_HELPERS } from './HsqlRuntime.js';
+import { emitEffectJournal } from './EffectJournal.js';
+import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from './PaidActivation.js';
+import { emitQuestStore, emitQuestEffects, QUEST_STATE_HELPERS, QUEST_INVOCATION_BINDING,
+  questIdentity, questInteger, questRewardAmounts } from './QuestEffects.js';
+import type { HookDefinition } from '../core/Hook.js';
+import { emitDailyRewardRuntime } from './DailyReward.js';
 
 export interface TableSchema { [column: string]: string; }
 export interface HsqlStateOptions extends PersistenceScope { }
@@ -22,6 +28,73 @@ export interface HsqlStateOptions extends PersistenceScope { }
 export class HsqlState {
   private readonly scope: PersistenceScope;
   private readonly tables = new Map<string, { columns: Map<string, string>; sql: string }>();
+  private paidActivations = false;
+  private questEffects = false;
+  private dailyRewards = false;
+
+  /** Journal a credit bonus and rolling cooldown; repeated bound intents do not pay again. */
+  dailyRewardHook(actionId: string, credits: number, seconds = 86400): HookDefinition {
+    const id = luaStringLiteral(questIdentity(actionId));
+    const amount = questInteger(credits, 0, Number.MAX_SAFE_INTEGER);
+    const duration = questInteger(seconds, 1, 2147483647) * 1000;
+    this.dailyRewards = true;
+    return { funcName: 'apiDailyReward', parameterNames: ['intent', 'actionId', 'credits', 'duration'],
+      params: [QUEST_INVOCATION_BINDING, id, String(amount), String(duration)],
+      body: ['return _dailyReward(dialogObject, intent, actionId, credits, duration)'] };
+  }
+
+  /** Bind a stable native attachment identity to an existing shared quest operation. */
+  private questHook(name: string, names: string[], values: string[], call: string): HookDefinition {
+    this.questEffects = true;
+    return { funcName: name, parameterNames: ['invocation', ...names],
+      params: [QUEST_INVOCATION_BINDING, ...values], body: ['return ' + call] };
+  }
+
+  /** Start/resume a quest; explicitly starting a completed quest creates a new instance. */
+  questStartHook(questId: string, step = 1): HookDefinition {
+    return this.questHook('apiQuestStart', ['questId', 'step'],
+      [luaStringLiteral(questIdentity(questId)), String(questInteger(step, 0, 2147483647))],
+      '_questChange(dialogObject, invocation, questId, "start", step)');
+  }
+
+  /** Save one inventory handover and its next step under one quest-instance receipt. */
+  questHandoverHook(questId: string, operationId: string, item: number, count: number, nextStep: number): HookDefinition {
+    return this.questHook('apiQuestHandover', ['questId', 'operationId', 'item', 'count', 'nextStep'],
+      [luaStringLiteral(questIdentity(questId)), luaStringLiteral(questIdentity(operationId)),
+        String(questInteger(item, 1, 32767)), String(questInteger(count, 1, 2147483647)),
+        String(questInteger(nextStep, 1, 2147483647))],
+      '_questTake(dialogObject, invocation, questId, operationId, item, count, nextStep)');
+  }
+
+  /** Journal completion and its reward; the caller must check mission objectives first. */
+  questCompleteHook(questId: string, credits = 0, item = 0, count = 0): HookDefinition {
+    const id = luaStringLiteral(questIdentity(questId));
+    const reward = questRewardAmounts(credits, item, count);
+    return this.questHook('apiQuestComplete', ['questId', 'credits', 'item', 'count'],
+      [id, String(reward.credits), String(reward.item), String(reward.count)],
+      '_questReward(dialogObject, invocation, questId, "complete", true, credits, item, count, "", 0, "", true)');
+  }
+
+  /** Read module/player-scoped quest status; no implicit start or reward. */
+  questStatusExpr(questId: string, receiver = 'dialogObject'): string {
+    const id = luaStringLiteral(questIdentity(questId));
+    const player = this.playerKey(receiver);
+    this.questEffects = true;
+    return `_questStatus(${player}, ${id})`;
+  }
+
+  /** Read the confirmed quest step, including journaled handovers. */
+  questStepExpr(questId: string, receiver = 'dialogObject'): string {
+    const id = luaStringLiteral(questIdentity(questId));
+    const player = this.playerKey(receiver);
+    this.questEffects = true;
+    return `_questStep(${player}, ${id})`;
+  }
+
+  /** Include the shared payment/confirmation journal once for API paid world actions. */
+  enablePaidActivations(): void {
+    this.paidActivations = true;
+  }
 
   /** @throws For missing/invalid scope or obsolete path/driver options. */
   constructor(options: HsqlStateOptions) {
@@ -79,6 +152,13 @@ export class HsqlState {
       lines.push(`_dbExec(${luaStringLiteral('CREATE CACHED TABLE IF NOT EXISTS ' + sqlIdentifier(table) + ' (' + sql + ')')})`, '');
     }
     lines.push(...HSQL_STORAGE_HELPERS);
+    if (this.questEffects) lines.push(emitQuestStore(), ...QUEST_STATE_HELPERS);
+    if (this.paidActivations || this.questEffects || this.dailyRewards) lines.push(emitEffectJournal());
+    if (this.paidActivations) {
+      lines.push(emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
+    }
+    if (this.questEffects) lines.push(emitQuestEffects());
+    if (this.dailyRewards) lines.push(emitDailyRewardRuntime());
     return lines.join('\n');
   }
 

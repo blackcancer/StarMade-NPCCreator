@@ -9,7 +9,7 @@ export function emitHsqlConnection(scope: PersistenceScope, customTables: string
   const scopeSource = emitProjectScope(scope);
   lines.push('-- HSQLDB persistent state (world-aware, auto-creates DB and tables)');
   lines.push('local _ServerConfig  = luajava.bindClass("org.schema.game.server.data.ServerConfig")');
-  lines.push('local _worldName     = tostring(_ServerConfig.WORLD:getString()):lower()');
+  lines.push('local _worldName     = tostring(_ServerConfig.WORLD:getCurrentState()):lower()');
   lines.push('if not _worldName:match("^[a-z0-9_-]+$") or _worldName == "unset" then error("INVALID_DATABASE_WORLD", 0) end');
   lines.push('local _npcDbUrl      = "jdbc:hsqldb:file:./server-database/" .. _worldName .. "/npc_data/npc_state;shutdown=false;hsqldb.write_delay=false"');
   lines.push('luajava.bindClass("org.hsqldb.jdbc.JDBCDriver")');

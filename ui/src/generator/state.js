@@ -18,9 +18,12 @@ export function createState() {
     blockNodes: new Map(), // Source block -> generated primary node, for import fidelity checks.
     usesHsqlMemory: false,
     usesQuestTable: false,
+    usesQuestEffects: false,
     usesReputation: false,
     usesCooldowns:  false,
     usesShopStock:  false,
+    usesStockPurchases: false,
+    usesPaidActivations: false,
     usesWorldState: false,
   };
 }

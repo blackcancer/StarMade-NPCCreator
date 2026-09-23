@@ -16,8 +16,10 @@ export const merchant = {
         "x": 30,
         "y": 30,
         "fields": {
-          "TEXT": "Greetings {name}! I'm {partner} of {faction}.",
-          "MS": 2000
+          "TEXT": "Greetings {entity}! I'm {name} of {faction}.",
+          "MS": 2000,
+          "PROJECT_ID": "merchant",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {
@@ -37,7 +39,10 @@ export const merchant = {
                       "HIRED": {
                         "block": {
                           "type": "npc_say",
-                          "fields": { "TEXT": "I'm honoured to work with you, commander!", "MS": 2000 }
+                          "fields": {
+                            "TEXT": "I'm honoured to work with you, commander!",
+                            "MS": 2000
+                          }
                         }
                       }
                     }

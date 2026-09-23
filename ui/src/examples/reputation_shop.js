@@ -14,8 +14,10 @@ export const reputationShop = {
       {
         "type": "npc_greeting",
         "fields": {
-          "TEXT": "Welcome, {name}. My wares are reserved for trusted members of {faction}.",
-          "MS": 2000
+          "TEXT": "Welcome, {entity}. My wares are reserved for trusted members of {faction}.",
+          "MS": 2000,
+          "PROJECT_ID": "reputation_shop",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {
@@ -36,167 +38,92 @@ export const reputationShop = {
                     "inputs": {
                       "THEN": {
                         "block": {
-                          "type": "npc_say_menu",
+                          "type": "npc_stock_init",
                           "fields": {
-                            "TEXT": "Excellent standing, {name}. Here is our exclusive catalog.",
-                            "MS": 2000
+                            "SHOP_ID": "guild_shop",
+                            "ITEM_TYPE": 6,
+                            "QTY": 5
                           },
-                          "inputs": {
-                            "CHOICES": {
-                              "block": {
-                                "type": "npc_choice",
-                                "fields": {
-                                  "LABEL": "Buy Elite Laser (200 000 cr)"
-                                },
-                                "inputs": {
-                                  "ACTIONS": {
-                                    "block": {
-                                      "type": "npc_check_stock",
-                                      "fields": {
-                                        "SHOP_ID": "guild_shop",
-                                        "ITEM_TYPE": 424,
-                                        "OP": ">=",
-                                        "VALUE": 1
-                                      },
-                                      "inputs": {
-                                        "THEN": {
-                                          "block": {
-                                            "type": "npc_stock_sell",
-                                            "fields": {
-                                              "SHOP_ID": "guild_shop",
-                                              "ITEM_TYPE": 424,
-                                              "PRICE": 200000,
-                                              "COUNT": 1
-                                            },
-                                            "inputs": {
-                                              "SOLD": {
-                                                "block": {
-                                                  "type": "npc_rep_add",
-                                                  "fields": {
-                                                    "NPC_ID": "trading_guild",
-                                                    "DELTA": 5
-                                                  },
-                                                  "next": {
-                                                    "block": {
-                                                      "type": "npc_send_message",
-                                                      "fields": {
-                                                        "TYPE": "info",
-                                                        "TEXT": "Elite Laser purchased! Your loyalty earns you +5 reputation."
-                                                      }
-                                                    }
-                                                  }
-                                                }
-                                              },
-                                              "FAIL": {
-                                                "block": {
-                                                  "type": "npc_say",
-                                                  "fields": {
-                                                    "TEXT": "Insufficient credits or item sold out.",
-                                                    "MS": 2000
-                                                  }
-                                                }
-                                              }
-                                            }
-                                          }
-                                        },
-                                        "ELSE": {
-                                          "block": {
-                                            "type": "npc_say",
-                                            "fields": {
-                                              "TEXT": "This item is out of stock. Check back later.",
-                                              "MS": 2000
-                                            }
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                },
-                                "next": {
-                                  "block": {
-                                    "type": "npc_choice",
-                                    "fields": {
-                                      "LABEL": "Buy Shield Upgrade (500 000 cr)"
-                                    },
-                                    "inputs": {
-                                      "ACTIONS": {
-                                        "block": {
-                                          "type": "npc_check_stock",
-                                          "fields": {
-                                            "SHOP_ID": "guild_shop",
-                                            "ITEM_TYPE": 512,
-                                            "OP": ">=",
-                                            "VALUE": 1
-                                          },
-                                          "inputs": {
-                                            "THEN": {
-                                              "block": {
-                                                "type": "npc_stock_sell",
-                                                "fields": {
-                                                  "SHOP_ID": "guild_shop",
-                                                  "ITEM_TYPE": 512,
-                                                  "PRICE": 500000,
-                                                  "COUNT": 1
-                                                },
-                                                "inputs": {
-                                                  "SOLD": {
-                                                    "block": {
-                                                      "type": "npc_send_message",
-                                                      "fields": {
-                                                        "TYPE": "info",
-                                                        "TEXT": "Shield Upgrade acquired. It has been added to your inventory."
-                                                      }
-                                                    }
-                                                  },
-                                                  "FAIL": {
-                                                    "block": {
-                                                      "type": "npc_say",
-                                                      "fields": {
-                                                        "TEXT": "Insufficient credits.",
-                                                        "MS": 2000
-                                                      }
-                                                    }
-                                                  }
-                                                }
-                                              }
-                                            },
-                                            "ELSE": {
-                                              "block": {
-                                                "type": "npc_say",
-                                                "fields": {
-                                                  "TEXT": "Shield Upgrades are sold out.",
-                                                  "MS": 2000
-                                                }
-                                              }
-                                            }
-                                          }
-                                        }
-                                      }
-                                    },
-                                    "next": {
+                          "next": {
+                            "block": {
+                              "type": "npc_stock_init",
+                              "fields": {
+                                "SHOP_ID": "guild_shop",
+                                "ITEM_TYPE": 3,
+                                "QTY": 2
+                              },
+                              "next": {
+                                "block": {
+                                  "type": "npc_say_menu",
+                                  "fields": {
+                                    "TEXT": "Excellent standing, {entity}. Here is our exclusive catalog.",
+                                    "MS": 2000
+                                  },
+                                  "inputs": {
+                                    "CHOICES": {
                                       "block": {
                                         "type": "npc_choice",
                                         "fields": {
-                                          "LABEL": "Restock the shop (admin only)."
+                                          "LABEL": "Buy Cannon Computer (200 000 cr)"
                                         },
                                         "inputs": {
                                           "ACTIONS": {
                                             "block": {
-                                              "type": "npc_stock_add",
+                                              "type": "npc_check_stock",
                                               "fields": {
                                                 "SHOP_ID": "guild_shop",
-                                                "ITEM_TYPE": 424,
-                                                "QTY": 3,
-                                                "SUCCESS": "Laser stock +3."
+                                                "ITEM_TYPE": 6,
+                                                "OP": ">=",
+                                                "VALUE": 1
                                               },
-                                              "next": {
-                                                "block": {
-                                                  "type": "npc_stock_add",
-                                                  "fields": {
-                                                    "SHOP_ID": "guild_shop",
-                                                    "ITEM_TYPE": 512,
-                                                    "QTY": 1,
-                                                    "SUCCESS": "Shield Upgrade stock +1."
+                                              "inputs": {
+                                                "THEN": {
+                                                  "block": {
+                                                    "type": "npc_stock_sell",
+                                                    "fields": {
+                                                      "SHOP_ID": "guild_shop",
+                                                      "ITEM_TYPE": 6,
+                                                      "PRICE": 200000,
+                                                      "COUNT": 1
+                                                    },
+                                                    "inputs": {
+                                                      "SOLD": {
+                                                        "block": {
+                                                          "type": "npc_rep_add",
+                                                          "fields": {
+                                                            "NPC_ID": "trading_guild",
+                                                            "DELTA": 5
+                                                          },
+                                                          "next": {
+                                                            "block": {
+                                                              "type": "npc_send_message",
+                                                              "fields": {
+                                                                "TYPE": "info",
+                                                                "TEXT": "Cannon Computer purchased! Your loyalty earns you +5 reputation."
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      },
+                                                      "FAIL": {
+                                                        "block": {
+                                                          "type": "npc_say",
+                                                          "fields": {
+                                                            "TEXT": "Insufficient credits or item sold out.",
+                                                            "MS": 2000
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "ELSE": {
+                                                  "block": {
+                                                    "type": "npc_say",
+                                                    "fields": {
+                                                      "TEXT": "This item is out of stock. Check back later.",
+                                                      "MS": 2000
+                                                    }
                                                   }
                                                 }
                                               }
@@ -205,9 +132,139 @@ export const reputationShop = {
                                         },
                                         "next": {
                                           "block": {
-                                            "type": "npc_goback",
+                                            "type": "npc_choice",
                                             "fields": {
-                                              "LABEL": "Nothing for now."
+                                              "LABEL": "Buy Shield Capacitor (500 000 cr)"
+                                            },
+                                            "inputs": {
+                                              "ACTIONS": {
+                                                "block": {
+                                                  "type": "npc_check_stock",
+                                                  "fields": {
+                                                    "SHOP_ID": "guild_shop",
+                                                    "ITEM_TYPE": 3,
+                                                    "OP": ">=",
+                                                    "VALUE": 1
+                                                  },
+                                                  "inputs": {
+                                                    "THEN": {
+                                                      "block": {
+                                                        "type": "npc_stock_sell",
+                                                        "fields": {
+                                                          "SHOP_ID": "guild_shop",
+                                                          "ITEM_TYPE": 3,
+                                                          "PRICE": 500000,
+                                                          "COUNT": 1
+                                                        },
+                                                        "inputs": {
+                                                          "SOLD": {
+                                                            "block": {
+                                                              "type": "npc_send_message",
+                                                              "fields": {
+                                                                "TYPE": "info",
+                                                                "TEXT": "Shield Capacitor acquired. It has been added to your inventory."
+                                                              }
+                                                            }
+                                                          },
+                                                          "FAIL": {
+                                                            "block": {
+                                                              "type": "npc_say",
+                                                              "fields": {
+                                                                "TEXT": "Insufficient credits.",
+                                                                "MS": 2000
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    "ELSE": {
+                                                      "block": {
+                                                        "type": "npc_say",
+                                                        "fields": {
+                                                          "TEXT": "Shield Capacitors are sold out.",
+                                                          "MS": 2000
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "next": {
+                                              "block": {
+                                                "type": "npc_choice",
+                                                "fields": {
+                                                  "LABEL": "Restock the shop (admin only)."
+                                                },
+                                                "inputs": {
+                                                  "ACTIONS": {
+                                                    "block": {
+                                                      "type": "npc_check_custom_condition",
+                                                      "fields": {
+                                                        "EXPR": "dialogObject:getEntity() ~= nil and dialogObject:getEntity():getState():getAdmins() ~= nil and not dialogObject:getEntity():getState():getAdmins():isEmpty() and dialogObject:getEntity():isAdmin()"
+                                                      },
+                                                      "inputs": {
+                                                        "THEN": {
+                                                          "block": {
+                                                            "type": "npc_stock_add",
+                                                            "fields": {
+                                                              "SHOP_ID": "guild_shop",
+                                                              "ITEM_TYPE": 6,
+                                                              "QTY": 3
+                                                            },
+                                                            "next": {
+                                                              "block": {
+                                                                "type": "npc_say",
+                                                                "fields": {
+                                                                  "TEXT": "Cannon Computer stock +3.",
+                                                                  "MS": 2000
+                                                                },
+                                                                "next": {
+                                                                  "block": {
+                                                                    "type": "npc_stock_add",
+                                                                    "fields": {
+                                                                      "SHOP_ID": "guild_shop",
+                                                                      "ITEM_TYPE": 3,
+                                                                      "QTY": 1
+                                                                    },
+                                                                    "next": {
+                                                                      "block": {
+                                                                        "type": "npc_say",
+                                                                        "fields": {
+                                                                          "TEXT": "Shield Capacitor stock +1.",
+                                                                          "MS": 2000
+                                                                        }
+                                                                      }
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        },
+                                                        "ELSE": {
+                                                          "block": {
+                                                            "type": "npc_say",
+                                                            "fields": {
+                                                              "TEXT": "Only an explicitly configured server administrator may restock this shop.",
+                                                              "MS": 2000
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "next": {
+                                                  "block": {
+                                                    "type": "npc_goback",
+                                                    "fields": {
+                                                      "LABEL": "Nothing for now."
+                                                    }
+                                                  }
+                                                }
+                                              }
                                             }
                                           }
                                         }
@@ -284,26 +341,6 @@ export const reputationShop = {
         },
         "x": 30,
         "y": 30
-      },
-      {
-        "type": "npc_stock_init",
-        "fields": {
-          "SHOP_ID": "guild_shop",
-          "ITEM_TYPE": 424,
-          "QTY": 5
-        },
-        "x": 900,
-        "y": 30
-      },
-      {
-        "type": "npc_stock_init",
-        "fields": {
-          "SHOP_ID": "guild_shop",
-          "ITEM_TYPE": 512,
-          "QTY": 2
-        },
-        "x": 900,
-        "y": 120
       }
     ]
   }

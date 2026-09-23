@@ -20,7 +20,7 @@ describe('HSQLDB-only API provider', () => {
     const source = db.emitInit();
     assert.ok(source.includes('org.hsqldb.jdbc.JDBCDriver'));
     assert.ok(source.includes('jdbc:hsqldb:file:./server-database/'));
-    assert.ok(source.includes('_ServerConfig.WORLD:getString()'));
+    assert.ok(source.includes('_ServerConfig.WORLD:getCurrentState()'));
     assert.ok(source.includes('INVALID_DATABASE_WORLD'));
     assert.ok(source.includes('NPCC_PERSISTENCE_SCOPE_V1 original npc'));
     assert.ok(source.includes('resources[#resources + 1] = connection'));

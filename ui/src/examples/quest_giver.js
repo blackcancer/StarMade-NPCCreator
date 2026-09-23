@@ -16,8 +16,10 @@ export const questGiver = {
         "x": 30,
         "y": 30,
         "fields": {
-          "TEXT": "Greetings {name}! I have a mission for you.",
-          "MS": 2000
+          "TEXT": "Greetings {entity}! I have a mission for you.",
+          "MS": 2000,
+          "PROJECT_ID": "quest_giver",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {
@@ -32,13 +34,30 @@ export const questGiver = {
                     "type": "npc_quest_offer",
                     "fields": {
                       "QUEST_ID": "guild_delivery",
-                      "TITLE": "Guild Delivery",
                       "OFFER_TEXT": "Deliver a message to Waldo. Will you take it?",
                       "ACCEPT_LABEL": "Yes, I'll do it!",
                       "REFUSE_LABEL": "Not now.",
-                      "ACCEPT_TEXT": "Thank you! Come back once you've found him.",
-                      "REFUSE_TEXT": "Come back if you change your mind.",
                       "STEP": 1
+                    },
+                    "inputs": {
+                      "ACCEPTED": {
+                        "block": {
+                          "type": "npc_say",
+                          "fields": {
+                            "TEXT": "Thank you! Come back once you've found him.",
+                            "MS": 2000
+                          }
+                        }
+                      },
+                      "REFUSED": {
+                        "block": {
+                          "type": "npc_say",
+                          "fields": {
+                            "TEXT": "Come back if you change your mind.",
+                            "MS": 2000
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -57,8 +76,16 @@ export const questGiver = {
                           "QUEST_ID": "guild_delivery",
                           "REWARD_CREDITS": 50000,
                           "REWARD_ITEM": 0,
-                          "REWARD_COUNT": 0,
-                          "SUCCESS": "Excellent work! Here are your 50 000 credits."
+                          "REWARD_COUNT": 0
+                        },
+                        "next": {
+                          "block": {
+                            "type": "npc_say",
+                            "fields": {
+                              "TEXT": "Excellent work! Here are your 50 000 credits.",
+                              "MS": 2000
+                            }
+                          }
                         }
                       }
                     }

@@ -142,7 +142,7 @@ for (const bytes of [changedBytes, Buffer.from('too short\n')]) {
   assert.throws(() => verifyJavaSourceLedger(options(candidate, {
     readFile: (path) => path === firstPath ? bytes : normal.readFile(path),
     spawn: (command, args) => args.includes('show') ? { status: 0, stdout: bytes } : normal.spawn(command, args)
-  })), /unmatched J1:18/);
+  })), /unmatched J1:17/);
 }
 
 // Exercise the real checkout and CLI without modifying the Java reference.

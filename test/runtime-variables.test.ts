@@ -90,6 +90,49 @@ describe('Runtime SQL variables', () => {
     ]) assert.throws(() => buildRuntimeCondition(expression), /Unsupported imported runtime/);
   });
 
+  it('retains instance-bound arguments and refuses orphaned, reordered or late-evaluated captures', () => {
+    const workspace = workspaceFor(read({ type: 'npc_give_type', fields: { TYPE_ID: 12 }, inputs: { COUNT_VAR: ref() } }));
+    try {
+      const source = generateWorkspaceLua(workspace, 'captures');
+      const capture = '__npc_values.bound_2 = {12}';
+      const reference = '__npc_values.bound_2[1]';
+      const dynamic = '__npc_value(__npc_values, "readValue")';
+      const binding = source.split('\n').find(line => line.includes('bindings:put("__npc_context_instance_2"'))!.trim();
+      assert.ok(source.includes(capture) && binding.includes(reference));
+      const malformed: [string, RegExp][] = [
+        [source.replace(capture, capture + '\n' + capture), /INVALID_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, '__npc_values.bound_2 = {}'), /INVALID_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, '__npc_values.bound_2 = {12,,13}'), /INVALID_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, '__npc_values.bound_2 = {' + dynamic + '}'), /INVALID_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, '-- [DISABLED] ' + capture), /INVALID_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, ''), /INVALID_IMPORTED_CONTEXT_CAPTURE_REFERENCE/],
+        [source.replace(reference, '__npc_values.bound_1[1]'), /INVALID_IMPORTED_CONTEXT_CAPTURE_REFERENCE/],
+        [source.replace(reference, '__npc_values.bound_2[2]'), /INVALID_IMPORTED_CONTEXT_CAPTURE_REFERENCE/],
+        [source.replace(binding, binding.replace(dynamic, '__npc_values.bound_2[2]')), /INVALID_IMPORTED_CONTEXT_CAPTURE_REFERENCE/],
+        [source.replace(reference, '__npc_values.bound_2[0]'), /UNCAPTURED_CONTEXT_ARGUMENT/],
+        [source.replace(reference, '12'), /UNCAPTURED_CONTEXT_ARGUMENT/],
+        [source.replace(reference, dynamic), /UNUSED_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, '__npc_values.bound_2 = {12,13}'), /UNUSED_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, capture + '\n__npc_values.bound_99 = {sideEffect()}'), /UNUSED_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, '').replace(reference, '12').replace(binding.replace(reference, '12'), binding.replace(reference, '12') + '\n' + capture), /INVALID_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(RUNTIME_VALUE_CONTEXT, '').replace(capture, capture + '\n' + RUNTIME_VALUE_CONTEXT), /INVALID_IMPORTED_CONTEXT_CAPTURE/],
+        [source.replace(capture, '').replace(reference, 'createNewIntent()'), /UNCAPTURED_CONTEXT_ARGUMENT/],
+      ];
+      for (const [changed, expected] of malformed) {
+        assert.notEqual(changed, source);
+        assert.throws(() => parseLuaToBlocklyState(changed), expected);
+      }
+      // A legacy scalar literal has the same value at create and at callback.
+      const legacy = source.replace(capture, '').replace(reference, '12');
+      const restored = parseLuaToBlocklyState(legacy);
+      workspace.clear(); Blockly.serialization.workspaces.load(restored, workspace);
+      const regenerated = generateWorkspaceLua(workspace, 'legacy-literal-restored');
+      assert.ok(regenerated.includes(capture) && regenerated.includes(reference));
+      assert.equal(workspace.getBlocksByType('npc_give_type', false)[0].getFieldValue('TYPE_ID'), 12);
+      assert.equal(workspace.getBlocksByType('npc_var_ref', false)[0].getFieldValue('NAME'), 'readValue');
+    } finally { workspace.dispose(); }
+  });
+
   it('keeps legacy read syntax importable and rejects unsupported numeric mutations', () => {
     const lua = (body: string) => `function sqliteGetHook_legacy(dialogObject)\n${body}\nreturn 0\nend\nfunction create(dialogObject, bindings)\nlocal root = luajava.newInstance(TextEntry, "Root", 0)\nlocal node = luajava.newInstance(TextEntry, "Read", 0)\nlocal done = luajava.newInstance(TextEntry, "Done", 0)\nlocal hook = luajava.newInstance(HookLua, "sqliteGetHook_legacy", {})\nfactory:setRootEntry(root)\nroot:add(node, "Read")\nnode:setHook(hook)\nnode:addReaction(hook, 0, done)\nend`;
     const legacy = parseLuaToBlocklyState(lua('local readValue = (_dbGet("SELECT value FROM custom WHERE player = ?", player) or 0)'));
@@ -190,7 +233,8 @@ describe('Runtime SQL variables', () => {
     const workspace = workspaceFor(read({ type: 'npc_give_type', fields: { TYPE_ID: 12, COUNT: 1 }, inputs: { COUNT_VAR: ref() } }));
     try {
       const lua = generateWorkspaceLua(workspace, 'late-argument');
-      assert.match(lua, /function\(_contextDialog\) return __npc_result_\d+\(_contextDialog, __npc_values, 12, __npc_value\(__npc_values, "readValue"\)\) end/);
+      assert.match(lua, /__npc_values\.bound_\d+ = \{12\}/);
+      assert.match(lua, /function\(_contextDialog\) return __npc_result_\d+\(_contextDialog, __npc_values, __npc_values\.bound_\d+\[1\], __npc_value\(__npc_values, "readValue"\)\) end/);
       assert.doesNotMatch(lua, /newInstance\(HookLua,[^\n]*\{[^}]*readValue/);
     } finally { workspace.dispose(); }
   });

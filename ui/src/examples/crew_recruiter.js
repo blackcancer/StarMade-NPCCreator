@@ -14,7 +14,7 @@ export const crewRecruiter = {
       {
         "type": "npc_greeting",
         "fields": {
-          "TEXT": "Greetings, {name}! I'm {partner}, crew recruitment officer for {faction}.",
+          "TEXT": "Greetings, {entity}! I'm {name}, crew recruitment officer for {faction}.",
           "PROJECT_ID": "crew_recruiter",
           "MODULE_ID": "main",
           "MS": 2000
@@ -36,19 +36,10 @@ export const crewRecruiter = {
                     "inputs": {
                       "HIRED": {
                         "block": {
-                          "type": "npc_rep_add",
+                          "type": "npc_send_message",
                           "fields": {
-                            "NPC_ID": "trading_guild",
-                            "DELTA": 5
-                          },
-                          "next": {
-                            "block": {
-                              "type": "npc_send_message",
-                              "fields": {
-                                "TYPE": "info",
-                                "TEXT": "Welcome aboard, Commander! Your crew now has a new member."
-                              }
-                            }
+                            "TYPE": "info",
+                            "TEXT": "Welcome aboard, Commander! Your crew now has a new member."
                           }
                         }
                       },
@@ -56,7 +47,7 @@ export const crewRecruiter = {
                         "block": {
                           "type": "npc_say",
                           "fields": {
-                            "TEXT": "Your crew is already full. Dismiss someone first.",
+                            "TEXT": "Your crew is full, or I am already in your team.",
                             "MS": 2000
                           }
                         }
@@ -138,7 +129,7 @@ export const crewRecruiter = {
                                 "block": {
                                   "type": "npc_say",
                                   "fields": {
-                                    "TEXT": "New crew member dispatched to your ship.",
+                                    "TEXT": "Crew creation requested. Check your crew list.",
                                     "MS": 2000
                                   }
                                 }

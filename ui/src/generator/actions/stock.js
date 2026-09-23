@@ -8,6 +8,8 @@
  */
 
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
+import { PURCHASE_INTENT_BINDING, stockPurchaseFields, stockPurchaseCooldown } from '../../../../src/db/StockPurchase.ts';
+import { _state } from '../state.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -55,25 +57,24 @@ export function genStockAction(block, ctx) {
     }
 
     case 'npc_stock_sell': {
-
-      const shopId   = block.getFieldValue('SHOP_ID');
-      const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
-      const price    = Number(block.getFieldValue('PRICE')     || 0);
-      const count    = Number(block.getFieldValue('COUNT')     || 1);
+      const { shopId, typeId: itemType, price, count } = stockPurchaseFields(
+        block.getFieldValue('SHOP_ID'), block.getFieldValue('ITEM_TYPE'),
+        block.getFieldValue('COUNT'), block.getFieldValue('PRICE'));
+      _state.usesStockPurchases = true;
+      _state.usesShopStock = true;
+      const cooldown = stockPurchaseCooldown(block.getFieldValue('COOLDOWN_ID') ?? '', block.getFieldValue('COOLDOWN_SEC'));
+      if (cooldown) _state.usesCooldowns = true;
+      const policy = cooldown ? ', ' + luaStringLiteral(cooldown.actionId) + ', ' + cooldown.durationMs : '';
       let hookFn   = 'stockSellHook_' + sanitizeIdentPart(shopId) + '_' + itemType;
       hookFn = registerStorageHook(hookFn, [
-        'local player = _playerKey(dialogObject)',
-        'if dialogObject:getEntity():getCredits() < ' + price + ' then return 1 end',
-        'if not _stockTake(' + luaStringLiteral(shopId) + ', ' + itemType + ', ' + count + ') then return 1 end',
-        'dialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() - ' + price + ')',
-        'dialogObject:giveType(' + itemType + ', ' + count + ')',
-        'return 0',
+        'return _stockPurchase(dialogObject, (...), ' + luaStringLiteral(shopId) + ', ' + itemType + ', ' + count + ', ' + price + policy + ')',
       ]);
       const waitVn = makeResultNode(block, 'Processing...', makeNode);
       const n = getNode(waitVn); n.hook = hookFn;
+      n.hookArguments = [PURCHASE_INTENT_BINDING];
       n.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code: 0, target: processActions(block, 'SOLD', waitVn) || makeNode('Here is your item.') },
-        { code: 1, target: processActions(block, 'FAIL', waitVn) || makeNode('Sorry, out of stock.') },
+        { code: 1, target: processActions(block, 'FAIL', waitVn) || makeNode('Purchase refused: check credits, stock, inventory space and cooldown.') },
       ];
       return waitVn;
     }

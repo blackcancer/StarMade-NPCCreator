@@ -34,7 +34,7 @@ describe('Quest and linear node metadata fidelity', () => {
       assert.match(generateWorkspaceLua(workspace, 'default-sequence'), /-- NPCC_SEQUENCE_HOOK_V1\n  return 0/);
     } finally { workspace.dispose(); }
   });
-  it('keeps escaped and empty quest identities in actions and typed predicates', () => {
+  it('keeps escaped identities and rejects empty mutation identities while retaining predicate drafts', () => {
     for (const QUEST_ID of ['', 'delivery"\\é\nnext']) for (const type of ['npc_quest_offer', 'npc_quest_offer_advanced',
       'npc_quest_start', 'npc_quest_set_step', 'npc_quest_complete', 'npc_quest_fail', 'npc_quest_require_status',
       'npc_quest_require_step', 'npc_cond_quest_status', 'npc_cond_quest_step']) {
@@ -43,6 +43,10 @@ describe('Quest and linear node metadata fidelity', () => {
         : { type, fields: { QUEST_ID } };
       const workspace = workspaceFor(action);
       try {
+        if (QUEST_ID === '' && !predicate && !type.startsWith('npc_quest_require_')) {
+          assert.throws(() => generateWorkspaceLua(workspace, 'identity'), /QUEST_IDENTITY_REQUIRED/);
+          continue;
+        }
         const state = parseLuaToBlocklyState(generateWorkspaceLua(workspace, 'identity'));
         const imported = predicate ? actionOf(state).inputs.COND.block : actionOf(state);
         assert.equal(imported.type, type, type); assert.equal(imported.fields.QUEST_ID, QUEST_ID, type);
@@ -115,6 +119,10 @@ describe('Quest and linear node metadata fidelity', () => {
       'npc_quest_fail', 'npc_quest_reward', 'npc_send_message', 'npc_set_conv_state', 'npc_auto_sequence']) {
       const workspace = workspaceFor({ type, next: { block: say('Complete') } });
       try {
+        if (type === 'npc_quest_reward') {
+          const reward = workspace.getBlocksByType(type, false)[0];
+          reward.setFieldValue('delivery', 'QUEST_ID'); reward.setFieldValue('delivery_reward', 'OPERATION_ID');
+        }
         if (type.startsWith('npc_sqlite_')) {
           const table = workspace.newBlock('npc_sqlite_table');
           table.setFieldValue('CUSTOM', 'TABLE'); table.setFieldValue('player VARCHAR(255) PRIMARY KEY, value INTEGER', 'COLS');

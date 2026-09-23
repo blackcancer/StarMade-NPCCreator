@@ -61,6 +61,7 @@ export function extractDialogText(line, constants = {}) {
     const args = readCallArguments(line.slice(format.index + format[0].length - 1));
     if (args.length === 0) throw new Error('Native format requires a text argument');
     const text = decodeStringExpression(args[0]);
+    if (text === '%s' && args.length === 2 && /^(?:""|'')$/.test(args[1])) return '';
     const substitutions = args.slice(1).map(argument => {
       const getter = /^dialogObject:(?:getEntity\(\):)?(\w+)\(\)$/.exec(argument.replace(/\s/g, ''));
       if (getter && Object.hasOwn(placeholders, getter[1])) return placeholders[getter[1]];

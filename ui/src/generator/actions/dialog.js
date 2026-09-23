@@ -22,8 +22,6 @@
  */
 export function genDialogAction(block, ctx) {
   const {
-    hashCode,
-    registerHook,
     makeNode,
     getNode,
     processChoices,
@@ -47,12 +45,13 @@ export function genDialogAction(block, ctx) {
       const vn   = makeNode(text, ms);
       const nextBlock = block.getNextBlock();
       if (nextBlock) {
-        const hookFn = `sayAutoHook_${Math.abs(hashCode(text + vn))}`;
-        registerHook(hookFn, ['return 0']);
         const node = getNode(vn);
-        node.hook = hookFn;
         const nextVn = processActionBlock(nextBlock, vn);
-        if (nextVn) node.reactions = [{ code: 0, target: nextVn }];
+        if (nextVn) {
+          node.menuKind = 'npc_say';
+          node.choices.push({ label: 'Continue', targetVarName: nextVn });
+          if (!node.disabled && getNode(nextVn).disabled) throw new Error('Disabled speech continuation target');
+        }
       }
       return vn;
     }

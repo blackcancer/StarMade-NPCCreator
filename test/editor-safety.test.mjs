@@ -14,6 +14,12 @@ import * as ui from "../ui/src/ui.js";
 import { initHelpPanel } from "../ui/src/help.js";
 import { merchant } from "../ui/src/examples/merchant.js";
 import { crewRecruiter } from "../ui/src/examples/crew_recruiter.js";
+import { examples } from "../ui/src/examples/index.js";
+import { dailyTrader } from "../ui/src/examples/daily_trader.js";
+import { guard } from "../ui/src/examples/guard.js";
+import { inventoryQuest } from "../ui/src/examples/inventory_quest.js";
+import { questGiver } from "../ui/src/examples/quest_giver.js";
+import { localizeWorkspaceState } from "../ui/src/i18n.js";
 registerAllBlocks(Blockly);
 const rootState = (text = "Imported") => ({ blocks: { languageVersion: 0, blocks: [{ type: "npc_greeting", fields: { TEXT: text } }] } });
 const fail = () => {
@@ -130,6 +136,18 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.match(compile("crew-reputation"), /NPCC_PERSISTENCE_SCOPE_V1 crew_recruiter main/);
     assert.match(compile("crew-reputation"), /_message\[1\] = _text/);
   });
+  it("does not reward repeatable crew membership changes and describes the shared refusal code", () => {
+    replaceWorkspace(Blockly, workspace, crewRecruiter, () => true);
+    const blocks = workspace.getAllBlocks(false);
+    assert.equal(blocks.filter(block => block.type === "npc_rep_add").length, 0);
+    const hire = blocks.find(block => block.type === "npc_hire");
+    assert.equal(hire.getInputTargetBlock("HIRED").type, "npc_send_message");
+    assert.equal(hire.getInputTargetBlock("CREW_FULL").getFieldValue("TEXT"), "Your crew is full, or I am already in your team.");
+    assert.equal(blocks.filter(block => block.type === "npc_unhire").length, 1);
+    assert.equal(blocks.filter(block => block.type === "npc_get_rep").length, 1);
+    const spawn = blocks.find(block => block.type === "npc_spawn_crew");
+    assert.equal(spawn.getInputTargetBlock("SUCCESS").getFieldValue("TEXT"), "Crew creation requested. Check your crew list.");
+  });
   it("collects declarations, subsystems and missing variables from real blocks", async () => {
     const root = workspace.newBlock("npc_greeting");
     root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
@@ -209,6 +227,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     nestedRoot.setEnabled(false);
     connectAction(nestedRoot, workspace.newBlock("npc_memory_set"));
     const reward = workspace.newBlock("npc_quest_reward");
+    reward.setFieldValue("delivery", "QUEST_ID"); reward.setFieldValue("delivery_reward", "OPERATION_ID");
     reward.setFieldValue("guild", "NPC_ID"); reward.setFieldValue("2", "REP_DELTA"); reward.setFieldValue("paid", "FLAG_NAME");
     const disabledChoice = connectAction(root, reward);
     disabledChoice.setEnabled(false);
@@ -221,13 +240,15 @@ describe("Editor safety with Blockly 10.4.3", () => {
     disabledChoice.setEnabled(true);
     const lua = compile("reward-dependencies");
     assert.equal(_state.usesReputation, true); assert.equal(_state.usesHsqlMemory, true);
-    for (const key of ["usesQuestTable", "usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(_state[key], false);
+    assert.equal(_state.usesQuestTable, true); assert.equal(_state.usesQuestEffects, true);
+    for (const key of ["usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(_state[key], false);
     assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_REPUTATION\\"/);
-    assert.doesNotMatch(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_QUESTS\\"/);
+    assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_QUESTS\\"/);
     reward.setFieldValue("0", "REP_DELTA"); reward.setFieldValue("", "FLAG_NAME");
-    assert.doesNotMatch(compile("reward-without-storage"), /jdbc:hsqldb/);
+    assert.match(compile("reward-without-optional-effects"), /jdbc:hsqldb/);
     reward.setFieldValue("", "NPC_ID"); reward.setFieldValue("2", "REP_DELTA");
-    assert.doesNotMatch(compile("reward-without-reputation-id"), /jdbc:hsqldb/);
+    assert.throws(() => compile("reward-without-reputation-id"), /QUEST_IDENTITY_REQUIRED/);
+    reward.setFieldValue("0", "REP_DELTA"); disabledChoice.setEnabled(false);
     table.setEnabled(true);
     assert.match(compile("explicit-table"), /CREATE CACHED TABLE IF NOT EXISTS \\"MY_TABLE\\"/);
     assert.equal(_state.usesQuestTable, false);
@@ -519,6 +540,186 @@ describe("Editor safety with Blockly 10.4.3", () => {
     await old.onload();
     assert.equal(saved(), example);
     assert.equal(el("tab-help").classList.contains("active"), true);
+  });
+  for (const locale of ["en", "fr"]) {
+    it(`compiles every shipped example without discarded fields (${locale})`, async () => {
+      patch(globalThis, "navigator", { language: locale });
+      const warnings = [];
+      patch(console, "warn", warnings.push.bind(warnings));
+      for (const [name, source] of Object.entries({ ...examples, merchant, daily_trader: dailyTrader,
+        guard, inventory_quest: inventoryQuest, quest_giver: questGiver })) {
+        const state = localizeWorkspaceState(source);
+        const fields = state.blocks.blocks[0].fields;
+        assert.match(fields.PROJECT_ID, /^[a-z0-9][a-z0-9_]{0,47}$/, name);
+        assert.equal(fields.MODULE_ID, "main", name);
+        workspace.clear();
+        Blockly.serialization.workspaces.load(state, workspace);
+        assert.match(compile(name), /function create\(/, name);
+        assert.deepEqual(warnings, [], name);
+      }
+      for (const name of Object.keys(examples)) {
+        assert.equal(await ui.loadExample(name, Blockly, workspace, compile), true, name);
+        assert.match(el("luaOutput").textContent, /function create\(/, name);
+      }
+    });
+  }
+  it("commits the daily purchase cooldown inside the sale, with connected failure paths", () => {
+    Blockly.serialization.workspaces.load(dailyTrader, workspace);
+    assert.equal(workspace.getTopBlocks(false).length, 1);
+    const root = workspace.getTopBlocks(false)[0];
+    const choice = root.getInputTargetBlock("CHOICES");
+    const check = choice.getInputTargetBlock("ACTIONS");
+    assert.equal(check.type, "npc_check_cooldown");
+    assert.equal(check.getFieldValue("ACTION_ID"), "daily_deal");
+    assert.equal(check.getFieldValue("STATE"), "expired");
+    const stock = check.getInputTargetBlock("THEN");
+    assert.equal(stock.type, "npc_stock_init");
+    assert.equal(stock.getFieldValue("SHOP_ID"), "daily_trader_stock");
+    assert.equal(stock.getFieldValue("ITEM_TYPE"), 488);
+    assert.equal(stock.getFieldValue("QTY"), 10);
+    const sale = stock.getNextBlock();
+    assert.equal(sale.type, "npc_stock_sell");
+    assert.equal(sale.getFieldValue("SHOP_ID"), "daily_trader_stock");
+    assert.equal(sale.getFieldValue("ITEM_TYPE"), 488);
+    assert.equal(sale.getFieldValue("PRICE"), 500);
+    assert.equal(sale.getFieldValue("COUNT"), 1);
+    assert.equal(sale.getFieldValue("COOLDOWN_ID"), "daily_deal");
+    assert.equal(sale.getFieldValue("COOLDOWN_SEC"), 86400);
+    assert.equal(sale.getInputTargetBlock("SOLD").type, "npc_say");
+    const failure = sale.getInputTargetBlock("FAIL");
+    assert.equal(failure.type, "npc_say");
+    assert.equal(failure.getNextBlock(), null);
+    assert.equal(check.getInputTargetBlock("ELSE").type, "npc_say");
+    assert.equal(workspace.getBlocksByType("npc_cooldown_set", false).length, 0);
+    assert.match(compile("daily_trader"), /function create\(/);
+  });
+  it("uses player identity for greetings and NPC identity for introductions in shipped examples", () => {
+    const greetings = [
+      [examples.welcome_kiosk, "Welcome to {faction}, {entity}! I am {name}, your station guide."],
+      [crewRecruiter, "Greetings, {entity}! I'm {name}, crew recruitment officer for {faction}."],
+      [examples.delivery_quest, "Greetings {entity}! I'm {name}, guild quartermaster."],
+      [merchant, "Greetings {entity}! I'm {name} of {faction}."],
+      [questGiver, "Greetings {entity}! I have a mission for you."],
+      [inventoryQuest, "Greetings {entity}! Do you have the ore samples I requested?"],
+      [examples.reputation_shop, "Welcome, {entity}. My wares are reserved for trusted members of {faction}."],
+    ];
+    for (const [source, expected] of greetings) {
+      workspace.clear();
+      Blockly.serialization.workspaces.load(source, workspace);
+      assert.equal(workspace.getTopBlocks(false)[0].getFieldValue("TEXT"), expected);
+      assert.match(compile("identity"), /dialogObject:getEntity\(\):getName\(\)/);
+    }
+    assert.match(JSON.stringify(examples.reputation_shop), /Excellent standing, \{entity\}/);
+    assert.match(JSON.stringify(examples.guild_faction_hub), /Welcome back, Commander \{entity\}/);
+  });
+  it("requires destination and ore handover before advancing the delivery example", () => {
+    Blockly.serialization.workspaces.load(examples.delivery_quest, workspace);
+    const root = workspace.getTopBlocks(false)[0];
+    const offerChoice = root.getInputTargetBlock("CHOICES");
+    const offer = offerChoice.getInputTargetBlock("ACTIONS");
+    assert.equal(offer.getFieldValue("STEP"), 1);
+    assert.equal(offer.getInputTargetBlock("ACCEPTED").getNextBlock(), null);
+    const active = offerChoice.getNextBlock().getInputTargetBlock("ACTIONS");
+    assert.equal(active.getFieldValue("STATUS"), "active");
+    const delivered = active.getInputTargetBlock("THEN");
+    assert.equal(delivered.getFieldValue("STEP"), 2);
+    const sector = delivered.getInputTargetBlock("ELSE");
+    assert.equal(sector.type, "npc_check_custom_condition");
+    assert.match(sector.getFieldValue("EXPR"), /getCurrentSector\(\)\.x == 1/);
+    assert.match(sector.getFieldValue("EXPR"), /getCurrentSector\(\)\.y == 2/);
+    assert.match(sector.getFieldValue("EXPR"), /getCurrentSector\(\)\.z == 3/);
+    assert.equal(sector.getInputTargetBlock("ELSE").type, "npc_say");
+    const take = sector.getInputTargetBlock("THEN");
+    assert.equal(take.type, "npc_take_item");
+    assert.equal(take.getFieldValue("ITEM_TYPE"), 488);
+    assert.equal(take.getFieldValue("COUNT"), 3);
+    assert.equal(take.getFieldValue("QUEST_ID"), "guild_delivery");
+    assert.equal(take.getFieldValue("OPERATION_ID"), "ore_handover");
+    assert.equal(take.getFieldValue("STEP"), 2);
+    assert.equal(take.getInputTargetBlock("ELSE").type, "npc_say");
+    const advance = take.getInputTargetBlock("THEN");
+    assert.equal(advance.type, "npc_quest_complete");
+    assert.equal(delivered.getInputTargetBlock("THEN").type, "npc_quest_complete");
+    assert.doesNotMatch(compile("delivery"), /getCurrentSectorId\(\)/);
+  });
+  it("refunds a refused toll activation and never claims a queued gate is already open", () => {
+    Blockly.serialization.workspaces.load(examples.toll_booth, workspace);
+    const gate = workspace.getBlocksByType('npc_paid_activate', false)[0];
+    assert.equal(gate.getFieldValue('STATE'), 'false', 'native DoorUnit opening requests inactive');
+    assert.match(compile('toll-door'), /Plex Door \(block 122\)/);
+    assert.equal(gate.getFieldValue('PRICE'), 5000);
+    assert.equal(workspace.getBlocksByType('npc_give_credits', false).length, 0,
+      'debit/refund must belong to the journaled operation, not separate hooks');
+    assert.equal(gate.getInputTargetBlock('SUCCESS').getFieldValue('TEXT'), 'Activation confirmed.');
+    assert.equal(gate.getInputTargetBlock('REFUSED').getFieldValue('TEXT'),
+      "The activation request failed. Your 5 000 credits have been refunded.");
+    assert.match(compile('toll-paid'), /return _paidBlockActivation\(dialogObject, \(\.\.\.\), 5000, 10, 0, 5, false\)/);
+    assert.doesNotMatch(compile("toll"), /Gate open\. You may proceed\./);
+  });
+  it("retries the same delivery loyalty operation when reopening a completed quest", () => {
+    Blockly.serialization.workspaces.load(examples.delivery_quest, workspace);
+    const offer = workspace.getBlocksByType("npc_quest_offer_advanced", false)[0];
+    const retry = offer.getInputTargetBlock("ALREADY_COMPLETE");
+    assert.equal(retry.type, "npc_quest_reward");
+    assert.equal(retry.getFieldValue("QUEST_ID"), "guild_delivery");
+    assert.equal(retry.getFieldValue("OPERATION_ID"), "loyalty_reward");
+    assert.equal(retry.getFieldValue("CREDITS"), 0);
+    assert.equal(retry.getFieldValue("REP_DELTA"), 15);
+    assert.equal(retry.getFieldValue("FLAG_NAME"), "delivery_done");
+    assert.equal(retry.getNextBlock().type, "npc_say");
+    for (const reward of workspace.getBlocksByType("npc_quest_reward", false)) {
+      assert.equal(reward.getFieldValue("OPERATION_ID"), "loyalty_reward");
+      assert.equal(reward.getFieldValue("NPC_ID"), "trading_guild");
+      assert.equal(reward.getFieldValue("REP_DELTA"), 15);
+    }
+    assert.match(compile("delivery-loyalty-retry"), /"loyalty_reward", false, 0, 0, 0/);
+  });
+  it("connects shop initialization and protects restocking with a real admin condition", () => {
+    Blockly.serialization.workspaces.load(examples.reputation_shop, workspace);
+    assert.equal(workspace.getTopBlocks(false).length, 1);
+    const permission = workspace.getTopBlocks(false)[0].getInputTargetBlock("CHOICES")
+      .getInputTargetBlock("ACTIONS");
+    const cannon = permission.getInputTargetBlock("THEN");
+    const shield = cannon.getNextBlock();
+    assert.equal(cannon.type, "npc_stock_init");
+    assert.equal(cannon.getFieldValue("ITEM_TYPE"), 6);
+    assert.equal(cannon.getFieldValue("QTY"), 5);
+    assert.equal(shield.type, "npc_stock_init");
+    assert.equal(shield.getFieldValue("ITEM_TYPE"), 3);
+    assert.equal(shield.getFieldValue("QTY"), 2);
+    const menu = shield.getNextBlock();
+    assert.equal(menu.type, "npc_say_menu");
+    const restock = menu.getInputTargetBlock("CHOICES").getNextBlock().getNextBlock()
+      .getInputTargetBlock("ACTIONS");
+    assert.equal(restock.type, "npc_check_custom_condition");
+    assert.match(restock.getFieldValue("EXPR"), /not .*getAdmins\(\):isEmpty\(\).*:isAdmin\(\)/);
+    assert.equal(restock.getInputTargetBlock("THEN").type, "npc_stock_add");
+    assert.equal(restock.getInputTargetBlock("ELSE").type, "npc_say");
+    assert.match(compile("shop"), /stockInitHook_guild_shop_6/);
+  });
+  it("makes the guild sample report attainable only with its sector and sample checks", () => {
+    Blockly.serialization.workspaces.load(examples.guild_faction_hub, workspace);
+    const offer = workspace.getBlocksByType("npc_quest_offer_advanced", false)[0];
+    assert.equal(offer.getFieldValue("QUEST_ID"), "ore_survey");
+    const step = offer.getInputTargetBlock("ALREADY_ACTIVE");
+    assert.equal(step.getFieldValue("STEP"), 2);
+    assert.equal(step.getInputTargetBlock("THEN").type, "npc_quest_complete");
+    const sector = step.getInputTargetBlock("ELSE");
+    assert.equal(sector.type, "npc_check_custom_condition");
+    assert.match(sector.getFieldValue("EXPR"), /getCurrentSector\(\)\.x == 1/);
+    assert.match(sector.getFieldValue("EXPR"), /getCurrentSector\(\)\.y == 2/);
+    assert.match(sector.getFieldValue("EXPR"), /getCurrentSector\(\)\.z == 4/);
+    const sample = sector.getInputTargetBlock("THEN");
+    assert.equal(sample.type, "npc_check_inventory");
+    assert.equal(sample.getFieldValue("ITEM_TYPE"), 488);
+    assert.equal(sample.getFieldValue("COUNT"), 1);
+    const advance = sample.getInputTargetBlock("THEN");
+    assert.equal(advance.type, "npc_quest_set_step");
+    assert.equal(advance.getFieldValue("STEP"), 2);
+    assert.equal(sample.getInputTargetBlock("ELSE").type, "npc_say");
+    assert.equal(sector.getInputTargetBlock("ELSE").type, "npc_say");
+    assert.match(compile("guild"), /getCurrentSector\(\)\.x == 1 and dialogObject:getEntity\(\):getCurrentSector\(\)\.y == 2 and dialogObject:getEntity\(\):getCurrentSector\(\)\.z == 4/);
+    assert.doesNotMatch(compile("guild"), /getCurrentSectorId\(\)/);
   });
   it("rejects malformed, recursive, deep and oversized workspaces before Blockly loading", async () => {
     for (const value of [null, "text", []]) assert.throws(() => validateWorkspaceState(Blockly, value), /INVALID_WORKSPACE/);

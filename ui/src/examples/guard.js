@@ -17,7 +17,9 @@ export const guard = {
         "y": 30,
         "fields": {
           "TEXT": "Halt! State your business with the guild.",
-          "MS": 2000
+          "MS": 2000,
+          "PROJECT_ID": "guard",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {

@@ -77,6 +77,7 @@ export class LuaEmitter {
     const usedHooks = new Map<string, HookDefinition>();
     const registerDefinition = (hook: HookDefinition) => {
       validateHookDefinition(hook);
+      if (hook.unsupportedNative) throw new Error(hook.unsupportedNative);
       const existing = usedHooks.get(hook.funcName);
       if (existing) assertCompatibleHookDefinitions(existing, hook);
       else usedHooks.set(hook.funcName, hook);

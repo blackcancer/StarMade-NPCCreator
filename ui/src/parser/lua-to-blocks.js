@@ -7,6 +7,8 @@ import { blockGrantField } from '../../../src/core/BlockGrantHook.ts';
 import { createMetaItemHook, itemNumberField } from '../../../src/core/NativeItemHook.ts';
 import { decodeStringExpression, extractDialogText, readCallArguments } from './lua-text.js';
 import { validatePersistenceScope } from '../../../src/db/PersistenceScope.ts';
+import { PURCHASE_INTENT_BINDING, stockPurchaseFields, stockPurchaseCooldown } from '../../../src/db/StockPurchase.ts';
+import { QUEST_INVOCATION_BINDING, questIdentity, questInteger, questRewardAmounts } from '../../../src/db/QuestEffects.ts';
 import { importCustomTables } from './lua-schema.js';
 import { readLiveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { buildRuntimeCondition } from './runtime-values.js';
@@ -46,13 +48,10 @@ function parseLuaToBlocklyState(lua) {
   const create = functions.find(fn => fn.name === 'create');
   if (!create || !/^dialogObject,\s*bindings$/.test(create.parameters)) throw new Error('No create() function found.');
   const beforeCreate = lua.slice(0, create.start);
-  let beforeCreateNoFns = '', previousEnd = 0;
   for (const fn of functions.filter(fn => fn.start < create.start)) {
     const fnName = fn.name;
     const argDefs = fn.parameters.split(',').map(s => s.trim()).filter(Boolean);
     const body = fn.body;
-    beforeCreateNoFns += lua.slice(previousEnd, fn.start);
-    previousEnd = fn.end;
     fnBodies[fnName] = body;
     fnArgDefs[fnName] = argDefs;
     if (argDefs[0] === 'dialogObject') {
@@ -63,6 +62,13 @@ function parseLuaToBlocklyState(lua) {
     }
   }
 
+  // Local runtime-helper assignments are not module globals or authored constants.
+  let beforeCreateNoFns = '', previousEnd = 0;
+  for (const fn of extractGlobalFunctions(lua, true)) {
+    if (fn.start >= create.start) break;
+    beforeCreateNoFns += lua.slice(previousEnd, fn.start);
+    previousEnd = fn.end;
+  }
   beforeCreateNoFns += lua.slice(previousEnd, create.start);
 
   const constRe = /^\s*(?:local\s+)?(\w+)\s*=\s*(-?\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*")\s*;?\s*$/gm;
@@ -104,6 +110,7 @@ function parseLuaToBlocklyState(lua) {
   const addCalls    = []; // { fromVar, targetVar, label }
   const liveMessages = new Set();
   const liveBindings = new Map();
+  const capturedArguments = new Map();
   let   rootVar     = null;
   let declaredNodes = 0;
 
@@ -218,7 +225,7 @@ function parseLuaToBlocklyState(lua) {
     }
     if (line.startsWith('-- NPCC_MENU_V1 ')) {
       const kind = line.slice('-- NPCC_MENU_V1 '.length);
-      if (_pendingMenuKind || !['npc_say_menu', 'npc_confirm'].includes(kind)) throw new Error('INVALID_IMPORTED_MENU_KIND');
+      if (_pendingMenuKind || !['npc_say_menu', 'npc_confirm', 'npc_say'].includes(kind)) throw new Error('INVALID_IMPORTED_MENU_KIND');
       _pendingMenuKind = kind;
       continue;
     }
@@ -261,6 +268,16 @@ function parseLuaToBlocklyState(lua) {
       continue;
     }
 
+    const capture = /^__npc_values\.bound_([1-9]\d*) = \{([\s\S]*)\}$/.exec(line);
+    if (capture) {
+      if (contexts.length !== 1 || !scaffolding.has(JSON.stringify(luaTokens(RUNTIME_VALUE_CONTEXT)))
+          || capturedArguments.has(capture[1]) || liveBindings.has('__npc_context_instance_' + capture[1])) throw new Error('INVALID_IMPORTED_CONTEXT_CAPTURE');
+      const values = readCallArguments('(' + capture[2] + ')');
+      if (!values.length || values.some(value => !value || runtimeReference(value))) throw new Error('INVALID_IMPORTED_CONTEXT_CAPTURE');
+      capturedArguments.set(capture[1], { values, disabled: _pendingDisabled || _inDisabledBlock });
+      _pendingComment = null; _pendingDisabled = false;
+      continue;
+    }
     const contextBinding = /^bindings:put\("(__npc_context_instance_\d+)", function\(_contextDialog\) return (\w+)\(_contextDialog, __npc_values(.*?)\) end\)$/.exec(line);
     if (contextBinding) {
       if (contexts.length !== 1 || !beforeCreate.includes(RUNTIME_VALUE_HELPER)) throw new Error('INVALID_IMPORTED_RUNTIME_CONTEXT');
@@ -268,7 +285,24 @@ function parseLuaToBlocklyState(lua) {
       if (!Object.hasOwn(hookBodies, contextBinding[2])) throw new Error('Unknown imported context binding target');
       const suffix = contextBinding[3];
       if (suffix && !suffix.startsWith(', ')) throw new Error('INVALID_IMPORTED_CONTEXT_ARGUMENTS');
-      const params = suffix ? readCallArguments('(' + suffix.slice(2) + ')') : [];
+      const index = contextBinding[1].slice('__npc_context_instance_'.length);
+      const capture = capturedArguments.get(index);
+      if (capture && capture.disabled !== (_pendingDisabled || _inDisabledBlock)) throw new Error('INVALID_IMPORTED_CONTEXT_CAPTURE');
+      const captured = capture?.values;
+      let consumed = 0;
+      const params = (suffix ? readCallArguments('(' + suffix.slice(2) + ')') : []).map(argument => {
+        const reference = /^__npc_values\.bound_([1-9]\d*)\[([1-9]\d*)\]$/.exec(argument);
+        if (reference) {
+          if (!captured || reference[1] !== index || Number(reference[2]) !== ++consumed || consumed > captured.length) throw new Error('INVALID_IMPORTED_CONTEXT_CAPTURE_REFERENCE');
+          return captured[consumed - 1];
+        }
+        // Older literal-only bindings are equivalent; expressions that used to
+        // run at every callback must not silently become instance-bound values.
+        if (runtimeReference(argument) || !captured && (liveMessages.has(argument)
+            || /^(?:nil|true|false|-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/.test(argument))) return argument;
+        throw new Error('UNCAPTURED_CONTEXT_ARGUMENT: preserve the original Lua');
+      });
+      if (captured && consumed !== captured.length) throw new Error('UNUSED_IMPORTED_CONTEXT_CAPTURE');
       liveBindings.set(contextBinding[1], { funcName: contextBinding[2], params, contextual: true });
       _pendingComment = null; _pendingDisabled = false;
       continue;
@@ -380,6 +414,9 @@ function parseLuaToBlocklyState(lua) {
 
   if (_pendingMenuKind) throw new Error('UNATTACHED_IMPORTED_MENU_KIND');
   if (_pendingObjectiveId !== undefined) throw new Error('UNATTACHED_IMPORTED_OBJECTIVE');
+  for (const index of capturedArguments.keys()) {
+    if (!liveBindings.has('__npc_context_instance_' + index)) throw new Error('UNUSED_IMPORTED_CONTEXT_CAPTURE');
+  }
   if (!rootVar) throw new Error('No factory:setRootEntry() found.');
   if (!Object.hasOwn(nodes, rootVar)) throw new Error('Unknown imported root node: ' + rootVar);
   if (nodes[rootVar].objectiveQuestId !== undefined) throw new Error('UNSUPPORTED_ROOT_OBJECTIVE');
@@ -747,17 +784,42 @@ function buildConditionBlockFromExpression(expr, depth = 0) {
   return { type: 'npc_cond_custom', fields: { EXPR: expr } };
 }
 
+/** Journaled callbacks must retain their instance-bound scalar invocation ID. */
+function questInvocation(params) {
+  if (params.length !== 1 || luaTokens(params[0]).join(' ') !== luaTokens(QUEST_INVOCATION_BINDING).join(' ')) {
+    throw new Error('UNSUPPORTED_QUEST_INVOCATION: preserve the original Lua');
+  }
+}
+
+function questLiteral(token) {
+  if (!/^"(?:[^"\\]|\\.)*"$/.test(token)) throw new Error('UNSUPPORTED_QUEST_LITERAL');
+  return decodeLuaStringContent(token.slice(1, -1));
+}
+
+function readQuestChange(body, params) {
+  const call = /_questChange\s*\(/.exec(body);
+  if (!call) return null;
+  questInvocation(params);
+  const args = readCallArguments(body.slice(call.index + call[0].length - 1));
+  if (args.length !== 5 || args[0] !== 'dialogObject' || args[1] !== '(...)') throw new Error('UNSUPPORTED_QUEST_CHANGE');
+  const action = questLiteral(args[3]);
+  if (!['start', 'step', 'fail'].includes(action)) throw new Error('UNSUPPORTED_QUEST_CHANGE');
+  return { questId: questIdentity(questLiteral(args[2])), action, step: questInteger(args[4], 0, 2147483647) };
+}
+
 /** Recognize the exact two-choice offer shape without inventing missing data. */
 function readQuestOffer(choices, hookOf, hookInsts, hookBodies, reactionMap) {
   if (choices.length !== 2) return null;
   const [accept, refuse] = choices;
   const hook = hookInsts[hookOf[accept.targetVar]];
   if (!hook) return null;
+  const change = readQuestChange(hookBodies[hook.funcName], hook.params);
   const quest = hookBodies[hook.funcName].match(/_questSet\(player,\s*"((?:[^"\\]|\\.)*)",\s*"active",\s*(\d+)\)/);
-  if (!quest) return null;
+  if (!quest && (!change || change.action !== 'start')) return null;
   const reactions = reactionMap[accept.targetVar] || [];
   if (reactions.length !== 1 || reactions[0].code !== 0) return null;
-  return { accept, refuse, questId: decodeLuaStringContent(quest[1]), step: Number(quest[2]), acceptedVar: reactions[0].targetVar };
+  return { accept, refuse, questId: change ? change.questId : decodeLuaStringContent(quest[1]),
+    step: change ? change.step : Number(quest[2]), acceptedVar: reactions[0].targetVar };
 }
 
 // ── Build a linked chain of choice blocks ─────────────────────────────────────
@@ -799,6 +861,13 @@ function buildMenuTarget(targetVar, nodes, choiceMap, hookOf, hookInsts, hookBod
   const visited = new Set(ancestors); visited.add(targetVar);
   const node = nodes[targetVar], subChoices = choiceMap[targetVar] || [];
   const continuation = child => buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, visited);
+  if (node.menuKind === 'npc_say') {
+    if (subChoices.length !== 1 || subChoices[0].label !== 'Continue' || (subChoices[0].disabled && !node.disabled)) throw new Error('INVALID_IMPORTED_SAY_CONTINUATION');
+    if (++budget.choices > LUA_IMPORT_LIMITS.renderedChoices) throw new Error('Lua import exceeds the rendered choice limit');
+    const spoken = textNodeAsSay(targetVar, nodes);
+    spoken.next = { block: continuation(subChoices[0].targetVar) };
+    return spoken;
+  }
   if (node.objectiveQuestId !== undefined) {
     if (subChoices.length > 1) throw new Error('INVALID_IMPORTED_OBJECTIVE_CHOICES');
     const objective = enrichSerializedBlock({ type: 'npc_quest_objective', fields: {
@@ -915,8 +984,14 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
       targetVar = choices[0].targetVar;
     } else {
       if (!LINEAR_STORAGE_ACTIONS.has(action.type) || reactions.length === 0) return head;
-      if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('UNSUPPORTED_LINEAR_RESULTS: preserve the original Lua');
-      targetVar = reactions[0].targetVar;
+      if (['npc_quest_complete', 'npc_quest_reward'].includes(action.type) && /_questReward\s*\(/.test(body)) {
+        if (reactions.length !== 2 || !reactions.some(r => r.code === 0) || !reactions.some(r => r.code === 1)) throw new Error('UNSUPPORTED_QUEST_RESULTS');
+        attachStatementInput(action, 'FAIL', buildContinuation(reactions.find(r => r.code === 1).targetVar));
+        targetVar = reactions.find(r => r.code === 0).targetVar;
+      } else {
+        if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('UNSUPPORTED_LINEAR_RESULTS: preserve the original Lua');
+        targetVar = reactions[0].targetVar;
+      }
     }
     const instance = hookInsts[hookOf[targetVar]];
     if (!instance) {
@@ -982,6 +1057,33 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     })),
   };
 
+  const paidCall = /_paidBlockActivation\s*\(/.exec(body);
+  if (paidCall) {
+    questInvocation(boundParams);
+    const args = readCallArguments(body.slice(paidCall.index + paidCall[0].length - 1));
+    if (args.length !== 7 || args[0] !== 'dialogObject' || args[1] !== '(...)' || !['true', 'false'].includes(args[6])) throw new Error('UNSUPPORTED_PAID_ACTIVATION');
+    const fields = {
+      PRICE: questInteger(args[2], 0, Number.MAX_SAFE_INTEGER),
+      X: questInteger(args[3], -2147483648, 2147483647),
+      Y: questInteger(args[4], -2147483648, 2147483647),
+      Z: questInteger(args[5], -2147483648, 2147483647), STATE: args[6],
+    };
+    const routes = new Map(reactions.map(r => [r.code, r.targetVar]));
+    if (reactions.length !== 5 || [0, 1, -1, -2, 2].some(code => !routes.has(code)) || routes.get(0) !== routes.get(1)) throw new Error('UNSUPPORTED_PAID_ACTIVATION_RESULTS');
+    const pendingVar = routes.get(2), pending = nodes[pendingVar], choices = choiceMap[pendingVar] || [];
+    // Global reaction validation already requires an attached hook. Rejecting
+    // a hook here therefore also rules out reactions on the confirmation node.
+    if (hookOf[pendingVar] || pending.disabled !== nodes[targetVar].disabled
+        || choices.length !== 1 || choices[0].targetVar !== targetVar) throw new Error('UNSUPPORTED_PAID_ACTIVATION_CONFIRMATION');
+    fields.PENDING_TEXT = pending.text;
+    fields.CONFIRM_LABEL = choices[0].label;
+    const block = { type: 'npc_paid_activate', fields };
+    for (const [code, input] of [[0, 'SUCCESS'], [-1, 'REFUSED'], [-2, 'NO_CREDITS']]) {
+      attachStatementInput(block, input, buildContinuation(routes.get(code)));
+    }
+    return enrichSerializedBlock(block, { ...reactionMeta, pendingMs: pending.ms, pendingComment: pending.comment });
+  }
+
   // ── Advanced quest offer ──────────────────────────────────────────────────
   const advOfferM = body.match(/local\s+status\s*=\s*_questStatus\(player,\s*"((?:[^"\\]|\\.)*)"\)[\s\S]*?status\s*==\s*"complete"\s+then\s+return\s+2\s+end[\s\S]*?status\s*==\s*"active"\s+then\s+return\s+1\s+end[\s\S]*?return\s+0/);
   if (advOfferM) {
@@ -1008,7 +1110,42 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       offerNode: nodeMetadata(nodes[offerVar]), startNode: nodeMetadata(nodes[offer.accept.targetVar]) });
   }
 
-  // ── Quest reward ──────────────────────────────────────────────────────────
+  const questChange = readQuestChange(body, boundParams);
+  if (questChange) return { type: { start: 'npc_quest_start', step: 'npc_quest_set_step', fail: 'npc_quest_fail' }[questChange.action],
+    fields: { QUEST_ID: questChange.questId, ...(questChange.action === 'fail' ? {} : { STEP: questChange.step }) } };
+
+  const questTake = /_questTake\s*\(/.exec(body);
+  if (questTake) {
+    questInvocation(boundParams);
+    const args = readCallArguments(body.slice(questTake.index + questTake[0].length - 1));
+    if (args.length !== 7 || args[0] !== 'dialogObject' || args[1] !== '(...)') throw new Error('UNSUPPORTED_QUEST_HANDOVER');
+    return enrichSerializedBlock({ type: 'npc_take_item', fields: {
+      QUEST_ID: questIdentity(questLiteral(args[2])), OPERATION_ID: questIdentity(questLiteral(args[3])),
+      ITEM_TYPE: blockGrantField(args[4], 'TYPE'), COUNT: blockGrantField(args[5], 'COUNT'),
+      STEP: questInteger(args[6], 1, 2147483647),
+    } }, reactionMeta);
+  }
+  const questReward = /_questReward\s*\(/.exec(body);
+  if (questReward) {
+    questInvocation(boundParams);
+    const args = readCallArguments(body.slice(questReward.index + questReward[0].length - 1));
+    if (args.length !== 12 || args[0] !== 'dialogObject' || args[1] !== '(...)' ||
+        !['true', 'false'].includes(args[4]) || !['true', 'false'].includes(args[11])) throw new Error('UNSUPPORTED_QUEST_REWARD');
+    const questId = questIdentity(questLiteral(args[2])), operationId = questIdentity(questLiteral(args[3]));
+    const { credits, item, count } = questRewardAmounts(args[5], args[6], args[7]);
+    const npcId = questLiteral(args[8]), delta = questInteger(args[9], -2147483648, 2147483647), flag = questLiteral(args[10]);
+    if (args[4] === 'true') {
+      if (operationId !== 'complete' || npcId !== '' || delta !== 0 || flag !== '' || args[11] !== 'true') throw new Error('UNSUPPORTED_QUEST_COMPLETION');
+      return { type: 'npc_quest_complete', fields: { QUEST_ID: questId, REWARD_CREDITS: credits, REWARD_ITEM: item, REWARD_COUNT: count } };
+    }
+    const success = /^\s*-- NPCC_QUEST_REWARD_SUCCESS_V1 (.+)$/m.exec(body);
+    if (!success) throw new Error('UNSUPPORTED_QUEST_REWARD_TITLE');
+    return { type: 'npc_quest_reward', fields: { QUEST_ID: questId, OPERATION_ID: operationId,
+      SUCCESS: questLiteral(success[1]), CREDITS: credits, ITEM: item, COUNT: count,
+      NPC_ID: npcId, REP_DELTA: delta, FLAG_NAME: flag, FLAG_VALUE: args[11] } };
+  }
+
+  // Legacy rewards remain visible, but cannot acquire fabricated identities.
   if (/^questRewardHook_/.test(funcName)) {
     const credsM = body.match(/getCredits\(\)\s*\+\s*(-?\d+(?:\.\d+)?)/);
     const itemM  = body.match(/giveType\s*\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)/);
@@ -1380,6 +1517,22 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
 
   // ── Stock ─────────────────────────────────────────────────────────────────
+  const purchaseM = body.match(/_stockPurchase\(dialogObject,\s*\(\.\.\.\),\s*"((?:[^"\\]|\\.)*)",\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)(?:,\s*"((?:[^"\\]|\\.)*)",\s*(-?\d+))?\)/);
+  if (purchaseM) {
+    if (boundParams.length !== 1 || luaTokens(boundParams[0]).join(' ') !== luaTokens(PURCHASE_INTENT_BINDING).join(' ')) {
+      throw new Error('UNSUPPORTED_PURCHASE_INTENT: preserve the original Lua');
+    }
+    const purchase = stockPurchaseFields(decodeLuaStringContent(purchaseM[1]), purchaseM[2], purchaseM[3], purchaseM[4]);
+    const policy = {};
+    if (purchaseM[5] !== undefined) {
+      const cooldown = stockPurchaseCooldown(decodeLuaStringContent(purchaseM[5]), Number(purchaseM[6]) / 1000);
+      if (!cooldown) throw new Error('INVALID_PURCHASE_COOLDOWN');
+      policy.COOLDOWN_ID = cooldown.actionId;
+      policy.COOLDOWN_SEC = cooldown.durationMs / 1000;
+    }
+    return enrichSerializedBlock({ type: 'npc_stock_sell', fields: { SHOP_ID: purchase.shopId, ITEM_TYPE: purchase.typeId,
+      COUNT: purchase.count, PRICE: purchase.price, ...policy } }, reactionMeta);
+  }
   const stockInitM = body.match(/_stockInit\("((?:[^"\\]|\\.)*)",\s*(-?\d+),\s*(-?\d+)\)/);
   if (stockInitM && /stockInitHook_/.test(funcName)) {
     return enrichSerializedBlock({ type: 'npc_stock_init', fields: { SHOP_ID: decodeLuaStringContent(stockInitM[1]), ITEM_TYPE: Number(stockInitM[2]), QTY: Number(stockInitM[3]) } }, reactionMeta);
@@ -1568,12 +1721,15 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
 
   // ── Check inventory ───────────────────────────────────────────────────────────
-  if (/checkInvHook_/.test(funcName) || /inv:getActiveSlotsMax/.test(body)) {
-    const itemM  = body.match(/getType\(i\)\s*==\s*(-?\d+)/);
+  if (/checkInvHook_|^takeItemHook_/.test(funcName) || /inv:getActiveSlotsMax/.test(body)) {
+    const itemM  = body.match(/getType\(i\)\s*==\s*(-?\d+)/) || body.match(/inv:getOverallQuantity\((-?\d+)\)/);
     const removal = /^takeItemHook_/.test(funcName);
     const countM = body.match(removal ? /total\s*<\s*(-?\d+)/ : /total\s*>=\s*(-?\d+)/);
     if (!itemM || !countM) throw new Error('Unsupported imported inventory check');
-    const block  = { type: removal ? 'npc_take_item' : 'npc_check_inventory', fields: { ITEM_TYPE: Number(itemM[1]), COUNT: Number(countM[1]) } };
+    const block  = { type: removal ? 'npc_take_item' : 'npc_check_inventory', fields: {
+      ITEM_TYPE: removal ? blockGrantField(itemM[1], 'TYPE') : Number(itemM[1]),
+      COUNT: removal ? blockGrantField(countM[1], 'COUNT') : Number(countM[1]),
+    } };
     attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r=>Number(r.code)===0)?.targetVar));
     attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r=>Number(r.code)===-1)?.targetVar));
     return enrichSerializedBlock(block, reactionMeta);

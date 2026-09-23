@@ -1,6 +1,6 @@
 /** @fileoverview Native player-key validation and non-destructive legacy-identity preflight. */
 import { luaStringLiteral } from '../emitter/LuaText.js';
-import { sqlIdentifier } from './SqlSchema.js';
+import { EFFECT_JOURNAL_SCHEMAS, QUEST_EFFECT_SCHEMAS, sqlIdentifier } from './SqlSchema.js';
 
 /** The native identifier is name-based; this is not an immutable account UUID. */
 export function emitPlayerIdentity(): string {
@@ -25,7 +25,7 @@ export function emitIdentityProfileGuard(customTables: string[] = []): string {
   if (customTables.some(name => ['"NPC_CREATOR_IDENTITY_CONTRACT"', '"NPC_CREATOR_SCHEMA"', '"NPC_CREATOR_MIGRATIONS"'].includes(sqlIdentifier(name)))) {
     throw new Error('RESERVED_PERSISTENCE_TABLE');
   }
-  const tables = [...new Set(['npc_quests', 'npc_memory', 'npc_reputation', 'npc_cooldowns', 'npc_shop_stock', 'npc_world_state', ...customTables]
+  const tables = [...new Set(['npc_quests', 'npc_memory', 'npc_reputation', 'npc_cooldowns', 'npc_shop_stock', 'npc_world_state', ...Object.keys(EFFECT_JOURNAL_SCHEMAS), ...Object.keys(QUEST_EFFECT_SCHEMAS), ...customTables]
     .map(name => sqlIdentifier(name).slice(1, -1)))];
   return `local function _dbTableExists(name)
   return _dbGet("SELECT COUNT(*) FROM INFORMATION_SCHEMA.SYSTEM_TABLES WHERE TABLE_SCHEM='PUBLIC' AND TABLE_NAME=?", name) > 0

@@ -222,13 +222,12 @@ describe('Generator → World blocks', () => {
     assertRoundTrip(b('npc_give_gravity', { STATE: 'true' }), 'npc_give_gravity');
   });
 
-  it('npc_call_tutorial emits callTutorial', () => {
-    assertLuaContains(b('npc_call_tutorial', { NAME: 'intro_step1' }),
-      /callTutorial/, 'should emit callTutorial');
+  it('npc_call_tutorial refuses active export on the target without tutorial execution', () => {
+    assert.throws(() => gen(inChoice(b('npc_call_tutorial', { NAME: 'intro_step1' }))), /UNSUPPORTED_NATIVE_TUTORIAL/);
   });
 
-  it('npc_call_tutorial round-trips', () => {
-    assertRoundTrip(b('npc_call_tutorial', { NAME: 'intro_step1' }), 'npc_call_tutorial');
+  it('npc_call_tutorial preserves a disabled legacy draft on round-trip', () => {
+    assertRoundTrip(mockBlock('npc_call_tutorial', { NAME: 'intro_step1' }, false), 'npc_call_tutorial', { NAME: 'intro_step1' });
   });
 });
 
@@ -395,9 +394,13 @@ describe('Generator → Item blocks', () => {
       'npc_check_inventory', { ITEM_TYPE: 42, COUNT: 3 });
   });
 
-  it('npc_take_item emits inventory loop and decrementOrUpdateSlot', () => {
+  it('npc_take_item emits native batch withdrawal and holder notification', () => {
     assertLuaContains(b('npc_take_item', { ITEM_TYPE: 99, COUNT: 2, PRICE: 0 }),
-      /decrementOrUpdateSlot/, 'should remove items from inventory');
+      /inv:decreaseBatch\(99, 2, changed\)/, 'should remove items through the installed inventory API');
+    assertLuaContains(b('npc_take_item', { ITEM_TYPE: 99, COUNT: 2 }),
+      /inv:sendInventoryModification\(changed\)/, 'should notify the inventory holder');
+    assertRoundTrip(b('npc_take_item', { ITEM_TYPE: 99, COUNT: 2 }),
+      'npc_take_item', { ITEM_TYPE: 99, COUNT: 2 });
   });
 
   it('npc_send_message emits sendServerMessage', () => {
@@ -491,9 +494,9 @@ describe('Generator → Quest blocks', () => {
       'npc_quest_offer', { QUEST_ID: 'q1', STEP: 1 });
   });
 
-  it('npc_quest_set_step emits _questSet with step', () => {
+  it('npc_quest_set_step emits a journaled instance-bound step', () => {
     assertLuaContains(b('npc_quest_set_step', { QUEST_ID: 'q1', STEP: 3 }),
-      /_questSet\(player, "q1", "active", 3\)/, 'should update quest step');
+      /_questChange\(dialogObject, \(\.\.\.\), "q1", "step", 3\)/, 'should update quest step');
   });
 
   it('npc_quest_set_step round-trips', () => {
@@ -501,9 +504,9 @@ describe('Generator → Quest blocks', () => {
       'npc_quest_set_step', { QUEST_ID: 'q1', STEP: 3 });
   });
 
-  it('npc_quest_fail emits _questSet failed', () => {
+  it('npc_quest_fail emits a journaled instance-bound failure', () => {
     assertLuaContains(b('npc_quest_fail', { QUEST_ID: 'q1' }),
-      /_questSet\(player, "q1", "failed"/, 'should set status to failed');
+      /_questChange\(dialogObject, \(\.\.\.\), "q1", "fail", 0\)/, 'should set status to failed');
   });
 
   it('npc_quest_fail round-trips', () => {
@@ -683,13 +686,13 @@ describe('Generator → Stock blocks', () => {
       'npc_stock_reset', { SHOP_ID: 'shop1', ITEM_TYPE: 12, QTY: 10 });
   });
 
-  it('npc_stock_sell emits _stockTake and credit deduction', () => {
+  it('npc_stock_sell emits a journaled purchase with exact price and bound intent', () => {
     assertLuaContains(
       b('npc_stock_sell', { SHOP_ID: 'shop1', ITEM_TYPE: 12, PRICE: 500, COUNT: 1 }),
-      /_stockTake\("shop1", 12, 1\)/, 'should call _stockTake');
+      /_stockPurchase\(dialogObject, \(\.\.\.\), "shop1", 12, 1, 500\)/, 'should preserve the complete purchase');
     assertLuaContains(
       b('npc_stock_sell', { SHOP_ID: 'shop1', ITEM_TYPE: 12, PRICE: 500, COUNT: 1 }),
-      /getCredits\(\) < 500/, 'should check player credits');
+      /\{tostring\(luajava.bindClass\("java.util.UUID"\):randomUUID\(\)\)\}/, 'should bind one intent at native instance construction');
   });
 
   it('npc_stock_sell round-trips', () => {
@@ -856,7 +859,7 @@ describe('Generator → Multi-block sequences', () => {
     assert.match(lua, /Well done!/, 'first say node must appear');
     assert.match(lua, /local _creditDelta = 200/, 'give credits hook must appear');
     assert.match(lua, /ps:setCredits\(_creditNext\)/, 'only the checked balance may be written');
-    assert.match(lua, /_questSet.*complete/, 'quest complete hook must appear');
+    assert.match(lua, /_questReward.*"complete", true/, 'journaled quest completion hook must appear');
     // Check the chain: 3 addReaction lines (one per hook node)
     const reactionLines = lua.split('\n').filter(l => l.includes(':addReaction(') && !l.includes('[DISABLED]'));
     assert.isAtLeast(reactionLines.length, 2, 'chain must have at least 2 addReaction calls');
@@ -870,19 +873,19 @@ describe('Generator → Multi-block sequences', () => {
     assert.match(lua, /_cooldownSet\(player, "daily"/, 'cooldown set must appear');
   });
 
-  it('rejects a disabled reaction target instead of exporting a broken active chain', () => {
+  it('rejects a disabled speech continuation instead of exporting a broken active chain', () => {
     const quest   = b('npc_quest_start', { QUEST_ID: 'q1', STEP: 1 });
     const credits = mockBlock('npc_give_credits', { AMOUNT: 100 }, false, {}, quest); // disabled
     const say     = b('npc_say', { TEXT: 'Chain start', MS: 2000 }, {}, credits);
-    assert.throws(() => gen(inChoice(say)), /Disabled reaction target/);
+    assert.throws(() => gen(inChoice(say)), /Disabled speech continuation target/);
     const disabled = _state.nodes.find(node => node.disabled && node.hook);
     assert.ok(disabled);
-    assert.ok(_state.nodes.some(node => !node.disabled && node.reactions.some(reaction => reaction.target === disabled.varName)));
+    assert.ok(_state.nodes.some(node => !node.disabled && node.choices.some(choice => choice.targetVarName === disabled.varName)));
     credits.isEnabled = () => true;
     const lua = gen(inChoice(say));
     assert.match(lua, /Chain start/, 'say node must appear');
     assert.notMatch(lua, /-- \[DISABLED\]/, 'restoring the action must restore the complete active chain');
-    assert.match(lua, /_questSet.*q1.*active/, 'quest start after disabled must still be emitted');
+    assert.match(lua, /_questChange.*q1.*start/, 'quest start after disabled must still be emitted');
   });
 });
 

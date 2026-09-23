@@ -11,10 +11,11 @@
  * The caller enforces its source-size budget before scanning. Each character is
  * visited a bounded number of times, and imported code is never executed.
  * @param {string} source Bounded Lua source.
+ * @param {boolean} [includeLocal=false] Include top-level local declarations when inspecting module constants.
  * @returns {Array<{name:string, parameters:string, body:string, rawBody:string, start:number, end:number}>}
  * @throws {Error} On unfinished literals/comments or mismatched lexical blocks.
  */
-export function extractGlobalFunctions(source) {
+export function extractGlobalFunctions(source, includeLocal = false) {
   const tokens = /--|["']|\[(=*)\[|[A-Za-z_]\w*/g;
   const functions = [], stack = [];
   const longEnd = (start, equals, openingLength) => {
@@ -54,9 +55,12 @@ export function extractGlobalFunctions(source) {
       continue;
     }
     if (word === 'function') {
-      const header = stack.length === 0 && (start === 0 || source[start - 1] === '\n')
-        ? /^function\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/.exec(source.slice(start)) : null;
-      const declaration = header ? { name: header[1], parameters: header[2], start, bodyStart: start + header[0].length } : null;
+      const lineStart = source.lastIndexOf('\n', start - 1) + 1;
+      const local = includeLocal && /^\s*local\s+$/.test(source.slice(lineStart, start));
+      const headerStart = local ? lineStart : start;
+      const header = stack.length === 0 && (start === 0 || source[start - 1] === '\n' || local)
+        ? /^(?:\s*local\s+)?function\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/.exec(source.slice(headerStart)) : null;
+      const declaration = header ? { name: header[1], parameters: header[2], start: headerStart, bodyStart: headerStart + header[0].length } : null;
       stack.push({ close: 'end', declaration });
     } else if (word === 'for' || word === 'while') {
       stack.push({ close: 'do' });

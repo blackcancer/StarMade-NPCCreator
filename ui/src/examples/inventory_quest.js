@@ -16,8 +16,10 @@ export const inventoryQuest = {
         "x": 30,
         "y": 30,
         "fields": {
-          "TEXT": "Greetings {name}! Do you have the ore samples I requested?",
-          "MS": 2000
+          "TEXT": "Greetings {entity}! Do you have the ore samples I requested?",
+          "MS": 2000,
+          "PROJECT_ID": "inventory_quest",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {
@@ -39,8 +41,16 @@ export const inventoryQuest = {
                         "block": {
                           "type": "npc_give_credits",
                           "fields": {
-                            "AMOUNT": 25000,
-                            "SUCCESS": "Credits transferred. Well done!"
+                            "AMOUNT": 25000
+                          },
+                          "next": {
+                            "block": {
+                              "type": "npc_say",
+                              "fields": {
+                                "TEXT": "Credits transferred. Well done!",
+                                "MS": 2000
+                              }
+                            }
                           }
                         }
                       },

@@ -9,6 +9,7 @@
 
 import { _state } from '../state.js';
 import { readBlockData } from '../helpers.js';
+import { QUEST_INVOCATION_BINDING, questIdentity, questInteger, questRewardAmounts } from '../../../../src/db/QuestEffects.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -35,6 +36,11 @@ export function genQuestAction(block, ctx) {
     processActionBlock,
   } = ctx;
   const metadata = readBlockData(block);
+  const registerChange = (name, id, action, step) => {
+    _state.usesQuestEffects = true;
+    return registerStorageHook(name, ['return _questChange(dialogObject, (...), ' + luaStringLiteral(questIdentity(id)) +
+      ', ' + luaStringLiteral(action) + ', ' + questInteger(step, 0, 2147483647) + ')']);
+  };
 
   switch (block.type) {
     case 'npc_quest_offer_advanced': {
@@ -54,11 +60,7 @@ export function genQuestAction(block, ctx) {
         'if status == "active" then return 1 end',
         'return 0',
       ]);
-      startHookFn = registerStorageHook(startHookFn, [
-        'local player = _playerKey(dialogObject)',
-        '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
-        'return 0',
-      ]);
+      startHookFn = registerChange(startHookFn, questId, 'start', step);
       const checkVn   = makeNode('Checking quest...');
       const checkNode = getNode(checkVn);
       const offerVn   = makeNode(offerText, metadata.offerNode?.ms ?? 2000, metadata.offerNode);
@@ -80,6 +82,7 @@ export function genQuestAction(block, ctx) {
         { code: 2, target: completeVn },
       ];
       waitNode.hook = startHookFn;
+      waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       waitNode.reactions = [{ code: 0, target: acceptedVn }];
       offerNode.choices = [
         { label: acceptLabel, targetVarName: waitVn },
@@ -94,14 +97,11 @@ export function genQuestAction(block, ctx) {
       const questId = block.getFieldValue('QUEST_ID');
       const step    = block.getFieldValue('STEP');
       let hookFn  = 'questStartHook_' + sanitizeIdentPart(questId);
-      hookFn = registerStorageHook(hookFn, [
-        'local player = _playerKey(dialogObject)',
-        '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
-        'return 0',
-      ]);
+      hookFn = registerChange(hookFn, questId, 'start', step);
       const waitVn   = makeNode('Starting quest...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       const nextBlock = block.getNextBlock();
       const nextVn    = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
       waitNode.reactions = [{ code: 0, target: nextVn || makeNode('Quest started.') }];
@@ -114,14 +114,11 @@ export function genQuestAction(block, ctx) {
       const questId = block.getFieldValue('QUEST_ID');
       const step    = block.getFieldValue('STEP');
       let hookFn  = 'questSetStepHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(step);
-      hookFn = registerStorageHook(hookFn, [
-        'local player = _playerKey(dialogObject)',
-        '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
-        'return 0',
-      ]);
+      hookFn = registerChange(hookFn, questId, 'step', step);
       const waitVn   = makeNode('Updating quest...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       const nextBlock = block.getNextBlock();
       const nextVn    = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
       waitNode.reactions = [{ code: 0, target: nextVn || makeNode('Quest updated.') }];
@@ -175,62 +172,60 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_reward': {
-
+      _state.usesQuestTable = true;
+      _state.usesQuestEffects = true;
+      const questId = questIdentity(block.getFieldValue('QUEST_ID'));
+      const operationId = questIdentity(block.getFieldValue('OPERATION_ID'));
       const success    = block.getFieldValue('SUCCESS') || 'Reward received!';
-      const credits    = Number(block.getFieldValue('CREDITS') || 0);
-      const item       = Number(block.getFieldValue('ITEM') || 0);
-      const count      = Number(block.getFieldValue('COUNT') || 0);
+      const { credits, item, count } = questRewardAmounts(block.getFieldValue('CREDITS') ?? 0,
+        block.getFieldValue('ITEM') ?? 0, block.getFieldValue('COUNT') ?? 0);
       const npcId      = block.getFieldValue('NPC_ID') || '';
-      const repDelta   = Number(block.getFieldValue('REP_DELTA') || 0);
+      const repDelta   = questInteger(block.getFieldValue('REP_DELTA') ?? 0, -2147483648, 2147483647);
       const flagName   = block.getFieldValue('FLAG_NAME') || '';
-      const flagValue  = block.getFieldValue('FLAG_VALUE') === 'true';
-      let hookFn     = 'questRewardHook_' + Math.abs(hashCode([success, credits, item, count, npcId, repDelta, flagName, flagValue].join('|')));
-      const hookBody   = [];
-      if (credits > 0) hookBody.push('dialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() + ' + credits + ')');
-      if (item > 0 && count > 0) hookBody.push('dialogObject:giveType(' + item + ', ' + count + ')');
-      if (npcId && repDelta !== 0) {
+      const flagValue  = block.getFieldValue('FLAG_VALUE') ?? 'true';
+      if (!['true', 'false'].includes(flagValue)) throw new Error('INVALID_QUEST_BOOLEAN');
+      if (repDelta !== 0) {
+        questIdentity(npcId);
         _state.usesReputation = true;
-        hookBody.push('local player = _playerKey(dialogObject)');
-        hookBody.push('_repAdd(player, ' + luaStringLiteral(npcId) + ', ' + repDelta + ')');
       }
       if (flagName) {
+        questIdentity(flagName);
         _state.usesHsqlMemory = true;
-        if (!hookBody.includes('local player = _playerKey(dialogObject)')) hookBody.push('local player = _playerKey(dialogObject)');
-        hookBody.push('_flagSet(player, ' + luaStringLiteral(flagName) + ', ' + flagValue + ')');
       }
-      hookBody.push('return 0');
-      hookFn = registerStorageHook(hookFn, hookBody);
+      const hookFn = registerStorageHook('questRewardHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(operationId), [
+        '-- NPCC_QUEST_REWARD_SUCCESS_V1 ' + luaStringLiteral(success),
+        'return _questReward(dialogObject, (...), ' + luaStringLiteral(questId) + ', ' + luaStringLiteral(operationId) +
+        ', false, ' + [credits, item, count, luaStringLiteral(npcId), repDelta, luaStringLiteral(flagName), flagValue].join(', ') + ')',
+      ]);
       const waitVn   = makeNode('Giving reward...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       const nextBlock = block.getNextBlock();
       const nextVn    = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
-      waitNode.reactions = [{ code: 0, target: nextVn || makeNode(success) }];
+      waitNode.reactions = [{ code: 0, target: nextVn || makeNode(success) },
+        { code: 1, target: processActions(block, 'FAIL', waitVn) || makeNode('Reward refused: make room in your inventory and try again. No reward was delivered.') }];
       return waitVn;
     }
 
     case 'npc_quest_complete': {
       _state.usesQuestTable = true;
-
-      const questId     = block.getFieldValue('QUEST_ID');
-      const rewardCreds = Number(block.getFieldValue('REWARD_CREDITS') || 0);
-      const rewardItem  = Number(block.getFieldValue('REWARD_ITEM')    || 0);
-      const rewardCount = Number(block.getFieldValue('REWARD_COUNT')   || 0);
+      _state.usesQuestEffects = true;
+      const questId = questIdentity(block.getFieldValue('QUEST_ID'));
+      const { credits, item, count } = questRewardAmounts(block.getFieldValue('REWARD_CREDITS') ?? 0,
+        block.getFieldValue('REWARD_ITEM') ?? 0, block.getFieldValue('REWARD_COUNT') ?? 0);
       let hookFn      = 'questCompleteHook_' + sanitizeIdentPart(questId);
-      const hookBody    = [
-        'local player = _playerKey(dialogObject)',
-        '_questSet(player, ' + luaStringLiteral(questId) + ', "complete", _questStep(player, ' + luaStringLiteral(questId) + '))',
-      ];
-      if (rewardCreds > 0) hookBody.push('dialogObject:getEntity():setCredits(dialogObject:getEntity():getCredits() + ' + rewardCreds + ')');
-      if (rewardItem > 0 && rewardCount > 0) hookBody.push('dialogObject:giveType(' + rewardItem + ', ' + rewardCount + ')');
-      hookBody.push('return 0');
+      const hookBody = ['return _questReward(dialogObject, (...), ' + luaStringLiteral(questId) +
+        ', "complete", true, ' + [credits, item, count].join(', ') + ', "", 0, "", true)'];
       hookFn = registerStorageHook(hookFn, hookBody);
       const waitVn   = makeNode('Completing quest...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       const nextBlock = block.getNextBlock();
       const nextVn    = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
-      waitNode.reactions = [{ code: 0, target: nextVn || makeNode('Quest complete!') }];
+      waitNode.reactions = [{ code: 0, target: nextVn || makeNode('Quest complete!') },
+        { code: 1, target: processActions(block, 'FAIL', waitVn) || makeNode('Quest not completed: reward refused. Make room in your inventory and try again.') }];
       return waitVn;
     }
 
@@ -239,14 +234,11 @@ export function genQuestAction(block, ctx) {
 
       const questId = block.getFieldValue('QUEST_ID');
       let hookFn  = 'questFailHook_' + sanitizeIdentPart(questId);
-      hookFn = registerStorageHook(hookFn, [
-        'local player = _playerKey(dialogObject)',
-        '_questSet(player, ' + luaStringLiteral(questId) + ', "failed", _questStep(player, ' + luaStringLiteral(questId) + '))',
-        'return 0',
-      ]);
+      hookFn = registerChange(hookFn, questId, 'fail', 0);
       const waitVn   = makeNode('Updating quest...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       const nextBlock = block.getNextBlock();
       const nextVn    = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
       waitNode.reactions = [{ code: 0, target: nextVn || makeNode('Quest failed.') }];
@@ -262,16 +254,13 @@ export function genQuestAction(block, ctx) {
       const refuseLabel = block.getFieldValue('REFUSE_LABEL') ?? 'Not now.';
       const step        = block.getFieldValue('STEP') ?? 1;
       let hookFn      = 'questOfferHook_' + sanitizeIdentPart(questId);
-      hookFn = registerStorageHook(hookFn, [
-        'local player = _playerKey(dialogObject)',
-        '_questSet(player, ' + luaStringLiteral(questId) + ', "active", ' + step + ')',
-        'return 0',
-      ]);
+      hookFn = registerChange(hookFn, questId, 'start', step);
       const offerVn   = makeNode(offerText, metadata.offerNode?.ms ?? 2000, metadata.offerNode);
       const offerNode = getNode(offerVn);
       const waitVn    = makeNode(metadata.startNode?.text ?? 'Starting quest...', metadata.startNode?.ms ?? 2000, metadata.startNode);
       const waitNode  = getNode(waitVn);
       waitNode.hook   = hookFn;
+      waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       let acceptedVn, refusedVn;
       _state.menuStack.push(offerVn);
       try {

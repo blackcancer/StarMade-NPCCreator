@@ -12,6 +12,10 @@ import { createPositionHook, positionCoordinate } from '../../../../src/core/Pos
 import { Hooks } from '../../../../src/core/Hook.ts';
 import { readBlockData } from '../helpers.js';
 import { explicitResultReactions } from '../../resultRoutes.js';
+import { creditAmount } from '../../../../src/core/CreditHook.ts';
+import { PURCHASE_INTENT_BINDING } from '../../../../src/db/StockPurchase.ts';
+import { _state } from '../state.js';
+import { t } from '../../i18n.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -30,6 +34,7 @@ export function genWorldAction(block, ctx) {
     sanitizeIdentPart,
     luaStringLiteral,
     registerHook,
+    registerStorageHook,
     makeNode,
     getNode,
     processActions,
@@ -49,6 +54,32 @@ export function genWorldAction(block, ctx) {
   };
 
   switch (block.type) {
+    case 'npc_paid_activate': {
+      const price = creditAmount(block.getFieldValue('PRICE'));
+      if (price < 0) throw new Error('PAID_ACTIVATION_PRICE');
+      const state = block.getFieldValue('STATE');
+      if (!['true', 'false'].includes(state)) throw new Error('PAID_ACTIVATION_STATE');
+      const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), ''));
+      const position = createPositionHook('activateBlock', coordinates, state === 'true');
+      _state.usesPaidActivations = true;
+      const hook = registerStorageHook('paidActivationHook', [
+        'return _paidBlockActivation(dialogObject, (...), ' + price + ', ' + position.params.join(', ') + ')',
+      ]);
+      const wait = worldNode(t('Processing...')), node = getNode(wait);
+      node.hook = hook;
+      node.hookArguments = [PURCHASE_INTENT_BINDING];
+      const pending = makeNode(block.getFieldValue('PENDING_TEXT'), metadata.pendingMs ?? 2000);
+      getNode(pending).choices.push({ label: block.getFieldValue('CONFIRM_LABEL'), targetVarName: wait });
+      getNode(pending).comment = metadata.pendingComment;
+      const success = processActions(block, 'SUCCESS', wait) || makeNode(t('Activation confirmed.'));
+      node.reactions = [
+        { code: 0, target: success }, { code: 1, target: success },
+        { code: -1, target: processActions(block, 'REFUSED', wait) || makeNode(t('Activation refused. Payment refunded.')) },
+        { code: -2, target: processActions(block, 'NO_CREDITS', wait) || makeNode(t('Not enough credits.')) },
+        { code: 2, target: pending },
+      ];
+      return wait;
+    }
     case 'npc_activate_block': {
       const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), getOptionalVarName(block, axis + '_VAR')));
       const st = block.getFieldValue('STATE');
@@ -120,6 +151,7 @@ export function genWorldAction(block, ctx) {
       const waitVn = worldNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;
+      node._unsupportedNative = 'UNSUPPORTED_NATIVE_TUTORIAL: StarMade 0.304.7 no longer runs legacy tutorials.';
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [{ code: 0, target: continuation(waitVn, 'Tutorial requested.') }];
       return waitVn;
     }

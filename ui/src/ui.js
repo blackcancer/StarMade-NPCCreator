@@ -2,7 +2,7 @@
 import { highlight } from './highlight.js';
 import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
 import { examples } from './examples/index.js';
-import { localizeWorkspaceState, t } from './i18n.js';
+import { localizeDiagnostic, localizeWorkspaceState, t } from './i18n.js';
 import { getFailedRecovery, prepareWorkspaceReplacement, WORKSPACE_LIMITS } from './workspaceImport.js';
 import { getImportConversion } from './importConversion.js';
 
@@ -12,7 +12,7 @@ const replacements = new WeakMap();
 const element = id => document.getElementById(id);
 const scriptName = () => element('scriptName').value || 'my-npc';
 const status = message => { element('statusBar').textContent = message; };
-const errorStatus = error => status(t('✗ Error: {message}', { message: String(error.message) }));
+const errorStatus = error => status(t('✗ Error: {message}', { message: localizeDiagnostic(String(error.message)) }));
 
 /** Attach browser persistence without coupling the headless importer to storage. */
 export function configureRecovery(workspace, controller) { recoveryControllers.set(workspace, controller); }
@@ -58,7 +58,7 @@ export function generateAndShow(generateLua) {
     }));
     return true;
   } catch (error) {
-    element('luaOutput').textContent = t('-- ERROR: {message}', { message: error.message });
+    element('luaOutput').textContent = t('-- ERROR: {message}', { message: localizeDiagnostic(String(error.message)) });
     errorStatus(error);
     return false;
   }
@@ -141,10 +141,10 @@ export function showImportConversion(workspace) {
   panel.hidden = !record;
   if (!record) return;
   element('importConversionReport').textContent = record.issues.length
-    ? `${record.issues.length} unrepresented statement(s). Validated Lua export blocked.\n`
-      + record.issues.slice(0, 100).map(issue => `${issue.code} [statement ${issue.statement}]: ${issue.text}`).join('\n')
-      + '\nComplete diagnostics and original source are retained in workspace JSON.'
-    : 'Original Lua retained. No loss detected by the supported-model checks. This is not a general Lua equivalence guarantee.';
+    ? t('{count} unrepresented statement(s). Validated Lua export blocked.', { count: record.issues.length }) + '\n'
+      + record.issues.slice(0, 100).map(issue => t('{code} [statement {statement}]: {text}', issue)).join('\n')
+      + '\n' + t('Complete diagnostics and original source are retained in workspace JSON.')
+    : t('Original Lua retained. No loss detected by the supported-model checks. This is not a general Lua equivalence guarantee.');
 }
 
 /** Export retained original text without edits, never as regenerated or validated Lua. */

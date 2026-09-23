@@ -14,8 +14,10 @@ export const welcomeKiosk = {
       {
         "type": "npc_greeting",
         "fields": {
-          "TEXT": "Welcome to {faction}, {name}! I am {partner}, your station guide.",
-          "MS": 2500
+          "TEXT": "Welcome to {faction}, {entity}! I am {name}, your station guide.",
+          "MS": 2500,
+          "PROJECT_ID": "welcome_kiosk",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {

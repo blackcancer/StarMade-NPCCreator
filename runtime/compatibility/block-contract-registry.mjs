@@ -1,8 +1,10 @@
 /**
  * @fileoverview Machine-readable L01 contracts for every exposed Blockly block.
  *
- * This is development evidence, not a production dependency.  It deliberately
- * records blocked contracts instead of inventing native support.
+ * Historical L01 downstream backlog, not current export policy or a production
+ * dependency. Old behavior descriptions are retained as audit history, not
+ * claims about current code. current-block-contracts.mjs supersedes this baseline
+ * for corrective behavior/evidence. Neither index alone is a runtime PASS.
  */
 import matrix from './capability-matrix.json' with { type: 'json' };
 
@@ -21,12 +23,13 @@ const SOURCE_FILES = {
   sequences: ['npc_auto_sequence', 'npc_wait_until', 'npc_delayed_followup'],
   stock: ['npc_stock_init', 'npc_stock_sell', 'npc_stock_add', 'npc_stock_reset', 'npc_get_stock', 'npc_check_stock'],
   variables: ['npc_lua_var', 'npc_var_ref'],
-  world: ['npc_activate_block', 'npc_move_to', 'npc_destroy_ship', 'npc_give_gravity', 'npc_call_tutorial'],
+  world: ['npc_activate_block', 'npc_paid_activate', 'npc_move_to', 'npc_destroy_ship', 'npc_give_gravity', 'npc_call_tutorial'],
   worldstate: ['npc_world_set', 'npc_world_get', 'npc_get_world', 'npc_check_world']
 };
 const sourceById = new Map(Object.entries(SOURCE_FILES).flatMap(([file, ids]) => ids.map((id) => [id, `ui/src/blocks/${file}.js`])));
 const classificationById = new Map(Object.entries(matrix.exposedBuiltinBlocks).flatMap(([classification, ids]) => ids.map((id) => [id, classification])));
 const exact = {
+  npc_paid_activate: ['native:effect.world', 'AICreatureDialogAI.activateBlock | PlayerState.setCredits | Sector.writeSingle', 'NPC affinity structure and paying player', 'PRICE nonnegative safe integer; X/Y/Z int32; STATE absolute boolean', 'journaled debit/refund, queued activation, explicit state confirmation and native save', '0 confirmed|1 already satisfied|-1 refunded|-2 insufficient funds|2 pending; physical adapter unqualified', ['L04', 'L06']],
   npc_cond_flag: ['native:player.flags', 'PlayerState.isCreativeModeEnabled | AICreatureDialogAI.isConverationPartnerInTeam', 'PlayerState / dialog AI', 'creative|inTeam and boolean expectation', 'read predicate', 'Lua boolean only', ['L02', 'L03']],
   npc_check_flag: ['native:player.flags', 'PlayerState.isCreativeModeEnabled | AICreatureDialogAI.isConverationPartnerInTeam', 'PlayerState / dialog AI', 'creative|inTeam and boolean expectation', 'read predicate', 'generated 0|-1 only', ['L02', 'L03']],
   npc_check_credits: ['native:player.credits', 'PlayerState.getCredits', 'PlayerState', 'AMOUNT; long range unverified', 'read credits', 'generated 0|-1 only', ['L03', 'L04']],

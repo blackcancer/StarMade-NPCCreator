@@ -131,15 +131,129 @@ inventory instead of delivering it. General opaque conversion reporting is pendi
 Hooks on the native root are also rejected (`UNSUPPORTED_ROOT_HOOK`): importing
 them as an ordinary greeting would lose the initial action and its reactions.
 
-The native corpus checks real graph construction, result dispatch, Lua guards
-and Java enum lookup. Its inventory/crew/world effects are explicitly **STUBBED**;
-successful balances, deliveries, recruitment, crash recovery and idempotency still
-need game-state qualification. SQL and game effects are not one transaction.
+The routing corpus checks real graph construction, result dispatch, Lua guards
+and Java enum lookup; its inventory/crew/world boundaries remain **STUBBED**.
+A separate stock-purchase corpus executes installed inventory and credit methods
+over real HSQLDB, with explicit capacity/network and injected-failure boundaries.
+Neither corpus qualifies live recruitment, complete conversation lifecycle or
+coherent game-save recovery. SQL and game effects are not one transaction.
 
-The merchant example compiles with free recruitment. The crew-recruiter workspace
-retains its existing reputation-display draft, which remains export-blocked by
-`HOOK_WITHOUT_REACTIONS`; it is not an accepted deployable example. This corrective
-checkpoint does not certify all bundled examples or the legacy persistence paths.
+All bundled Blockly examples carry explicit project IDs and the `main` module ID.
+Welcome Kiosk uses `welcome_kiosk`; loading an example does not derive its identity
+from the script filename or translated labels. Keep these identifiers stable for
+an existing deployment, and change them deliberately for an independent project.
+Example loading and Lua generation are tested in English and French, including
+the crew recruiter's reputation display. This is export qualification, not live
+game acceptance of every example or a recovery guarantee for multi-action rewards.
+
+The delivery example uses three Threns Ore blocks (`THRENS_ORE_RAW`, ID `488`
+in the qualified installation). Its destination is sector coordinates
+`(1, 2, 3)`; adapt these explicit coordinates to your test world. Native
+`getCurrentSectorId()` is a transient loaded-sector ID, not a database ID;
+it must not be used as a restart-stable destination. The example instead checks
+the three components returned by `getCurrentSector()`.
+Acceptance leaves the quest at step 1. Handover checks the sector, then uses
+the Take Item block's explicit quest `guild_delivery`, operation `ore_handover`
+and target step `2`. This operation is journaled once per quest instance:
+validate quantity/progression, record the pending withdrawal, remove and notify,
+save the actual native inventory owner, then commit the receipt and step in one
+HSQLDB transaction. Payment follows only after success. Reopening the same
+handover cannot remove the ore twice, including after quest completion.
+An already reached step without this receipt is refused instead of withdrawing.
+
+The native withdrawal and SQL commit are **not one transaction**. A confirmed
+receipt replays without effects; a failure before effects can be retried. An
+ambiguous withdrawal/save/commit retains a reconciliation lock and stops later
+effects. Fault tests surround the actual native calls and SQL commit, including
+notification failures, lost commit acknowledgement and step/status races; these
+are injected exceptions, not a claim that every real crash has been tested.
+World restores must still be coherent. A blank quest ID keeps an ordinary,
+non-journaled withdrawal; standalone withdrawal plus Set Step is not equivalent.
+Old authored graphs are not automatically fused. Item IDs must be positive
+Java shorts and quantities positive Java ints; invalid generated-Lua imports
+are rejected before Blockly can clamp them to different values.
+The completed-offer branch retries the same `loyalty_reward` operation before
+showing the already-completed message. Thus, if payment/completion succeeded
+but execution stopped before the reputation/flag bonus, reopening the offer can
+deliver that missing bonus. Its quest-instance journal prevents repeat bonuses
+and this retry never pays the 25,000 credits again. This does not reconstruct
+arbitrary interrupted game saves. Tests model the bonus gap by stopping between
+the actual generated hooks, not by crashing the game process.
+
+The live two-client recipe observed the corrected delivery on the installed
+server: acceptance at step 1, refusal in the wrong sector or without ore,
+withdrawal of three blocks, completion, a 25,000-credit payment and 15 reputation.
+A second claim was refused without changing the balance; the other player could
+not claim the first player's mission. After a clean server shutdown and restart,
+both balances and the consumed inventory were preserved; the actual conversation
+recognized the completed quest and refused another claim. The native clients
+required a fresh launch after a reconnect-time shader error. The NPC reloaded
+beside its affinity station in the original sector and was moved back for this
+check; moving an NPC between sectors did not qualify persistent reassignment.
+A complete stopped-world archive was also restored after adding an inventory
+marker: the extra ore disappeared, both archived balances returned, the dialogue
+recognized completion, and another claim was refused without payment. The
+pre-restore world was retained separately for rollback. This qualifies that
+coherent delivery checkpoint, not interrupted handover or all economic scenarios.
+
+`npm run test:examples:native` compiles all eleven Blockly examples in English
+and French using the installed LuaJ parser, without executing game actions.
+It also checks a deliberately invalid script: this LuaJ CLI returns zero even
+on syntax errors, so successful validation requires empty diagnostic output as
+well as a successful process exit. The driver has a blocking per-file 100% gate.
+It also executes the generated item-withdrawal hook against native inventory
+arithmetic, before and after Lua import. Cases cover insufficient/exact/partial
+quantities, multiple slots, player isolation and holder notification failure.
+Capacity/network boundaries remain explicit fixture doubles. Withdrawals use
+the installed `decreaseBatch` API and verify the remaining quantity before
+notifying the holder; no nonexistent slot-decrement method is generated.
+
+The daily trader sells one Threns Ore (`488`) for 500 credits from an initial
+shared stock of ten. Only a successful journaled sale sets the player's 24-hour
+cooldown; refusal does not consume that cooldown. Opening the shop does not
+replenish stock. The sale block's optional `COOLDOWN_ID` and `COOLDOWN_SEC`
+policy checks the deadline under the player's effect-journal lock and writes
+the deadline in the same HSQLDB transaction as the committed receipt. A blank
+ID retains ordinary purchase behavior. A nonblank ID requires an integer
+duration of 1–2,147,483,647 seconds. The standalone cooldown block remains
+independent; connecting one after an ordinary sale is not equivalent.
+SQL and game saves are still not one transaction: ambiguous saved effects
+remain blocked for reconciliation. A committed-intent replay returns its
+existing result without extending the deadline; a fresh intent from a stale
+dialogue is refused while the deadline is active.
+The native example qualification executes its emitted hooks before and after Lua
+import with real HSQLDB, native inventory arithmetic and the native player writer.
+It checks successful sale, same-intent replay, insufficient funds, full-capacity
+refusal, sold-out refusal, retained stock, player-specific cooldowns, expired
+deadlines, stale-dialogue refusal and rollback after an injected cooldown-write
+failure inside the receipt transaction. The latter is an exception test, not an
+actual machine crash. Catalogue,
+capacity and network boundaries are explicit fixture substitutes.
+The live two-client recipe also observed both players buy one ore for 500 credits,
+the shared stock decrease from ten to eight, and Alice's repeated purchase refuse
+without another debit or item. Bob's purchase remained independent of Alice's
+cooldown. The integrated policy was subsequently tested live in a separate
+recipe scope: both players bought independently, and a private menu variant
+that bypassed the outer cooldown check still reached refusal inside the sale,
+without changing credits, inventory or stock. A separate three-second policy
+was observed active immediately after commit, expired after real elapsed time,
+and allowed a second paid purchase without replenishing stock. This does not
+stand in for waiting 24 hours or for an abrupt-crash test. Live interruption
+checks remain open; the separate full-inventory refusal recipe has passed.
+
+The reputation shop stocks Cannon Computers (`6`) and Shield Capacitors (`3`),
+both defined in the installed block catalogue. Its connected initialization
+creates stock only when absent; opening the catalogue does not replenish sales.
+Restocking checks the player's native admin status and requires a nonempty
+configured admin registry. This deliberately refuses the engine's permissive
+empty-admin-list fallback. Qualification uses real native permission checks and
+isolated HSQLDB, including revocation and repeated initialization.
+
+The guild's survey is a sample report: carry at least one Threns Ore (`488`)
+while reporting from sector coordinates `(1, 2, 4)`, then reopen the conversation to
+claim the recorded reward. The sample is not consumed. This example does not
+detect a scanner event; its text and checks describe the actual sample-report
+objective. Adapt the sample's sector coordinates to the chosen test world.
 
 ### Graph validation before native export
 
@@ -249,13 +363,36 @@ they qualify routing, not in-game completion or destructive-action safety.
 | `giveGravity` | `0`: requested; `1`: already set; `-1`: failure |
 | `destroyShip` | `1`: marked for deletion; `-1`: no match |
 | `moveTo` | `-1`: call returned; scheduling and arrival remain unconfirmed |
-| `callTutorial` | `0`: call returned; tutorial completion remains unconfirmed |
+| `callTutorial` | Legacy no-op on 0.304.7; active built-in export is blocked with `UNSUPPORTED_NATIVE_TUTORIAL` |
 
 Blockly continues after `0`/`1` for activation/gravity but keeps failures off the
 next-action path. Movement continues immediately after `-1`; it does **not** wait
 for arrival. Its native method returns the same code whether it schedules a path
 or does nothing. A real no-partner fixture confirms `-1` for move/toggle only;
 successful world effects still require an isolated in-game recipe.
+
+The Toll Booth example uses **Paid activation**, a composite journaled operation,
+not independent debit/activation/refund hooks. Install a Plex Door (block 122)
+at local `(10, 0, 5)` on the NPC's persistent affinity structure; these are not
+sector coordinates. Native doors open with **OFF** (`false`). Use a persistent
+player-built ship/station. Untouched transient structures, including the native
+shop tested during qualification, are refused before payment even when their
+entity tags can be saved: tag persistence does not imply block persistence.
+
+The 5,000-credit payment is saved before requesting activation. Result `2`
+displays the confirmation text; **Continue** checks the same intent without a
+second debit. Result `0` requires the desired block state to be observed and the
+native segment writer to return successfully. Result `1` means the target was
+already satisfied and no debit was needed. Explicit refusal `-1` follows a
+verified native refund/save, while `-2` means insufficient funds with no debit.
+These are the composite block's results, not the raw `activateBlock` codes above.
+
+SQL, player and structure saves are still **not one atomic transaction**. Losing
+an uncertain in-progress operation requires explicit reconciliation rather than
+blindly repeating payment or guessing a refund. Keep receipts and restore the
+whole world coherently. The live ship recipe verifies a clean restart and replay
+of a committed intent without another debit; injected/isolated JVM crash tests
+do not certify every physical-world interruption or hardware power-loss window.
 
 Destruction selects the first matching **UID prefix** in the player's sector,
 not an exact ship ID. Empty/whitespace-only prefixes are rejected; the API and UI
@@ -494,6 +631,13 @@ native game table. The world name is lowercased and currently restricted to
 ASCII letters, digits, underscores and hyphens; empty, unset and unsafe paths
 are rejected before any connection opens.
 
+The installed build reads the world through
+`ServerConfig.WORLD:getCurrentState()`. The pinned reference fork also has a
+`getString()` convenience method, but that method is absent from the installed
+build. A permanent regression evaluates the generated bootstrap with the real
+ServerConfig and LuaJ JSR-223 compiled-script bindings; replacing ServerConfig
+with a fixture is not sufficient evidence for this boundary.
+
 Generated DDL quotes identifiers with HSQLDB's uppercase name convention and
 places literal defaults before constraints. Custom declarations accept a
 restricted type/constraint grammar, not arbitrary SQL. `TEXT` normalizes to
@@ -554,6 +698,20 @@ corpus is an explicit boundary double, not a game-effect qualification.
 Hookless menus reached through supported action results or linear successors are
 preserved, including confirmation YES/NO action children. A terminal choice now
 becomes a Choice followed by Say with the actual target text, not an invented Back.
+Plain Say blocks with a following action also require an explicit **Continue**
+button. Entering the text does not execute that action, even when its duration
+is zero. The `NPCC_MENU_V1 npc_say` marker preserves the original Say block and
+its next connection during Lua import; modified, missing or extra continuation
+buttons are rejected rather than silently discarded. An active Say cannot lead
+to a disabled successor. This does not change the low-level API's explicit hooks.
+
+Empty text remains empty. Export uses a nonempty native format template with an
+empty argument to avoid the installed engine's exception when logging a raw
+empty TextEntry. Lua import restores the empty authored text, not a space or a
+placeholder. Native qualification checks entry, re-entry, duration and both
+native message formatters. Its machine-readable test outcomes are retained in
+`coverage/hooks-native-results.json`, separately from coverage measurements.
+
 Generated Say + Menu and Confirmation nodes carry `NPCC_MENU_V1` metadata so a
 two-button menu is not misidentified as a confirmation. Unknown, duplicate,
 unattached or hooked menu markers fail explicitly.
@@ -593,7 +751,8 @@ default paths. Changing an imported activation to Toggle while retaining a code-
 path blocks export rather than silently removing that path.
 
 Native allowed sets are activation/gravity `0,1,-1`, toggle `0,-1`, movement `-1`,
-destruction `1,-1`, and tutorial `0`. A subset is preserved exactly; an unexpected
+destruction `1,-1`, and legacy tutorial `0` (preserved on import, active export
+blocked on 0.304.7). A subset is preserved exactly; an unexpected
 native result is rejected. Custom hooks retain arbitrary distinct signed-int32
 codes, including both extrema, their raw body, formal parameters and bound values.
 The canonical `NPCC_CUSTOM_HOOK_V1` comment prevents new authored custom hooks
@@ -674,6 +833,284 @@ false and zero. Numbers outside Lua's exact integer range are rejected.
 Generated stock withdrawals use a conditional UPDATE and affected-row count;
 other built-in updates use single-statement MERGE operations.
 
+Internal SQL-only transaction callbacks reuse one connection, commit only after
+the callback succeeds, and attempt rollback and cleanup on failure. Their context
+is JVM-thread-local: an unrelated simultaneous LuaJ caller cannot join another
+caller's transaction. Nested transactions on the same thread are rejected. A
+commit or connection-close exception does not prove that the write was undone;
+do not automatically retry a game effect in response to that exception.
+
+The editor's Stock Sell and quest mutation actions use a project-local effect journal with immutable
+operation payloads, player locks, append-only attempt evidence and
+pending/committed/failed/reconciliation-required states. Journal tables are
+reserved in both authoring interfaces. Unknown versions, missing journal tables
+and unclassified public-schema journal rows stop initialization without recreating
+lost evidence. The native adapters have separate purchase and quest contracts
+below; SQL and game-save atomicity remains unqualified.
+
+### Journaled quest rewards
+
+Quest Start/Offer creates a durable UUID for a new run. An already active run is
+retained, including its current step. A previously committed start callback is
+inert even after completion; a fresh start intent can create a new run after a
+completed/failed one. Start, step and failure writes share the player's
+project-wide economic lock with purchases and rewards.
+
+Each native action attachment captures one scalar callback UUID during `create()`.
+On its first invocation, a step/failure/reward callback records the current quest
+instance. Replaying that callback cannot attach it to a later instance. A callback
+never invoked before has no previously observed run; its first invocation binds
+the then-current run. SQL Read contexts preserve this capture lifetime.
+
+Quest Reward requires both `QUEST_ID` and `OPERATION_ID`. The operation ID names
+one authored reward within one quest instance; changing a label or layout does
+not create another reward. Reopening or visiting another NPC with the same
+project/module/quest/operation identity reuses the claim. Reusing an operation
+with different amounts or flags is a payload conflict, not an implicit upgrade.
+Quest Complete uses a separate reserved completion operation. A standalone
+reward may follow completion in the same instance; inline completion rewards and
+standalone rewards are distinct, so configure each intended grant only once.
+
+Item rewards are either `(0,0)` or a positive catalog item/quantity pair. Credits
+must be nonnegative exact integers, inventory totals must fit a Java int, and
+reputation must remain within signed-int bounds. The adapter records snapshots,
+verifies native delivery, then verifies credit addition. Reputation, flags and
+quest completion are finalized together in SQL only after confirmed effects.
+Result `0` follows the normal successor; `1` follows **Reward refused** and means
+no reward was delivered (capacity or numeric limits). A full inventory leaves the
+quest active and the failed claim retryable. Exceptions stop execution; they are
+not successful or ordinary refusal outcomes.
+
+Notification failures can happen after inventory changes. Ambiguous delivery,
+credit writes or finalization retain `reconciliation_required` and the player
+lock. A different callback or quest cannot bypass that lock. Do not delete these
+records or replay uncertain effects automatically. Native tests cover two player
+identities, actual hook transitions, callback/reopen behavior, file-backed HSQLDB
+shutdown/reopen, 28 injected fault boundaries and deliberately broken adapters.
+Those injected-fault tests alone do not establish process-crash behavior or a
+coordinated game-save/database commit. The additional native-file process-halt
+tests and bounded live delivery/reward recipes are documented below and in
+`LIVE_AUTOMATION.md`; their limits remain explicit.
+
+`NPC_QUEST_CONTRACT`, `NPC_QUEST_INSTANCES` and `NPC_QUEST_INVOCATIONS` are reserved
+versioned tables. Read-only quest dialogs also check their integrity before
+creating tables, so a missing progress/identity table cannot be silently rebuilt.
+Old progress without a run identity requires explicit reconciliation, not an
+inferred quest instance. Legacy reward blocks have empty new identity fields;
+authors must supply them. Legacy unjournaled Lua is preserved as an unvalidated
+import with diagnostics, never silently certified under the new semantics.
+
+### Journaled stock purchases
+
+Each Stock Sell hook instance binds a fresh UUID when `create()` constructs the
+native dialog. Repeated callbacks for that instance reuse the same intent; a
+confirmed purchase returns its previous result without another grant or debit.
+This currently allows one successful purchase per block per dialog instance;
+reopening a conversation is the intended way to create another purchase. Native
+descriptor tests prove distinct IDs across two `create()` calls. The bounded
+live hail/close, two-player and second-NPC checks are recorded in
+`LIVE_AUTOMATION.md`; cooldowns still apply to newly opened conversations.
+
+Enabling a SQL Read block does not change this lifetime. Ordinary hook arguments,
+including the purchase UUID, are captured once in attachment-specific slots in
+the dialog context; only explicit SQL-value references are evaluated at callback
+entry. Native transition tests exercise repeated purchases with SQL reads, two
+players, two dialog instances and separate sale attachments before/after import.
+Older context bindings that recompute expressions at each callback are not
+silently upgraded; preserve their original Lua and inspect the conversion issue.
+
+Shop IDs are nonempty and at most 255 UTF-8 bytes. Item IDs are positive Java
+shorts and must exist in the installed catalog; counts are positive Java ints.
+Prices are nonnegative exact integers up to `Number.MAX_SAFE_INTEGER`. The
+current inventory count plus the grant must also fit a Java int.
+
+The purchase claims the player's project-wide economic lock, records balance and
+quantity snapshots, and reserves stock in the same SQL transaction as its journal
+phase. Item delivery happens next, outside SQL. A confirmed full-inventory refusal
+releases the reservation without charging. A successful grant must have the
+expected quantity before any debit; the balance must still match the snapshot,
+and the debit is read back before finalizing the journal. Zero-priced purchases
+do not write credits. Result `0` means confirmed or already confirmed; `1` means
+insufficient credits/stock/inventory capacity. Errors are not successful branches.
+
+An exception can occur **after** the native grant changed inventory, including
+during network notification. An unconfirmed delivery/debit, interrupted later
+phase or duplicate pending attempt therefore retains a reconciliation barrier,
+including across HSQLDB file reopen. It also prevents another economic operation
+for that player/project. Do not clear locks, delete journal rows or automatically
+repeat effects to bypass this barrier. Automatic reconciliation tooling is not
+provided. Back up and restore a coherent complete world as described below;
+restoring isolated older player files beside newer SQL is unsupported.
+
+A `committed` journal record confirms the effects observed by the callback; it
+does not establish that the game's own player/inventory save was flushed in the
+same atomic unit. No exactly-once or coordinated-save guarantee is claimed.
+Stock edits by external code and game-state writers outside these helpers are
+not serialized by the project journal.
+
+The concurrent-purchase corpus runs separate generated runtime instances on
+real JVM threads. Latches force contention over the last stock item, the same
+player's first claims, an already pending purchase and a duplicate callback.
+It checks final stock, balances, inventory, journal rows and retained locks;
+another player can finish while the first purchase is paused outside SQL.
+Removing the conditional stock reservation must fail this corpus. A conflicting
+first claim can raise a JDBC uniqueness error before effects; it is not silently
+reported as a successful purchase.
+
+The crash corpus uses `Runtime.halt` in disposable JVMs, without SQL shutdown or
+Java shutdown hooks, then opens the actual files in a fresh JVM. It covers claim,
+reservation, delivery, debit and finalization boundaries, including interrupted
+SQL transactions. All thirteen required interruption cases save and reload actual
+native player files in separate JVMs, from claim through finalization. A committed purchase
+survives that process restart, replays without effects and permits another
+purchase without general administrator approval. Interrupted pending operations
+remain locked even when their native checkpoint contains the effects: a balance
+comparison is not sufficient proof for automatic journal finalization.
+One additional diagnostic deliberately restores an actual older player file
+beside newer SQL data. This remains executable evidence of an unsupported
+mixed restore, not a successful recovery assertion. Neither corpus is live
+StarMade world-save acceptance. No live world or player data is accessed.
+
+**Restore contract — owner decision, 2026-09-20:** restore a coherent complete
+world, including NPC HSQLDB data and all native player/cargo/entity data from the
+same checkpoint. Do not copy individual files from an active world, mix backup
+generations, or restore only player files beside newer NPC SQL. Use a stopped,
+cleanly saved world for backup/restore; live snapshot coordination is not qualified.
+The runtime does not detect every incoherent partial restore. The diagnostic
+demonstrates the limitation: with an older player file and a newer committed
+SQL record, the replay returns `0` without proving that the older file contains
+the effect. Its previous release-blocking expectation of automatic mismatch
+detection was changed only after the owner explicitly selected coherent complete
+world restores instead. This is an unsupported case, not a repaired detection
+feature or an exactly-once claim. Required crash tests now all reload actual
+native files; their no-duplication and pending-reconciliation assertions remain.
+Autosave synchronization, ambiguous-operation handling and live acceptance still
+need qualification before the economic release. The cargo fixture below adds
+whole-owner serialization evidence, not a full running-world acceptance claim.
+
+#### Engine-assisted recovery investigation
+
+The owner requested investigation of automatic engine-assisted recovery before
+introducing mandatory administrator approval after restart. No blanket restart
+fence has been implemented. The original investigation used StarMade-Open at
+`decf3a1990f29b9505041f122188bf19489bcf7e`; installed API signatures were checked
+without disassembling method bodies or copying external implementation code.
+The current 0.304.7 qualification uses source revision
+`e5a3b49d86943c4d618cea6512e28fa0b95901df`. This change of reference does not
+transfer earlier live-world acceptance to the new engine; the historical
+observations below retain their original scope until independently rechecked.
+
+| Native path | Observed boundary |
+|---|---|
+| `PlayerState.updateDatabase()` / `PlayerTable.updateOrInsertPlayer()` | Identity, faction and permission metadata; not a credit/inventory flush. |
+| `GameServerController.writeEntity(DiskWritable, boolean)` | Delegates the entity file write. Player serialization includes credits and personal inventory. Volatile entities and some untouched transient entities can return without a tag write; return alone is not a universal persistence receipt. |
+| `EntityFileTools.write(...)` | Serializes a temporary file and replaces the entity file under a per-file lock. The inspected source uses copy/delete operations, not one SQL/file commit. A normal synthetic write/read/replace probe succeeded against the installed class. |
+| `AIPlayer.setConversationState(...)` | The inspected conversation-state map is absent from its serialized tag; it cannot serve as a durable purchase receipt. |
+
+The current corrective runtime now calls the native writer before SQL
+finalization. This is a tested boundary, **not yet an accepted recovery fix**.
+The journal records `native_save_pending`, then `native_save_confirmed` only
+after the writer returns for all selected entities. The latter phase records
+writer completion, not a power-loss-safe receipt. SQL-only quest effects do not
+force an unrelated player save. Native writes remain outside SQL transactions.
+A crash after that save but before journal finalization still
+requires a durable way to distinguish an applied operation from an unapplied
+one. Balance/count equality alone is insufficient because other gameplay can
+change them. An entity-file replacement failure, autosave concurrency, external
+game-state writers and restoring mismatched backups also need qualification.
+`NativePlayerSaveFixture` now exercises actual `PlayerState.toTagStructure()` and
+`fromTagStructure()` through the installed `GameServerController.writeEntity()`.
+The write is invoked by LuaJ through the actual player/state/controller chain,
+not by a replacement save callback. An obstructed synthetic temp directory makes
+the native writer throw; another JVM confirms that the earlier checkpoint is
+still readable. Deliberately removed metadata rows are detected independently
+for each player, so passing file assertions cannot hide missing SQL metadata.
+Two player files retain independent credits/personal-inventory values, unsaved
+memory changes leave the old checkpoint intact, and a second JVM reloads the
+updated values without retaining the first JVM's objects or metadata database.
+The fixture bypasses server startup and supplies isolated HSQLDB metadata and an
+empty faction registry; it does not run a live world. The earlier synthetic
+`DiskWritable` probe is retained as historical exploratory evidence only.
+
+An important target distinction remains: `PlayerState.getInventory()` can select
+personal cargo, creative or virtual inventory instead of personal inventory.
+The player tag saves personal inventory, while cargo belongs to its container.
+A player-file save alone must therefore **not** be advertised as persisting every
+native `giveType()` destination. The save plan now resolves a cargo inventory
+through its native manager and selects both the player and the cargo owner. It
+rejects detached inventories, unavailable/volatile/virtual targets and transient
+targets whose writer can skip the tag. It rechecks destination/owner identity
+before writing; unsupported inventory destinations are refused before effects,
+never redirected to personal inventory.
+
+The cargo regression uses genuine `Ship` and `PlayerState` constructors, native
+personal-cargo selection, `giveType()`, capacity calculation and network-buffer
+enqueue. Whole-ship tags pass through the actual controller writer, file reader
+and `Ship.fromTagStructure()`; no fixture replaces the cargo serializer. Tests
+check purchases and quest completion/rewards for two players with separate cargo
+owners, unchanged personal inventories, exact queued notification counts, inert
+committed replay, and file reload in a second JVM, before and after Blockly
+import/regeneration. Omitting the cargo owner or substituting the other player's
+owner must fail the saved-quantity assertions.
+
+Write-error cases obstruct only disposable temporary files: failure before the
+player write retains both older checkpoints; failure before the cargo write
+leaves the saved debit but the older cargo; native metadata failure after both
+files were written still retains reconciliation. Each case preserves stock
+reservation and the player lock, refuses repeat/new purchases and does not
+compensate or replay an ambiguous native effect automatically.
+
+Three further disposable process-halt cases stop after the player write, after
+the cargo write, and after SQL commit. Recovery opens the actual HSQLDB and
+native files in a new JVM: partial/pending operations remain locked without
+repeating effects; the committed case replays inertly and permits a new purchase.
+These are process-crash windows, not a power-loss or coordinated world-save proof.
+
+Permanent writer-ordering tests cover both player files and complete cargo-owner
+files. After an initial native save, the fixture holds the engine's actual
+per-file lock and starts a competing native writer. A latch and bounded thread
+state inspection establish that it is blocked on that exact lock. The existing
+file is still readable with its old values; the fixture then mutates the live
+object, releases the lock and reloads the new file to check the updated values.
+Cargo cases retain separate owners and unchanged personal inventories. Removing
+the lock registration, substituting a stale duplicate object, or expiring the
+observation deadline must fail this oracle. In particular, the native lock does
+not itself prevent a caller from writing a stale duplicate object after acquiring
+it. These tests do not certify cross-process writers, autosave lifecycle ordering,
+power-loss durability or interruption during native file replacement.
+
+An installed-JAR fault injection confirms a replacement hazard:
+after the writer has copied the old primary file and deleted it, failure to
+open the replacement can leave the primary `.ent` absent. The `.old` file and
+pending `.tmp` file remain readable but contain different credits/items. A fresh
+JVM's direct `GameServerController.readEntity()` call rejects the missing primary
+instead of selecting either copy automatically. No recovery was performed in
+this test, and full server login/startup was not exercised. The permanent
+regression uses path-filtered `strace` IO-error injection and verifies that an
+intact primary fails the missing-primary oracle. Do not choose a copy
+independently of the NPC SQL state; retain the coherent complete-world restore
+requirement. Native writer ordering is not a claim of atomic file replacement.
+
+This original API-only fixture bypasses server startup and voxel refresh. Its
+catalog fills legacy IDs missing from the installed XML and permits synthetic
+module connections. Actual block layout, live network delivery, installed
+configuration compatibility and the autosave/world lifecycle remain unqualified.
+Installed binaries, the native library and configuration are read-only test
+inputs, not sources or files bundled into the editor.
+Actual obstructed-directory write errors now run inside both purchase and quest
+fault matrices (26 and 28 cases respectively): the journal remains unresolved,
+the older native checkpoint survives, and replay grants nothing again. Omitting
+the native save is detected by separate purchase/reward mutation tests.
+A durable operation/snapshot receipt, recovery of ambiguous pending operations,
+autosave synchronization and coherent backup restoration remain open. No
+power-loss or exactly-once recovery guarantee follows from these fixtures.
+
+New Lua exports/imports preserve the complete purchase fields and per-instance
+intent binding. A substituted static or missing intent binding is rejected.
+Legacy stock-sale Lua retains its original source and cannot silently convert
+its old unjournaled body into a qualified purchase. Rebuild the sale in the
+editor after inspecting the conversion report; existing recovery remains available.
+
 These SQL guarantees do **not** make credits, inventory and SQL one transaction.
 Editor persistence now obtains the player key from
 `dialogObject:getEntity():getUniqueIdentifier()` and validates it against the
@@ -691,12 +1128,16 @@ Unknown or malformed identity markers also stop initialization. These runtime
 guards never migrate rows automatically; the separate offline tool below is an
 explicit administrator operation.
 
-Ownership reconciliation and reward replay remain unfinished: quarantine does
-not make old quest drafts safe to deploy. Isolated native tests exercise two player
+Legacy ownership reconciliation remains unfinished: quarantine does not make
+old quest drafts safe to deploy. Isolated native tests exercise two player
 identities, separate project/module/world script instances, shared state within
 an explicit scope, invalid schema markers, and disk shutdown/reopening. They do
-not qualify actual server restart/reward delivery in a running game.
-No tests or automatic migrations modify a real game database.
+not by themselves qualify actual server restart/reward delivery in a running
+game. Separate opt-in recipes on the authorized disposable server now cover
+bounded reward, two-player and paid-door save/restart/replay behavior; see
+[live qualification](LIVE_AUTOMATION.md). Those recipes deliberately mutate
+test-world state. Offline migration fixtures only create their own temporary
+databases, and runtime initialization never performs an automatic migration.
 
 ### Offline legacy quarantine and recovery
 
@@ -725,7 +1166,7 @@ dependency. This is not a claim of portability to all JVM or database versions.
 
    ```sh
    java --add-opens=java.base/java.security=ALL-UNNAMED \
-     -cp '/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar' \
+     -cp '/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/hsqldb.jar' \
      lua migration-dry.lua
    ```
 

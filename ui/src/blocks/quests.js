@@ -21,7 +21,7 @@ Blockly.Blocks['npc_quest_offer_advanced'] = {
       .appendField(new Blockly.FieldTextInput('Not now.'), 'REFUSE_LABEL');
     this.appendDummyInput()
       .appendField('Initial step')
-      .appendField(new Blockly.FieldNumber(1, 0), 'STEP');
+      .appendField(new Blockly.FieldNumber(1, 0, 2147483647, 1), 'STEP');
     this.appendStatementInput('ACCEPTED').setCheck(null).appendField('✅ Accepted →');
     this.appendStatementInput('REFUSED').setCheck(null).appendField('❌ Refused →');
     this.appendStatementInput('ALREADY_ACTIVE').setCheck(null).appendField('⏳ Already active →');
@@ -48,7 +48,7 @@ Blockly.Blocks['npc_quest_offer'] = {
       .appendField(new Blockly.FieldTextInput('Not now.'), 'REFUSE_LABEL');
     this.appendDummyInput()
       .appendField('Initial step')
-      .appendField(new Blockly.FieldNumber(1, 0), 'STEP');
+      .appendField(new Blockly.FieldNumber(1, 0, 2147483647, 1), 'STEP');
     this.appendStatementInput('ACCEPTED').setCheck(null).appendField('✅ Accepted →');
     this.appendStatementInput('REFUSED') .setCheck(null).appendField('❌ Refused →');
     this.setPreviousStatement(true, null);
@@ -57,18 +57,18 @@ Blockly.Blocks['npc_quest_offer'] = {
   }
 };
 
-// Simple quest actions (always succeed — chain below)
+// Quest mutations continue only after a confirmed state update.
 Blockly.Blocks['npc_quest_start'] = {
   init() {
     this.appendDummyInput()
       .appendField('📜 Quest Start')
       .appendField(new Blockly.FieldTextInput('intro_delivery'), 'QUEST_ID')
       .appendField('step')
-      .appendField(new Blockly.FieldNumber(1, 0), 'STEP');
+      .appendField(new Blockly.FieldNumber(1, 0, 2147483647, 1), 'STEP');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#b71c1c');
-    this.setTooltip('QUEST START\nMark a quest as active and set its initial step.\nDoes NOT offer a choice — use Quest Offer for that.');
+    this.setTooltip('QUEST START\nStart a new persistent quest instance, or retain the current active one.\nRepeated callbacks do not restart the quest. Does NOT offer a choice.');
   }
 };
 
@@ -78,7 +78,7 @@ Blockly.Blocks['npc_quest_set_step'] = {
       .appendField('📜 Quest Set Step')
       .appendField(new Blockly.FieldTextInput('intro_delivery'), 'QUEST_ID')
       .appendField('step')
-      .appendField(new Blockly.FieldNumber(2, 0), 'STEP');
+      .appendField(new Blockly.FieldNumber(2, 0, 2147483647, 1), 'STEP');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#b71c1c');
@@ -139,29 +139,35 @@ Blockly.Blocks['npc_quest_objective'] = {
 Blockly.Blocks['npc_quest_reward'] = {
   init() {
     this.appendDummyInput()
+      .appendField('Quest ID')
+      .appendField(new Blockly.FieldTextInput(''), 'QUEST_ID')
+      .appendField('Reward operation ID')
+      .appendField(new Blockly.FieldTextInput(''), 'OPERATION_ID');
+    this.appendDummyInput()
       .appendField('🎁 Quest Reward')
       .appendField(new Blockly.FieldTextInput('Reward received!'), 'SUCCESS');
     this.appendDummyInput()
       .appendField('Credits')
-      .appendField(new Blockly.FieldNumber(0, 0), 'CREDITS');
+      .appendField(new Blockly.FieldNumber(0, 0, Number.MAX_SAFE_INTEGER, 1), 'CREDITS');
     this.appendDummyInput()
       .appendField('Item type')
-      .appendField(new Blockly.FieldNumber(0, 0), 'ITEM')
+      .appendField(new Blockly.FieldNumber(0, 0, 32767, 1), 'ITEM')
       .appendField('×')
-      .appendField(new Blockly.FieldNumber(0, 0), 'COUNT');
+      .appendField(new Blockly.FieldNumber(0, 0, 2147483647, 1), 'COUNT');
     this.appendDummyInput()
       .appendField('Reputation NPC')
       .appendField(new Blockly.FieldTextInput('guild'), 'NPC_ID')
       .appendField('delta')
-      .appendField(new Blockly.FieldNumber(0), 'REP_DELTA');
+      .appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'REP_DELTA');
     this.appendDummyInput()
       .appendField('Set flag')
       .appendField(new Blockly.FieldTextInput(''), 'FLAG_NAME')
       .appendField(new Blockly.FieldDropdown([['true', 'true'], ['false', 'false']]), 'FLAG_VALUE');
+    this.appendStatementInput('FAIL').setCheck(null).appendField('❌ Reward refused →');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#b71c1c');
-    this.setTooltip('QUEST REWARD\nGive a composable reward after a quest action.\nCredits, item type x count, reputation delta, persistent flag.\nLeave fields at 0 or empty to skip them.');
+    this.setTooltip('QUEST REWARD\nRequires explicit quest and reward operation IDs. Once per quest instance, including after reopening.\nCredits, items, reputation and flags commit only after confirmed delivery.\nFull inventory follows Refused; ambiguous delivery stops for reconciliation.');
   }
 };
 
@@ -172,16 +178,17 @@ Blockly.Blocks['npc_quest_complete'] = {
       .appendField(new Blockly.FieldTextInput('intro_delivery'), 'QUEST_ID');
     this.appendDummyInput()
       .appendField('Reward credits')
-      .appendField(new Blockly.FieldNumber(0, 0), 'REWARD_CREDITS');
+      .appendField(new Blockly.FieldNumber(0, 0, Number.MAX_SAFE_INTEGER, 1), 'REWARD_CREDITS');
     this.appendDummyInput()
       .appendField('Reward item type')
-      .appendField(new Blockly.FieldNumber(0, 0), 'REWARD_ITEM')
+      .appendField(new Blockly.FieldNumber(0, 0, 32767, 1), 'REWARD_ITEM')
       .appendField('×')
-      .appendField(new Blockly.FieldNumber(0, 0), 'REWARD_COUNT');
+      .appendField(new Blockly.FieldNumber(0, 0, 2147483647, 1), 'REWARD_COUNT');
+    this.appendStatementInput('FAIL').setCheck(null).appendField('❌ Reward refused →');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#b71c1c');
-    this.setTooltip('QUEST COMPLETE\nMark the quest as complete in the HSQLDB table.\nOptional inline rewards: credits and item type x count.');
+    this.setTooltip('QUEST COMPLETE\nComplete the current instance only after confirming its optional reward.\nRepeated callbacks and reopening cannot grant again.\nFull inventory leaves the quest active; ambiguous effects require reconciliation.');
   }
 };
 

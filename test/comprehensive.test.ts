@@ -1170,16 +1170,16 @@ describe('NodeBuilder — new methods (full API parity)', () => {
 
   // ── callTutorial ───────────────────────────────────────────────────────────
 
-  it('callTutorial() generates correct hook body', () => {
+  it('callTutorial() preserves the legacy descriptor but refuses unsupported export', () => {
     const s = new DialogBuilder({ name: 'x' })
       .greeting('Hi')
       .addChoice('Start tutorial', b => b.callTutorial('TutorialBasics01'))
       .build();
-    const lua = LuaEmitter.emit(s);
-    assert.include(lua, 'callTutorial("TutorialBasics01")');
+    assert.include(s.root!.choices[0].target.hook!.body[0], 'callTutorial("TutorialBasics01")');
+    assert.throws(() => LuaEmitter.emit(s), /UNSUPPORTED_NATIVE_TUTORIAL/);
   });
 
-  it('callTutorial() has exactly 1 success reaction', () => {
+  it('callTutorial() retains authored routing without exporting a false success', () => {
     const s = new DialogBuilder({ name: 'x' })
       .greeting('Hi')
       .addChoice('Tutorial', b => b.callTutorial('MyTutorial', 'Tutorial launched!'))
@@ -1187,8 +1187,8 @@ describe('NodeBuilder — new methods (full API parity)', () => {
     const node = s.root!.choices[0].target;
     assert.equal(node.reactions.length, 1);
     assert.equal(node.reactions[0].code, 0);
-    const lua = LuaEmitter.emit(s);
-    assert.include(lua, 'Tutorial launched!');
+    assert.equal(node.reactions[0].target.text, 'Tutorial launched!');
+    assert.throws(() => LuaEmitter.emit(s), /UNSUPPORTED_NATIVE_TUTORIAL/);
   });
 
   // ── spawnCrew ──────────────────────────────────────────────────────────────

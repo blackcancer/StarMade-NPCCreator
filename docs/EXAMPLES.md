@@ -3,16 +3,30 @@
 > Worked examples using the TypeScript `DialogBuilder` / `NodeBuilder` API.
 
 These patterns illustrate Lua generation; they are not all qualified deployment
-recipes. Payment/reward examples (4, 5, 6, 8 and 10) still require corrective
-work for partial effects, replay and crash recovery. Do not deploy them as safe
-transactions. The executable `examples/quest-npc-hsqldb.ts` instead demonstrates
+recipes. The gate (4) uses shared journaled activation; quests (5, 8 and 10)
+use shared journaled handover/completion. Their actual generated objective
+guards, receipts, player saves and one-time rewards pass isolated native tests.
+The journaled daily reward API used in (6) and (10) also passes isolated replay,
+cooldown and six abrupt-JVM-halt/recovery cases. The extended full coverage gate
+and live qualification remain separate requirements. These fixtures register
+their own ore definition; they are not proof of a live world's configuration,
+multiplayer dialogue lifecycle or every other feature shown in the hub.
+The executable `examples/quest-npc-hsqldb.ts` instead demonstrates
 player-scoped state without rewards; `npm run test:example` executes it and the
 simple merchant with blocking per-file 100% line/branch coverage.
 
+All ten TypeScript snippets below are executed against the public API by
+`test/documentation.test.ts`, and their generated Lua is syntax-checked with
+the installed StarMade LuaJ. That test is included in the blocking
+`npm run test:coverage:runtime` gate. Generation and syntax checks do not
+execute the economic effects and do not qualify the unsafe recipes listed
+above. No filesystem writes from the Markdown snippets occur during this test.
+
 HSQLDB is the only provider. Examples use explicit project/module IDs and the
 active world directory, with no caller-supplied database path. Custom tables are
-project-shared. The single-mission tables below use one row per player; they are
-not a composite-key multi-quest or quest-instance implementation.
+project-shared. Generic custom-table examples use one row per player and are
+not a quest-instance implementation. The corrected quest recipes instead use
+the built-in, versioned quest-instance and receipt tables.
 
 ---
 
@@ -39,12 +53,13 @@ The smallest valid script: one greeting, one hire, one goodbye.
 import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
 const script = new DialogBuilder({ name: 'minimal_npc' })
-  .greeting("Hello {name}! I am {partner} of {faction}.")
+  .greeting("Hello {entity}! I am {name} of {faction}.")
   .addChoice("Hire me (free)", b => b.hire(0))
   .addChoice("Goodbye.",            b => b.goBack("Safe travels!"))
-  .done();
+  .build();
 
-process.stdout.write(LuaEmitter.emit(script));
+const lua = LuaEmitter.emit(script);
+process.stdout.write(lua);
 ```
 
 **Generated structure:**
@@ -68,7 +83,7 @@ Nested sub-menus for weapons and gear categories.
 import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
 const script = new DialogBuilder({ name: 'weapon_merchant' })
-  .greeting("Welcome to my shop, {name}! I carry fine equipment.")
+  .greeting("Welcome to my shop, {entity}! I carry fine equipment.")
   .addChoice("Browse weapons", outer => {
     outer
       .addChoice("Laser pistol (100 000 cr)",    b => b.sell('laser',  100_000))
@@ -84,7 +99,7 @@ const script = new DialogBuilder({ name: 'weapon_merchant' })
   })
   .addChoice("Give me ore (5× free)", b => b.giveType(424, 5))
   .addChoice("Goodbye.",              b => b.goBack("Come back soon!"))
-  .done();
+  .build();
 
 const lua = LuaEmitter.emit(script);
 ```
@@ -95,37 +110,27 @@ const lua = LuaEmitter.emit(script);
 
 A crew management NPC: hire, dismiss (with confirmation), spawn.
 
+Hiring the existing NPC is free. Dismissal requires an explicit Yes choice;
+selecting No does not invoke the native dismissal hook. Paid spawning requests
+asynchronous creation nearby, not guaranteed placement aboard a ship.
+
 ```ts
-import { DialogBuilder, LuaEmitter, DialogNode, HOOK_RESULT } from 'starmade-npccreator';
+import { DialogBuilder, LuaEmitter } from 'starmade-npccreator';
 
 const script = new DialogBuilder({ name: 'crew_recruiter' })
-  .greeting("Greetings {name}! I'm {partner}, crew recruitment officer.")
-  .addChoice("Hire you (50 000 cr)", b => {
-    b.hire(0, "Welcome aboard, Commander!")
-  })
-  .addChoice("Dismiss you", b => {
-    // Confirm dialog before dismissal
-    const yesNode = new DialogNode('entryDismissed', 'Dismissed. Farewell.');
-    const noNode  = new DialogNode('entryKept',      'As you wish, I will stay.');
-
-    b.customHook(
-      {
-        funcName: 'confirmDismiss',
-        body: [
-          'return 0', // always show the confirm prompt (0 = YES branch, -1 = NO)
-        ],
-      },
-      { 0: yesNode, [-1]: noNode }
-    )
-    yesNode.setHook({ funcName: 'dismissHook', body: ['return dialogObject:unhireConverationPartner();'] })
-    yesNode.addReaction(HOOK_RESULT.SUCCESS,   new DialogNode('entryDone', 'You have been dismissed.'))
-    yesNode.addReaction(HOOK_RESULT.NOT_ENOUGH_CREDITS, new DialogNode('entryNotCrew', 'You are not in my crew.'))
+  .greeting("Greetings {entity}! I'm {name}, crew recruitment officer.")
+  .addChoice("Hire you (free)", b => b.hire(0, "Welcome aboard, Commander!"))
+  .addChoice("Dismiss you — are you sure?", b => {
+    b.addChoice("Yes, dismiss.", yes => yes.unhire("You have been dismissed.", "Dismissal refused."))
+     .addChoice("No, keep the crew member.", no => no.goBack("No dismissal requested."));
   })
   .addChoice("Spawn new crew (25 000 cr)", b => {
-    b.spawnCrew(25_000, "New crew member dispatched!")
+    b.spawnCrew(25_000, "Creation requested nearby. Check your crew list.");
   })
   .addChoice("Goodbye.", b => b.goBack())
-  .done();
+  .build();
+
+const lua = LuaEmitter.emit(script);
 ```
 
 > **Tip:** For a simpler confirm pattern without raw nodes, use two nested choices: `"Are you sure?" → Yes / No`.
@@ -134,149 +139,114 @@ const script = new DialogBuilder({ name: 'crew_recruiter' })
 
 ## 4 — Credit-gated gate guard
 
-Opens a block switch at coordinates (10, 0, 5) when the player pays 5 000 credits.
+Requests a Plex Door opening at local coordinates (10, 0, 5) for 5 000
+credits, then confirms the observed state and saves the target before success.
+Install block 122 on the NPC's persistent player-built affinity ship/station;
+OFF opens the door. Untouched transient shops are refused before payment.
+
+The same journaled runtime is used by the editor's Toll Booth. A pending
+result displays Continue and reuses the original payment intent, rather than
+charging again. Explicit native refusal refunds the payment; an ambiguous
+interruption retains a reconciliation barrier. SQL, player and world saves
+are not a distributed atomic transaction. Restore the complete world together.
 
 ```ts
-import { DialogBuilder, LuaEmitter, DialogNode } from 'starmade-npccreator';
+import { DialogBuilder, LuaEmitter, HsqlState } from 'starmade-npccreator';
 
-const script = new DialogBuilder({ name: 'toll_gate' })
-  .greeting("Halt! Access to this area costs 5 000 credits.")
-  .addChoice("Pay the toll (5 000 cr)", b => {
-    b.customHook(
-      {
-        funcName: 'tollPayHook',
-        body: [
-          'local ps = dialogObject:getEntity()',
-          'if ps == nil or ps:getCredits() < 5000 then return -1 end',
-          'ps:setCredits(ps:getCredits() - 5000)',
-          'dialogObject:activateBlock(10, 0, 5, true)',
-          'return 0',
-        ],
-      },
-      {
-        0:   new DialogNode('entryOpen',    'Gate open. You may proceed.'),
-        [-1]: new DialogNode('entryDenied', 'Insufficient funds. The toll is 5 000 credits.'),
-      }
-    )
-  })
-  .addChoice("Where is the gate?", b => {
-    b.customHook(
-      { funcName: 'showGate', body: ['return 0'] },
-      { 0: new DialogNode('entryInfo', 'The gate is at coordinates 10, 0, 5.') }
-    )
-  })
+const db = new HsqlState({ projectId: 'toll_gate', moduleId: 'main' });
+const script = new DialogBuilder({ name: 'toll_gate', db })
+  .greeting("Access costs 5 000 credits. An already-open door is free.")
+  .addChoice("Pay and open the door", b => b.paidActivateBlock(5000, 10, 0, 5, false))
   .addChoice("Farewell.", b => b.goBack())
-  .done();
+  .build();
+
+const lua = LuaEmitter.emit(script);
 ```
 
 ---
 
 ## 5 — Inventory quest (take item, give reward)
 
-Take 5 ore from the player's inventory and give 10 000 credits in return.
+A one-time mission: hand over 5 Threns Ore (block 488), then receive
+10,000 credits. Acceptance starts at step 1; the journaled withdrawal saves
+inventory and advances to step 2 together with its receipt. Completion checks
+that step and journals the reward. Reopening the handover retries the same
+operation without taking more ore if its receipt already exists. An ambiguous
+native save retains a reconciliation barrier; it is not silently replayed.
 
 ```ts
-import { DialogBuilder, LuaEmitter, DialogNode } from 'starmade-npccreator';
+import { DialogBuilder, LuaEmitter, HsqlState, DialogNode } from 'starmade-npccreator';
 
-const FATANIUM_ORE_ID = 424;
+const db = new HsqlState({ projectId: 'ore_collection', moduleId: 'main' });
+const quest = 'ore_collection';
+const status = db.questStatusExpr(quest);
+const start = db.questStartHook(quest);
+// Also check inside the start callback: an old open menu must not restart a
+// completed one-time mission.
+start.body = [`if ${status} == "complete" then return 1 end`, ...start.body];
+const handover = db.questHandoverHook(quest, 'ore_handover', 488, 5, 2);
+const complete = db.questCompleteHook(quest, 10000);
+complete.body = [`if ${db.questStepExpr(quest)} < 2 then return 2 end`, ...complete.body];
 
-const script = new DialogBuilder({ name: 'ore_collector' })
-  .greeting("Greetings {name}! Do you have ore samples for me?")
-  .addChoice("Here are 5 ore samples.", b => {
-    b.customHook(
-      {
-        funcName: 'takeOreHook',
-        body: [
-          `local inv = dialogObject:getEntity():getInventory()`,
-          `if inv == nil then return -1 end`,
-          `local total = 0`,
-          `for i = 0, inv:getActiveSlotsMax() - 1 do`,
-          `  if inv:getType(i) == ${FATANIUM_ORE_ID} then`,
-          `    total = total + inv:getCount(i, ${FATANIUM_ORE_ID})`,
-          `  end`,
-          `end`,
-          `if total < 5 then return -1 end`,
-          `local rem = 5`,
-          `for i = 0, inv:getActiveSlotsMax() - 1 do`,
-          `  if rem <= 0 then break end`,
-          `  if inv:getType(i) == ${FATANIUM_ORE_ID} then`,
-          `    local c = inv:getCount(i, ${FATANIUM_ORE_ID})`,
-          `    if c <= rem then`,
-          `      inv:decrementOrUpdateSlot(i, ${FATANIUM_ORE_ID}, c, true)`,
-          `      rem = rem - c`,
-          `    else`,
-          `      inv:decrementOrUpdateSlot(i, ${FATANIUM_ORE_ID}, rem, true)`,
-          `      rem = 0`,
-          `    end`,
-          `  end`,
-          `end`,
-          `local ps = dialogObject:getEntity()`,
-          `if ps ~= nil then ps:setCredits(ps:getCredits() + 10000) end`,
-          `return 0`,
-        ],
-      },
-      {
-        0:   new DialogNode('entryThank', 'Thank you! Here are 10 000 credits.'),
-        [-1]: new DialogNode('entryNeed',  'You need 5× Fatanium Ore (item type 424).'),
-      }
-    )
-  })
-  .addChoice("I need more time.", b => {
-    b.customHook(
-      { funcName: 'needMoreTime', body: ['return 0'] },
-      { 0: new DialogNode('entryWait', 'Bring me 5× Fatanium Ore (type 424) when you are ready.') }
-    )
-  })
-  .addChoice("Goodbye.", b => b.goBack())
-  .done();
+const reward = new DialogNode('rewarding', 'Confirming the reward...').setHook(complete);
+reward.addReaction(0, new DialogNode('rewardSaved', 'Mission complete. Reward saved.'))
+  .addReaction(1, new DialogNode('rewardRefused', 'Reward refused before delivery. Retry later.'))
+  .addReaction(2, new DialogNode('notDelivered', 'Hand over the ore before claiming the reward.'));
+const take = new DialogNode('taking', 'Checking the handover...').setHook(handover);
+take.addReaction(0, reward)
+  .addReaction(-1, new DialogNode('missingOre', 'You need 5 Threns Ore (block 488).'));
+
+const script = new DialogBuilder({ name: 'ore_collection', db })
+  .greeting('Greetings {entity}! I need 5 Threns Ore.')
+  .addChoice('Accept the mission.', b => b.customHook(start, {
+    0: new DialogNode('accepted', 'Mission active. Collect 5 Threns Ore.'),
+    1: new DialogNode('alreadyCompleted', 'This one-time mission is already complete.'),
+  }))
+  .addChoice('Hand over the ore / retry the reward.', b => b.customHook({
+    funcName: 'checkMission', body: [
+      `local status = ${status}`,
+      'if status == "complete" then return 1 end',
+      'if status == "active" then return 0 end',
+      'return -1',
+    ],
+  }, {
+    0: take,
+    1: new DialogNode('missionDone', 'You have already completed this mission.'),
+    [-1]: new DialogNode('notAccepted', 'Accept the mission first.'),
+  }))
+  .addChoice('Goodbye.', b => b.goBack())
+  .build();
+
+const lua = LuaEmitter.emit(script);
 ```
 
 ---
 
 ## 6 — Daily reward with HsqlState cooldown
 
-Uses HSQLDB to gate a daily credit bonus behind a 24-hour cooldown.
+Uses HSQLDB to gate a credit bonus behind a rolling 24-hour cooldown, not a
+calendar-day reset. The native player checkpoint precedes the atomic SQL receipt
+and cooldown. A repeated committed intent never pays again or extends the timer;
+after expiry, open a new conversation to obtain a fresh intent. Ambiguous native
+effects require reconciliation rather than an automatic second payout.
 
 ```ts
 import { DialogBuilder, LuaEmitter, HsqlState, DialogNode } from 'starmade-npccreator';
 
 const db = new HsqlState({ projectId: 'daily_example', moduleId: 'main' });
 
-db.defineTable('daily_bonus', {
-  player:     'VARCHAR(255) NOT NULL PRIMARY KEY',
-  last_claim: 'BIGINT NOT NULL DEFAULT 0',
-});
-
 const script = new DialogBuilder({
   name: 'daily_npc',
   db,
   description: 'Daily bonus NPC',
 })
-  .greeting("Hello {name}! Come back every day for your loyalty bonus.")
-  .addChoice("Claim my daily bonus", b => {
-    b.customHook(
-      {
-        funcName: 'dailyBonusHook',
-        body: [
-          `local player = ${db.playerKey()}`,
-          `local now    = luajava.bindClass("java.lang.System").currentTimeMillis()`,
-          `local last   = ${db.exprGet('daily_bonus', 'last_claim', 'player', '0')}`,
-          `last = tonumber(last) or 0`,
-          `if (now - last) < 86400000 then return -1 end`,  // 24 h cooldown
-          ...db.linesSet('daily_bonus', 'last_claim', 'now', 'player'),
-          `local ps = dialogObject:getEntity()`,
-          `if ps ~= nil then ps:setCredits(ps:getCredits() + 10000) end`,
-          `return 0`,
-        ],
-      },
-      {
-        0:   new DialogNode('entryBonus',  'Bonus received! +10 000 credits.'),
-        [-1]: new DialogNode('entryWait',  'You have already claimed today. Come back tomorrow!'),
-      }
-    )
-  })
+  .greeting("Hello {entity}! Come back every day for your loyalty bonus.")
+  .addChoice("Claim my daily bonus", b => b.customHook(db.dailyRewardHook('daily_bonus', 10000), {
+    0: new DialogNode('entryBonus', 'Bonus saved! +10 000 credits.'),
+    1: new DialogNode('entryWait', 'Bonus unavailable: wait 24 hours after the last claim, or check your credit limit.'),
+  }))
   .addChoice("Goodbye.", b => b.goBack())
-  .done();
+  .build();
 
 const lua = LuaEmitter.emit(script);
 ```
@@ -298,7 +268,7 @@ db.defineTable('reputation', {
 });
 
 const script = new DialogBuilder({ name: 'guildmaster', db })
-  .greeting("Welcome, {name}. Your standing determines what I offer you.")
+  .greeting("Welcome, {entity}. Your standing determines what I offer you.")
   .addChoice("What can you offer me?", b => {
     b.customHook(
       {
@@ -323,101 +293,72 @@ const script = new DialogBuilder({ name: 'guildmaster', db })
     )
   })
   .addChoice("Goodbye.", b => b.goBack())
-  .done();
+  .build();
+
+const lua = LuaEmitter.emit(script);
 ```
 
 ---
 
 ## 8 — Quest tracker (multi-step, HsqlState)
 
-A quest with offer, step advancement, and completion — all persistent via HSQLDB.
+A one-time mission: hand over 3 Threns Ore (block 488) in sector (1, 2, 3), then receive
+25,000 credits. Acceptance starts at step 1; the journaled withdrawal saves
+inventory and advances to step 2 together with its receipt. Completion checks
+that step and journals the reward. Reopening the handover retries the same
+operation without taking more ore if its receipt already exists. An ambiguous
+native save retains a reconciliation barrier; it is not silently replayed.
 
 ```ts
 import { DialogBuilder, LuaEmitter, HsqlState, DialogNode } from 'starmade-npccreator';
 
-const db = new HsqlState({ projectId: 'quest_example', moduleId: 'main' });
+const db = new HsqlState({ projectId: 'ore_delivery', moduleId: 'main' });
+const quest = 'ore_delivery';
+const status = db.questStatusExpr(quest);
+const start = db.questStartHook(quest);
+// Also check inside the start callback: an old open menu must not restart a
+// completed one-time mission.
+start.body = [`if ${status} == "complete" then return 1 end`, ...start.body];
+const handover = db.questHandoverHook(quest, 'ore_handover', 488, 3, 2);
+handover.body = [
+  'local sector = dialogObject:getEntity():getCurrentSector()',
+  'if sector == nil or sector.x ~= 1 or sector.y ~= 2 or sector.z ~= 3 then return -2 end',
+  ...handover.body,
+];
+const complete = db.questCompleteHook(quest, 25000);
+complete.body = [`if ${db.questStepExpr(quest)} < 2 then return 2 end`, ...complete.body];
 
-db.defineTable('mission_state', {
-  player:   'VARCHAR(255) NOT NULL PRIMARY KEY',
-  quest_id: 'VARCHAR(255) NOT NULL',
-  status:   "VARCHAR(32) NOT NULL DEFAULT 'none'",
-  step:     'INTEGER NOT NULL DEFAULT 0',
-});
+const reward = new DialogNode('rewarding', 'Confirming the reward...').setHook(complete);
+reward.addReaction(0, new DialogNode('rewardSaved', 'Mission complete. Reward saved.'))
+  .addReaction(1, new DialogNode('rewardRefused', 'Reward refused before delivery. Retry later.'))
+  .addReaction(2, new DialogNode('notDelivered', 'Hand over the ore before claiming the reward.'));
+const take = new DialogNode('taking', 'Checking the handover...').setHook(handover);
+take.addReaction(0, reward)
+  .addReaction(-1, new DialogNode('missingOre', 'You need 3 Threns Ore (block 488).'));
+take.addReaction(-2, new DialogNode('wrongSector', 'Travel to sector (1, 2, 3) first.'));
 
-const QUEST_ID = 'ore_delivery';
+const script = new DialogBuilder({ name: 'ore_delivery', db })
+  .greeting('Greetings {entity}! I need 3 Threns Ore delivered in sector (1, 2, 3).')
+  .addChoice('Accept the mission.', b => b.customHook(start, {
+    0: new DialogNode('accepted', 'Mission active. Collect 3 Threns Ore and travel to sector (1, 2, 3).'),
+    1: new DialogNode('alreadyCompleted', 'This one-time mission is already complete.'),
+  }))
+  .addChoice('Hand over the ore / retry the reward.', b => b.customHook({
+    funcName: 'checkMission', body: [
+      `local status = ${status}`,
+      'if status == "complete" then return 1 end',
+      'if status == "active" then return 0 end',
+      'return -1',
+    ],
+  }, {
+    0: take,
+    1: new DialogNode('missionDone', 'You have already completed this mission.'),
+    [-1]: new DialogNode('notAccepted', 'Accept the mission first.'),
+  }))
+  .addChoice('Goodbye.', b => b.goBack())
+  .build();
 
-const statusExpr = (player: string) =>
-  db.exprGet('mission_state', 'status', player, '"none"');
-const stepExpr = (player: string) =>
-  db.exprGet('mission_state', 'step',   player, '0');
-
-const script = new DialogBuilder({ name: 'quest_giver', db })
-  .greeting("Greetings {name}! I need ore delivered to sector 7.")
-  .addChoice("Tell me about the mission.", b => {
-    b.customHook(
-      {
-        funcName: 'offerQuestHook',
-        body: [
-          `local player = ${db.playerKey()}`,
-          `local status = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
-          `if status == "complete" then return 2 end`,
-          `if status == "active"   then return 1 end`,
-          `return 0`,
-        ],
-      },
-      {
-        0: new DialogNode('entryOffer', 'Deliver 3 crates to sector 7. Reward: 25 000 credits. Accept?'),
-        1: new DialogNode('entryActive', 'You already have this mission. Deliver the crates to sector 7!'),
-        2: new DialogNode('entryDone', 'You have already completed this mission. Thank you!'),
-      }
-    )
-  })
-  .addChoice("Accept the mission.", b => {
-    b.customHook(
-      {
-        funcName: 'acceptQuestHook',
-        body: [
-          `local player = ${db.playerKey()}`,
-          `local status = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
-          `if status ~= "none" then return -1 end`,
-          `_dbExec("INSERT INTO mission_state(player,quest_id,status,step) VALUES(?,?,?,?)",`,
-          `        player, "${QUEST_ID}", "active", 1)`,
-          `return 0`,
-        ],
-      },
-      {
-        0:   new DialogNode('entryAccepted', 'Great! Collect the crates and fly to sector 7.'),
-        [-1]: new DialogNode('entryAlready',  'You already have this mission active.'),
-      }
-    )
-  })
-  .addChoice("I have delivered the crates.", b => {
-    b.customHook(
-      {
-        funcName: 'completeQuestHook',
-        body: [
-          `local player = ${db.playerKey()}`,
-          `local status = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
-          `local step   = ${db.exprGet('mission_state', 'step',   'player', '0')}`,
-          `step = tonumber(step) or 0`,
-          `if status ~= "active" then return -1 end`,
-          `if step < 2 then return -2 end`,  // not yet advanced to delivery step
-          `_dbExec("UPDATE mission_state SET status='complete' WHERE player=? AND quest_id=?",`,
-          `        player, "${QUEST_ID}")`,
-          `local ps = dialogObject:getEntity()`,
-          `if ps ~= nil then ps:setCredits(ps:getCredits() + 25000) end`,
-          `return 0`,
-        ],
-      },
-      {
-        0:   new DialogNode('entryReward',  'Excellent! Here are your 25 000 credits.'),
-        [-1]: new DialogNode('entryNoQuest','You do not have an active mission.'),
-        [-2]: new DialogNode('entryNotYet', 'The crates have not been delivered yet. Fly to sector 7 first.'),
-      }
-    )
-  })
-  .addChoice("Goodbye.", b => b.goBack())
-  .done();
+const lua = LuaEmitter.emit(script);
 ```
 
 ---
@@ -453,13 +394,13 @@ function buildShopScript(config: ShopConfig): string {
   }
   builder.addChoice('Goodbye.', b => b.goBack('Come back soon!'));
 
-  return LuaEmitter.emit(builder.done());
+  return LuaEmitter.emit(builder.build());
 }
 
 // Usage
 const lua = buildShopScript({
   scriptName: 'weapon_shop_alpha',
-  greeting:   'Welcome to Alpha Station Armory, {name}!',
+  greeting:   'Welcome to Alpha Station Armory, {entity}!',
   items: [
     { label: 'Laser pistol (100 000 cr)',    item: 'laser',  price: 100_000 },
     { label: 'Sniper rifle (150 000 cr)',     item: 'sniper', price: 150_000 },
@@ -478,6 +419,11 @@ writeFileSync('weapon_shop_alpha.lua', lua, 'utf8');
 
 A comprehensive faction hub NPC combining: hire, sell, giveType, sendMessage, HsqlState cooldown, reputation check, quest with multi-step tracking, meta item in vault, and conversation state.
 
+The mission requires three Threns Ore (block 488) handed over in sector
+(1, 2, 4), then pays 15,000 credits once. This replaces the former fictitious
+scan objective, which had no engine-backed completion check. Conversation state
+is only a presentation hint; the journaled quest determines eligibility.
+
 ```ts
 import {
   DialogBuilder, LuaEmitter, HsqlState, DialogNode, Hooks, HOOK_RESULT
@@ -487,20 +433,38 @@ import { writeFileSync } from 'fs';
 // ── Database setup ────────────────────────────────────────────────────────────
 const db = new HsqlState({ projectId: 'hub_example', moduleId: 'main' });
 
-db.defineTable('mission_state', {
-  player:   'VARCHAR(255) NOT NULL PRIMARY KEY',
-  quest_id: 'VARCHAR(255) NOT NULL',
-  status:   "VARCHAR(32) NOT NULL DEFAULT 'none'",
-  step:     'INTEGER NOT NULL DEFAULT 0',
-});
-db.defineTable('daily_bonus', {
-  player: 'VARCHAR(255) NOT NULL PRIMARY KEY',
-  last:   'BIGINT NOT NULL DEFAULT 0',
-});
 db.defineTable('reputation', {
   player: 'VARCHAR(255) NOT NULL PRIMARY KEY',
   score:  'INTEGER NOT NULL DEFAULT 0',
 });
+
+const quest = 'guild_ore_delivery';
+const status = db.questStatusExpr(quest);
+const start = db.questStartHook(quest);
+start.body = [`if ${status} == "complete" then return 1 end`, ...start.body];
+const handover = db.questHandoverHook(quest, 'ore_handover', 488, 3, 2);
+handover.body = [
+  'local sector = dialogObject:getEntity():getCurrentSector()',
+  'if sector == nil or sector.x ~= 1 or sector.y ~= 2 or sector.z ~= 4 then return -2 end',
+  ...handover.body,
+];
+const complete = db.questCompleteHook(quest, 15000);
+complete.body = [`if ${db.questStepExpr(quest)} < 2 then return 2 end`, ...complete.body];
+const accepted = new DialogNode('entryQuestAccepted', 'Updating conversation...')
+  .setHook(Hooks.setConversationState('on_ore_delivery'));
+accepted.addReaction(0, new DialogNode('entryQuestInstructions',
+  'Collect 3 Threns Ore (block 488) and hand them over in sector (1, 2, 4).'));
+const done = new DialogNode('entryQuestDone', 'Updating conversation...')
+  .setHook(Hooks.setConversationState('none'));
+done.addReaction(0, new DialogNode('entryQuestSaved', 'Delivery complete. Reward saved: 15 000 credits.'));
+const reward = new DialogNode('entryQuestReward', 'Confirming reward...').setHook(complete);
+reward.addReaction(0, done)
+  .addReaction(1, new DialogNode('entryQuestRefused', 'Reward refused before delivery. Retry later.'))
+  .addReaction(2, new DialogNode('entryQuestMissingStep', 'Hand over the ore first.'));
+const take = new DialogNode('entryQuestTake', 'Checking handover...').setHook(handover);
+take.addReaction(0, reward)
+  .addReaction(-1, new DialogNode('entryQuestMissingOre', 'You need 3 Threns Ore (block 488).'))
+  .addReaction(-2, new DialogNode('entryQuestWrongSector', 'Travel to sector (1, 2, 4) first.'));
 
 // ── Script ────────────────────────────────────────────────────────────────────
 const script = new DialogBuilder({
@@ -508,10 +472,10 @@ const script = new DialogBuilder({
   description: 'Guild faction hub — demo of all NodeBuilder features',
   db,
 })
-  .greeting("Welcome, {name}. I am {partner}, hub officer for {faction}.")
+  .greeting("Welcome, {entity}. I am {name}, hub officer for {faction}.")
 
   // ── Hire ─────────────────────────────────────────────────────────────────
-  .addChoice("Hire you (50 000 cr)", b => {
+  .addChoice("Hire you (free)", b => {
     b.hire(0, "Welcome aboard, Commander! You now have guild crew.")
   })
 
@@ -525,72 +489,28 @@ const script = new DialogBuilder({
   })
 
   // ── Daily bonus ──────────────────────────────────────────────────────────
-  .addChoice("[Daily] Collect bonus", b => {
-    b.customHook(
-      {
-        funcName: 'dailyBonusHook',
-        body: [
-          `local player = ${db.playerKey()}`,
-          `local now    = luajava.bindClass("java.lang.System").currentTimeMillis()`,
-          `local last   = ${db.exprGet('daily_bonus', 'last', 'player', '0')}`,
-          `if (now - (tonumber(last) or 0)) < 86400000 then return -1 end`,
-          ...db.linesSet('daily_bonus', 'last', 'now', 'player'),
-          `local ps = dialogObject:getEntity()`,
-          `if ps ~= nil then ps:setCredits(ps:getCredits() + 10000) end`,
-          `return 0`,
-        ],
-      },
-      {
-        0:   new DialogNode('entryBonus', 'Daily bonus: +10 000 credits!'),
-        [-1]: new DialogNode('entryWait',  'Already claimed. Come back in 24 hours.'),
-      }
-    )
-  })
+  .addChoice("[Daily] Collect bonus", b => b.customHook(db.dailyRewardHook('daily_bonus', 10000), {
+    0: new DialogNode('entryBonus', 'Daily bonus saved: +10 000 credits!'),
+    1: new DialogNode('entryWait', 'Bonus unavailable: wait 24 hours after the last claim, or check your credit limit.'),
+  }))
 
   // ── Quest ────────────────────────────────────────────────────────────────
-  .addChoice("The ore survey mission", b => {
-    b.customHook(
-      {
-        funcName: 'oreQuestHook',
-        body: [
-          `local player = ${db.playerKey()}`,
-          `local s = ${db.exprGet('mission_state', 'status', 'player', '"none"')}`,
-          `local t = ${db.exprGet('mission_state', 'step',   'player', '0')}`,
-          `t = tonumber(t) or 0`,
-          `if s == "complete" then return 3 end`,
-          `if s == "active" and t >= 2 then return 2 end`,
-          `if s == "active" then return 1 end`,
-          `_dbExec("INSERT INTO mission_state(player,quest_id,status,step) VALUES(?,?,?,?)",`,
-          `        player, "ore_survey", "active", 1)`,
-          `dialogObject:setConversationState("on_ore_survey")`,
-          `return 0`,
-        ],
-      },
-      {
-        0: new DialogNode('entryQuestAccepted', 'Mission started! Fly to sector 12, scan the ore field, then return.'),
-        1: new DialogNode('entryQuestActive',   'You are on the survey mission. Go scan sector 12!'),
-        2: (() => {
-          // Complete and reward
-          const node = new DialogNode('entryQuestComplete', '...');
-          node.setHook(script.registerHook({
-            funcName: 'completeOreHook',
-            body: [
-              `local player = ${db.playerKey()}`,
-              `_dbExec("UPDATE mission_state SET status='complete' WHERE player=? AND quest_id=?",`,
-              `        player, "ore_survey")`,
-              `local ps = dialogObject:getEntity()`,
-              `if ps ~= nil then ps:setCredits(ps:getCredits() + 15000) end`,
-              `dialogObject:setConversationState("none")`,
-              `return 0`,
-            ],
-          }));
-          node.addReaction(0, new DialogNode('entryQuestDone', 'Survey complete! +15 000 credits. Well done!'));
-          return node;
-        })(),
-        3: new DialogNode('entryQuestAlreadyDone', 'You have already completed the ore survey. Thank you!'),
-      }
-    )
-  })
+  .addChoice("Accept the ore delivery mission", b => b.customHook(start, {
+    0: accepted,
+    1: new DialogNode('entryQuestAlreadyDone', 'This one-time delivery is already complete.'),
+  }))
+  .addChoice("Hand over ore / retry reward", b => b.customHook({
+    funcName: 'oreQuestHook', body: [
+      `local status = ${status}`,
+      'if status == "complete" then return 1 end',
+      'if status == "active" then return 0 end',
+      'return -1',
+    ],
+  }, {
+    0: take,
+    1: done,
+    [-1]: new DialogNode('entryQuestNotAccepted', 'Accept the mission first.'),
+  }))
 
   // ── Vault (reputation-gated + meta item) ─────────────────────────────────
   .addChoice("Access the vault", b => {
@@ -611,9 +531,7 @@ const script = new DialogBuilder({
           vaultNode.addChoice('Buy Meta Blueprint (1 000 000 cr)',
             (() => {
               const buyNode = new DialogNode('entryMetaBuy', 'Please wait...');
-              buyNode.setHook(script.registerHook(
-                Hooks.giveMetaItem('SHIP', 0, 1_000_000)
-              ));
+              buyNode.setHook(Hooks.giveMetaItem('BLUEPRINT', 0, 1_000_000));
               buyNode.addReaction(HOOK_RESULT.SUCCESS,
                 new DialogNode('entryMetaOk', 'Blueprint acquired!'));
               buyNode.addReaction(HOOK_RESULT.META_NO_CREDITS,
@@ -639,7 +557,7 @@ const script = new DialogBuilder({
 
   // ── Activate gate ─────────────────────────────────────────────────────────
   .addChoice("Open the supply gate", b => {
-    b.activateBlock(10, 0, 5, true)
+    b.activateBlock(10, 0, 5, false)
   })
 
   // ── Position check ────────────────────────────────────────────────────────
@@ -649,7 +567,7 @@ const script = new DialogBuilder({
 
   .addChoice("Goodbye.", b => b.goBack("Safe travels, Commander!"))
 
-  .done();
+  .build();
 
 const lua = LuaEmitter.emit(script);
 writeFileSync('guild_faction_hub.lua', lua, 'utf8');

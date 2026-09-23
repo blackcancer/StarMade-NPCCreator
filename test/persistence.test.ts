@@ -176,7 +176,7 @@ describe('Player-key propagation through persistence authoring', () => {
       ['npc_check_cooldown', 'if not _cooldownActive(player, "daily")'],
       ['npc_get_cooldown_remaining', '_cooldownRemaining(player, "daily")'],
       ['npc_cooldown_clear', 'player, "daily")'],
-      ['npc_stock_init', '_stockInit("shop", 0, 0)'], ['npc_stock_sell', '_stockTake("shop", 0, 1)'],
+      ['npc_stock_init', '_stockInit("shop", 0, 0)'],
       ['npc_stock_add', '_stockAdd("shop", 0, 1)'], ['npc_check_stock', '_stockGet("shop", 0) >= 1'],
       ['npc_get_stock', '_stockGet("shop", 0)'], ['npc_stock_reset', '"shop", 0, 0)'],
       ['npc_flag_set', '_flagSet(player, "flag", false)'], ['npc_check_flag_db', '_flagGet(player, "flag") == true'],
@@ -185,6 +185,9 @@ describe('Player-key propagation through persistence authoring', () => {
       ['npc_quest_require_status', '_questStatus(player, "quest") == "active"'],
       ['npc_quest_require_step', '_questStep(player, "quest") == 0'],
     ]) assert.ok(action(block(type, fields)).body.includes(expected), type);
+    assert.throws(() => action(block('npc_stock_sell', fields)), /INVALID_CREDIT_AMOUNT/);
+    assert.match(action(block('npc_stock_sell', { SHOP_ID: 'shop', ITEM_TYPE: 424, COUNT: 1, PRICE: 0 })).body,
+      /_stockPurchase\(dialogObject, \(\.\.\.\), "shop", 424, 1, 0\)/);
     assert.match(action(block('npc_rep_add', { NPC_ID: 'npc', DELTA: -5 })).body, /_repAdd\(player, "npc", -5\)/);
     assert.match(action(block('npc_rep_add', { NPC_ID: 'npc', DELTA: 0 })).body, /_repAdd\(player, "npc", 0\)/);
     assert.match(action(block('npc_rep_set', { NPC_ID: 'npc', VALUE: -5 })).body, /_repSet\(player, "npc", -5\)/);
@@ -206,12 +209,11 @@ describe('Player-key propagation through persistence authoring', () => {
   });
   it('preserves linear follow-ups across the changed player-key actions', () => {
     for (const type of ['npc_quest_start', 'npc_quest_set_step', 'npc_quest_complete', 'npc_quest_fail', 'npc_quest_reward', 'npc_rep_set', 'npc_cooldown_set']) {
-      const result = action(block(type, { QUEST_ID: 'q', STEP: 2, NPC_ID: 'npc', ACTION_ID: 'daily' }, {}, block('npc_say', { TEXT: 'Next', MS: 0 })));
+      const result = action(block(type, { QUEST_ID: 'q', OPERATION_ID: 'reward', STEP: 2, NPC_ID: 'npc', ACTION_ID: 'daily' }, {}, block('npc_say', { TEXT: 'Next', MS: 0 })));
       assert.equal(getNode(result.node.reactions[0].target).text, 'Next');
     }
-    const incompleteReward = action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 0 }));
-    assert.doesNotMatch(incompleteReward.body, /giveType/);
-    assert.match(action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 2 })).body, /giveType\(1, 2\)/);
+    assert.throws(() => action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 0 })), /INCOMPLETE_QUEST_ITEM_REWARD/);
+    assert.match(action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 2 })).body, /_questReward\(dialogObject, \(\.\.\.\), "q", "complete", true, 0, 1, 2/);
   });
   it('does not discard successors after any persistent mutation', () => {
     const fields = { TABLE: 'custom', COL: 'score', VALUE: 3, KEY: 'key', MODE: 'number', AMOUNT: 2,
@@ -302,23 +304,18 @@ end`;
       assert.deepEqual(offer.choices.map(choice => choice.label), ['Accept', 'Refuse']);
       assert.ok(_state.nodes.some(node => node.text === 'ACCEPTED'));
       assert.ok(_state.nodes.some(node => node.text === 'REFUSED'));
-      assert.ok([..._state.hooks.values()].some(hook => hook.body.includes('_questSet(player, "q", "active", 3)')));
+      assert.ok([..._state.hooks.values()].some(hook => hook.body.includes('return _questChange(dialogObject, (...), "q", "start", 3)')));
     }
   });
-  it('covers identity propagation through reward drafts without claiming game-effect or replay safety', () => {
-    assert.equal(action(block('npc_quest_reward')).body, 'return 0');
-    const all = action(block('npc_quest_reward', { SUCCESS: 'Reward', CREDITS: 7, ITEM: 1, COUNT: 2, NPC_ID: 'npc', REP_DELTA: 3, FLAG_NAME: 'flag', FLAG_VALUE: 'true' }));
-    assert.equal(all.body.split('local player = _playerKey(dialogObject)').length - 1, 1);
-    assert.match(all.body, /_repAdd\(player, "npc", 3\)/);
-    assert.match(all.body, /_flagSet\(player, "flag", true\)/);
-    assert.match(all.body, /giveType\(1, 2\)/);
-    assert.match(all.body, /getCredits\(\) \+ 7/);
+  it('requires reward identities and delegates composite delivery to the journaled adapter', () => {
+    assert.throws(() => action(block('npc_quest_reward')), /QUEST_IDENTITY_REQUIRED/);
+    const all = action(block('npc_quest_reward', { QUEST_ID: 'q', OPERATION_ID: 'reward', SUCCESS: 'Reward', CREDITS: 7, ITEM: 1, COUNT: 2, NPC_ID: 'npc', REP_DELTA: 3, FLAG_NAME: 'flag', FLAG_VALUE: 'true' }));
+    assert.equal(all.body, '-- NPCC_QUEST_REWARD_SUCCESS_V1 "Reward"\nreturn _questReward(dialogObject, (...), "q", "reward", false, 7, 1, 2, "npc", 3, "flag", true)');
     assert.equal(getNode(all.node.reactions[0].target).text, 'Reward');
     assert.equal(_state.usesReputation, true);
     assert.equal(_state.usesHsqlMemory, true);
-    const flagOnly = action(block('npc_quest_reward', { FLAG_NAME: 'flag', FLAG_VALUE: 'false', NPC_ID: 'npc', REP_DELTA: 0, ITEM: 1, COUNT: 0 }));
-    assert.match(flagOnly.body, /local player = _playerKey\(dialogObject\)/);
-    assert.match(flagOnly.body, /_flagSet\(player, "flag", false\)/);
+    const flagOnly = action(block('npc_quest_reward', { QUEST_ID: 'q', OPERATION_ID: 'flag', FLAG_NAME: 'flag', FLAG_VALUE: 'false', NPC_ID: 'npc', REP_DELTA: 0, ITEM: 0, COUNT: 0 }));
+    assert.match(flagOnly.body, /_questReward\(dialogObject, \(\.\.\.\), "q", "flag", false, 0, 0, 0, "npc", 0, "flag", false\)/);
     assert.doesNotMatch(flagOnly.body, /_repAdd|giveType|setCredits/);
     assert.equal(_state.usesReputation, false);
     assert.equal(getNode(flagOnly.node.reactions[0].target).text, 'Reward received!');

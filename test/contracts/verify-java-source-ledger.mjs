@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { isCli } from './measure-bash-coverage.mjs';
 
 const repository = 'https://github.com/blackcancer/StarMade-Open';
-const revision = 'decf3a1990f29b9505041f122188bf19489bcf7e';
+const revision = 'e5a3b49d86943c4d618cea6512e28fa0b95901df';
 const packagePath = 'src/main/java/org/schema/game/common/data/player/dialog/';
 // These identities and locations are the reviewed L01 source contract. Updating
 // evidence must not silently remove an anchor or redirect it to another symbol.
@@ -17,7 +17,7 @@ const contracts = {
       [
         "class",
         "DialogStateMachineFactoryEntry",
-        18,
+        17,
         "1c515e9a8eb921e6e7ce1937be7738f94c5718f5497ad27d0ce2cd2e7742b1d9"
       ]
     ]
@@ -39,31 +39,31 @@ const contracts = {
       [
         "method",
         "updateAIServer",
-        50,
+        51,
         "e13dd4ea1c30fadfd8a3ffa6c5145cc0631b26a22e6bb5fa1a4ae9d1d2bd0ba9"
       ],
       [
         "call",
         "DelayedFollowUpHook.execute",
-        56,
+        57,
         "1c0a49a59507246a073c2732b7f573f9bcadac554862ed927112f1acaa0f0598"
       ],
       [
         "call",
         "delayedFollowUpHooks.remove",
-        57,
+        58,
         "c9ce037b2a7cc12d83a5de2a2d6eb32402a2c977aadc09153a9b1dbdb075b361"
       ],
       [
         "method",
         "format",
-        253,
+        258,
         "a474bd70ff5477d4ded32cbe85300a0b212a93ee631932b0d01dfe8a8d73d35e"
       ],
       [
         "method",
         "addDelayedConditionFollowUpHook",
-        484,
+        489,
         "e92d739927bb5529a4e05badcd397c3de727e424a78eadc4c5f917ea48893c80"
       ]
     ]
@@ -74,13 +74,13 @@ const contracts = {
       [
         "method",
         "load",
-        42,
+        41,
         "bd9812475db7d5e81addfcb4cc1376d2eb23ddd755407b2e0c117e36442eff74"
       ],
       [
         "call",
         "CoerceLuaToJava.coerce",
-        63,
+        62,
         "5b2548fd48ebe15f2b4a573869dcbba6f7dac7e2d7bfd1f2b12c8a1726b6d8e2"
       ]
     ]

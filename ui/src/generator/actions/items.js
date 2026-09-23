@@ -14,6 +14,8 @@ import { blockGrantField, createBlockGrantHook } from '../../../../src/core/Bloc
 import { ITEM_METHODS, createPricedHook, createMetaItemHook, itemNumberField } from '../../../../src/core/NativeItemHook.ts';
 
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
+import { QUEST_INVOCATION_BINDING, questIdentity, questInteger } from '../../../../src/db/QuestEffects.ts';
+import { _state } from '../state.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -33,6 +35,7 @@ export function genItemAction(block, ctx) {
     hashCode,
     luaStringLiteral,
     registerHook,
+    registerStorageHook,
     makeNode,
     getNode,
     makeBranchAction,
@@ -132,38 +135,33 @@ export function genItemAction(block, ctx) {
       ], block, 'Checking inventory...');
     }
     case 'npc_take_item': {
-      const itemType = Number(block.getFieldValue('ITEM_TYPE') || 0);
-      const count    = Number(block.getFieldValue('COUNT')     || 1);
-      const hookFn   = `takeItemHook_${itemType}_${count}`;
-      registerHook(hookFn, [
+      const itemType = blockGrantField(block.getFieldValue('ITEM_TYPE'), 'TYPE');
+      const count = blockGrantField(block.getFieldValue('COUNT'), 'COUNT');
+      const questId = block.getFieldValue('QUEST_ID') ?? '';
+      let hookFn = `takeItemHook_${itemType}_${count}`;
+      if (questId !== '') {
+        _state.usesQuestTable = true;
+        _state.usesQuestEffects = true;
+        hookFn = registerStorageHook('questTakeHook_' + sanitizeIdentPart(questIdentity(questId)), [
+          'return _questTake(dialogObject, (...), ' + luaStringLiteral(questId) + ', ' +
+          luaStringLiteral(questIdentity(block.getFieldValue('OPERATION_ID'))) + ', ' +
+          [itemType, count, questInteger(block.getFieldValue('STEP'), 1, 2147483647)].join(', ') + ')',
+        ]);
+      } else registerHook(hookFn, [
         `local inv = dialogObject:getEntity():getInventory()`,
         `if inv == nil then return -1 end`,
-        `local total = 0`,
-        `for i = 0, inv:getActiveSlotsMax() - 1 do`,
-        `  if inv:getType(i) == ${itemType} then`,
-        `    total = total + inv:getCount(i, ${itemType})`,
-        `  end`,
-        `end`,
+        `local total = inv:getOverallQuantity(${itemType})`,
         `if total < ${count} then return -1 end`,
-        `local rem = ${count}`,
-        `for i = 0, inv:getActiveSlotsMax() - 1 do`,
-        `  if rem <= 0 then break end`,
-        `  if inv:getType(i) == ${itemType} then`,
-        `    local c = inv:getCount(i, ${itemType})`,
-        `    if c <= rem then`,
-        `      inv:decrementOrUpdateSlot(i, ${itemType}, c, true)`,
-        `      rem = rem - c`,
-        `    else`,
-        `      inv:decrementOrUpdateSlot(i, ${itemType}, rem, true)`,
-        `      rem = 0`,
-        `    end`,
-        `  end`,
-        `end`,
+        `local changed = luajava.newInstance("it.unimi.dsi.fastutil.ints.IntOpenHashSet")`,
+        `inv:decreaseBatch(${itemType}, ${count}, changed)`,
+        `if inv:getOverallQuantity(${itemType}) ~= total - ${count} then error("ITEM_WITHDRAWAL_UNCONFIRMED", 0) end`,
+        `inv:sendInventoryModification(changed)`,
         `return 0`,
       ]);
       const waitVn    = makeResultNode(block, 'Collecting item...', makeNode);
       const waitNode  = getNode(waitVn);
       waitNode.hook = hookFn;
+      if (questId !== '') waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       waitNode.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'THEN', waitVn) || makeNode('Done.') },
         { code: -1, target: processActions(block, 'ELSE', waitVn) || makeNode('Not found.') },

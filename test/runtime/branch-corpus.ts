@@ -28,7 +28,7 @@ export function branchScript(roundtrip: boolean): string {
       source = generateWorkspaceLua(workspace, 'branches-imported');
     }
   } finally { workspace.dispose(); }
-  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
     .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:branches"');
   return source + `
 native:getEntity():setName("Alice")

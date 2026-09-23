@@ -46,6 +46,7 @@ export const TOOLBOX_XML = String.raw`
   <!-- ── WORLD ────────────────────────────────────────────────────────────── -->
   <category name="⚡ World" colour="#283593">
     <block type="npc_activate_block"></block>
+    <block type="npc_paid_activate"></block>
     <block type="npc_move_to"></block>
     <block type="npc_destroy_ship"></block>
     <block type="npc_give_gravity"></block>

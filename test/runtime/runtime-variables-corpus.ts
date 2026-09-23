@@ -31,7 +31,7 @@ export function runtimeVariablesScript(roundtrip: boolean): string {
       source = generateWorkspaceLua(workspace, 'runtime-variables-restored');
     }
   } finally { workspace.dispose(); }
-  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
     .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:runtime_variables"');
   const readBodies = [['flag', 'true'], ['zero', '99'], ['empty', '"fallback"'], ['absent', 'nil']].map(([name, fallback]) =>
     `local function read_${name}(dialogObject, __npc_values)\n${sqlReadContract({ TABLE: 'typed', COL: name, DEFAULT: fallback, VAR: name }).body.join('\n')}\nend`).join('\n');

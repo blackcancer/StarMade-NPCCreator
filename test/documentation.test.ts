@@ -1,0 +1,74 @@
+/** Execute the published Markdown examples against the actual public API. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { spawnSync } from 'node:child_process';
+import ts from 'typescript';
+import * as api from '../src/index.js';
+
+describe('Automated qualification commands', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+
+  it('provides a quick covered feedback loop without replacing release qualification', () => {
+    assert.equal(scripts['test:quick'], 'npm run test:live:unit && npm run test:coverage:runtime');
+    assert.equal(scripts.prepublishOnly, 'npm run test:qualification');
+  });
+
+  it('keeps every release gate sequential and stops on the first failure', () => {
+    assert.equal(scripts['test:qualification'], [
+      'test:live:unit', 'test:security', 'build', 'test:coverage:runtime',
+      'test:example', 'test:browser', 'test:examples:native',
+      'test:runtime:native', 'test:contracts:all',
+    ].map(name => `npm run ${name}`).join(' && '));
+  });
+});
+
+describe('Published TypeScript documentation examples', () => {
+  const markdown = readFileSync(new URL('../docs/EXAMPLES.md', import.meta.url), 'utf8');
+  const snippets = [...markdown.matchAll(/^```ts\n([\s\S]*?)^```/gm)].map(match => match[1]);
+
+  it('retains all ten documented examples', () => {
+    assert.equal(snippets.length, 10);
+  });
+
+  for (const [index, source] of snippets.entries()) {
+    const execute = () => {
+      const writes: string[] = [];
+      const modules = {
+        'starmade-npccreator': api,
+        fs: { writeFileSync: (_path: string, data: string) => writes.push(data) },
+      };
+      const context = {
+        exports: {},
+        require: (name: keyof typeof modules) => modules[name],
+        console: { log: (_message: string) => {} },
+        process: { stdout: { write: (data: string) => writes.push(data) } },
+        generatedLua: '',
+      };
+      const compiled = ts.transpileModule(source + '\nglobalThis.generatedLua = lua;', {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      });
+      runInNewContext(compiled.outputText, context, { timeout: 5000 });
+      assert.match(context.generatedLua, /function create\(dialogObject, bindings\)/);
+      assert.match(context.generatedLua, /factory:setRootEntry\(/);
+      for (const data of writes) assert.equal(data, context.generatedLua);
+      return context.generatedLua;
+    };
+
+    it(`executes example ${index + 1} and emits a complete dialogue`, () => {
+      execute();
+    });
+
+    it(`compiles example ${index + 1} with installed LuaJ`, () => {
+      const native = spawnSync('java', ['-cp', '/srv/StarMade/lib/luaj-jse-3.0.jar',
+        'luac', '-p', '-c', 'UTF-8', '-'], {
+        input: execute(), encoding: 'utf8', timeout: 30000,
+      });
+      assert.equal(native.error, undefined);
+      assert.equal(native.status, 0);
+      // The installed compiler reports syntax failures on stderr with exit 0.
+      assert.equal(native.stderr, '');
+      assert.equal(native.stdout, '');
+    });
+  }
+});

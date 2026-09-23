@@ -62,7 +62,7 @@ export function storageChainScript(roundtrip: boolean): string {
       source = generateWorkspaceLua(workspace, 'chain-imported');
     }
   } finally { workspace.dispose(); }
-  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
     .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:action_chain"');
   return source + `
 native:getEntity():setName("Alice")
@@ -117,6 +117,10 @@ export function subsystemScript(mutate: boolean): string {
           connection.connect(choice.previousConnection!); connection = choice.nextConnection!;
           choice.getInput('ACTIONS')!.connection!.connect(active.previousConnection!);
           tables.push('NPC_P_MATRIX.' + table);
+          if (type === 'npc_quest_start') tables.push(...[
+            'NPC_QUEST_CONTRACT', 'NPC_QUEST_INSTANCES', 'NPC_QUEST_INVOCATIONS',
+            'NPC_EFFECT_CONTRACT', 'NPC_EFFECT_OPERATIONS', 'NPC_EFFECT_LOCKS', 'NPC_EFFECT_EVENTS',
+          ].map(name => 'NPC_P_MATRIX.' + name));
         }
         // The other active block remains detached. A separate disabled subtree
         // must not activate the family either, including quest generator flags.
@@ -127,7 +131,7 @@ export function subsystemScript(mutate: boolean): string {
       if (mask !== 0) tables.push('PUBLIC.NPC_CREATOR_IDENTITY_CONTRACT', 'NPC_P_MATRIX.NPC_CREATOR_SCHEMA');
       const url = 'jdbc:hsqldb:mem:subsystem_' + mask;
       let source = generateWorkspaceLua(workspace, 'subsystem-' + mask)
-        .replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "fixture" end}}')
+        .replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
         .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = ' + luaStringLiteral(url));
       if (mutate) source = source.replaceAll('\\"NPC_MEMORY\\"', '\\"UNEXPECTED_MEMORY\\"');
       cases.push(`do
@@ -171,7 +175,7 @@ export function persistenceScript(file: boolean): string {
   getNode(_state.rootVar).choices.push({ label: 'Start', targetVarName: startQuest });
   let source = emitLua('jdbc-native', { projectId: 'fixture', moduleId: 'main' });
   // Only world configuration is supplied by the fixture. JDBC, DDL and helpers are real.
-  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "Fixture" end}}');
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "Fixture" end}}');
   if (!file) source = source.replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:npc_qualification"');
   const reinitialize = source.split('\n').filter(line => line.startsWith('_dbExec("CREATE CACHED TABLE')).join('\n');
   return source + '\n' + reinitialize + `
@@ -179,9 +183,9 @@ native:getEntity():setName("Alice")
 nativeOther:getEntity():setName("Bob")
 local alice, bob = _playerKey(native), _playerKey(nativeOther)
 assert(alice == "ENTITY_PLAYERSTATE_Alice" and bob == "ENTITY_PLAYERSTATE_Bob" and alice ~= bob, "player keys must match distinct native identities")
-assert(${getNode(startQuest).hook}(native) == 0)
+assert(${getNode(startQuest).hook}(native,"identity_start") == 0)
 assert(_questStatus(alice, "identity_quest") == "active" and _questStatus(bob, "identity_quest") == "none")
-assert(${getNode(startQuest).hook}(nativeOther) == 0)
+assert(${getNode(startQuest).hook}(nativeOther,"identity_start") == 0)
 _questSet(alice, "identity_quest", "complete", 2)
 assert(_questStatus(bob, "identity_quest") == "active" and _questStep(bob, "identity_quest") == 1)
 local renamedNpc = {getEntity=function() return native:getEntity() end, getOwnName=function() error("NPC names must never identify players") end}
@@ -213,7 +217,7 @@ _dbExec("INSERT INTO PUBLIC.npc_creator_identity_contract VALUES(1,'playerstate-
 _dbRequirePlayerIdentityProfile()
 local originalOpen = _dbOpen
 _dbSchema = "PUBLIC"
-for _, name in ipairs({"NPC_QUESTS", "NPC_MEMORY", "NPC_REPUTATION", "NPC_COOLDOWNS", "NPC_SHOP_STOCK", "NPC_WORLD_STATE", "PROBE"}) do
+for _, name in ipairs({"NPC_QUESTS", "NPC_MEMORY", "NPC_REPUTATION", "NPC_COOLDOWNS", "NPC_SHOP_STOCK", "NPC_WORLD_STATE", "PROBE", "NPC_QUEST_CONTRACT", "NPC_QUEST_INSTANCES", "NPC_QUEST_INVOCATIONS"}) do
   _dbOpen = function() return _DriverManager:getConnection("jdbc:hsqldb:mem:legacy_" .. name, "SA", "") end
   _dbExec("CREATE TABLE " .. name .. " (player VARCHAR(255), amount INTEGER)")
   _dbExec("INSERT INTO " .. name .. " VALUES('Ambiguous NPC',42)")
@@ -371,7 +375,7 @@ export function persistenceScopeScript(): string {
     ['empty', 'empty', 'main', 'scope_a'],
   ].map(([name, projectId, moduleId, world]) => {
     const source = emitLua('Independently named ' + name, { projectId, moduleId })
-      .replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "' + world + '" end}}');
+      .replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "' + world + '" end}}');
     const exports = `return {questSet=_questSet, questStatus=_questStatus, questStep=_questStep,
 memSet=_memSet, memGet=_memGetText, memNumber=_memGetNumber, memHas=_memHas, memAdd=_memIncrement,
 flagSet=_flagSet, flagGet=_flagGet, cooldownSet=_cooldownSet, cooldownActive=_cooldownActive,

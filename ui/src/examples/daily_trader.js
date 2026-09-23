@@ -1,10 +1,8 @@
 /**
- * @fileoverview Daily trader example workspace.
+ * @fileoverview Cooldown-gated native Threns Ore sale with finite shared stock.
  *
- * Cooldown-gated daily deal flow.
- *
- * @author InitSysRev
- * @version 1.0.0
+ * The cooldown is committed with the sale receipt. Game effects still use
+ * the native-save/reconciliation protocol, not a distributed SQL transaction.
  */
 
 export const dailyTrader = {
@@ -16,15 +14,17 @@ export const dailyTrader = {
         "x": 30,
         "y": 30,
         "fields": {
-          "TEXT": "Welcome! I have daily deals for trusted traders.",
-          "MS": 2000
+          "TEXT": "Welcome! Buy one Threns Ore for 500 credits with a 24-hour purchase cooldown, while stock lasts.",
+          "MS": 2000,
+          "PROJECT_ID": "daily_trader",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {
             "block": {
               "type": "npc_choice",
               "fields": {
-                "LABEL": "Buy today's special item."
+                "LABEL": "Buy 1 Threns Ore (500 cr)."
               },
               "inputs": {
                 "ACTIONS": {
@@ -37,20 +37,53 @@ export const dailyTrader = {
                     "inputs": {
                       "THEN": {
                         "block": {
-                          "type": "npc_cooldown_set",
+                          "type": "npc_stock_init",
                           "fields": {
-                            "ACTION_ID": "daily_deal",
-                            "DURATION_SEC": 86400,
-                            "SUCCESS": "Deal recorded. Enjoy your item!"
+                            "SHOP_ID": "daily_trader_stock",
+                            "ITEM_TYPE": 488,
+                            "QTY": 10
+                          },
+                          "next": {
+                            "block": {
+                              "type": "npc_stock_sell",
+                              "fields": {
+                                "SHOP_ID": "daily_trader_stock",
+                                "ITEM_TYPE": 488,
+                                "PRICE": 500,
+                                "COUNT": 1,
+                                "COOLDOWN_ID": "daily_deal",
+                                "COOLDOWN_SEC": 86400
+                              },
+                              "inputs": {
+                                "SOLD": {
+                                  "block": {
+                                    "type": "npc_say",
+                                    "fields": {
+                                      "TEXT": "Purchased 1 Threns Ore for 500 credits. Your next purchase is available in 24 hours.",
+                                      "MS": 2000
+                                    }
+                                  }
+                                },
+                                "FAIL": {
+                                  "block": {
+                                    "type": "npc_say",
+                                    "fields": {
+                                      "TEXT": "Purchase refused. Check credits, inventory space and remaining stock; unresolved operations require review.",
+                                      "MS": 2000
+                                    }
+                                  }
+                                }
+                              }
+                            }
                           }
                         }
                       },
                       "ELSE": {
                         "block": {
-                          "type": "npc_send_message",
+                          "type": "npc_say",
                           "fields": {
-                            "TYPE": "warn",
-                            "TEXT": "You already bought today's deal. Come back tomorrow!"
+                            "TEXT": "Your daily purchase is on cooldown. Return after 24 hours.",
+                            "MS": 2000
                           }
                         }
                       }
@@ -68,16 +101,6 @@ export const dailyTrader = {
               }
             }
           }
-        }
-      },
-      {
-        "type": "npc_cooldown_set",
-        "x": 600,
-        "y": 30,
-        "fields": {
-          "ACTION_ID": "daily_deal",
-          "DURATION_SEC": 86400,
-          "SUCCESS": "Deal recorded."
         }
       }
     ]

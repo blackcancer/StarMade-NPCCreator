@@ -27,6 +27,9 @@ describe('Generated Lua text import', () => {
   });
 
   it('restores every getter, repetitions, constants and literal percent signs', () => {
+    assert.equal(extractDialogText('dialogObject:format("%s", "")'), '');
+    assert.equal(extractDialogText("dialogObject:format('%s', '')"), '');
+    assert.throws(() => extractDialogText('dialogObject:format("%s", "", 1)'), /Unsupported dialog text argument/);
     for (const text of ['{name}', '{partner}', '{faction}', '{owner}', '{self}', '{entity}', '{entity} {name} {entity}', '100% %s {name} %%']) {
       assert.equal(extractDialogText(textExpr(text)), text);
     }

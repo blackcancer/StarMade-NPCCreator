@@ -106,12 +106,29 @@ describe('Item and notification definitions', () => {
     }
   });
 
-  it('exercises legacy inventory defaults through the actual action coordinator', () => {
-    for (const type of ['npc_take_item', 'npc_check_inventory']) {
+  it('rejects invalid imported withdrawal bounds before Blockly can clamp them to another item', () => {
+    resetState();
+    const root = getNode(processActionBlock(block('npc_say', { TEXT: 'Root' }), 'root'));
+    _state.rootVar = root.varName;
+    const action = getNode(processActionBlock(block('npc_take_item', { ITEM_TYPE: 488, COUNT: 3 }), root.varName));
+    root.choices.push({ label: 'Hand over', targetVarName: action.varName });
+    const source = emitLua('withdrawal');
+    for (const type of [0, -1, 32768]) {
+      assert.throws(() => parseLuaToBlocklyState(source.replaceAll('inv:getOverallQuantity(488)', 'inv:getOverallQuantity(' + type + ')')), /INVALID_ITEM_TYPE/);
+    }
+    for (const count of [0, -1, 2147483648]) {
+      assert.throws(() => parseLuaToBlocklyState(source.replace('total < 3', 'total < ' + count)), /INVALID_ITEM_COUNT/);
+    }
+    assert.equal(parseLuaToBlocklyState(source).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.fields.ITEM_TYPE, 488);
+  });
+  it('rejects a withdrawal without positive identifiers while retaining legacy read-only check defaults', () => {
+    resetState();
+    assert.throws(() => processActionBlock(block('npc_take_item'), 'root'), /INVALID_ITEM_TYPE/);
+    for (const type of ['npc_check_inventory']) {
       resetState();
       const action = getNode(processActionBlock(block(type), 'root'));
       const body = _state.hooks.get(action.hook).body.join('\n');
-      assert.match(body, /getType\(i\) == 0/);
+      assert.match(body, /getType\(i\) == 0|getOverallQuantity\(0\)/);
       assert.match(body, /total < 1|total >= 1/);
       assert.deepEqual(action.reactions.map(({ code }) => code), [0, -1]);
     }

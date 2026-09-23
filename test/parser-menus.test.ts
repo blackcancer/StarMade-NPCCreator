@@ -21,6 +21,39 @@ function compile(action: object) {
 }
 
 describe('Menu and terminal import fidelity', () => {
+  it('keeps plain speech behind an explicit Continue across repeated Blockly reloads', () => {
+    const workspace = compile({ ...say('Read before writing'), next: { block: write('after_read', say('Done')) } });
+    try {
+      for (let pass = 0; pass < 3; pass++) {
+        const source = generateWorkspaceLua(workspace, 'speech');
+        const speech = _state.nodes.find(node => node.text === 'Read before writing')!;
+        assert.equal(speech.hook, null);
+        assert.equal(speech.reactions.length, 0);
+        assert.equal(speech.choices.length, 1);
+        assert.equal(speech.choices[0].label, 'Continue');
+        assert.match(source, /NPCC_MENU_V1 npc_say/);
+        const parsed = parseLuaToBlocklyState(source);
+        const restored = actionOf(parsed);
+        assert.equal(restored.type, 'npc_say');
+        assert.deepEqual(restored.fields, { TEXT: 'Read before writing', MS: 0 });
+        assert.equal(restored.next.block.type, 'npc_memory_increment');
+        assert.equal(restored.next.block.next.block.fields.TEXT, 'Done');
+        workspace.clear(); Blockly.serialization.workspaces.load(parsed, workspace);
+      }
+      workspace.getBlocksByType('npc_say', false).find(block => block.getFieldValue('TEXT') === 'Read before writing')!.setEnabled(false);
+      const disabled = actionOf(parseLuaToBlocklyState(generateWorkspaceLua(workspace, 'disabled speech')));
+      assert.equal(disabled.type, 'npc_say');
+      assert.equal(disabled.enabled, false);
+      assert.equal(disabled.next.block.fields.KEY, 'after_read');
+    } finally { workspace.dispose(); }
+  });
+
+  it('rejects malformed explicit speech continuations instead of dropping choices', () => {
+    const base = node('root') + '\nfactory:setRootEntry(root)\n-- NPCC_MENU_V1 npc_say\n' + node('speech') + '\n' + node('done') + '\nroot:add(speech, "Read")';
+    for (const suffix of ['', '\nspeech:add(done, "Wrong")', '\nspeech:add(done, "Continue")\nspeech:add(root, "Extra")', '\n-- [DISABLED] speech:add(done, "Continue")']) {
+      assert.throws(() => parse(base + suffix), /INVALID_IMPORTED_SAY_CONTINUATION/);
+    }
+  });
   it('retains terminal text, zero durations, comments and disabled metadata through real Blockly loading', () => {
     const workspace = compile(say('Goodbye 100%'));
     try {
@@ -125,6 +158,8 @@ describe('Menu and terminal import fidelity', () => {
     assert.throws(() => parse(prefix + empty + '\n' + action + node('done') + '\nroot:add(done, "Done")\n' + Array(5000).fill('root:add(action, "Run")').join('\n')), /rendered action limit/);
     const confirm = '-- NPCC_MENU_V1 npc_confirm\n' + node('menu') + '\n' + node('yes') + '\n' + node('no') + '\nmenu:add(yes, "Yes")\nmenu:add(no, "No")\n';
     assert.throws(() => parse(prefix + confirm + Array(3334).fill('root:add(menu, "Open")').join('\n')), /rendered choice limit/);
+    const speech = '-- NPCC_MENU_V1 npc_say\n' + node('speech') + '\nspeech:add(yes, "Continue")\n';
+    assert.throws(() => parse(prefix + confirm + speech + Array(3333).fill('root:add(menu, "Open")').join('\n') + '\nroot:add(speech, "Read")'), /rendered choice limit/);
   });
 
   it('keeps a result menu, confirmation children and nested effects through import/regeneration', () => {

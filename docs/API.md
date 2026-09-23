@@ -262,6 +262,29 @@ b.giveMetaItem('WEAPON', 0, 500_000)
 
 ### World actions
 
+#### `.paidActivateBlock(price, x, y, z, active = false)`
+
+Journaled payment and confirmed activation on the NPC's persistent affinity
+structure. Supply `db: new HsqlState({ projectId, moduleId })` to the builder.
+Uses the same payment, native-save and reconciliation runtime as the editor's
+paid-activation block; it does not chain independent debit/refund hooks.
+
+```ts
+b.paidActivateBlock(5000, 10, 0, 5, false) // OFF opens a Plex Door (122)
+```
+
+The generated branches distinguish confirmed/already-satisfied, explicit
+refusal with refund, insufficient credits and pending confirmation. Pending
+exposes Continue on the same hook instance and payment intent. Already-satisfied
+state is not charged (the initial balance check still applies). Untouched
+transient structures are refused before debit. Ambiguous interruption retains
+a reconciliation barrier; no timer or distributed atomic save is promised.
+Use a player-built ship/station and restore the complete world consistently.
+
+Coordinates are integer Java-int literals, price is nonnegative and exactly
+representable, and state is an absolute boolean, never toggle. Invalid inputs
+or a missing HSQL scope reject script construction.
+
 #### `.activateBlock(x, y, z, active?)`
 
 Activate or deactivate a block switch at coordinates `(x, y, z)`.
@@ -291,7 +314,8 @@ Destroy a ship entity by UID.
 b.destroyShip('ENTITY_SHIP_target_01')
 ```
 
-> **Note:** `destroyShip` returns `1` (not `0`) on success — StarMade Java confirmed.
+> **Note:** The native contract uses `1` (not `0`) for `destroyShip` success.
+> Routing tests with doubled world effects do not certify actual ship destruction.
 
 | Return code | Constant | Meaning |
 |---|---|---|
@@ -300,7 +324,10 @@ b.destroyShip('ENTITY_SHIP_target_01')
 
 #### `.giveGravity(enabled, successText?, alreadySetText?, failText?)`
 
-Enable or disable personal gravity for the player.
+Request enabling or disabling personal gravity relative to the NPC's affinity
+structure. A successful request is not a permanent gravity override: native
+spatial checks can clear it when the player leaves that structure's bounds.
+The 0.304.7 enable request uses acceleration `(0, -9.89, 0)`.
 
 ```ts
 b.giveGravity(true)
@@ -309,13 +336,17 @@ b.giveGravity(false, "Gravity disabled.")
 
 | Return code | Constant | Meaning |
 |---|---|---|
-| `0` | `SUCCESS` | Changed |
+| `0` | `SUCCESS` | Change scheduled; observe the subsequent native state |
 | `1` | `GRAVITY_ALREADY_SET` | Already in that state |
 | `-1` | `GRAVITY_FAILED` | Failed |
 
 #### `.callTutorial(name, successText?)`
 
-Trigger a StarMade tutorial step by name.
+Legacy descriptor only. StarMade 0.304.7 removed tutorial execution and keeps
+the native method as a no-op returning `0`. `LuaEmitter.emit()` refuses this
+built-in hook with `UNSUPPORTED_NATIVE_TUTORIAL`; a success reaction cannot
+turn that no-op into a working tutorial. The editor preserves imported blocks
+and their fields, but requires disabling/removing them before validated export.
 
 ```ts
 b.callTutorial('intro_step_1')
@@ -561,7 +592,7 @@ import { HOOK_RESULT } from 'starmade-npccreator';
 | `REFUSED` | `-3` | sell, hire |
 | `CREW_FULL_OR_IN_TEAM` | `-2` | hire, spawnCrew |
 | `FACTION_MISMATCH` | `-3` | hire |
-| `DESTROY_SUCCESS` | `1` | destroyShip — **not 0**, Java confirmed |
+| `DESTROY_SUCCESS` | `1` | destroyShip native contract — **not 0**; world effects require separate qualification |
 | `NOT_FOUND` | `-1` | destroyShip, isAtBlock |
 | `GRAVITY_ALREADY_SET` | `1` | giveGravity |
 | `GRAVITY_FAILED` | `-1` | giveGravity |
@@ -649,7 +680,7 @@ const db = new HsqlState({ projectId: 'my_project', moduleId: 'my_npc' });
 ```
 
 Both stable IDs are required; see [storage scopes](GUIDE.md#editor-quests-hsqldb-remains-the-selected-provider).
-The installed `ServerConfig.WORLD` selects
+The installed `ServerConfig.WORLD:getCurrentState()` selects
 `server-database/<world>/npc_data/npc_state`. Invalid/unset world names stop
 initialization. Caller-supplied `dbPath`, `driverClass`, `connVar` and other extra
 options are rejected. Display names are not storage IDs.
@@ -682,6 +713,68 @@ composite quest keys. No legacy row ownership or missing constraint is invented.
 Return `_playerKey(dialogObject)` by default; a different receiver must be a
 valid Lua identifier. This uses the native identity adapter. `getOwnName()` is
 the NPC's name, not player identity.
+
+### Journaled quest hooks
+
+These methods return `HookDefinition` objects for `NodeBuilder.customHook()`
+or `DialogNode.setHook()`. They enable the same versioned quest tables, native
+save adapter and effect journal as the editor; pass this `HsqlState` instance
+as the script's `db`. Do not replace their bound invocation UUID with a fresh
+UUID on every callback or strip their arguments when attaching them.
+
+| Method | Contract and result codes |
+| --- | --- |
+| `questStartHook(questId, step = 1)` | `0`: active instance created or retained. Explicitly starting a completed/failed quest creates a new instance. |
+| `questHandoverHook(questId, operationId, item, count, nextStep)` | `0`: handover receipt confirmed or replayed; `-1`: refused before withdrawal. Saves inventory before committing the receipt and step together. |
+| `questCompleteHook(questId, credits = 0, item = 0, count = 0)` | `0`: completion/reward confirmed or replayed; `1`: reward refused before delivery. A known inventory refusal leaves the quest active. |
+| `questStatusExpr(questId, receiver = 'dialogObject')` | Trusted Lua expression reading module/player-scoped status, defaulting to `none`. |
+| `questStepExpr(questId, receiver = 'dialogObject')` | Trusted Lua expression reading the confirmed step, defaulting to `0`. |
+
+Quest and operation identities must be nonempty strings of at most 255 UTF-8
+bytes. A handover requires a positive native item ID/count and next step;
+completion accepts either no item `(0, 0)` or a positive item/count pair.
+Missing or conflicting legacy quest contracts are not silently migrated.
+
+Mission rules remain explicit: check the required step, sector and other
+objectives inside the relevant hook, not merely in a previously displayed
+menu. For a one-time mission, prevent a stale acceptance callback from starting
+a new instance after completion. The corrected inventory and delivery recipes
+in [the examples guide](EXAMPLES.md) show these guards and their extra refusal
+routes. A handover's operation ID must stay stable for the quest instance.
+
+The handover and completion are separately journaled operations. If completion
+is interrupted, the same handover receipt can lead back to the reward without
+withdrawing more items. Uncertain native effects retain a reconciliation
+barrier rather than automatically paying again. This does not make HSQLDB,
+player files and world files one atomic transaction; restore them coherently.
+
+### `.dailyRewardHook(actionId, credits, seconds = 86400)`
+
+Returns a hook definition for a journaled credit reward scoped to this project's
+module and the current player. `actionId` is a nonempty validated identity;
+`credits` is a nonnegative safe integer, and `seconds` is an integer from 1 to
+2147483647. Validation occurs before enabling the generated runtime.
+
+Map result `0` to a saved reward (including an inert committed replay), and `1`
+to an active cooldown or a credit-limit refusal. Other failures throw; they must
+not be displayed as successful payments. Each hook attachment binds a stable
+intent for its conversation. A new conversation supplies a new intent, but the
+player/module cooldown still prevents an early reward. This is a rolling duration,
+not a UTC or local calendar-day reset.
+
+The native player checkpoint is saved before the HSQLDB receipt and cooldown
+commit together. The shared player effect lock serializes this reward with other
+journaled effects. Ambiguous native changes retain a reconciliation barrier;
+do not remove it or blindly retry payment. Restore coherent complete-world saves,
+not a newer HSQLDB paired with older player files. The native fixture qualification
+is separate from the unit coverage and documentation-generation checks.
+
+### `.enablePaidActivations()`
+
+Include the editor's shared payment journal, confirmation protocol and block
+adapter in `emitInit()`. `NodeBuilder.paidActivateBlock()` enables this
+automatically after validating its arguments; ordinary callers need not call
+it separately. Combining paid actions and quests emits the journal only once.
 
 ### `.emitInit()`
 
@@ -811,7 +904,7 @@ All give/sell methods: `0` = success, `-1` = no credits, `-2` = inventory full, 
 | `destroyShip(uid)` | `number` | Destroy ship: `1` = done, `-1` = not found |
 | `giveGravity(enabled)` | `number` | Toggle gravity: `0` / `1` already set / `-1` failed |
 | `isAtBlock(x, y, z)` | `boolean` | Is player at position? |
-| `callTutorial(name)` | `number` | Trigger tutorial step |
+| `callTutorial(name)` | `number` | Legacy no-op on 0.304.7; built-in export blocked |
 
 ### Player entity
 

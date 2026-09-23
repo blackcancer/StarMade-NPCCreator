@@ -16,7 +16,7 @@ import { createRecoveryStore }                        from './recoveryStore.js';
 import { initHelpPanel }                              from './help.js';
 import { createToolboxElement }                       from './toolbox.js';
 import { applyStaticI18n, installBlocklyI18n,
-         wireLocaleSelector }                         from './i18n.js';
+         wireLocaleSelector, t, localizeDiagnostic }  from './i18n.js';
 
 // ── Globals ───────────────────────────────────────────────────────────────────
 
@@ -68,7 +68,7 @@ const recovery = createEditorRecovery({ Blockly, workspace,
   store: createRecoveryStore(window.indexedDB),
   getName: () => document.getElementById('scriptName').value,
   setName: name => { document.getElementById('scriptName').value = name; },
-  report: message => { document.getElementById('recoveryStatus').textContent = message; },
+  report: message => { document.getElementById('recoveryStatus').textContent = localizeDiagnostic(message); },
 });
 configureRecovery(workspace, recovery);
 const saveDraft = () => recovery.save().catch(() => {}); // Persistent status already reports failures.

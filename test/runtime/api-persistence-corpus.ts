@@ -36,7 +36,7 @@ export function hsqlApiScript(roundtrip: boolean, disk: boolean, worldSuffix = '
     finally { workspace.dispose(); }
   }
   const world = 'api_' + roundtrip + worldSuffix;
-  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getString=function() return "' + world.toUpperCase() + '" end}}');
+  source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "' + world.toUpperCase() + '" end}}');
   if (!disk) source = source.replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:api_' + roundtrip + '"');
   const reopen = source + '\nreturn function(player) local value = _dbGet("SELECT value FROM probe WHERE player=?", player); _dbExec("SHUTDOWN"); return value end';
   const otherWorld = source.replaceAll(world.toUpperCase(), 'other_' + world);

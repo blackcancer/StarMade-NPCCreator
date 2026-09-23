@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { emitLegacyMigration, type LegacyMigrationOptions } from '../../src/db/LegacyMigration.js';
 import { luaStringLiteral } from '../../src/emitter/LuaText.js';
 
-const libraries = '/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar';
+const libraries = '/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/hsqldb.jar';
 
 /** Every fixture directory and database is created by this function. */
 export function qualifyLegacyMigration(reports: string): void {

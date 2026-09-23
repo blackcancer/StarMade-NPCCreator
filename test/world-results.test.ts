@@ -8,17 +8,49 @@ import { getNode, makeNode, processActionBlock } from '../ui/src/generator/core.
 import { emitLua } from '../ui/src/generator/emitter.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import { registerWorldBlocks } from '../ui/src/blocks/world.js';
+import Blockly from 'blockly';
+import { registerAllBlocks } from '../ui/src/blocks/index.js';
+import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
 
 function block(type: string, fields: Record<string, unknown> = {}, next: unknown = null) {
   return { type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => next };
 }
 
 describe('World action native result routing', () => {
+  it('preserves legacy tutorials as editable drafts and blocks only active export', () => {
+    registerAllBlocks(Blockly);
+    const workspace = new Blockly.Workspace();
+    try {
+      const root = workspace.newBlock('npc_greeting');
+      const choice = workspace.newBlock('npc_choice');
+      const tutorial = workspace.newBlock('npc_call_tutorial');
+      tutorial.setFieldValue('legacy_intro', 'NAME');
+      root.getInput('CHOICES')!.connection!.connect(choice.previousConnection!);
+      choice.getInput('ACTIONS')!.connection!.connect(tutorial.previousConnection!);
+      const before = Blockly.serialization.workspaces.save(workspace);
+      assert.throws(() => generateWorkspaceLua(workspace, 'legacy'), /UNSUPPORTED_NATIVE_TUTORIAL/);
+      assert.deepEqual(Blockly.serialization.workspaces.save(workspace), before);
+      tutorial.setEnabled(false);
+      const disabledLua = generateWorkspaceLua(workspace, 'legacy');
+      assert.match(disabledLua, /legacy_intro/);
+      const restored = parseLuaToBlocklyState(disabledLua);
+      workspace.clear(); Blockly.serialization.workspaces.load(restored, workspace);
+      const imported = workspace.getBlocksByType('npc_call_tutorial', false)[0];
+      assert.equal(imported.getFieldValue('NAME'), 'legacy_intro');
+      assert.equal(imported.isEnabled(), false);
+      imported.setEnabled(true);
+      const parent = workspace.getBlocksByType('npc_choice', false)[0];
+      parent.setEnabled(false);
+      assert.doesNotThrow(() => generateWorkspaceLua(workspace, 'disabled-subtree'));
+      parent.setEnabled(true);
+      assert.throws(() => generateWorkspaceLua(workspace, 'legacy'), /UNSUPPORTED_NATIVE_TUTORIAL/);
+    } finally { workspace.dispose(); }
+  });
   it('registers the real world blocks with explicit movement and dangerous-prefix warnings', () => {
     class Field { constructor(public value: unknown) {} }
     const Blockly = { Blocks: {} as Record<string, { init: Function }>, FieldNumber: Field, FieldDropdown: Field, FieldTextInput: Field };
     registerWorldBlocks(Blockly);
-    const expected = { npc_activate_block: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_move_to: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_destroy_ship: ['SUCCESS', 'FAIL'], npc_give_gravity: [], npc_call_tutorial: [] };
+    const expected = { npc_paid_activate: ['SUCCESS', 'REFUSED', 'NO_CREDITS'], npc_activate_block: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_move_to: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_destroy_ship: ['SUCCESS', 'FAIL'], npc_give_gravity: [], npc_call_tutorial: [] };
     assert.deepEqual(Object.keys(Blockly.Blocks), Object.keys(expected));
     const tooltips: Record<string, string> = {};
     for (const [id, definition] of Object.entries(Blockly.Blocks)) {
@@ -46,7 +78,7 @@ describe('World action native result routing', () => {
       .addChoice('Tutorial', b => b.callTutorial('intro')).build();
     assert.deepEqual(source.root!.choices.map(choice => choice.target.reactions.map(r => r.code)), [[0, 1, -1], [0, -1], [-1], [0, 1, -1], [1, -1], [0]]);
     assert.match(source.root!.choices[2].target.reactions[0].target.text, /arrival.*unconfirmed/i);
-    assert.match(LuaEmitter.emit(source), /_result == -1/);
+    assert.throws(() => LuaEmitter.emit(source), /UNSUPPORTED_NATIVE_TUTORIAL/);
   });
 
   it('keeps native failure off the Blockly continuation and treats movement as unconfirmed', () => {

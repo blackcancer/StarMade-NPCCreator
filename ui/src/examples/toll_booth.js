@@ -15,7 +15,9 @@ export const tollBooth = {
         "type": "npc_greeting",
         "fields": {
           "TEXT": "Halt! Access to this zone requires payment of 5 000 credits.",
-          "MS": 2000
+          "MS": 2000,
+          "PROJECT_ID": "toll_booth",
+          "MODULE_ID": "main"
         },
         "inputs": {
           "CHOICES": {
@@ -27,40 +29,36 @@ export const tollBooth = {
               "inputs": {
                 "ACTIONS": {
                   "block": {
-                    "type": "npc_check_credits",
+                    "type": "npc_paid_activate",
                     "fields": {
-                      "AMOUNT": 5000
+                      "PRICE": 5000,
+                      "X": 10,
+                      "Y": 0,
+                      "Z": 5,
+                      "STATE": "false",
+                      "PENDING_TEXT": "Activation pending. Continue to check again; no additional payment.",
+                      "CONFIRM_LABEL": "Continue"
                     },
                     "inputs": {
-                      "THEN": {
+                      "SUCCESS": {
                         "block": {
-                          "type": "npc_give_credits",
+                          "type": "npc_say",
                           "fields": {
-                            "AMOUNT": -5000
-                          },
-                          "next": {
-                            "block": {
-                              "type": "npc_activate_block",
-                              "fields": {
-                                "X": 10,
-                                "Y": 0,
-                                "Z": 5,
-                                "STATE": "true"
-                              },
-                              "next": {
-                                "block": {
-                                  "type": "npc_say",
-                                  "fields": {
-                                    "TEXT": "Gate open. You may proceed.",
-                                    "MS": 2000
-                                  }
-                                }
-                              }
-                            }
+                            "TEXT": "Activation confirmed.",
+                            "MS": 2000
                           }
                         }
                       },
-                      "ELSE": {
+                      "REFUSED": {
+                        "block": {
+                          "type": "npc_say",
+                          "fields": {
+                            "TEXT": "The activation request failed. Your 5 000 credits have been refunded.",
+                            "MS": 2000
+                          }
+                        }
+                      },
+                      "NO_CREDITS": {
                         "block": {
                           "type": "npc_say",
                           "fields": {
@@ -84,7 +82,7 @@ export const tollBooth = {
                       "block": {
                         "type": "npc_say",
                         "fields": {
-                          "TEXT": "The gate is at coordinates 10, 0, 5. You can't miss it.",
+                          "TEXT": "Install a Plex Door (block 122) at local coordinates 10, 0, 5 on this NPC's affinity structure. Opening a native door requires OFF, not ON. Use a persistent player-built ship or station; regenerated shops are refused before payment.",
                           "MS": 2000
                         }
                       }

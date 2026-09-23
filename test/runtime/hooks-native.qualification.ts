@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { after, before, describe, it } from 'mocha';
+import { after, afterEach, before, describe, it } from 'mocha';
 import { DialogNode } from '../../src/core/DialogNode.js';
 import { DialogBuilder } from '../../src/core/DialogBuilder.js';
 import { ScriptDefinition } from '../../src/core/ScriptDefinition.js';
@@ -18,6 +18,7 @@ import { luaStringLiteral, textExpr } from '../../src/emitter/LuaText.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
 import { buildConditionExpression } from '../../ui/src/generator/conditions.js';
 import { Hooks } from '../../src/core/Hook.js';
+import { emitHsqlConnection } from '../../src/db/HsqlRuntime.js';
 import { ITEM_METHODS, META_TYPES } from '../../src/core/NativeItemHook.js';
 import type { PositionMethod } from '../../src/core/PositionHook.js';
 import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
@@ -28,8 +29,13 @@ import { branchScript } from './branch-corpus.js';
 import { menuScript } from './menu-corpus.js';
 import { resultScript, sparseResultScript } from './result-corpus.js';
 import { questScript } from './quest-corpus.js';
+import { questCargoScript, questCompletionScript, questGuardScript, questRewardFaultScript } from './quest-effects-corpus.js';
 import { runtimeVariablesScript } from './runtime-variables-corpus.js';
 import { hsqlApiScript, creditScript } from './api-persistence-corpus.js';
+import { nativeInventoryScript } from './native-economy-corpus.js';
+import { jdbcTransactionScript, jdbcConcurrencyScript } from './jdbc-transaction-corpus.js';
+import { effectJournalScript } from './effect-journal-corpus.js';
+import { contextualPurchaseScript, stockCargoCrashScripts, stockCargoPurchaseScript, stockPurchaseConcurrencyScript, stockPurchaseCrashScripts, stockPurchaseFaultScript, stockPurchaseScript, stockSaveTargetsScript } from './stock-purchase-corpus.js';
 import { RUNTIME_VALUE_CONTEXT } from '../../src/emitter/RuntimeVariables.js';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -43,6 +49,7 @@ const agent = join(scratch, 'jacocoagent.jar');
 const cli = join(scratch, 'jacococli.jar');
 const executions: string[] = [];
 const scripts = new Map<string, string>();
+const outcomes: { title: string; state: string | undefined }[] = [];
 const body = ['-- native regression: keep this line comment separate', 'probe_seen = value', 'return probe_result'];
 
 function importedScript(lua: string): string {
@@ -212,7 +219,14 @@ function worldRoutingScript(adapter: string, method: string): string {
     const item = Object.entries(ITEM_METHODS).find(([, native]) => native === method);
     const aliases = { hireConverationPartner: 'hire', unhireConverationPartner: 'unhire' };
     const script = new DialogBuilder({ name: 'effect-routing' }).greeting('Root').addChoice('Action', node => {
-      if (item) node.sell(item[0] as 'laser', 42);
+      if (method === 'callTutorial') {
+        // Preserve historical integer dispatch without certifying a removed tutorial.
+        assert.throws(() => LuaEmitter.emit(new DialogBuilder({ name: 'unsupported' }).greeting('Root')
+          .addChoice('Tutorial', b => b.callTutorial('intro')).build()), /UNSUPPORTED_NATIVE_TUTORIAL/);
+        node.customHook({ funcName: 'legacyTutorialNoop', body: ['return dialogObject:callTutorial("intro")'] }, {
+          0: new DialogNode('legacyResult', 'Legacy return, not tutorial success'),
+        });
+      } else if (item) node.sell(item[0] as 'laser', 42);
       else node[aliases[method] ?? method](...args[method]);
     }).build();
     script.root = script.root!.choices[0].target;
@@ -221,11 +235,18 @@ function worldRoutingScript(adapter: string, method: string): string {
   }
   resetState();
   const types = { activateBlock: 'npc_activate_block', activateBlockSwitch: 'npc_activate_block', moveTo: 'npc_move_to',
-    giveGravity: 'npc_give_gravity', destroyShip: 'npc_destroy_ship', callTutorial: 'npc_call_tutorial', giveType: 'npc_give_type',
+    giveGravity: 'npc_give_gravity', destroyShip: 'npc_destroy_ship', callTutorial: 'npc_custom_hook', giveType: 'npc_give_type',
     hireConverationPartner: 'npc_hire', unhireConverationPartner: 'npc_unhire', spawnCrew: 'npc_spawn_crew', giveMetaItem: 'npc_give_meta_item' };
   const item = Object.entries(ITEM_METHODS).find(([, native]) => native === method);
   const fields = { X: 1, Y: 2, Z: 3, STATE: method === 'activateBlockSwitch' ? 'toggle' : 'true', UID: 'ENTITY_SHIP_fixture', NAME: 'intro',
+    BODY: 'return dialogObject:callTutorial("intro")',
     TYPE_ID: 424, COUNT: 5, PRICE: method === 'hireConverationPartner' ? 0 : 42, META_TYPE: 'HELMET', SUB_TYPE: -1, COST: 42, ITEM: item?.[0] };
+  if (method === 'callTutorial') {
+    _state.rootVar = processActionBlock({ type: 'npc_call_tutorial', getFieldValue: () => 'intro',
+      getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
+    assert.throws(() => emitLua('unsupported-tutorial'), /UNSUPPORTED_NATIVE_TUTORIAL/);
+    resetState();
+  }
   _state.rootVar = processActionBlock({ type: item ? 'npc_sell_item' : types[method], getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
   const definition = _state.hooks.get(getNode(_state.rootVar).hook);
   definition.body = [...capture, ...definition.body];
@@ -368,10 +389,11 @@ function runOk(command: string, args: string[]) {
 }
 
 function javaCase(name: string, args: string[], status: number, diagnostic: RegExp,
-  fixture = 'GeneratedHookGraphFixture', completion = 'GENERATED_HOOK_GRAPH_FIXTURE_COMPLETE', completes = status === 0) {
+  fixture = 'GeneratedHookGraphFixture', completion = 'GENERATED_HOOK_GRAPH_FIXTURE_COMPLETE', completes = status === 0, tracer: string[] = []) {
   const execution = join(scratch, name + '.exec');
   executions.push(execution);
-  const result = run('java', ['-ea', '-javaagent:' + agent + '=destfile=' + execution + ',append=false', '-cp', classpath, fixture, ...args]);
+  const javaArgs = ['-ea', '-javaagent:' + agent + '=destfile=' + execution + ',append=false', '-cp', classpath, fixture, ...args];
+  const result = tracer.length ? run('strace', [...tracer, 'java', ...javaArgs]) : run('java', javaArgs);
   writeFileSync(join(reports, name + '.stdout'), result.stdout);
   writeFileSync(join(reports, name + '.stderr'), result.stderr);
   assert.equal(result.status, status, result.stderr);
@@ -394,13 +416,314 @@ describe('Generated hooks: installed-JAR qualification', function () {
     // Its existing contract-runner gate remains independently required.
     runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', installed, '-d', dependencies, resolve(root, 'test/contracts/java/NativeHookFixture.java')]);
     runOk('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', dependencies + ':' + installed, '-d', classes,
-      resolve(root, 'test/runtime/java/GeneratedHookGraphFixture.java'), resolve(root, 'test/runtime/java/GeneratedLuaTextFixture.java'), resolve(root, 'test/runtime/java/HookResultGuardFixture.java'), resolve(root, 'test/runtime/java/WorldResultRoutingFixture.java')]);
+      resolve(root, 'test/runtime/java/GeneratedHookGraphFixture.java'), resolve(root, 'test/runtime/java/GeneratedLuaTextFixture.java'), resolve(root, 'test/runtime/java/HookResultGuardFixture.java'), resolve(root, 'test/runtime/java/WorldResultRoutingFixture.java'), resolve(root, 'test/runtime/java/NativeEconomyFixture.java'), resolve(root, 'test/runtime/java/NativePlayerSaveFixture.java'), resolve(root, 'test/runtime/java/NativeCargoSaveFixture.java')]);
     scripts.set('typescript', typescriptScript());
     scripts.set('blockly', blocklyScript());
     scripts.set('typescript-roundtrip', importedScript(scripts.get('typescript')!));
     scripts.set('blockly-roundtrip', importedScript(scripts.get('blockly')!));
   });
   after(() => { rmSync(scratch, { recursive: true, force: true }); });
+  afterEach(function() {
+    outcomes.push({ title: this.currentTest!.fullTitle(), state: this.currentTest!.state });
+    // Intermediate outcomes survive a terminated runner; only the final report
+    // plus coverage gates can certify completion of the complete suite.
+    writeFileSync(join(reports, 'progress.json'), JSON.stringify(outcomes, null, 2));
+  });
+
+  for (const roundtrip of [false,true]) for (const fault of ['none','player','cargo','metadata']) {
+    it('checks complete cargo checkpoints; roundtrip=' + roundtrip + '; fault=' + fault, () => {
+      const name = 'native-cargo-' + roundtrip + '-' + fault, path = join(reports, name + '.lua');
+      const directory = join(scratch, name);
+      writeFileSync(path, stockCargoPurchaseScript(roundtrip,fault));
+      javaCase(name, [path,directory], 0, /NATIVE_CARGO_SAVE_FIXTURE_COMPLETE/, 'NativeCargoSaveFixture', 'NATIVE_CARGO_SAVE_FIXTURE_COMPLETE');
+      if (fault==='none') {
+        const reloaded = join(reports, name + '-read.lua');
+        writeFileSync(reloaded, 'native:restore(); nativeOther:restore(); native:assertSaved(80,2); nativeOther:assertSaved(50,2); assert(native:getEntity():getCredits()==80 and native.cargo:getOverallQuantity(424)==2); return "CARGO_ASSERTIONS_COMPLETE"');
+        javaCase(name + '-read', [reloaded,directory], 0, /NATIVE_CARGO_SAVE_FIXTURE_COMPLETE/, 'NativeCargoSaveFixture', 'NATIVE_CARGO_SAVE_FIXTURE_COMPLETE');
+      }
+    });
+  }
+  for (const roundtrip of [false,true]) for (const fault of ['none','player','cargo','metadata']) {
+    it('checks complete quest cargo checkpoints; roundtrip=' + roundtrip + '; fault=' + fault, () => {
+      const name = 'quest-cargo-' + roundtrip + '-' + fault, path = join(reports, name + '.lua');
+      writeFileSync(path, questCargoScript(roundtrip,fault));
+      javaCase(name, [path,join(scratch,name)], 0, /NATIVE_CARGO_SAVE_FIXTURE_COMPLETE/, 'NativeCargoSaveFixture', 'NATIVE_CARGO_SAVE_FIXTURE_COMPLETE');
+    });
+  }
+  for (const point of ['player','cargo','committed']) {
+    it('checks cargo checkpoint process halt: ' + point, () => {
+      const name = 'cargo-halt-' + point, directory = join(scratch,name);
+      const crashPath = join(reports,name + '.lua'), recoveryPath = join(reports,name + '-recover.lua');
+      const scripts = stockCargoCrashScripts(point);
+      writeFileSync(crashPath,scripts.crash); writeFileSync(recoveryPath,scripts.recover);
+      const stopped = run('java',['-ea','-cp',classpath,'NativeCargoSaveFixture',crashPath,directory]);
+      writeFileSync(join(reports,name + '.stdout'),stopped.stdout); writeFileSync(join(reports,name + '.stderr'),stopped.stderr);
+      assert.equal(stopped.status,73,stopped.stderr);
+      assert.match(stopped.stdout,new RegExp('CARGO_HALT_' + point));
+      javaCase(name + '-recover',[recoveryPath,directory],0,/NATIVE_CARGO_SAVE_FIXTURE_COMPLETE/,'NativeCargoSaveFixture','NATIVE_CARGO_SAVE_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [name,before,after] of [
+    ['omitted-owner','plan.state:getController():writeEntity(target,true)','if target==plan.entity then plan.state:getController():writeEntity(target,true) end'],
+    ['wrong-owner','plan.targets[2] = holder:getSegmentController()','plan.targets[2] = nativeOther.owner'],
+  ]) {
+    it('detects cargo checkpoint mutation: ' + name, () => {
+      const original = stockCargoPurchaseScript(true,'none'), changed = original.replace(before,after);
+      assert.notEqual(changed,original);
+      const path = join(reports, 'native-cargo-mutant-' + name + '.lua');
+      writeFileSync(path, changed);
+      javaCase('native-cargo-mutant-' + name, [path,join(scratch, 'cargo-mutant-' + name)], 1,
+        /saved cargo quantity expected:<2> but was:<0>/, 'NativeCargoSaveFixture', 'NATIVE_CARGO_SAVE_FIXTURE_COMPLETE');
+    });
+  }
+
+  it('saves and reloads actual native PlayerState credits and inventory through the engine writer in separate JVMs', () => {
+    for (const mode of ['write', 'read']) {
+      javaCase('native-player-save-' + mode, [join(scratch, 'native-player-entities'), mode, 'none'], 0, /NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE/,
+        'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+    }
+  });
+  for (const [fault, status, diagnostic] of [
+    ['lock', 0, /NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE/],
+    ['lock-bypass', 1, /writer bypassed file lock/],
+    ['lock-stale', 1, /expected:<80> but was:<100>/],
+    ['lock-timeout', 1, /writer lock observation timed out/],
+  ] as const) {
+    it('checks native writer serialization ordering: ' + fault, () => {
+      javaCase('native-writer-' + fault, [join(scratch, 'native-writer-' + fault), 'write', fault], status,
+        diagnostic, 'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [fault, status, diagnostic] of [
+    ['lock', 0, /NATIVE_CARGO_SAVE_FIXTURE_COMPLETE/],
+    ['lock-bypass', 1, /writer bypassed file lock/],
+    ['lock-stale', 1, /saved cargo quantity expected:<2> but was:<0>/],
+    ['lock-timeout', 1, /writer lock observation timed out/],
+  ] as const) {
+    it('checks cargo writer serialization ordering: ' + fault, () => {
+      const name = 'cargo-writer-' + fault, path = join(reports, name + '.lua');
+      writeFileSync(path, `native:verifyWriterLock("${fault}"); nativeOther:verifyWriterLock("lock"); native:assertSaved(100,2); nativeOther:assertSaved(70,2); return "CARGO_ASSERTIONS_COMPLETE"`);
+      javaCase(name, [path, join(scratch, name)], status, diagnostic,
+        'NativeCargoSaveFixture', 'NATIVE_CARGO_SAVE_FIXTURE_COMPLETE');
+    });
+  }
+  it('rejects missing native player metadata instead of weakening the save assertions', () => {
+    for (const player of ['SaveAlice', 'SaveBob']) {
+      javaCase('native-player-save-metadata-' + player, [join(scratch, 'native-player-metadata-' + player), 'write', player],
+        1, new RegExp('java.lang.AssertionError: native metadata missing: ' + player), 'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+    }
+  });
+  it('preserves the older native player checkpoint when engine file writing fails', () => {
+    const directory = join(scratch, 'native-player-write-error');
+    javaCase('native-player-save-write-error', [directory, 'write', 'write-error'], 1, /FileNotFoundException:[\s\S]*Not a directory/,
+      'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+    javaCase('native-player-save-read-after-error', [directory, 'read', 'write-error'], 0, /NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE/,
+      'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+  });
+  it('records native replacement EIO without selecting partial copies', () => {
+    const directory = join(scratch, 'native-replacement-error');
+    const primary = join(directory, 'ENTITY_PLAYERSTATE_SaveAlice.ent');
+    javaCase('native-replacement-error', [directory, 'write', 'none'], 1, /EIO.*INJECTED/,
+      'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE', false,
+      ['-f', '-qq', '-e', 'trace=openat,unlink,unlinkat', '-P', primary, '-e', 'inject=openat:error=EIO:when=5']);
+    const trace = readFileSync(join(reports, 'native-replacement-error.stderr'), 'utf8');
+    const deleted = trace.indexOf('unlink("' + primary + '") = 0');
+    assert.ok(deleted >= 0, 'fault must follow successful primary deletion');
+    assert.ok(trace.indexOf(' = -1 EIO (') > deleted, 'injection must reach the replacement open');
+    assert.equal(existsSync(primary), false);
+    assert.ok(existsSync(primary + '.old'));
+    assert.ok(existsSync(join(directory, 'tmp/ENTITY_PLAYERSTATE_SaveAlice.ent.tmp')));
+    javaCase('native-replacement-read', [directory, 'replacement-read', 'none'], 0,
+      /NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE/, 'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+  });
+  it('rejects a replacement-failure claim when the primary is intact', () => {
+    const directory = join(scratch, 'native-replacement-intact');
+    javaCase('native-replacement-intact', [directory, 'write', 'none'], 0,
+      /NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE/, 'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+    javaCase('native-replacement-intact-oracle', [directory, 'replacement-read', 'none'], 1,
+      /native reader unexpectedly accepted primary/, 'NativePlayerSaveFixture', 'NATIVE_PLAYER_SAVE_FIXTURE_COMPLETE');
+  });
+
+  it('checks actual native inventory grants, capacity refusals and unchanged credit balances', () => {
+    const path = join(reports, 'native-inventory.lua');
+    writeFileSync(path, nativeInventoryScript());
+    javaCase('native-inventory', [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  it('checks native checkpoint owners, detached inventories and engine no-write guards', () => {
+    const path = join(reports, 'native-save-targets.lua');
+    writeFileSync(path, stockSaveTargetsScript());
+    javaCase('native-save-targets', [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  for (const roundtrip of [false,true]) for (const file of [false,true]) {
+    it('journals quest completion, refusal and replay; roundtrip=' + roundtrip + '; file=' + file, () => {
+      const name = 'quest-completion-' + roundtrip + '-' + file, path = join(reports, name + '.lua');
+      writeFileSync(path, questCompletionScript(roundtrip,file));
+      javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  it('retains durable quest barriers at each injected native and SQL fault boundary', () => {
+    const path = join(reports, 'quest-reward-faults.lua');
+    writeFileSync(path, questRewardFaultScript());
+    javaCase('quest-reward-faults', [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  it('guards quest identities, numeric boundaries and incomplete/unknown schemas without data loss', () => {
+    const path = join(reports, 'quest-guards.lua');
+    writeFileSync(path, questGuardScript());
+    javaCase('quest-guards', [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  for (const [name, original, replacement, diagnostic] of [
+    ['delivery', 'if delivered ~= 0 or afterCount ~= beforeCount+count then', 'if false then', /quest fault not exercised: 13/],
+    ['credit', 'entity:setCredits(beforeCredits+credits)', '-- credit omitted', /QUEST_CREDIT_UNCONFIRMED/],
+    ['save', 'local saved = _effectSaveNative(savePlan)', 'local saved = "MUTATED_SAVE_OMITTED"', /NoSuchFileException/],
+    ['replay', 'if handle.status == "committed" then return 0 end\n  local phase', 'if handle.status == "committed" then dialogObject:giveType(typeId,count); return 0 end\n  local phase', /completed quest replay must not grant another reward/],
+  ] as const) {
+    it('rejects a quest semantic regression: ' + name, () => {
+      const source = name === 'delivery' ? questRewardFaultScript() : questCompletionScript();
+      // Withdrawal and reward now share guards/save calls. Mutate precisely
+      // the reward helper exercised by this corpus, never the first text hit.
+      const rewardOffset = source.indexOf('local function _questReward(');
+      assert.ok(rewardOffset >= 0);
+      const prefix = source.slice(0,rewardOffset), reward = source.slice(rewardOffset);
+      assert.equal(reward.split(original).length,2,'reward mutation must have one exact target');
+      const path = join(reports, 'quest-mutant-' + name + '.lua');
+      writeFileSync(path, prefix + reward.replace(original,replacement));
+      javaCase('quest-mutant-' + name, [path], 1, diagnostic, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  it('groups real HSQLDB statements with rollback and explicit ambiguous commit failures', () => {
+    const path = join(reports, 'jdbc-transactions.lua');
+    writeFileSync(path, jdbcTransactionScript());
+    javaCase('jdbc-transactions', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const file of [false,true]) for (const roundtrip of [false,true]) {
+    it('executes generated stock purchases against actual native inventory and balances; file=' + file + '; roundtrip=' + roundtrip, () => {
+      const name = 'stock-purchases-' + file + '-' + roundtrip;
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, stockPurchaseScript(file,roundtrip));
+      javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  it('stops or safely retries every explicit purchase fault boundary with real native effects', () => {
+    const path = join(reports, 'stock-purchases-faults.lua');
+    writeFileSync(path, stockPurchaseFaultScript());
+    javaCase('stock-purchases-faults', [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  for (const roundtrip of [false,true]) {
+    it('retains per-instance purchase intents beside SQL runtime values; roundtrip=' + roundtrip, () => {
+      const name = 'stock-purchases-context-' + roundtrip, path = join(reports, name + '.lua');
+      writeFileSync(path, contextualPurchaseScript(roundtrip));
+      javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [mutation, diagnostic] of [
+    ['recreate', /runtime values must not recreate a purchase intent on callback replay/],
+    ['shared', /separate hook instances must not share a purchase intent/],
+  ] as const) {
+    it('rejects contextual purchase argument regression: ' + mutation, () => {
+      const name = 'stock-purchases-context-mutant-' + mutation, path = join(reports, name + '.lua');
+      const changed = contextualPurchaseScript(false,mutation);
+      assert.notEqual(changed, contextualPurchaseScript(false));
+      writeFileSync(path, changed);
+      javaCase(name, [path], 1, diagnostic, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [name, original, replacement, diagnostic] of [
+    ['release', '_stockAdd(shopId,typeId,count)', 'return', /full inventory must release reserved stock/],
+    ['debit', 'entity:setCredits(beforeCredits-price)', '-- debit omitted', /PURCHASE_DEBIT_UNCONFIRMED/],
+    ['save', 'local saved = _effectSaveNative(savePlan)', 'local saved = "MUTATED_SAVE_OMITTED"', /NoSuchFileException/],
+    ['replay', 'if handle.status == "committed" then return 0 end', 'if handle.status == "committed" then dialogObject:giveType(typeId,count); return 0 end', /committed purchase replay changed game state/],
+  ] as const) {
+    it('rejects a purchase semantic regression: ' + name, () => {
+      const source = stockPurchaseScript();
+      assert.ok(source.includes(original));
+      const path = join(reports, 'stock-purchases-mutant-' + name + '.lua');
+      writeFileSync(path, source.replace(original, replacement));
+      javaCase('stock-purchases-mutant-' + name, [path], 1, diagnostic, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  it('isolates a SQL transaction from unrelated simultaneous LuaJ callers', () => {
+    const path = join(reports, 'jdbc-transactions-concurrent.lua');
+    writeFileSync(path, jdbcConcurrencyScript());
+    javaCase('jdbc-transactions-concurrent', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('arbitrates simultaneous stock purchases across independent generated instances', () => {
+    const path = join(reports, 'stock-purchases-concurrent.lua');
+    writeFileSync(path, stockPurchaseConcurrencyScript());
+    javaCase('stock-purchases-concurrent', [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  it('detects concurrent overselling if the conditional stock reservation is removed', () => {
+    const source = stockPurchaseConcurrencyScript();
+    const changed = source.replace('AND quantity>=?', 'AND ? IS NOT NULL');
+    assert.notEqual(changed, source);
+    const path = join(reports, 'stock-purchases-concurrent-mutant.lua');
+    writeFileSync(path, changed);
+    javaCase('stock-purchases-concurrent-mutant', [path], 1, /exactly one final-item purchase must succeed/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  for (const [point, phase, stock, quantity, credits, recoveredPhase, recoveredStock, nativeCheckpoint = true] of [
+    ['prepared', 'prepared', 3, 0, 100],
+    ['reservation_uncommitted', 'reserved', 2, 0, 100, 'prepared', 3],
+    ['reserved', 'reserved', 2, 0, 100],
+    ['inventory_pending', 'inventory_pending', 2, 0, 100],
+    ['inventory_applied', 'inventory_pending', 2, 1, 100],
+    ['inventory_confirmed', 'inventory_confirmed', 2, 1, 100],
+    ['credits_pending', 'credits_pending', 2, 1, 100],
+    ['credits_applied', 'credits_pending', 2, 1, 80],
+    ['native_save_pending', 'native_save_pending', 2, 1, 80],
+    ['native_save_applied', 'native_save_pending', 2, 1, 80],
+    ['native_save_confirmed', 'native_save_confirmed', 2, 1, 80],
+    ['finish_uncommitted', 'native_save_confirmed', 2, 1, 80, 'native_save_confirmed', 2],
+    ['committed', 'native_save_confirmed', 2, 1, 80],
+    ['committed', 'native_save_confirmed', 2, 1, 80, 'native_save_confirmed', 2, false],
+  ] as const) {
+    it((nativeCheckpoint ? 'checks abrupt process halt: ' : 'documents unsupported mixed-checkpoint restore: ') + point, () => {
+      const name = 'stock-purchases-crash-' + point + '-' + nativeCheckpoint;
+      const scripts = stockPurchaseCrashScripts(point, phase, stock, quantity, credits, recoveredPhase, recoveredStock, nativeCheckpoint);
+      const interruptPath = join(reports, name + '-interrupt.lua');
+      const recoverPath = join(reports, name + '-recover.lua');
+      writeFileSync(interruptPath, scripts.interrupt); writeFileSync(recoverPath, scripts.recover);
+      // Runtime.halt deliberately skips JaCoCo's shutdown hook. Recovery is
+      // instrumented below; never register a nonexistent crash execution file.
+      const halted = run('java', ['-ea', '-cp', classpath, 'NativeEconomyFixture', interruptPath]);
+      writeFileSync(join(reports, name + '-interrupt.stdout'), halted.stdout);
+      writeFileSync(join(reports, name + '-interrupt.stderr'), halted.stderr);
+      assert.equal(halted.status, 73, halted.stderr);
+      assert.ok(halted.stdout.includes('PURCHASE_HALT_' + point + ':stock=' + stock + ';quantity=' + quantity + ';credits=' + credits + ';phase=' + phase));
+      assert.equal(halted.stdout.includes('NATIVE_ECONOMY_FIXTURE_COMPLETE'), false);
+      javaCase(name + '-recover', [recoverPath], 0, nativeCheckpoint ? /NATIVE_ECONOMY_FIXTURE_COMPLETE/ : /UNSUPPORTED_MIXED_CHECKPOINT_DEMONSTRATED/,
+        'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  for (const file of [false,true]) {
+    it('journals actual HSQLDB claims, failures, retries and reconciliation; file=' + file, () => {
+      const path = join(reports, 'effect-journal-' + file + '.lua');
+      writeFileSync(path, effectJournalScript(file));
+      javaCase('effect-journal-' + file, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [name, original, replacement, diagnostic] of [
+    ['payload', 'stored ~= nil and stored ~= payload', 'false', /Expected journal refusal: EFFECT_OPERATION_CONFLICT/],
+    ['active-lock', 'lockStatus ~= "committed" and lockStatus ~= "failed"', 'false', /active player lock must block another operation/],
+  ] as const) {
+    it('rejects a durable effect journal regression: ' + name, () => {
+      const source = effectJournalScript();
+      assert.ok(source.includes(original));
+      const path = join(reports, 'effect-journal-mutant-' + name + '.lua');
+      writeFileSync(path, source.replace(original, replacement));
+      javaCase('effect-journal-mutant-' + name, [path], 1, diagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  for (const [name, original, replacement, diagnostic] of [
+    ['autocommit', 'connection:setAutoCommit(false)', 'connection:setAutoCommit(true)', /callback failure must roll back/],
+    ['detached-statements', 'local connection = _dbTransactionContext:get()', 'local connection = nil', /one connection per SQL transaction/],
+  ] as const) {
+    it('rejects a SQL transaction regression: ' + name, () => {
+      const source = jdbcTransactionScript();
+      assert.ok(source.includes(original));
+      const path = join(reports, 'jdbc-transactions-mutant-' + name + '.lua');
+      writeFileSync(path, source.replace(original, replacement));
+      javaCase('jdbc-transactions-mutant-' + name, [path], 1, diagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
 
   for (const file of [false, true]) {
     it('executes generated HSQLDB schemas, typed values and atomic helpers in ' + (file ? 'isolated files' : 'memory'), () => {
@@ -489,7 +812,7 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     javaCase('nested-branches-mutant', [path], 1, /wrong native branch result/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   for (const [name, mutate, diagnostic] of [
-    ['step', (source: string) => source.replace(/, "active", 0\)/g, ', "active", 1)'), /quest identity or step zero changed/],
+    ['step', (source: string) => source.replace(/, "start", 0\)/g, ', "start", 1)'), /quest identity or step zero changed/],
     ['parent', (source: string) => source.replace(/:add\(entry\d+, dialogObject:format\("Back to objective"\)\)/, ':add(entry, dialogObject:format("Back to objective"))'), /wrong objective parent/],
     ['sequence', (source: string) => source.replace('local literal = "left;right"', 'local literal = "leftright"'), /sequence source or binding changed/],
   ] as const) {
@@ -531,6 +854,7 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
     });
   }
   for (const [name, mutate, diagnostic] of [
+    ['speech-continue', (source: string) => source.replace(/^\s*entry\d+:add\(entry\d+, dialogObject:format\("Continue"\)\).*$/m, ''), /plain speech requires Continue and Goodbye/],
     ['back', (source: string) => source.replace(/:add\(entry\d+, dialogObject:format\("Back to outer"\)\)/, ':add(entry, dialogObject:format("Back to outer"))'), /wrong parent menu/],
     ['confirmation', (source: string) => source.replace('_memIncrement(player, "accepted", 1)', '_memIncrement(player, "accepted", 0)'), /confirmation effect missing/],
   ] as const) {
@@ -545,7 +869,7 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
   for (const [name, mutate, diagnostic] of [
     ['shared', (source: string) => source.replace('function create(dialogObject, bindings)', 'local __npc_shared_values = {values={},initialized={}}\nfunction create(dialogObject, bindings)')
       .replace(RUNTIME_VALUE_CONTEXT, 'local __npc_values = __npc_shared_values'), /runtime context leaked/],
-    ['argument', (source: string) => source.replace(/(_contextDialog, __npc_values, 12, )__npc_value\(__npc_values, "quantity"\)/, '$10'), /native scalar argument was captured too early/],
+    ['argument', (source: string) => source.replace(/(_contextDialog, __npc_values, __npc_values\.bound_\d+\[1\], )__npc_value\(__npc_values, "quantity"\)/, '$10'), /native scalar argument was captured too early/],
     ['stale', (source: string) => source.replace('__npc_values.initialized["flag"] = nil', ''), /failed read exposed stale value/],
   ] as const) {
     it('detects runtime SQL variable ' + name + ' mutations', () => {
@@ -573,6 +897,17 @@ assert(not ok and tostring(failure):find("StringIndexOutOfBoundsException",1,tru
 return {{native:format("empty-message-failure-confirmed"), "empty-message-failure-confirmed"}}`);
     javaCase('empty-message-entry', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
+  it('enters generated empty text without replacing its visible content', () => {
+    const path = join(reports, 'generated-empty-message-entry.lua');
+    writeFileSync(path, `local message = ${textExpr('', 'native')}
+local entry = luajava.newInstance("org.schema.game.common.data.player.dialog.TextEntry", message, 0)
+local state = entry:getState(native, nil, luajava.newInstance("javax.script.SimpleBindings"))
+assert(state:onEnter(), "generated empty message must enter normally")
+assert(state:getDurationInMs()==0, "empty message changed authored duration")
+assert(state:onEnter(), "generated empty message must support re-entry")
+return {{state:getMessage(), ""}}`);
+    javaCase('generated-empty-message-entry', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
   it('checks live-value expression and read-failure boundaries through LuaJ and native formatting', () => {
     const path = join(reports, 'live-value-boundaries.lua');
     writeFileSync(path, liveValueBoundaryScript());
@@ -599,6 +934,27 @@ return {{native:format("empty-message-failure-confirmed"), "empty-message-failur
       javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
     });
   }
+  it('bootstraps generated HSQLDB through the native script engine and actual ServerConfig', () => {
+    const source = emitHsqlConnection({projectId: 'native_bootstrap', moduleId: 'main'}, []).join('\n') + `
+assert(_worldName == "fixture", "wrong native world directory")
+assert(_dbGet("SELECT project_id FROM npc_creator_schema WHERE id=1") == "native_bootstrap")
+_dbExec("SHUTDOWN")
+return "NATIVE_BOOTSTRAP_OK"`;
+    const path = join(reports, 'native-script-engine-bootstrap.lua');
+    writeFileSync(path, `
+local Config = luajava.bindClass("org.schema.game.server.data.ServerConfig")
+Config.WORLD:setCurrentState("Fixture")
+local Fixture = luajava.bindClass("GeneratedLuaTextFixture")
+assert(Fixture:evaluateScriptEngine(${luaStringLiteral(source)}) == "NATIVE_BOOTSTRAP_OK")
+return {{native:format("bootstrap"), "bootstrap"}}`);
+    javaCase('native-script-engine-bootstrap', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    const original = readFileSync(path, 'utf8');
+    const obsoleteGetter = original.replace('WORLD:getCurrentState()', 'WORLD:getString()');
+    assert.notEqual(obsoleteGetter, original);
+    const mutantPath = join(reports, 'native-script-engine-obsolete-getter.lua');
+    writeFileSync(mutantPath, obsoleteGetter);
+    javaCase('native-script-engine-obsolete-getter', [mutantPath], 1, /attempt to call nil/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
   it('closes all acquired JDBC resources after every injected failure, preserving primary and cleanup errors', () => {
     const path = join(reports, 'jdbc-faults.lua');
     writeFileSync(path, jdbcFaultScript());
@@ -622,7 +978,7 @@ return {{native:format("empty-message-failure-confirmed"), "empty-message-failur
   }
   for (const [name, original, replacement] of [
     ['false-default', 'if _value == nil then return _fallback() end', 'if not _value then return _fallback() end'],
-    ['world-directory', 'tostring(_ServerConfig.WORLD:getString()):lower()', 'tostring(123)'],
+    ['world-directory', 'tostring(_ServerConfig.WORLD:getCurrentState()):lower()', 'tostring(123)'],
   ]) {
     it('rejects the HSQLDB API regression mutant: ' + name, () => {
       const source = hsqlApiScript(false, true, '_mutant_' + name.replaceAll('-', '_'));
@@ -840,8 +1196,8 @@ return {{native:format("empty-message-failure-confirmed"), "empty-message-failur
     runOk('java', ['-jar', cli, 'merge', ...executions, '--destfile', merged]);
     runOk('java', ['-jar', cli, 'report', merged, '--classfiles', classes, '--sourcefiles', resolve(root, 'test/runtime/java'), '--xml', xml]);
     const report = readFileSync(xml, 'utf8');
-    assert.equal([...report.matchAll(/<sourcefile name=/g)].length, 4);
-    for (const file of ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java', 'WorldResultRoutingFixture.java']) {
+    assert.equal([...report.matchAll(/<sourcefile name=/g)].length, 7);
+    for (const file of ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java', 'WorldResultRoutingFixture.java', 'NativeEconomyFixture.java', 'NativePlayerSaveFixture.java', 'NativeCargoSaveFixture.java']) {
       const source = new RegExp('<sourcefile name="' + file + '">([\\s\\S]*?)<\\/sourcefile>').exec(report);
       assert.ok(source, 'new Java fixture must appear in the coverage denominator');
       for (const type of ['LINE', 'BRANCH']) {

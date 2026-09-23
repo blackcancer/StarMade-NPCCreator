@@ -12,6 +12,9 @@ import { DialogNode } from './DialogNode.js';
 import { HookDefinition, Hooks } from './Hook.js';
 import { ScriptDefinition, ScriptOptions } from './ScriptDefinition.js';
 import { HOOK_RESULT, MetaObjectType } from './DialogObject.js';
+import { creditAmount } from './CreditHook.js';
+import { createPositionHook } from './PositionHook.js';
+import { PURCHASE_INTENT_BINDING } from '../db/StockPurchase.js';
 
 // ── Standard reaction nodes (shared) ─────────────────────────────────────────
 
@@ -97,6 +100,40 @@ export class NodeBuilder {
   }
 
   // ── Hire / unhire ──────────────────────────────────────────────────────────
+
+  /**
+   * Pay once to request and confirm an absolute block activation on the NPC's
+   * persistent affinity structure. OFF opens a native door. Pending responses
+   * expose a Continue choice which reuses the same bound intent. Ambiguous
+   * interrupted operations retain the shared journal's reconciliation barrier.
+   * Requires explicit HSQL state; never combines independent debit/refund hooks.
+   */
+  paidActivateBlock(price: number, x: number, y: number, z: number, active = false): this {
+    if (!this._script.db) throw new Error('PAID_ACTIVATION_REQUIRES_HSQL');
+    const amount = creditAmount(price);
+    if (amount < 0) throw new Error('PAID_ACTIVATION_PRICE');
+    if (typeof active !== 'boolean') throw new Error('PAID_ACTIVATION_STATE');
+    if ([x, y, z].some(value => typeof value !== 'number')) throw new Error('PAID_ACTIVATION_COORDINATES');
+    const position = createPositionHook('activateBlock', [x, y, z], active);
+    this._script.db.enablePaidActivations();
+    const hook = this._script.registerHook({
+      funcName: 'paidActivationApiHook',
+      parameterNames: ['intent', 'price', 'x', 'y', 'z', 'active'],
+      params: [PURCHASE_INTENT_BINDING, String(amount), ...position.params!],
+      body: ['return _paidBlockActivation(dialogObject, intent, price, x, y, z, active)'],
+    });
+    const success = makeSuccess(this._script, 'Activation confirmed.');
+    const pending = new DialogNode(this._script.nextNodeName('entryPaidPending'),
+      'Activation requested. Continue to check whether it has completed.');
+    pending.addChoice('Continue', this._node);
+    this._node.setHook(hook)
+      .addReaction(0, success)
+      .addReaction(1, success)
+      .addReaction(-1, new DialogNode(this._script.nextNodeName('entryPaidRefused'), 'Activation refused. Payment refunded.'))
+      .addReaction(-2, new DialogNode(this._script.nextNodeName('entryPaidNoCredits'), 'Not enough credits.'))
+      .addReaction(2, pending);
+    return this;
+  }
 
   /**
    * Hire the NPC for free. Native hiring does not debit credits.

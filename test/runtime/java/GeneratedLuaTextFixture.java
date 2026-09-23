@@ -2,6 +2,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.lang.reflect.Field;
+import javax.script.Compilable;
+import javax.script.ScriptEngineManager;
+import javax.script.SimpleBindings;
 import org.junit.Assert;
 import org.luaj.vm2.Globals;
 import org.luaj.vm2.LuaValue;
@@ -17,6 +20,12 @@ import org.schema.schine.ai.stateMachines.Transition;
 /** Original API-only checks; no StarMade source implementation is embedded. */
 public final class GeneratedLuaTextFixture {
   private GeneratedLuaTextFixture() { }
+
+  /** Use the same compiled-script/bindings path as native DialogSystem.load. */
+  public static Object evaluateScriptEngine(String source) throws Exception {
+    Compilable engine = (Compilable) new ScriptEngineManager().getEngineByName("luaj");
+    return engine.compile(source).eval(new SimpleBindings());
+  }
 
   public static void main(String[] args) throws Exception {
     if (args.length != 1) throw new IllegalArgumentException("expected one generated Lua path");
