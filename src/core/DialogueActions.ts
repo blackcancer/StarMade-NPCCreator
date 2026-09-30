@@ -1,14 +1,44 @@
 /** @fileoverview Typed, browser-independent action contracts, migrated by family. */
 import type { HookDefinition } from './Hook.js';
+import { createPositionHook } from './PositionHook.js';
+import { createBlockGrantHook } from './BlockGrantHook.js';
+import { luaStringLiteral } from '../emitter/LuaText.js';
 
 /** Native integer actions are not delayed boolean conditions. */
-export interface DialogueAction {
-  readonly kind: 'gravity';
-  readonly active: boolean;
+export type DialogueAction =
+  | { readonly kind: 'gravity'; readonly active: boolean }
+  | { readonly kind: 'hire' | 'dismiss' }
+  | { readonly kind: 'grant-blocks'; readonly typeId: number; readonly count: number }
+  | { readonly kind: 'activate-block'; readonly x: number; readonly y: number; readonly z: number; readonly active: boolean }
+  | { readonly kind: 'toggle-block' | 'move-to'; readonly x: number; readonly y: number; readonly z: number }
+  | { readonly kind: 'destroy-prefix'; readonly uidPrefix: string };
+
+/** Public native profile; a return observation is never a world-save receipt. */
+export interface DialogueNativeActionContract {
+  readonly kind: DialogueAction['kind'];
+  readonly capability: string;
+  readonly nativeMethod: string;
+  readonly effect: string;
+  readonly scope: 'player' | 'npc' | 'world';
+  readonly completion: 'request-only' | 'return-only';
+  readonly resultType: 'integer';
+  readonly results: readonly number[];
+  readonly resultMeanings: Readonly<Record<number, string>>;
+  readonly failures: readonly number[];
+  readonly constraints: Readonly<Record<string, boolean>>;
+  readonly signature: Readonly<Record<string, 'boolean' | 'positive-short' | 'positive-int' | 'int32' | 'nonempty-string'>>;
+  readonly ui: { readonly block: string; readonly field?: string; readonly fields?: readonly string[] };
+}
+
+/** Freeze all owned descriptor layers; field arrays are frozen at construction. */
+function contract<T extends DialogueNativeActionContract>(value: T) {
+  return Object.freeze({ ...value, results: Object.freeze(value.results), failures: Object.freeze(value.failures),
+    resultMeanings: Object.freeze(value.resultMeanings), constraints: Object.freeze(value.constraints),
+    signature: Object.freeze(value.signature), ui: Object.freeze(value.ui) });
 }
 
 /** The first qualified action contract; other families are not implied. */
-const gravity = Object.freeze({
+const gravity = contract({
   kind: 'gravity' as const,
   capability: 'native.gravity' as const,
   nativeMethod: 'giveGravity' as const,
@@ -24,19 +54,74 @@ const gravity = Object.freeze({
   ui: Object.freeze({ block: 'npc_give_gravity', field: 'STATE' }),
 });
 
+/** One explicit registry; unmigrated actions are not implied by their Lua bodies. */
+export const DIALOGUE_ACTIONS = Object.freeze({
+  gravity,
+  hire: contract({ kind: 'hire', capability: 'native.crew.hire', nativeMethod: 'hireConverationPartner',
+    effect: 'player.crew', scope: 'player', completion: 'return-only', resultType: 'integer',
+    results: [0, -2, -3], resultMeanings: { 0: 'hired', '-2': 'crew-full-or-already-in-team', '-3': 'different-faction' },
+    failures: [-2, -3], constraints: { free: true, requiresAiConversationPartner: true, requiresMatchingFaction: true },
+    signature: {}, ui: { block: 'npc_hire' } }),
+  dismiss: contract({ kind: 'dismiss', capability: 'native.crew.dismiss', nativeMethod: 'unhireConverationPartner',
+    effect: 'player.crew', scope: 'player', completion: 'return-only', resultType: 'integer',
+    results: [0, -1], resultMeanings: { 0: 'dismissed', '-1': 'not-in-team' }, failures: [-1],
+    constraints: { requiresAiConversationPartner: true }, signature: {}, ui: { block: 'npc_unhire' } }),
+  'grant-blocks': contract({ kind: 'grant-blocks', capability: 'native.inventory.grant-blocks', nativeMethod: 'giveType',
+    effect: 'player.inventory', scope: 'player', completion: 'return-only', resultType: 'integer',
+    results: [0, -1], resultMeanings: { 0: 'given', '-1': 'inventory-full' }, failures: [-1],
+    constraints: { free: true, catalogMembershipRequiresQualification: true }, signature: { typeId: 'positive-short', count: 'positive-int' },
+    ui: { block: 'npc_give_type', fields: Object.freeze(['TYPE_ID', 'COUNT']) } }),
+  'activate-block': contract({ kind: 'activate-block', capability: 'native.world.activation', nativeMethod: 'activateBlock',
+    effect: 'world.block-activation', scope: 'world', completion: 'request-only', resultType: 'integer',
+    results: [0, 1, -1], resultMeanings: { 0: 'requested', 1: 'already-set', '-1': 'refused' }, failures: [-1],
+    constraints: { requiresNpcStructureAffinity: true, usesNativeActivationState: true },
+    signature: { x: 'int32', y: 'int32', z: 'int32', active: 'boolean' },
+    ui: { block: 'npc_activate_block', fields: Object.freeze(['X', 'Y', 'Z', 'STATE']) } }),
+  'toggle-block': contract({ kind: 'toggle-block', capability: 'native.world.activation', nativeMethod: 'activateBlockSwitch',
+    effect: 'world.block-activation', scope: 'world', completion: 'request-only', resultType: 'integer',
+    results: [0, -1], resultMeanings: { 0: 'requested', '-1': 'refused' }, failures: [-1],
+    constraints: { requiresNpcStructureAffinity: true, usesNativeActivationState: true }, signature: { x: 'int32', y: 'int32', z: 'int32' },
+    ui: { block: 'npc_activate_block', fields: Object.freeze(['X', 'Y', 'Z']) } }),
+  'move-to': contract({ kind: 'move-to', capability: 'native.npc.movement', nativeMethod: 'moveTo',
+    effect: 'npc.movement', scope: 'npc', completion: 'request-only', resultType: 'integer',
+    results: [-1], resultMeanings: { '-1': 'request-returned-arrival-unconfirmed' }, failures: [],
+    constraints: { requiresAiConversationPartner: true, arrivalRequiresSeparateObservation: true }, signature: { x: 'int32', y: 'int32', z: 'int32' },
+    ui: { block: 'npc_move_to', fields: Object.freeze(['X', 'Y', 'Z']) } }),
+  'destroy-prefix': contract({ kind: 'destroy-prefix', capability: 'native.world.destroy-prefix', nativeMethod: 'destroyShip',
+    effect: 'world.entity-deletion', scope: 'world', completion: 'request-only', resultType: 'integer',
+    results: [1, -1], resultMeanings: { 1: 'deletion-requested', '-1': 'not-found' }, failures: [-1],
+    constraints: { dangerousPrefixMatch: true, exactEntityIdentity: false }, signature: { uidPrefix: 'nonempty-string' },
+    ui: { block: 'npc_destroy_ship', fields: Object.freeze(['UID']) } }),
+});
+
+/** Own-key lookup prevents Object prototype names from becoming capabilities. */
+export function isDialogueActionKind(kind: unknown): kind is DialogueAction['kind'] {
+  return typeof kind === 'string' && Object.hasOwn(DIALOGUE_ACTIONS, kind);
+}
+
 /** Unknown actions are unsupported, never simulated or exported as success. */
-export function dialogueActionContract(kind: DialogueAction['kind']): typeof gravity {
-  if (kind !== 'gravity') throw new Error('Unsupported dialogue action: ' + kind);
-  return gravity;
+export function dialogueActionContract<K extends DialogueAction['kind']>(kind: K): typeof DIALOGUE_ACTIONS[K] {
+  if (!isDialogueActionKind(kind)) throw new Error('Unsupported dialogue action: ' + kind);
+  return DIALOGUE_ACTIONS[kind];
 }
 
 /** Share native semantics without executing game operations in the compiler. */
 export function createDialogueActionHook(action: DialogueAction): HookDefinition {
   dialogueActionContract(action.kind);
-  if (typeof action.active !== 'boolean') throw new Error('Gravity state must be a boolean');
-  return {
-    funcName: `giveGravityHook_${action.active ? 'on' : 'off'}`,
-    body: [`return dialogObject:giveGravity(${action.active});`],
-    action: { ...action },
-  };
+  let hook: HookDefinition;
+  switch (action.kind) {
+    case 'gravity':
+      if (typeof action.active !== 'boolean') throw new Error('Gravity state must be a boolean');
+      hook = { funcName: `giveGravityHook_${action.active ? 'on' : 'off'}`, body: [`return dialogObject:giveGravity(${action.active});`] }; break;
+    case 'hire': hook = { funcName: 'hireHookFunc', body: ['return dialogObject:hireConverationPartner();'] }; break;
+    case 'dismiss': hook = { funcName: 'unhireHookFunc', body: ['return dialogObject:unhireConverationPartner();'] }; break;
+    case 'grant-blocks': hook = createBlockGrantHook(action.typeId, action.count); break;
+    case 'activate-block': hook = createPositionHook('activateBlock', [action.x, action.y, action.z], action.active); break;
+    case 'toggle-block': hook = createPositionHook('activateBlockSwitch', [action.x, action.y, action.z]); break;
+    case 'move-to': hook = createPositionHook('moveTo', [action.x, action.y, action.z]); break;
+    case 'destroy-prefix':
+      if (typeof action.uidPrefix !== 'string' || action.uidPrefix.trim() === '') throw new Error('Destruction requires a nonempty UID prefix');
+      hook = { funcName: 'destroyShipHook', parameterNames: ['uidPrefix'], params: [luaStringLiteral(action.uidPrefix)], body: ['return dialogObject:destroyShip(uidPrefix);'] }; break;
+  }
+  return { ...hook, action: { ...action } };
 }

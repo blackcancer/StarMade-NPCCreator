@@ -39,6 +39,7 @@ export function createBlockGrantHook(typeId: number, count: number, countVariabl
     funcName: 'giveTypeHookFunc',
     parameterNames: ['typeId', 'count'],
     params: [String(id), quantity],
+    ...(countVariable ? {} : { action: { kind: 'grant-blocks' as const, typeId: id, count } }),
     body: [
       'if type(typeId) ~= "number" or typeId < 1 or typeId > 32767 or typeId % 1 ~= 0 then',
       '  error("INVALID_ITEM_TYPE: Expected a positive Java short", 0)',

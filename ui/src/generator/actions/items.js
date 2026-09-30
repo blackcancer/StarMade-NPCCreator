@@ -74,6 +74,7 @@ export function genItemAction(block, ctx) {
       const node   = getNode(waitVn);
       node.hook    = definition.funcName;
       node.hookArguments = definition.params;
+      if (definition.action) node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'GIVEN',      waitVn) || makeNode('Here you go!') },
         { code: -1, target: processActions(block, 'INV_FULL',   waitVn) || makeNode('Your inventory is full!') },

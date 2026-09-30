@@ -5,6 +5,7 @@
  * This module qualifies binding syntax, not completion of native world effects.
  */
 import type { HookDefinition } from './Hook.js';
+import type { DialogueAction } from './DialogueActions.js';
 import { validateLuaIdentifier } from './HookContract.js';
 
 export type PositionMethod = 'activateBlock' | 'activateBlockSwitch' | 'moveTo' | 'isAtBlock';
@@ -54,10 +55,17 @@ export function createPositionHook(method: PositionMethod, coordinates: readonly
     params.push(String(active));
   } else if (active !== undefined) throw new Error('Unexpected block state argument');
   const call = `dialogObject:${method}(${parameterNames.join(', ')})`;
+  let action: DialogueAction | undefined;
+  if (method !== 'isAtBlock' && coordinates.every(value => typeof value === 'number')) {
+    const [x, y, z] = coordinates;
+    if (method === 'activateBlock') action = { kind: 'activate-block', x, y, z, active: active! };
+    else action = { kind: method === 'moveTo' ? 'move-to' : 'toggle-block', x, y, z };
+  }
   return {
     funcName: 'position_' + method,
     parameterNames,
     params,
     body: method === 'isAtBlock' ? [`if ${call} then return 0 end`, 'return -1'] : [`return ${call};`],
+    ...(action ? { action } : {}),
   };
 }

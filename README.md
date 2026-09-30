@@ -15,6 +15,11 @@ and exports Lua/source maps without game libraries or source execution; it is
 not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
 [development CLI contract](docs/API.md#data-only-input-and-first-cli--development-branch).
 
+Its shared IR now covers eight scalar native action contracts, with literal
+bindings owned by each attachment and source maps for shared/opaque hook bodies.
+See the [development registry](docs/API.md#migrated-native-action-registry--development-branch)
+for exact results and limits; typed conditions and declared custom effects remain pending.
+
 Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).
 This is a development snapshot, not the stabilized corrective release. Editing,
 imports, Lua generation and draft recovery run in your browser; this static site

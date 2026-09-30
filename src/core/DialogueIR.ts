@@ -1,6 +1,6 @@
 /**
  * @fileoverview Browser-independent navigation IR and deterministic lowering.
- * This incremental IR models text, player choices and qualified gravity. It is
+ * This incremental IR models text, choices and migrated scalar native actions. It is
  * not the project file schema or an effect simulator. Effects require later
  * typed contracts; unknown node kinds are rejected, never treated as no-ops.
  */
@@ -9,7 +9,8 @@ import { ScriptDefinition } from './ScriptDefinition.js';
 import { QUALIFIED_LUA_LOCAL_LIMIT, validateDialogGraph } from './GraphContract.js';
 import { LuaEmitter } from '../emitter/LuaEmitter.js';
 import { formatArgs } from '../emitter/LuaText.js';
-import { createDialogueActionHook, dialogueActionContract, type DialogueAction } from './DialogueActions.js';
+import { createDialogueActionHook, dialogueActionContract, type DialogueAction, type DialogueNativeActionContract } from './DialogueActions.js';
+import { decodeDialogueAction } from './DialogueActionInput.js';
 import type { NativeDialogueSourceSpan } from './NativeDialogueProgram.js';
 
 /** Stable business IDs are independent of emitted Lua variable names. */
@@ -83,15 +84,16 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
     });
     if (node.marking !== undefined && typeof node.marking !== 'string') report('INVALID_MARKING', node.id, 'marking');
     if (node.action) {
-      checkFields(node.action, ['kind', 'active'], node.id, 'action.');
+      const decoded = decodeDialogueAction(node.action, Number.MAX_SAFE_INTEGER);
+      for (const diagnostic of decoded.diagnostics) report(diagnostic.code.startsWith('EXPECTED_')
+        ? 'INVALID_ACTION_ARGUMENT' : diagnostic.code, node.id, 'action.' + diagnostic.property);
       try {
-        const contract = dialogueActionContract(node.action.kind);
-        if (typeof node.action.active !== 'boolean') report('INVALID_ACTION_ARGUMENT', node.id, 'action.active');
+        const contract: DialogueNativeActionContract = dialogueActionContract(node.action.kind);
         const codes = (node.reactions ?? []).map(reaction => reaction.code);
         if (contract.results.some(code => !codes.includes(code)) || codes.some(code => !contract.results.includes(code))) {
           report('INCOMPLETE_ACTION_RESULTS', node.id, 'reactions');
         }
-      } catch { report('UNSUPPORTED_ACTION', node.id, 'action.kind'); }
+      } catch { /* the data-only decoder already reports unsupported action kinds */ }
     } else if (node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
     node.reactions?.forEach((reaction, i) => checkFields(reaction, ['code', 'target'], node.id, `reactions.${i}.`));
   }
@@ -158,6 +160,7 @@ export function compileDialogue(ir: DialogueIR): {
   // Positions are recorded during emission, never recovered by parsing authored
   // comments or hook bodies. Only compiler-owned symbols become business IDs.
   const sourceMap = nativeSpans.map(span => ({ ...span, nodeId: businessIds.get(span.nodeId)!,
-    property: span.property === 'hook' ? 'action' : span.property, line: span.start.line }));
+    property: span.property === 'hook' ? 'action' : span.property.startsWith('hook.body.')
+      ? span.property.replace('hook.body.', 'action.body.') : span.property, line: span.start.line }));
   return { lua, diagnostics, sourceMap };
 }

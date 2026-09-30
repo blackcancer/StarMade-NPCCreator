@@ -68,18 +68,12 @@ export interface HookDefinition {
 export const Hooks = {
   /** Hire the conversation partner as crew. */
   hire(): HookDefinition {
-    return {
-      funcName: 'hireHookFunc',
-      body: ['return dialogObject:hireConverationPartner();'],
-    };
+    return createDialogueActionHook({ kind: 'hire' });
   },
 
   /** Dismiss the conversation partner from the crew. */
   unhire(): HookDefinition {
-    return {
-      funcName: 'unhireHookFunc',
-      body: ['return dialogObject:unhireConverationPartner();'],
-    };
+    return createDialogueActionHook({ kind: 'dismiss' });
   },
 
   /** Spawn a crew member for a given price. */
@@ -199,13 +193,7 @@ export const Hooks = {
    * Returns 1 on success (Java source confirmed — NOT 0), -1 if not found.
    */
   destroyShip(uid: string): HookDefinition {
-    if (typeof uid !== 'string' || uid.trim() === '') throw new Error('Destruction requires a nonempty UID prefix');
-    return {
-      funcName: 'destroyShipHook',
-      parameterNames: ['uidPrefix'],
-      params: [luaStringLiteral(uid)],
-      body: ['return dialogObject:destroyShip(uidPrefix);'],
-    };
+    return createDialogueActionHook({ kind: 'destroy-prefix', uidPrefix: uid });
   },
 
   /**

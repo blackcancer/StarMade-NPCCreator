@@ -3,6 +3,7 @@ import { DialogNode } from './DialogNode.js';
 import type { ScriptDefinition } from './ScriptDefinition.js';
 import type { HookDefinition } from './Hook.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
+import { decodeDialogueAction } from './DialogueActionInput.js';
 import { assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from './HookContract.js';
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 
@@ -19,6 +20,8 @@ interface VisualNode {
   readonly ms: number;
   readonly hook: string | null;
   readonly hookArguments?: readonly string[];
+  /** Attachment-owned semantics; shared function definitions cannot own literals. */
+  readonly action?: DialogueAction;
   readonly choices: readonly { label: string; targetVarName: string; disabled?: boolean }[];
   readonly reactions: readonly { code: number; target: string }[];
   readonly comment?: string | null;
@@ -54,9 +57,9 @@ function actionForHook(hook: HookDefinition, nodeId: string | null, diagnostics:
   } catch { reject(nodeId, 'hook'); return; }
   try {
     const expected = createDialogueActionHook(hook.action);
-    // Arity validation above already excludes nonempty formal names when no
-    // arguments are bound; any nonempty binding is outside this action contract.
-    if (hook.body.join('\n') !== expected.body.join('\n') || hook.params?.length) {
+    if (hook.body.join('\n') !== expected.body.join('\n')
+        || JSON.stringify(hook.params ?? []) !== JSON.stringify(expected.params ?? [])
+        || JSON.stringify(hook.parameterNames ?? []) !== JSON.stringify(expected.parameterNames ?? [])) {
       reject(nodeId, 'hook'); return;
     }
     return { ...hook.action };
@@ -132,7 +135,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   const usedHooks = new Set<string>();
   const nodes = state.nodes.map(node => {
     for (const key of Object.keys(node)) {
-      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
+      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'action', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
     }
     if (node.disabled) reject(node.varName, 'disabled');
     if (node.comment) reject(node.varName, 'comment');
@@ -147,10 +150,19 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
           if (!['body', 'parameterNames', 'action', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
         }
         if (definition.disabled || definition.comment) reject(node.varName, 'hook.metadata');
+        if (node.action && definition.action) {
+          const attachment = decodeDialogueAction(node.action, Number.MAX_SAFE_INTEGER);
+          const declaration = decodeDialogueAction(definition.action, Number.MAX_SAFE_INTEGER);
+          if (attachment.action === null || declaration.action === null
+              || JSON.stringify(attachment.action) !== JSON.stringify(declaration.action)) reject(node.varName, 'hook.action');
+        }
         action = actionForHook({ funcName: node.hook, body: [...definition.body], params: [...(node.hookArguments ?? [])],
-          parameterNames: definition.parameterNames?.slice(), action: definition.action }, node.varName, diagnostics);
+          parameterNames: definition.parameterNames?.slice(), action: node.action ?? definition.action }, node.varName, diagnostics);
       }
-    } else if (node.hookArguments?.length) reject(node.varName, 'hookArguments');
+    } else {
+      if (node.hookArguments?.length) reject(node.varName, 'hookArguments');
+      if (node.action) reject(node.varName, 'action');
+    }
     if (!action && node.reactions.length) reject(node.varName, 'reactions');
     return { id: node.varName, kind: 'text' as const, text: node.text, duration: node.ms,
       choices: node.choices.map(choice => {

@@ -90,9 +90,16 @@ describe('Canonical native graph lowering', () => {
       assert.equal(result.sourceMap.some(span => span.disabled), kind === 'disabled');
       for (const span of result.sourceMap) {
         const line = result.lua.split('\n')[span.start.line - 1];
-        assert.ok(line.includes(span.nodeId), 'position must identify its construction statement after multiline source');
-        assert.equal(span.start.line, span.end.line);
-        assert.equal(span.end.column, line.length + 1);
+        if (span.property.startsWith('hook.body.')) {
+          const node = context.state.nodes.find(item => item.varName === span.nodeId)!;
+          const body = context.state.hooks.get(node.hook).body[Number(span.property.slice('hook.body.'.length))];
+          assert.equal(result.lua.split('\n').slice(span.start.line - 1, span.end.line).join('\n'), '  ' + body);
+          assert.equal(span.end.column, ('  ' + body).split('\n').at(-1).length + 1);
+        } else {
+          assert.ok(line.includes(span.nodeId), 'position must identify its construction statement after multiline source');
+          assert.equal(span.start.line, span.end.line);
+          assert.equal(span.end.column, line.length + 1);
+        }
       }
     }
   });
@@ -150,5 +157,51 @@ describe('Canonical native graph lowering', () => {
     const multiline = structuredClone(program);
     Reflect.set(multiline.nodes[0], 'text', 'first\nsecond');
     assert.ok(compileNativeDialogue(multiline).sourceMap.every(item => item.start.line <= item.end.line));
+  });
+
+  it('maps multiline shared, unused, opaque and disabled hook bodies to their exact emitted physical source', () => {
+    for (const disabled of [false, true]) {
+      const program: NativeDialogueProgram = { presentation: 'fluent', prefix: ['-- misleading header\n-- return 0'],
+        rootVar: 'root', runtimeVariables: new Set(), validateLiveValues: false, hooks: [
+          { funcName: 'shared', body: ['local message = [=[first\n]] second]=]', 'return 0'], parameterNames: [],
+            opaque: true, sourceKind: 'opaque', resultType: 'integer', disabled, comment: 'first\nsecond' },
+          { funcName: 'unused', body: ['return -10'], sourceKind: 'generated', resultType: 'integer' },
+        ], nodes: [
+          { varName: 'root', text: 'Root', ms: 0, reactions: [], choices: [{ label: 'First', targetVarName: 'first' }, { label: 'Second', targetVarName: 'second' }] },
+          { varName: 'first', text: '', ms: 0, hook: 'shared', disabled, reactions: [{ code: 0, target: 'finish' }], choices: [] },
+          { varName: 'second', text: '', ms: 0, hook: 'shared', disabled, reactions: [{ code: 0, target: 'finish' }], choices: [] },
+          { varName: 'finish', text: 'End', ms: 0, reactions: [], choices: [] },
+        ] };
+      const result = compileNativeDialogue(program);
+      const spans = result.sourceMap.filter(span => span.property.startsWith('hook.body.'));
+      assert.equal(spans.length, 4);
+      for (const span of spans) {
+        assert.equal(span.disabled, disabled);
+        assert.ok(['first', 'second'].includes(span.nodeId));
+        const index = Number(span.property.slice('hook.body.'.length));
+        const expected = '  ' + program.hooks[0].body[index];
+        assert.equal(result.lua.split('\n').slice(span.start.line - 1, span.end.line).join('\n'), expected);
+        assert.equal(span.end.column, expected.split('\n').at(-1)!.length + 1);
+        assert.equal(span.start.column, 1);
+        assert.ok(span.start.line < result.lua.split('\n').findIndex(line => line.startsWith('function create(')) + 1);
+      }
+      assert.deepEqual(spans.filter(span => span.nodeId === 'first').map(span => span.start),
+        spans.filter(span => span.nodeId === 'second').map(span => span.start));
+      assert.equal(spans.filter(span => span.nodeId === 'first')[0].end.line - spans[0].start.line, 1);
+      assert.deepEqual(compileNativeDialogue(program), result);
+      const reserved = structuredClone(program);
+      Reflect.set(reserved.nodes[3], 'varName', 'end');
+      assert.throws(() => compileNativeDialogue(reserved), /Invalid Lua identifier: end/);
+      if (!disabled) {
+        const mixed = structuredClone(program);
+        Reflect.set(mixed.nodes[2], 'disabled', true);
+        assert.ok(compileNativeDialogue(mixed).sourceMap.filter(span => span.property.startsWith('hook.body.')).every(span => !span.disabled),
+          'an enabled shared definition stays enabled even for its disabled owner');
+      } else {
+        const invalid = structuredClone(program);
+        Reflect.set(invalid.nodes[1], 'disabled', false);
+        assert.throws(() => compileNativeDialogue(invalid), /Disabled hook on active node/);
+      }
+    }
   });
 });

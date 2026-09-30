@@ -91,6 +91,7 @@ export function genWorldAction(block, ctx) {
       const node = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
+      if (definition.action) node.action = definition.action;
       const explicit = explicitResultReactions(block, waitVn, processActions);
       if (explicit) node.reactions = explicit;
       else {
@@ -110,6 +111,7 @@ export function genWorldAction(block, ctx) {
       const node = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
+      if (definition.action) node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [{ code: -1, target: continuation(waitVn, 'Movement request returned; arrival is unconfirmed.') }];
       return waitVn;
     }
@@ -122,6 +124,7 @@ export function genWorldAction(block, ctx) {
       const node   = getNode(waitVn);
       node.hook = hookFn;
       node.hookArguments = definition.params;
+      node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code: 1,  target: processActions(block, 'SUCCESS', waitVn) || makeNode('Deletion requested for a matching UID prefix.') },
         { code: -1, target: processActions(block, 'FAIL',    waitVn) || makeNode('Entity not found.') },

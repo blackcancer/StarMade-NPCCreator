@@ -48,7 +48,9 @@ export interface NativeDialogueProgram {
   readonly validateLiveValues: boolean;
 }
 
-/** Generated statement span; columns count one-based UTF-16 code units. */
+/** Generated statement/body-chunk span; columns count one-based UTF-16 units.
+ * A shared hook body has one span per owning node at the same physical position.
+ * disabled describes commented emitted source, not whether an owner can run it. */
 export interface NativeDialogueSourceSpan {
   readonly nodeId: string;
   readonly property: string;

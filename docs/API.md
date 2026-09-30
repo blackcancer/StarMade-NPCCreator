@@ -50,7 +50,7 @@ import {
 ## Shared navigation IR — development branch
 
 This incremental L07 API is not included in the published `v2.0.0` tag. It
-models navigation and the first migrated native action (gravity), not the future
+models navigation and migrated scalar native actions, not the future
 project file format, simulator or complete semantic Blockly adapter. Existing
 authoring APIs remain available. Both default exporters now lower their graph
 and bindings into one browser-independent native compiler; migration into the
@@ -85,9 +85,11 @@ compilation. No unsupported action is silently executed as a no-op.
 have `lua: null` and an empty source map. `DialogueSourceSpan` entries identify
 stable business node IDs and construction properties with one-based `start`/`end`
 line/column positions, `disabled` and a compatibility `line` equal to `start.line`.
-Text/duration, marking, root, action attachment, choices and reactions are mapped
-directly during emission, not found by reparsing generated text. These are not
-yet complete action-body/condition spans or Blockly source-block IDs. Compilation does
+Text/duration, marking, root, action attachment, choices, reactions and indexed
+`action.body.<index>` chunks are mapped during emission, not found by reparsing
+generated text. Shared functions have one body span per owning business node at
+the same physical source position. These are not token-level syntax diagnostics,
+condition spans or Blockly source-block IDs. Compilation does
 not mutate the input or use DOM, Blockly, JDBC, Java sources or runtime I/O.
 It lowers through the same native compiler as the fluent and visual exporters,
 not a separate Lua backend. This API accepts typed in-memory values. Use
@@ -99,8 +101,12 @@ returns `{ lua, sourceMap }`. Each generated construction statement identifies a
 compiler-owned `nodeId`, its `property`, one-based `start`/`end` line and UTF-16
 column positions, and whether that statement is disabled. Mapped properties
 include text/duration, marking, root, hook attachment, reaction codes/targets and
-choice labels/targets. These spans are not yet complete hook-body diagnostics or
-Blockly source-block IDs. The native lowering model preserves opaque authored
+choice labels/targets and `hook.body.<index>` chunks, including authored opaque
+source and safe disabled long comments. A multiline chunk maps its complete
+physical range; unused definitions have no owning node span. `disabled` describes
+commented emitted source, not whether an individual owner can invoke a shared
+enabled function. Token-level syntax diagnostics and Blockly source-block IDs
+remain pending. The native lowering model preserves opaque authored
 source without evaluating it or claiming simulator/effect semantics.
 
 ```ts
@@ -207,7 +213,8 @@ remaining roadmap and not a deployment of the development branch.
 and semantic validation. Unknown fields, wrong scalar/array types and unsupported
 actions block the entire conversion; no partly decoded project is returned.
 This accepts compilation IR version 1, not a Blockly workspace or the future
-multi-NPC business project schema. It currently models navigation and gravity;
+multi-NPC business project schema. It models navigation and the migrated scalar
+action families listed below;
 other authoring semantics must remain on their qualified adapters until migrated.
 
 ```ts
@@ -324,6 +331,80 @@ CLI actions and reject missing-result-edge mutants; the gravity effect itself
 is explicitly doubled. The previous 245-scenario native corpus qualifies the
 unchanged canonical emitter, not a new native implementation of these ports.
 No native adapter, simulator, deployment or full L07 completion is claimed.
+
+### Migrated native action registry — development branch
+
+`DIALOGUE_ACTIONS` is the frozen, browser-independent registry behind the
+discriminated `DialogueAction` union, fluent/visual semantic adapters and bounded
+CLI input. Every migrated action declares its native signature, capability,
+effect, scope, integer outcomes, failures, constraints and UI metadata. Unknown
+or Object-prototype kinds remain unsupported. The public table is synchronized
+with the registry by a blocking test; independent native factories and explicit
+source-contract matrices remain the semantic oracle, not this generated table.
+
+<!-- DIALOGUE_ACTION_REGISTRY_START -->
+| Kind | Native method | Integer results | Scope | Completion boundary |
+| --- | --- | --- | --- | --- |
+| gravity | giveGravity | 0, 1, -1 | player | request-only |
+| hire | hireConverationPartner | 0, -2, -3 | player | return-only |
+| dismiss | unhireConverationPartner | 0, -1 | player | return-only |
+| grant-blocks | giveType | 0, -1 | player | return-only |
+| activate-block | activateBlock | 0, 1, -1 | world | request-only |
+| toggle-block | activateBlockSwitch | 0, -1 | world | request-only |
+| move-to | moveTo | -1 | npc | request-only |
+| destroy-prefix | destroyShip | 1, -1 | world | request-only |
+<!-- DIALOGUE_ACTION_REGISTRY_END -->
+
+Hiring is free: `-2` means capacity exceeded or already in the team, and `-3`
+means a different faction. Dismissal returns `-1` when not in the team. A free
+block grant uses a positive native short type ID (1–32767) and a positive native
+int count (1–2147483647); `-1` means full inventory, not insufficient credits.
+Catalog membership and world availability are not established by scalar bounds.
+
+Position actions use signed int32 literal `x`, `y`, `z`; absolute activation also
+requires boolean `active`. The boolean denotes native activation state, not a
+promise that a door is physically open. Activation returns `0` for a queued
+request, `1` for an already matching state and `-1` for refusal. Toggle has only
+`0/-1` and no already-set outcome. Movement returns `-1` even after requesting
+movement: it is not a generic failure or arrival acknowledgement. Prefix deletion
+requires a nonblank `uidPrefix`; it can affect multiple matching entities and
+returns `1` for a deletion request, not completed durable deletion. None of these
+contracts is a player/world-save receipt or a cross-HSQLDB atomic transaction.
+
+Each action node requires explicit reactions for every declared result, with no
+fabricated outcomes. For example, `{ kind: 'grant-blocks', typeId: 5, count: 3 }`
+needs `0/-1` routing, while `{ kind: 'hire' }` needs `0/-2/-3`. Unsupported fields,
+invalid booleans, numeric expressions, fractions and narrowing are diagnosed at
+`action.<property>` and block the entire decoded compilation input.
+
+Bound parameters belong to each attachment, never a shared function definition.
+Two grants or activations can share native Lua bodies while retaining different
+literal quantities, coordinates and states. Both semantic adapters verify the
+canonical body, formal names and exact bound values against explicit action
+metadata; they never infer a typed effect from custom Lua. Tampered bindings
+block conversion. Literal actions are migrated; live variables, priced actions,
+stored quests and arbitrary custom source remain on their qualified existing
+export paths until their semantic contracts are migrated. Boolean conditions
+remain a separate upcoming contract; integer action outcomes must not substitute
+for them. The canonical native emitter and opaque-source preservation are unchanged.
+
+This subsequent registry/body-span increment passed 910 application tests and
+35 live-runner unit tests. The blocking application gate measured 32,377 lines,
+7,557 branches and 931 functions across 163 required executable files, all at
+100% per file. Seven new family matrices accept the generated native factory
+arguments/outcomes and reject seven deliberately missing result edges; effect
+methods are explicitly doubled. Public discriminated actions, forbidden binding
+combinations and readonly descriptors are strictly type-checked.
+
+All 6 native-example tests and 245 native-runtime scenarios passed, with their
+original coverage gates unchanged. The 296 native-corpus artifacts retained
+their exact pre-migration Lua bytes. The additional body-span mapping changes
+positions only, not emitted Lua; five independent legacy digests, exact multiline
+and disabled/shared-body assertions, CLI consumer tests and current native
+factory counter-tests qualify that boundary separately. Seven browser tests,
+the native block registry/proprietary-source ledger and dependency audit passed.
+These results do not qualify a simulator, typed boolean conditions, declared
+custom-effect contracts, native runtime-port adapters or the complete L07 plan.
 
 ## DialogBuilder
 

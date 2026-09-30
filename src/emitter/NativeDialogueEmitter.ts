@@ -81,6 +81,11 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues));
   const lines: string[] = [];
   const sourceMap: NativeDialogueSourceSpan[] = [];
+  const hookOwners = new Map<string, NativeDialogueNode[]>();
+  for (const node of nodesWithHooks) {
+    const owners = hookOwners.get(node.hook!) ?? [];
+    owners.push(node); hookOwners.set(node.hook!, owners);
+  }
   let nextLine = 1;
   const append = (...chunks: string[]) => {
     for (const chunk of chunks) {
@@ -94,6 +99,17 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       start: { line: nextLine, column: 1 },
       end: { line: nextLine + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
     append(line);
+  };
+  // One definition may own different literal bindings at several entries. Map
+  // each body chunk to every owner without parsing comments/source afterwards.
+  const hookBodySpans = (fn: string, body: readonly string[], start: number, disabled: boolean) => {
+    let line = start;
+    for (const [index, chunk] of body.entries()) {
+      const parts = ('  ' + chunk).split('\n');
+      for (const owner of hookOwners.get(fn) ?? []) sourceMap.push({ nodeId: owner.varName, property: 'hook.body.' + index,
+        start: { line, column: 1 }, end: { line: line + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
+      line += parts.length;
+    }
   };
   append(...program.prefix);
 
@@ -116,10 +132,12 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       if (disabled) {
         // A literal closing delimiter in custom source must not enable the hook.
         const source = [`function ${fn}(${parameters})`, ...body.map(line => `  ${line}`), 'end'].join('\n');
+        hookBodySpans(fn, body, nextLine + 2, true);
         append(luaLongComment(source).replace(/\[\n/, '[ DISABLED\n'));
       } else {
         append(`function ${fn}(${parameters})`);
         if (fluent && hook.opaque) append('  ' + CUSTOM_HOOK_MARKER);
+        hookBodySpans(fn, body, nextLine, false);
         for (const l of body) append(`  ${l}`);
         append('end');
       }

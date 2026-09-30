@@ -32,8 +32,8 @@ export { decodeDialogueInput, DIALOGUE_INPUT_LIMITS, DialogueInputError } from '
 export type { DialogueInputResult } from './core/DialogueInput.js';
 export { dialogueFromScript, dialogueFromGenerator } from './core/DialogueAdapters.js';
 export type { DialogueAdapterResult, DialogueGeneratorInput } from './core/DialogueAdapters.js';
-export { dialogueActionContract } from './core/DialogueActions.js';
-export type { DialogueAction } from './core/DialogueActions.js';
+export { dialogueActionContract, DIALOGUE_ACTIONS } from './core/DialogueActions.js';
+export type { DialogueAction, DialogueNativeActionContract } from './core/DialogueActions.js';
 export type {
   DialogueActorContext, DialoguePortRead, DialogueMutationObservation, DialogueOperation,
   DialogueClockPort, DialogueIdentityPort, DialogueInventoryPort, DialogueCreditsPort,

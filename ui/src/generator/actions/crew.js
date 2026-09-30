@@ -9,6 +9,7 @@
  * @version 1.0.0
  */
 import { createPricedHook, itemNumberField } from '../../../../src/core/NativeItemHook.ts';
+import { Hooks } from '../../../../src/core/Hook.ts';
 
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
 
@@ -37,11 +38,13 @@ export function genCrewAction(block, ctx) {
       if (getOptionalVarName(block, 'PRICE_VAR') || itemNumberField(block.getFieldValue('PRICE'), 'COST') !== 0) {
         throw new Error('PAID_HIRE_UNQUALIFIED: Native hiring is free; remove the price variable and use price zero.');
       }
-      const hookFn  = 'hireHookFunc';
-      registerHook(hookFn, ['return dialogObject:hireConverationPartner();']);
+      const definition = Hooks.hire();
+      const hookFn = definition.funcName;
+      registerHook(hookFn, definition.body);
       const waitVn  = makeResultNode(block, 'Please wait...', makeNode);
       const node    = getNode(waitVn);
       node.hook     = hookFn;
+      node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'HIRED',     waitVn) || makeNode("I'm honoured!") },
         { code: -2, target: processActions(block, 'CREW_FULL', waitVn) || makeNode('Crew full or already in team.') },
@@ -50,10 +53,12 @@ export function genCrewAction(block, ctx) {
       return waitVn;
     }
     case 'npc_unhire': {
-      registerHook('unhireHookFunc', ['return dialogObject:unhireConverationPartner();']);
+      const definition = Hooks.unhire();
+      registerHook(definition.funcName, definition.body);
       const waitVn = makeResultNode(block, 'Please wait...', makeNode);
       const node   = getNode(waitVn);
       node.hook    = 'unhireHookFunc';
+      node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'SUCCESS', waitVn) || makeNode('Yes, commander!') },
         { code: -1, target: processActions(block, 'FAIL',    waitVn) || makeNode('No, commander!') },

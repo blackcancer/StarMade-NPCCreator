@@ -1,6 +1,7 @@
 /** @fileoverview Bounded data-only decoding at the shared compiler boundary. */
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 import type { DialogueAction } from './DialogueActions.js';
+import { decodeDialogueAction } from './DialogueActionInput.js';
 
 /** Input limits, separate from the qualified native create-function local limit. */
 export const DIALOGUE_INPUT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, nodes: 5000, edgesPerNode: 5000, totalEdges: 20000,
@@ -90,15 +91,10 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
       }
       let action: DialogueAction | undefined;
       if (candidate.action !== undefined) {
-        if (!record(candidate.action)) report('EXPECTED_OBJECT', nodeId, 'action');
-        else {
-          fields(candidate.action, ['kind', 'active'], nodeId, 'action.');
-          if (candidate.action.kind !== 'gravity') report('UNSUPPORTED_ACTION', nodeId, 'action.kind');
-          if (typeof candidate.action.active !== 'boolean') report('EXPECTED_BOOLEAN', nodeId, 'action.active');
-          if (candidate.action.kind === 'gravity' && typeof candidate.action.active === 'boolean') {
-            action = { kind: 'gravity', active: candidate.action.active };
-          }
-        }
+        const decoded = decodeDialogueAction(candidate.action, DIALOGUE_INPUT_LIMITS.identifier);
+        for (const diagnostic of decoded.diagnostics) report(diagnostic.code, nodeId,
+          'action' + (diagnostic.property ? '.' + diagnostic.property : ''));
+        if (decoded.action !== null) action = decoded.action;
       }
       let marking: string | undefined;
       if (candidate.marking !== undefined) {

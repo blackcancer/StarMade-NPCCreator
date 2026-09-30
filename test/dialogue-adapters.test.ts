@@ -62,10 +62,12 @@ describe('Shared authoring adapters', () => {
     const actionSpans = compiled.sourceMap.filter(span => span.nodeId === 'action');
     assert.deepEqual(actionSpans.map(span => span.property).sort(), [
       'text', 'duration', 'action', 'reactions.0.code', 'reactions.0.target',
+      'action.body.0',
       'reactions.1.code', 'reactions.1.target', 'reactions.2.code', 'reactions.2.target',
     ].sort());
     for (const span of actionSpans) {
-      assert.ok(compiled.lua!.split('\n')[span.start.line - 1].includes('entry_0'));
+      const expected = span.property === 'action.body.0' ? '  return dialogObject:giveGravity(true);' : 'entry_0';
+      assert.ok(compiled.lua!.split('\n')[span.start.line - 1].includes(expected));
     }
     assert.deepEqual(dialogueActionContract('gravity').results, [0, 1, -1]);
     assert.equal(dialogueActionContract('gravity').completion, 'request-only');
