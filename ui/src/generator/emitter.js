@@ -1,13 +1,7 @@
-// generator/emitter.js — Generate the full Lua script from _state
+// generator/emitter.js — Generate the full Lua script from state
 
-import { _state } from './state.js';
-import { readLiveValueContract } from '../../../src/emitter/LiveValue.ts';
-import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeValueExpression } from '../../../src/emitter/RuntimeVariables.ts';
-import { textExpr, luaStringLiteral } from './helpers.js';
-import { validateHookDefinition, validateHookArguments } from '../../../src/core/HookContract.ts';
+import { luaStringLiteral } from './helpers.js';
 import { luaLongComment } from '../../../src/emitter/LuaText.ts';
-import { validateCreateLocalCount, validateDialogGraph } from '../../../src/core/GraphContract.ts';
-import { emitResultGuard, RESULT_GUARD_PREFIX } from '../../../src/emitter/HookResultGuard.ts';
 import { emitHsqlConnection, HSQL_STORAGE_HELPERS } from '../../../src/db/HsqlRuntime.ts';
 import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier, schemaColumns } from '../../../src/db/SqlSchema.ts';
 import { emitEffectJournal } from '../../../src/db/EffectJournal.ts';
@@ -15,277 +9,75 @@ import { emitQuestEffects, emitQuestStore, QUEST_STATE_HELPERS as QUEST_HELPERS 
 import { emitStockPurchaseRuntime } from '../../../src/db/StockPurchase.ts';
 import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from '../../../src/db/PaidActivation.ts';
 
+import { compileNativeDialogue } from '../../../src/emitter/NativeDialogueEmitter.ts';
+import { CUSTOM_HOOK_MARKER } from '../../../src/core/HookContract.ts';
+
+/** Emit Lua through the canonical compiler with caller-owned state. */
+export function emitLua(state, scriptName, persistenceScope) {
+  return compileNativeDialogue(lowerGeneratorState(state, scriptName, persistenceScope)).lua;
+}
+
 /**
- * Emit the complete Lua script for the current generator state.
- *
- * @param {string} scriptName Human-readable script name for the header.
- * @param {{projectId:string,moduleId:string}} [persistenceScope] Required for persistent scripts.
- * @returns {string} Full Lua script.
+ * Lower editor state without DOM access or inferred custom-source semantics.
+ * @returns {import('../../../src/core/NativeDialogueProgram.ts').NativeDialogueProgram}
  */
-export function emitLua(scriptName, persistenceScope) {
-  const unsupported = _state.nodes.find(node => node._unsupportedNative && !node.disabled);
-  if (unsupported) throw new Error(unsupported._unsupportedNative);
-  if (_state.nodes.some(node => node._delayedFollowup)) {
-    throw new Error('UNQUALIFIED_DELAYED_FOLLOWUP: installed queue lifecycle is not qualified; draft metadata cannot be exported');
-  }
-  if (_state.nodes.some(node => node._unqualifiedPolling)) {
-    throw new Error('UNQUALIFIED_POLLING: draft waits require a qualified scheduler before native export');
-  }
-  const definitions = new Map();
-  const runtimeValues = _state.runtimeVariables.size > 0;
-  for (const [funcName, hook] of _state.hooks) {
-    const definition = { ...(Array.isArray(hook) ? { body: hook } : hook), funcName };
-    validateHookDefinition(definition);
-    if (runtimeValues && definition.parameterNames?.includes('__npc_values')) throw new Error('RESERVED_RUNTIME_CONTEXT_PARAMETER');
-    definitions.set(funcName, definition);
-  }
-  const nodesWithHooks = _state.nodes.filter(node => node.hook);
-  const liveNodes = _state.nodes.filter(node => node.liveTemplate !== undefined);
-  const liveOwners = new Map(liveNodes.map(node => [node.varName, 0]));
-  const attachments = new Map();
-  for (const node of nodesWithHooks) {
-    const definition = definitions.get(node.hook);
-    if (!definition) throw new Error(`UI hook attachment references missing definition ${node.hook}`);
-    const args = node.hookArguments === undefined ? [] : node.hookArguments;
-    validateHookArguments(definition, args);
-    const contract = readLiveValueContract(node.hook, definition.body.join('\n'), definition.parameterNames);
-    if (contract || node.liveDisplay !== undefined) {
-      const display = _state.nodes.find(candidate => candidate.varName === node.liveDisplay);
-      if (!contract || !display || display.liveTemplate !== contract.text || display.ms !== contract.ms
-          || display.hook || display.disabled !== node.disabled || node.text !== 'Reading value...' || node.ms !== 0
-          || args[0] !== '__npc_text_' + display.varName
-          || node.reactions.length !== 1 || node.reactions[0].code !== 0 || node.reactions[0].target !== display.varName
-          || node.choices.length || display.choices.length > 1
-          || (display.choices.length === 1 && display.choices[0].label !== 'Continue')) throw new Error('INVALID_LIVE_VALUE_GRAPH');
-      liveOwners.set(display.varName, liveOwners.get(display.varName) + 1);
-    }
-    attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, guard: RESULT_GUARD_PREFIX + (attachments.size + 1),
-      binding: `__npc_live_instance_${attachments.size + 1}`, args });
-  }
-  for (const count of liveOwners.values()) if (count !== 1) throw new Error('SHARED_OR_UNUSED_LIVE_MESSAGE');
-  const targetId = (target, kind) => {
-    const id = typeof target === 'string' ? target : target?.varName;
-    if (typeof id !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) throw new Error('Invalid UI ' + kind + ' target');
-    return id;
-  };
-  const graph = validateDialogGraph(_state.nodes.map(node => ({
-    id: node.varName, text: node.text, duration: node.ms, disabled: node.disabled,
-    hook: node.hook, hookDisabled: node.hook ? !!definitions.get(node.hook).disabled : false,
-    reactions: node.reactions.map(reaction => ({ code: reaction.code, target: targetId(reaction.target, 'reaction') })),
-    choices: node.choices.map(choice => ({ label: choice.label, disabled: choice.disabled, target: targetId(choice.targetVarName, 'choice') })),
-  })), _state.rootVar);
-  // Two parameters plus dSys/factory/TextEntry/HookLua; comments allocate no locals.
-  validateCreateLocalCount(6 + _state.nodes.filter(node => !node.disabled).length
-    + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues));
+export function lowerGeneratorState(state, scriptName, persistenceScope) {
   const lines = [];
 
   lines.push(luaLongComment(`  NPC Dialog Script: ${scriptName}\n  Generated by StarMade NPC Creator`));
   lines.push('');
 
   // User variables
-  if (_state.luaVars.length > 0) {
+  if (state.luaVars.length > 0) {
     lines.push('-- User variables');
-    for (const v of _state.luaVars) {
+    for (const v of state.luaVars) {
       lines.push(`${v.name} = ${luaVarLiteral(v.mode, v.value)};`);
     }
     lines.push('');
   }
 
   // HSQLDB persistent state
-  const needsHsql = _state.usesHsqlMemory || _state.usesQuestTable || _state.usesReputation ||
-                    _state.usesCooldowns  || _state.usesShopStock  || _state.usesWorldState ||
-                    _state.dbTables.size > 0 || _state.usesPaidActivations;
+  const needsHsql = state.usesHsqlMemory || state.usesQuestTable || state.usesReputation ||
+                    state.usesCooldowns  || state.usesShopStock  || state.usesWorldState ||
+                    state.dbTables.size > 0 || state.usesPaidActivations;
 
   if (needsHsql) {
-    lines.push(...emitHsqlConnection(persistenceScope, [..._state.dbTables.keys()]));
+    lines.push(...emitHsqlConnection(persistenceScope, [...state.dbTables.keys()]));
 
-    if (_state.usesQuestTable) lines.push(emitQuestStore());
+    if (state.usesQuestTable) lines.push(emitQuestStore());
 
-    if (_state.usesHsqlMemory)  lines.push(...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
+    if (state.usesHsqlMemory)  lines.push(...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
 
-    for (const [tbl, { cols }] of _state.dbTables.entries())
+    for (const [tbl, { cols }] of state.dbTables.entries())
       lines.push(...tableBlock(tbl, cols));
 
-    if (_state.dbTables.size > 0) lines.push('');
+    if (state.dbTables.size > 0) lines.push('');
 
     // Generic DB helpers
     lines.push(...HSQL_STORAGE_HELPERS);
     lines.push('');
 
-    if (_state.usesQuestTable)  lines.push(...QUEST_HELPERS);
-    if (_state.usesHsqlMemory)  lines.push(...MEMORY_HELPERS);
-    if (_state.usesReputation)  lines.push(...repTable(), ...REP_HELPERS);
-    if (_state.usesCooldowns)   lines.push(...cooldownTable(), ...COOLDOWN_HELPERS);
-    if (_state.usesShopStock)   lines.push(...stockTable(), ...STOCK_HELPERS);
-    if (_state.usesStockPurchases || _state.usesQuestEffects || _state.usesPaidActivations) lines.push(emitEffectJournal());
-    if (_state.usesPaidActivations) lines.push(emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
-    if (_state.usesStockPurchases) lines.push(emitStockPurchaseRuntime());
-    if (_state.usesQuestEffects) lines.push(emitQuestEffects());
-    if (_state.usesWorldState)  lines.push(...worldTable(), ...WORLD_HELPERS);
+    if (state.usesQuestTable)  lines.push(...QUEST_HELPERS);
+    if (state.usesHsqlMemory)  lines.push(...MEMORY_HELPERS);
+    if (state.usesReputation)  lines.push(...repTable(), ...REP_HELPERS);
+    if (state.usesCooldowns)   lines.push(...cooldownTable(), ...COOLDOWN_HELPERS);
+    if (state.usesShopStock)   lines.push(...stockTable(), ...STOCK_HELPERS);
+    if (state.usesStockPurchases || state.usesQuestEffects || state.usesPaidActivations) lines.push(emitEffectJournal());
+    if (state.usesPaidActivations) lines.push(emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
+    if (state.usesStockPurchases) lines.push(emitStockPurchaseRuntime());
+    if (state.usesQuestEffects) lines.push(emitQuestEffects());
+    if (state.usesWorldState)  lines.push(...worldTable(), ...WORLD_HELPERS);
   }
 
-  // Hook functions
-  if (runtimeValues) lines.push(RUNTIME_VALUE_HELPER, '');
-  if (_state.hooks.size > 0) {
-    lines.push('-- Hook functions');
-    for (const [fn, hook] of definitions) {
-      const { body, disabled, comment } = hook;
-      const parameterNames = hook.parameterNames === undefined ? ['...'] : hook.parameterNames;
-      const parameters = ['dialogObject', ...(runtimeValues ? ['__npc_values'] : []), ...parameterNames].join(', ');
 
-      if (comment) {
-        // Emit block comment above the hook function
-        for (const cline of comment.split('\n')) {
-          lines.push(`-- ${cline}`);
-        }
-      }
-
-      if (disabled) {
-        // A literal closing delimiter in custom source must not enable the hook.
-        const source = [`function ${fn}(${parameters})`, ...body.map(line => `  ${line}`), 'end'].join('\n');
-        lines.push(luaLongComment(source).replace(/\[\n/, '[ DISABLED\n'));
-      } else {
-        lines.push(`function ${fn}(${parameters})`);
-        for (const l of body) lines.push(`  ${l}`);
-        lines.push('end');
-      }
-      lines.push('');
-    }
-  }
-
-  for (const node of nodesWithHooks) {
-    if (!node.disabled) lines.push(...emitResultGuard(attachments.get(node).guard, node.hook, node.reactions.map(reaction => reaction.code)));
-  }
-
-  // create()
-  lines.push('function create(dialogObject, bindings)');
-  lines.push('');
-  if (runtimeValues) lines.push('  ' + RUNTIME_VALUE_CONTEXT);
-  lines.push('  local dSys = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogSystem", dialogObject)');
-  lines.push('  local factory = dSys:getFactory(bindings)');
-  lines.push('  local TextEntry = "org.schema.game.common.data.player.dialog.TextEntry"');
-  lines.push('  local HookLua   = "org.schema.game.common.data.player.dialog.DialogTextEntryHookLua"');
-  lines.push('');
-
-  const isHookDisabled = (fn) => !!definitions.get(fn).disabled;
-  const disabledLine = (line) => `  -- [DISABLED] ${line.trim()}`;
-
-  // The native TextEntry and read hook share one message array per create call.
-  for (const node of liveNodes) {
-    const line = `local __npc_text_${node.varName} = dialogObject:format("Reading value...")`;
-    lines.push(node.disabled ? disabledLine(line) : `  ${line}`);
-  }
-
-  // Hook instances — keep disabled ones as commented Lua, not silently removed
-  if (nodesWithHooks.length > 0) {
-    lines.push('  -- Hook instances');
-    for (const node of nodesWithHooks) {
-      const attachment = attachments.get(node);
-      const target = node.disabled ? node.hook : attachment.guard;
-      const live = node.liveDisplay !== undefined;
-      const contextual = runtimeValues;
-      const bindingName = contextual ? `__npc_context_instance_${attachment.name.slice('hook_instance_'.length)}` : attachment.binding;
-      if (contextual) {
-        const slot = `__npc_values.bound_${attachment.name.slice('hook_instance_'.length)}`;
-        const capturedArgs = [];
-        const args = attachment.args.map(arg => {
-          if (_state.runtimeVariables.has(arg)) return runtimeValueExpression(arg);
-          capturedArgs.push(arg);
-          return `${slot}[${capturedArgs.length}]`;
-        });
-        if (capturedArgs.length) {
-          // Ordinary native arguments are evaluated once at create(), including
-          // operation UUIDs. Only explicit SQL-value references are late-bound.
-          const capture = `${slot} = {${capturedArgs.join(', ')}}`;
-          lines.push(node.disabled ? disabledLine(capture) : `  ${capture}`);
-        }
-        const binding = `bindings:put("${bindingName}", function(_contextDialog) return ${target}(_contextDialog, __npc_values${args.length ? ', ' + args.join(', ') : ''}) end)`;
-        lines.push(node.disabled ? disabledLine(binding) : `  ${binding}`);
-      } else if (live) {
-        // Native hook arguments accept scalars only. The bound Lua closure owns
-        // the message reference; constructing another dialog cannot replace it.
-        const binding = `bindings:put("${attachment.binding}", function(_liveDialog) return ${target}(_liveDialog, ${attachment.args.join(', ')}) end)`;
-        lines.push(node.disabled ? disabledLine(binding) : `  ${binding}`);
-      }
-      const captured = live || contextual;
-      const line = `local ${attachment.name} = luajava.newInstance(HookLua, "${captured ? bindingName : target}", {${captured ? '' : attachment.args.join(', ')}})`;
-      if (node.disabled || isHookDisabled(node.hook)) lines.push(disabledLine(line));
-      else lines.push(`  ${line}`);
-    }
-    lines.push('');
-  }
-
-  // Node declarations
-  lines.push('  -- Dialog nodes');
-  for (const node of _state.nodes) {
-    if (node.menuKind) lines.push('  -- NPCC_MENU_V1 ' + node.menuKind);
-    if (node.objectiveQuestId !== undefined) lines.push('  -- NPCC_OBJECTIVE_V1 ' + JSON.stringify(node.objectiveQuestId));
-    if (node.comment) {
-      // One JSON marker preserves exact multiline text without section ambiguity.
-      lines.push('  -- NPCC_COMMENT_V1 ' + JSON.stringify(node.comment));
-    }
-    const message = node.liveTemplate === undefined ? textExpr(node.text) : '__npc_text_' + node.varName;
-    const line = `local ${node.varName} = luajava.newInstance(TextEntry, ${message}, ${node.ms})`;
-    if (node.disabled) {
-      // Disabled node: preserve exact generated Lua as a comment
-      lines.push(disabledLine(line));
-    } else {
-      lines.push(`  ${line}`);
-    }
-  }
-  lines.push('');
-
-  // Root
-  const rootLine = `factory:setRootEntry(${_state.rootVar})`;
-  lines.push(`  ${rootLine}`);
-  lines.push('');
-
-  // Hooks — disabled node/hook wiring is preserved as commented Lua
-  if (nodesWithHooks.length > 0) {
-    lines.push('  -- Attach hooks');
-    for (const n of nodesWithHooks) {
-      const line = `${n.varName}:setHook(${attachments.get(n).name})`;
-      if (n.disabled || isHookDisabled(n.hook)) lines.push(disabledLine(line));
-      else lines.push(`  ${line}`);
-    }
-    lines.push('');
-  }
-
-  // Reactions — disabled source/target wiring is preserved as commented Lua
-  const nodesWithReactions = _state.nodes.filter(n => n.reactions.length > 0);
-  if (nodesWithReactions.length > 0) {
-    lines.push('  -- Hook reactions');
-    for (const n of nodesWithReactions) {
-      for (const r of graph.get(n.varName).reactions) {
-        const line = `${n.varName}:addReaction(${attachments.get(n).name}, ${r.code}, ${r.target})`;
-        if (n.disabled) lines.push(disabledLine(line));
-        else lines.push(`  ${line}`);
-      }
-    }
-    lines.push('');
-  }
-
-  // Choices — choices leading to disabled nodes, or disabled themselves, are preserved as commented Lua
-  const nodesWithChoices = _state.nodes.filter(n => n.choices.length > 0);
-  if (nodesWithChoices.length > 0) {
-    lines.push('  -- Player choices');
-    for (const n of nodesWithChoices) {
-      for (const c of graph.get(n.varName).choices) {
-        const targetNode = graph.get(c.target);
-        const line = `${n.varName}:add(${c.target}, ${textExpr(c.label)})`;
-        if (n.disabled || c.disabled || targetNode.disabled) lines.push(disabledLine(line));
-        else lines.push(`  ${line}`);
-      }
-    }
-    lines.push('');
-  }
-
-  lines.push('  dSys:add(factory)');
-  lines.push('  return dSys');
-  lines.push('');
-  lines.push('end');
-
-  return lines.join('\n');
+  return { presentation: 'visual', prefix: lines, rootVar: state.rootVar,
+    nodes: state.nodes.slice(), runtimeVariables: new Set(state.runtimeVariables), validateLiveValues: true,
+    hooks: [...state.hooks].map(([funcName, hook]) => {
+      const definition = { ...(Array.isArray(hook) ? { body: hook } : hook), funcName };
+      return { ...definition, resultType: 'integer',
+        sourceKind: definition.opaque || (Array.isArray(definition.body) && definition.body.includes(CUSTOM_HOOK_MARKER)) ? 'opaque' : 'generated' };
+    }),
+  };
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────

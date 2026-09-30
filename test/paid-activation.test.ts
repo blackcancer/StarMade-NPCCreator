@@ -3,12 +3,20 @@ import assert from 'node:assert/strict';
 import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from '../src/db/PaidActivation.js';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { _state } from '../ui/src/generator/state.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
-import { processActionBlock } from '../ui/src/generator/core.js';
+
+
+
 import { DialogBuilder, HsqlState, LuaEmitter } from '../src/index.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 describe('Public API paid activation', () => {
   it('requires explicit HSQL scope and validates every authored native argument', () => {
@@ -55,7 +63,7 @@ describe('Paid activation protocol emission', () => {
     for (const [key, value, error] of [['PRICE', -1, /PAID_ACTIVATION_PRICE/], ['STATE', 'toggle', /PAID_ACTIVATION_STATE/]] as const) {
       const fake = { type: 'npc_paid_activate', getFieldValue: (name: string) => name === key ? value : fields[name],
         getInputTargetBlock: () => null, getNextBlock: () => null };
-      assert.throws(() => processActionBlock(fake, 'root'), error);
+      assert.throws(() => generationContext.processActionBlock(fake, 'root'), error);
     }
     registerAllBlocks(Blockly);
     const workspace = new Blockly.Workspace();
@@ -66,15 +74,15 @@ describe('Paid activation protocol emission', () => {
       greeting.getInput('CHOICES')!.connection!.connect(choice.previousConnection!);
       choice.getInput('ACTIONS')!.connection!.connect(paid.previousConnection!);
       const mutations = [
-        (node, pending) => { _state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(dialogObject, (...), 1)']; },
-        (node, pending) => { _state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(other, (...), 10, 0, 0, 0, true)']; },
-        (node, pending) => { _state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(dialogObject, intent, 10, 0, 0, 0, true)']; },
-        (node, pending) => { _state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(dialogObject, (...), 10, 0, 0, 0, toggle)']; },
+        (node, pending) => { generationContext.state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(dialogObject, (...), 1)']; },
+        (node, pending) => { generationContext.state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(other, (...), 10, 0, 0, 0, true)']; },
+        (node, pending) => { generationContext.state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(dialogObject, intent, 10, 0, 0, 0, true)']; },
+        (node, pending) => { generationContext.state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(dialogObject, (...), 10, 0, 0, 0, toggle)']; },
         (node, pending) => { node.reactions.pop(); },
         (node, pending) => { node.reactions.find(r => r.code === -2).code = -3; },
         (node, pending) => { node.reactions.find(r => r.code === 1).target = node.reactions.find(r => r.code === -1).target; },
         (node, pending) => { pending.choices = []; },
-        (node, pending) => { pending.choices[0].targetVarName = _state.rootVar; },
+        (node, pending) => { pending.choices[0].targetVarName = generationContext.state.rootVar; },
         (node, pending) => {
           pending.hook = node.hook; pending.hookArguments = node.hookArguments;
           pending.reactions = [{ code: 0, target: node.reactions[0].target }];
@@ -83,10 +91,10 @@ describe('Paid activation protocol emission', () => {
       ];
       for (const mutate of mutations) {
         generateWorkspaceLua(workspace, 'paid-negative');
-        const node = _state.nodes.find(n => n.hook?.startsWith('paidActivationHook_'))!;
-        const pending = _state.nodes.find(n => n.varName === node.reactions.find(r => r.code === 2)!.target)!;
+        const node = generationContext.state.nodes.find(n => n.hook?.startsWith('paidActivationHook_'))!;
+        const pending = generationContext.state.nodes.find(n => n.varName === node.reactions.find(r => r.code === 2)!.target)!;
         mutate(node, pending);
-        const lua = emitLua('paid-negative', { projectId: 'paid_test', moduleId: 'main' });
+        const lua = generationContext.emitLua('paid-negative', { projectId: 'paid_test', moduleId: 'main' });
         assert.throws(() => parseLuaToBlocklyState(lua), /UNSUPPORTED_PAID_ACTIVATION/);
       }
     } finally { workspace.dispose(); }
@@ -106,10 +114,10 @@ describe('Paid activation protocol emission', () => {
         const lua = generateWorkspaceLua(workspace, 'paid-gate');
         assert.match(lua, /local function _paidBlockActivation\(/);
         assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS npc_effect_operations/);
-        const node = _state.nodes.find(n => n.hook?.startsWith('paidActivationHook_'))!;
+        const node = generationContext.state.nodes.find(n => n.hook?.startsWith('paidActivationHook_'))!;
         assert.equal(node.hookArguments.length, 1);
         assert.match(node.hookArguments[0], /randomUUID/);
-        const waiting = _state.nodes.find(n => n.varName === node.reactions.find(r => r.code === 2)!.target)!;
+        const waiting = generationContext.state.nodes.find(n => n.varName === node.reactions.find(r => r.code === 2)!.target)!;
         assert.deepEqual(waiting.choices.map(c => c.targetVarName), [node.varName]);
         const imported = parseLuaToBlocklyState(lua);
         workspace.clear(); Blockly.serialization.workspaces.load(imported, workspace);

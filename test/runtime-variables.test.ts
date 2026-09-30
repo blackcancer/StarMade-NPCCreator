@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { collectDeclaredVariablesFromBlocks, getMissingConnectedVariables, syncVariableDisplays, updateVariableReferenceWarnings } from '../ui/src/varSync.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import { runtimeDefault, runtimeVariableName, sqlReadContract, readSqlReadContract, RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER } from '../src/emitter/RuntimeVariables.js';
 import { buildRuntimeCondition } from '../ui/src/parser/runtime-values.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
-import { makeNode, getNode } from '../ui/src/generator/core.js';
+
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 const ref = (NAME = 'readValue') => ({ block: { type: 'npc_var_ref', fields: { NAME } } });
 const read = (next?: object) => ({ type: 'npc_sqlite_get', fields: { TABLE: 'custom', COL: 'value', DEFAULT: 'false', VAR: 'readValue' }, ...(next ? { next: { block: next } } : {}) });
@@ -27,15 +36,15 @@ function workspaceFor(action: object) {
 
 describe('Runtime SQL variables', () => {
   it('counts the context local and rejects a custom parameter shadowing it', () => {
-    resetState(); _state.rootVar = makeNode('Root'); _state.runtimeVariables.add('probe');
-    const root = getNode(_state.rootVar);
-    for (let i = 1; i < 193; i++) root.choices.push({ label: 'Choice', targetVarName: makeNode('Node') });
-    assert.match(emitLua('boundary'), /local __npc_values/);
-    root.choices.push({ label: 'Extra', targetVarName: makeNode('Node') });
-    assert.throws(() => emitLua('excess'), /local/);
-    resetState(); _state.rootVar = makeNode('Root'); _state.runtimeVariables.add('probe');
-    _state.hooks.set('custom', { body: ['return 0'], parameterNames: ['__npc_values'] });
-    assert.throws(() => emitLua('shadowed'), /RESERVED_RUNTIME_CONTEXT_PARAMETER/);
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root'); generationContext.state.runtimeVariables.add('probe');
+    const root = generationContext.getNode(generationContext.state.rootVar);
+    for (let i = 1; i < 193; i++) root.choices.push({ label: 'Choice', targetVarName: generationContext.makeNode('Node') });
+    assert.match(generationContext.emitLua('boundary'), /local __npc_values/);
+    root.choices.push({ label: 'Extra', targetVarName: generationContext.makeNode('Node') });
+    assert.throws(() => generationContext.emitLua('excess'), /local/);
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root'); generationContext.state.runtimeVariables.add('probe');
+    generationContext.state.hooks.set('custom', { body: ['return 0'], parameterNames: ['__npc_values'] });
+    assert.throws(() => generationContext.emitLua('shadowed'), /RESERVED_RUNTIME_CONTEXT_PARAMETER/);
     resetState();
   });
   it('validates literal defaults, destination namespaces and the complete imported read body', () => {

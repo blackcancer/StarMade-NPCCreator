@@ -3,9 +3,13 @@ import { DialogNode } from '../src/core/DialogNode.js';
 import { ScriptDefinition } from '../src/core/ScriptDefinition.js';
 import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { getNode, processActionBlock, processGreeting } from '../ui/src/generator/core.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 function adapter(data: any): any {
   return { type: data.type, data: data.data,
@@ -35,15 +39,15 @@ describe('Custom hook import preservation', () => {
     assert.deepEqual(JSON.parse(first.data).hookArguments, ['11']);
     assert.deepEqual(JSON.parse(second.data).hookArguments, ['22']);
     resetState();
-    processGreeting(adapter(greeting));
-    assert.equal(_state.hooks.size, 1);
-    const lua = emitLua('custom-regenerated');
+    generationContext.processGreeting(adapter(greeting));
+    assert.equal(generationContext.state.hooks.size, 1);
+    const lua = generationContext.emitLua('custom-regenerated');
     assert.match(lua, /function shared\(dialogObject, value\)/);
     assert.match(lua, /"__npc_result_1", \{11\}/);
     assert.match(lua, /"__npc_result_2", \{22\}/);
     assert.match(lua, /-- a comment must not swallow the next statement\n  probe_seen = value\n  return probe_result/);
-    assert.deepEqual(_state.nodes.filter(node => node.hook === 'shared').map(node => [node.text, node.ms]), [['first', 1], ['second', 1]]);
-    assert.deepEqual(_state.nodes.filter(node => node.text.endsWith(' yes') || node.text.endsWith(' no')).map(node => node.text), ['first yes', 'first no', 'second yes', 'second no']);
+    assert.deepEqual(generationContext.state.nodes.filter(node => node.hook === 'shared').map(node => [node.text, node.ms]), [['first', 1], ['second', 1]]);
+    assert.deepEqual(generationContext.state.nodes.filter(node => node.text.endsWith(' yes') || node.text.endsWith(' no')).map(node => node.text), ['first yes', 'first no', 'second yes', 'second no']);
   });
 
   it('does not replace an empty custom body with invented success', () => {
@@ -51,24 +55,24 @@ describe('Custom hook import preservation', () => {
     const greeting = parseLuaToBlocklyState(lua).blocks.blocks[0];
     assert.equal(greeting.inputs.CHOICES.block.inputs.ACTIONS.block.fields.BODY, '');
     resetState();
-    processGreeting(adapter(greeting));
-    assert.deepEqual(_state.hooks.get('empty').body, ['-- NPCC_CUSTOM_HOOK_V1', '']);
-    assert.throws(() => emitLua('missing-results'), /HOOK_WITHOUT_REACTIONS/);
+    generationContext.processGreeting(adapter(greeting));
+    assert.deepEqual(generationContext.state.hooks.get('empty').body, ['-- NPCC_CUSTOM_HOOK_V1', '']);
+    assert.throws(() => generationContext.emitLua('missing-results'), /HOOK_WITHOUT_REACTIONS/);
     assert.throws(() => parseLuaToBlocklyState(lua.replace('empty(dialogObject)', 'empty(dialogObject, first, ...)')), /Unsupported mixed variadic hook signature/);
   });
 
   it('generates connected conversation-state continuations and rejects unknown information types', () => {
     resetState();
-    const legacy = getNode(processActionBlock(adapter({ type: 'npc_custom_hook', fields: { NAME: 'legacy', BODY: 'return 0' } }), 'root'));
-    assert.deepEqual(legacy.reactions.map(reaction => [reaction.code, getNode(reaction.target).text]), [[0, 'Done!'], [-1, 'Something went wrong.']]);
-    const action = getNode(processActionBlock(adapter({ type: 'npc_set_conv_state', fields: { STATE: 'done' }, next: {
+    const legacy = generationContext.getNode(generationContext.processActionBlock(adapter({ type: 'npc_custom_hook', fields: { NAME: 'legacy', BODY: 'return 0' } }), 'root'));
+    assert.deepEqual(legacy.reactions.map(reaction => [reaction.code, generationContext.getNode(reaction.target).text]), [[0, 'Done!'], [-1, 'Something went wrong.']]);
+    const action = generationContext.getNode(generationContext.processActionBlock(adapter({ type: 'npc_set_conv_state', fields: { STATE: 'done' }, next: {
       block: { type: 'npc_say', fields: { TEXT: 'Next', MS: 1 } },
     } }), 'root'));
-    assert.equal(getNode(action.reactions[0].target).text, 'Next');
-    const info = getNode(processActionBlock(adapter({ type: 'npc_get_info', fields: { INFO_TYPE: 'credits' } }), 'root'));
+    assert.equal(generationContext.getNode(action.reactions[0].target).text, 'Next');
+    const info = generationContext.getNode(generationContext.processActionBlock(adapter({ type: 'npc_get_info', fields: { INFO_TYPE: 'credits' } }), 'root'));
     assert.equal(info.text, 'Reading value...');
-    assert.equal(getNode(info.reactions[0].target).hook, null);
-    assert.match(_state.hooks.get(info.hook).body.join('\n'), /local _value = ps:getCredits\(\)/);
-    assert.throws(() => processActionBlock(adapter({ type: 'npc_get_info', fields: { INFO_TYPE: 'invented' } }), 'root'), /Unsupported player information type/);
+    assert.equal(generationContext.getNode(info.reactions[0].target).hook, null);
+    assert.match(generationContext.state.hooks.get(info.hook).body.join('\n'), /local _value = ps:getCredits\(\)/);
+    assert.throws(() => generationContext.processActionBlock(adapter({ type: 'npc_get_info', fields: { INFO_TYPE: 'invented' } }), 'root'), /Unsupported player information type/);
   });
 });

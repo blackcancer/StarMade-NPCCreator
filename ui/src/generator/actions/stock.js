@@ -9,7 +9,6 @@
 
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
 import { PURCHASE_INTENT_BINDING, stockPurchaseFields, stockPurchaseCooldown } from '../../../../src/db/StockPurchase.ts';
-import { _state } from '../state.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -23,6 +22,7 @@ import { _state } from '../state.js';
  * @returns {string|undefined} Root node variable name when handled; undefined otherwise.
  */
 export function genStockAction(block, ctx) {
+  const { state: generatorState } = ctx;
   const {
     getOptionalVarName,
     sanitizeIdentPart,
@@ -60,10 +60,10 @@ export function genStockAction(block, ctx) {
       const { shopId, typeId: itemType, price, count } = stockPurchaseFields(
         block.getFieldValue('SHOP_ID'), block.getFieldValue('ITEM_TYPE'),
         block.getFieldValue('COUNT'), block.getFieldValue('PRICE'));
-      _state.usesStockPurchases = true;
-      _state.usesShopStock = true;
+      generatorState.usesStockPurchases = true;
+      generatorState.usesShopStock = true;
       const cooldown = stockPurchaseCooldown(block.getFieldValue('COOLDOWN_ID') ?? '', block.getFieldValue('COOLDOWN_SEC'));
-      if (cooldown) _state.usesCooldowns = true;
+      if (cooldown) generatorState.usesCooldowns = true;
       const policy = cooldown ? ', ' + luaStringLiteral(cooldown.actionId) + ', ' + cooldown.durationMs : '';
       let hookFn   = 'stockSellHook_' + sanitizeIdentPart(shopId) + '_' + itemType;
       hookFn = registerStorageHook(hookFn, [

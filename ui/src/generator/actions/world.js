@@ -14,7 +14,6 @@ import { readBlockData } from '../helpers.js';
 import { explicitResultReactions } from '../../resultRoutes.js';
 import { creditAmount } from '../../../../src/core/CreditHook.ts';
 import { PURCHASE_INTENT_BINDING } from '../../../../src/db/StockPurchase.ts';
-import { _state } from '../state.js';
 import { t } from '../../i18n.js';
 
 // =============================================================================
@@ -29,6 +28,7 @@ import { t } from '../../i18n.js';
  * @returns {string|undefined} Root node variable name when handled; undefined otherwise.
  */
 export function genWorldAction(block, ctx) {
+  const { state: generatorState } = ctx;
   const {
     getOptionalVarName,
     sanitizeIdentPart,
@@ -61,7 +61,7 @@ export function genWorldAction(block, ctx) {
       if (!['true', 'false'].includes(state)) throw new Error('PAID_ACTIVATION_STATE');
       const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), ''));
       const position = createPositionHook('activateBlock', coordinates, state === 'true');
-      _state.usesPaidActivations = true;
+      generatorState.usesPaidActivations = true;
       const hook = registerStorageHook('paidActivationHook', [
         'return _paidBlockActivation(dialogObject, (...), ' + price + ', ' + position.params.join(', ') + ')',
       ]);
@@ -132,7 +132,8 @@ export function genWorldAction(block, ctx) {
       const state = block.getFieldValue('STATE') ?? 'true';
       if (!['true', 'false'].includes(state)) throw new Error('Invalid gravity state');
       const hookFn = `gravityHook_${state}`;
-      registerHook(hookFn, [`return dialogObject:giveGravity(${state});`]);
+      const definition = Hooks.giveGravity(state === 'true');
+      registerHook(hookFn, definition.body, { action: definition.action });
       const waitVn = worldNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;

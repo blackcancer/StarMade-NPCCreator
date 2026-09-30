@@ -12,6 +12,7 @@ import { luaStringLiteral, textExpr } from '../emitter/LuaText.js';
 import { createPositionHook } from './PositionHook.js';
 import { createBlockGrantHook } from './BlockGrantHook.js';
 import { createPricedHook, createMetaItemHook } from './NativeItemHook.js';
+import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
 
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
@@ -59,6 +60,8 @@ export interface HookDefinition {
   opaque?: boolean;
   /** Keep legacy descriptors inspectable while refusing unsupported native exports. */
   unsupportedNative?: string;
+  /** Explicit migrated semantic contract; never inferred from custom Lua. */
+  action?: DialogueAction;
 }
 
 /** Built-in hooks for common dialogObject actions. */
@@ -210,11 +213,7 @@ export const Hooks = {
    * Returns 0 (success), 1 (already in target state), -1 (failed).
    */
   giveGravity(active: boolean): HookDefinition {
-    if (typeof active !== 'boolean') throw new Error('Gravity state must be a boolean');
-    return {
-      funcName: `giveGravityHook_${active ? 'on' : 'off'}`,
-      body: [`return dialogObject:giveGravity(${active});`],
-    };
+    return createDialogueActionHook({ kind: 'gravity', active });
   },
 
   /**

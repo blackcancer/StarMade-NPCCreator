@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { getImportConversion, validateImportConversion, registerImportConversion } from '../ui/src/importConversion.js';
 import { luaTokens, isCompleteLuaCall, isImportScaffolding, maskLuaLongComments } from '../ui/src/parser/lua-tokens.js';
 import { replaceWorkspace, prepareWorkspaceReplacement } from '../ui/src/workspaceImport.js';
@@ -11,9 +11,17 @@ import { JSDOM } from 'jsdom';
 import { exportOriginalSource, showImportConversion } from '../ui/src/ui.js';
 import { extractGlobalFunctions } from '../ui/src/parser/lua-functions.js';
 import { auditLuaFidelity } from '../ui/src/parser/lua-fidelity.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { inspectGeneration } from '../ui/src/generator/core.js';
+
+
 import { t } from '../ui/src/i18n.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 registerAllBlocks(Blockly);
 
@@ -217,16 +225,18 @@ describe('Lua conversion loss diagnostics', () => {
   it('reports an action omitted by reconstruction and restores generator state on failures', () => {
     const source = 'function create(dialogObject, bindings)\nlocal root = luajava.newInstance(TextEntry, "Root", 0)\nfactory:setRootEntry(root)\nend';
     const state = parseLuaToBlocklyState(source);
-    const previous = _state;
+    const previous = generationContext.state;
     previous.nodeCounter = 917;
     const orphan = { type: 'npc_give_gravity', fields: { STATE: 'true' } };
     const issues = auditLuaFidelity(source, state, extractGlobalFunctions(source), new Map([[orphan, {
       name: 'omitted', body: 'return dialogObject:giveGravity(true)', parameters: [], arguments: [],
     }]]), new Set(), new Set());
     assert.deepEqual(issues, [{ code: 'UNREPRESENTED_HOOK_BODY', statement: 1, text: 'omitted: return dialogObject:giveGravity(true)' }]);
-    assert.equal(_state, previous); assert.equal(_state.nodeCounter, 917);
-    assert.throws(() => inspectGeneration(() => { resetState(); throw new Error('inspection failed'); }), /inspection failed/);
-    assert.equal(_state, previous); assert.equal(_state.nodeCounter, 917);
+    assert.equal(generationContext.state, previous); assert.equal(generationContext.state.nodeCounter, 917);
+    assert.throws(() => createGenerator().processActionBlock({ type: 'npc_say',
+      getFieldValue() { throw new Error('inspection failed'); },
+    }, null), /inspection failed/);
+    assert.equal(generationContext.state, previous); assert.equal(generationContext.state.nodeCounter, 917);
   });
 
   it('bounds repeated long arguments during lexical fidelity comparison', () => {
@@ -239,9 +249,9 @@ describe('Lua conversion loss diagnostics', () => {
       Blockly.serialization.workspaces.load(state, workspace);
       const source = generateWorkspaceLua(workspace, 'bounded');
       assert.ok(source.length < 2 * 1024 * 1024);
-      const previous = _state;
+      const previous = generationContext.state;
       assert.throws(() => parseLuaToBlocklyState(source), /fidelity work limit/);
-      assert.equal(_state, previous);
+      assert.equal(generationContext.state, previous);
       action.fields.BODY = 'local combined = part .. part\nreturn 0';
       Blockly.serialization.workspaces.load(state, workspace);
       assert.deepEqual(parseLuaToBlocklyState(generateWorkspaceLua(workspace, 'bounded-small')).npcImport.issues, []);

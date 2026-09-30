@@ -1,0 +1,166 @@
+/** @fileoverview Loss-averse adapters for the incrementally supported IR subset. */
+import { DialogNode } from './DialogNode.js';
+import type { ScriptDefinition } from './ScriptDefinition.js';
+import type { HookDefinition } from './Hook.js';
+import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
+import { assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from './HookContract.js';
+import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
+
+interface VisualHook {
+  readonly body: readonly string[];
+  readonly parameterNames?: readonly string[];
+  readonly action?: DialogueAction;
+  readonly disabled?: boolean;
+  readonly comment?: string | null;
+}
+interface VisualNode {
+  readonly varName: string;
+  readonly text: string;
+  readonly ms: number;
+  readonly hook: string | null;
+  readonly hookArguments?: readonly string[];
+  readonly choices: readonly { label: string; targetVarName: string; disabled?: boolean }[];
+  readonly reactions: readonly { code: number; target: string }[];
+  readonly comment?: string | null;
+  readonly disabled?: boolean;
+}
+/** Read-only structural port; importing this adapter needs neither DOM nor Blockly. */
+export interface DialogueGeneratorInput {
+  readonly rootVar: string;
+  readonly nodes: readonly VisualNode[];
+  readonly hooks: ReadonlyMap<string, VisualHook | readonly string[]>;
+  readonly dbTables: ReadonlyMap<string, unknown>;
+  readonly luaVars: readonly unknown[];
+  readonly runtimeVariables: ReadonlySet<string>;
+}
+export interface DialogueAdapterResult {
+  readonly ir: DialogueIR | null;
+  readonly diagnostics: DialogueDiagnostic[];
+}
+
+function reporter(diagnostics: DialogueDiagnostic[]) {
+  return (nodeId: string | null, property: string) => diagnostics.push({
+    severity: 'error', code: 'UNSUPPORTED_ADAPTER_FEATURE', nodeId, property,
+  });
+}
+
+/** Require an explicit declaration and check it against the canonical body. */
+function actionForHook(hook: HookDefinition, nodeId: string | null, diagnostics: DialogueDiagnostic[]): DialogueAction | undefined {
+  const reject = reporter(diagnostics);
+  if (!hook.action || hook.opaque || hook.unsupportedNative) { reject(nodeId, 'hook'); return; }
+  try {
+    validateHookDefinition(hook);
+    validateHookArguments(hook, hook.params ?? []);
+  } catch { reject(nodeId, 'hook'); return; }
+  try {
+    const expected = createDialogueActionHook(hook.action);
+    // Arity validation above already excludes nonempty formal names when no
+    // arguments are bound; any nonempty binding is outside this action contract.
+    if (hook.body.join('\n') !== expected.body.join('\n') || hook.params?.length) {
+      reject(nodeId, 'hook'); return;
+    }
+    return { ...hook.action };
+  } catch { reject(nodeId, 'hook.action'); return; }
+}
+
+function finish(ir: DialogueIR, diagnostics: DialogueDiagnostic[]): DialogueAdapterResult {
+  diagnostics.push(...validateDialogue(ir));
+  return { ir: diagnostics.length ? null : { ...ir, nodes: [...ir.nodes].sort((a, b) => a.id < b.id ? -1 : 1) }, diagnostics };
+}
+
+/** Convert the supported fluent graph, refusing unmodelled custom/DB semantics. */
+export function dialogueFromScript(script: ScriptDefinition): DialogueAdapterResult {
+  const diagnostics: DialogueDiagnostic[] = [];
+  const reject = reporter(diagnostics);
+  if (script.db) reject(null, 'db');
+  if (script.preamble.length) reject(null, 'preamble');
+  if (script.description !== `NPC dialog script: ${script.name}`) reject(null, 'description');
+  const nodes: DialogueIRNode[] = [];
+  const visited = new Set<DialogNode>();
+  const usedHooks = new Map<string, HookDefinition>();
+  const pending = script.root ? [script.root] : [];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (!(node instanceof DialogNode)) { reject(null, 'nodes'); continue; }
+    if (visited.has(node)) continue;
+    visited.add(node);
+    const action = node.hook ? actionForHook(node.hook, node.varName, diagnostics) : undefined;
+    if (node.hook) {
+      const previous = usedHooks.get(node.hook.funcName);
+      if (previous) {
+        try { assertCompatibleHookDefinitions(previous, node.hook); }
+        catch { reject(node.varName, 'hook.definition'); }
+      }
+      usedHooks.set(node.hook.funcName, node.hook);
+    }
+    nodes.push({ id: node.varName, kind: 'text', text: node.text, duration: node.displayMs,
+      choices: node.choices.map(choice => ({ label: choice.label, target: choice.target.varName })),
+      ...(action ? { action, reactions: node.reactions.map(reaction => ({ code: reaction.code, target: reaction.target.varName })) } : {}),
+      ...(node.marking !== null ? { marking: node.marking } : {}),
+    });
+    if (!action && node.reactions.length) reject(node.varName, 'reactions');
+    pending.push(...node.choices.map(choice => choice.target), ...node.reactions.map(reaction => reaction.target));
+  }
+  for (const [name, hook] of script.hooks) {
+    if (!usedHooks.has(name)) reject(null, 'hooks.' + name);
+    else {
+      actionForHook(hook, null, diagnostics);
+      try { assertCompatibleHookDefinitions(usedHooks.get(name)!, hook); }
+      catch { reject(null, 'hooks.' + name); }
+    }
+  }
+  return finish({ version: 1, name: script.name, root: script.root?.varName ?? '', nodes }, diagnostics);
+}
+
+/**
+ * Convert a generated visual graph, never silently losing editor-only data.
+ * Unsupported input remains on the legacy exporter until its family is migrated.
+ * This is a transitional in-memory adapter, not a saved-project JSON decoder.
+ */
+export function dialogueFromGenerator(state: DialogueGeneratorInput, name: string): DialogueAdapterResult {
+  const diagnostics: DialogueDiagnostic[] = [];
+  const reject = reporter(diagnostics);
+  if (state.dbTables.size) reject(null, 'dbTables');
+  if (state.luaVars.length) reject(null, 'luaVars');
+  if (state.runtimeVariables.size) reject(null, 'runtimeVariables');
+  for (const key of Object.keys(state)) {
+    if (!['nodeCounter', 'hooks', 'nodes', 'rootVar', 'dbTables', 'luaVars', 'runtimeVariables',
+      'menuStack', 'visitedBlocks', 'blockNodes', 'usesHsqlMemory', 'usesQuestTable', 'usesQuestEffects',
+      'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesPaidActivations', 'usesWorldState'].includes(key)) reject(null, key);
+    else if (key.startsWith('uses') && Reflect.get(state, key)) reject(null, key);
+  }
+  const usedHooks = new Set<string>();
+  const nodes = state.nodes.map(node => {
+    for (const key of Object.keys(node)) {
+      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
+    }
+    if (node.disabled) reject(node.varName, 'disabled');
+    if (node.comment) reject(node.varName, 'comment');
+    let action: DialogueAction | undefined;
+    if (node.hook) {
+      usedHooks.add(node.hook);
+      const hook = state.hooks.get(node.hook);
+      if (!hook || !('body' in hook)) reject(node.varName, 'hook');
+      else {
+        const definition = hook;
+        for (const key of Object.keys(definition)) {
+          if (!['body', 'parameterNames', 'action', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
+        }
+        if (definition.disabled || definition.comment) reject(node.varName, 'hook.metadata');
+        action = actionForHook({ funcName: node.hook, body: [...definition.body], params: [...(node.hookArguments ?? [])],
+          parameterNames: definition.parameterNames?.slice(), action: definition.action }, node.varName, diagnostics);
+      }
+    } else if (node.hookArguments?.length) reject(node.varName, 'hookArguments');
+    if (!action && node.reactions.length) reject(node.varName, 'reactions');
+    return { id: node.varName, kind: 'text' as const, text: node.text, duration: node.ms,
+      choices: node.choices.map(choice => {
+        for (const key of Object.keys(choice)) if (!['label', 'targetVarName', 'disabled'].includes(key)) reject(node.varName, 'choices.' + key);
+        if (choice.disabled) reject(node.varName, 'choices.disabled');
+        return { label: choice.label, target: choice.targetVarName };
+      }),
+      ...(action ? { action, reactions: node.reactions.map(reaction => ({ ...reaction })) } : {}),
+    };
+  });
+  for (const hook of state.hooks.keys()) if (!usedHooks.has(hook)) reject(null, 'hooks.' + hook);
+  return finish({ version: 1, name, root: state.rootVar, nodes }, diagnostics);
+}

@@ -1,7 +1,14 @@
 /** @fileoverview Boundary tests for the complete UI helper and generator-state modules. */
 import assert from 'node:assert/strict';
-import * as helpers from '../ui/src/generator/helpers.js';
-import * as state from '../ui/src/generator/state.js';
+import * as pureHelpers from '../ui/src/generator/helpers.js';
+import { createHelpers } from '../ui/src/generator/helpers.js';
+import { createState } from '../ui/src/generator/state.js';
+let helperState = createState();
+let helpers = { ...pureHelpers, ...createHelpers(helperState) };
+function resetHelpers() {
+  helperState = createState();
+  helpers = { ...pureHelpers, ...createHelpers(helperState) };
+}
 
 /** A Blockly-shaped value with explicit fields, inputs and chain relationships. */
 function block(type: string, fields: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}, next: unknown = null, parent: unknown = null) {
@@ -18,16 +25,16 @@ describe('UI helper boundaries and isolated generator state', () => {
   let originalDispatcher: typeof helpers.processActionBlock;
   beforeEach(() => {
     originalDispatcher = helpers.processActionBlock;
-    state.resetState();
+    resetHelpers();
   });
   afterEach(() => {
     helpers.setProcessActionBlock(originalDispatcher);
-    state.resetState();
+    resetHelpers();
   });
 
   it('allocates independent state collections and resets every generation flag', () => {
-    const left = state.createState();
-    const right = state.createState();
+    const left = createState();
+    const right = createState();
     assert.notEqual(left, right);
     for (const key of ['hooks', 'nodes', 'dbTables', 'luaVars', 'visitedBlocks', 'runtimeVariables', 'menuStack', 'blockNodes']) assert.notEqual(left[key], right[key]);
     assert.deepEqual(left, {
@@ -35,7 +42,7 @@ describe('UI helper boundaries and isolated generator state', () => {
       usesHsqlMemory: false, usesQuestTable: false, usesQuestEffects: false, usesReputation: false,
       usesCooldowns: false, usesShopStock: false, usesStockPurchases: false, usesPaidActivations: false, usesWorldState: false,
     });
-    const previous = state._state;
+    const previous = helperState;
     previous.nodeCounter = 17;
     previous.hooks.set('oldHook', ['return 0']);
     previous.nodes.push({ varName: 'stale' });
@@ -46,9 +53,9 @@ describe('UI helper boundaries and isolated generator state', () => {
     previous.visitedBlocks.add({ type: 'old' });
     previous.blockNodes.set({ type: 'old' }, 'stale');
     for (const flag of ['usesHsqlMemory', 'usesQuestTable', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesWorldState']) previous[flag] = true;
-    state.resetState();
-    assert.notEqual(state._state, previous);
-    assert.deepEqual(state._state, right);
+    resetHelpers();
+    assert.notEqual(helperState, previous);
+    assert.deepEqual(helperState, right);
     assert.equal(previous.hooks.size, 1, 'reset must replace state without mutating an earlier snapshot');
   });
 
@@ -75,9 +82,9 @@ describe('UI helper boundaries and isolated generator state', () => {
   it('registers identical hook definitions idempotently', () => {
     helpers.registerHook('helperAction', ['return 0']);
     helpers.registerHook('helperAction', ['return 0']);
-    assert.equal(state._state.hooks.size, 1);
-    assert.equal(state._state.hooks.has('helperAction'), true);
-    assert.deepEqual(state._state.hooks.get('helperAction'), { body: ['return 0'], parameterNames: undefined });
+    assert.equal(helperState.hooks.size, 1);
+    assert.equal(helperState.hooks.has('helperAction'), true);
+    assert.deepEqual(helperState.hooks.get('helperAction'), { body: ['return 0'], parameterNames: undefined });
   });
 
   it('copies formal names and bodies and refuses conflicting re-registration', () => {
@@ -86,23 +93,23 @@ describe('UI helper boundaries and isolated generator state', () => {
     helpers.registerHook('parameterized', body, { parameterNames: formals });
     body[0] = 'return -1';
     formals[0] = 'mutated';
-    assert.deepEqual(state._state.hooks.get('parameterized'), { body: ['return value'], parameterNames: ['value'] });
+    assert.deepEqual(helperState.hooks.get('parameterized'), { body: ['return value'], parameterNames: ['value'] });
     helpers.registerHook('parameterized', ['return value'], { parameterNames: ['value'] });
     assert.throws(() => helpers.registerHook('parameterized', ['return -1'], { parameterNames: ['value'] }), /Conflicting hook definition/);
     assert.throws(() => helpers.registerHook('parameterized', ['return value'], { parameterNames: ['other'] }), /Conflicting hook definition/);
     assert.throws(() => helpers.registerHook('parameterized', ['return value']), /Conflicting hook definition/);
     helpers.registerHook('zeroParameters', ['return 0'], { parameterNames: [] });
-    assert.deepEqual(state._state.hooks.get('zeroParameters').parameterNames, []);
-    assert.deepEqual(state._state.hooks.get('parameterized'), { body: ['return value'], parameterNames: ['value'] });
+    assert.deepEqual(helperState.hooks.get('zeroParameters').parameterNames, []);
+    assert.deepEqual(helperState.hooks.get('parameterized'), { body: ['return value'], parameterNames: ['value'] });
   });
 
   it('checks compatibility with legacy array definitions without replacing them', () => {
     const historicalBody = ['return 0'];
-    state._state.hooks.set('legacyArray', historicalBody);
+    helperState.hooks.set('legacyArray', historicalBody);
     helpers.registerHook('legacyArray', ['return 0']);
-    assert.equal(state._state.hooks.get('legacyArray'), historicalBody);
+    assert.equal(helperState.hooks.get('legacyArray'), historicalBody);
     assert.throws(() => helpers.registerHook('legacyArray', ['return -1']), /Conflicting hook definition/);
-    assert.equal(state._state.hooks.get('legacyArray'), historicalBody);
+    assert.equal(helperState.hooks.get('legacyArray'), historicalBody);
   });
 
   it('rejects unsafe definitions before they mutate the hook registry', () => {
@@ -112,7 +119,7 @@ describe('UI helper boundaries and isolated generator state', () => {
     assert.throws(() => helpers.registerHook('badLine', [null]), /nonempty array/);
     assert.throws(() => helpers.registerHook('duplicateFormal', ['return 0'], { parameterNames: ['value', 'value'] }), /Duplicate hook parameter/);
     assert.throws(() => helpers.registerHook('reservedFormal', ['return 0'], { parameterNames: ['dialogObject'] }), /Duplicate hook parameter/);
-    assert.equal(state._state.hooks.size, 0);
+    assert.equal(helperState.hooks.size, 0);
   });
 
   it('resolves all supported placeholder names and leaves unknown text intact', () => {

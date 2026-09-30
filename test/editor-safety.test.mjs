@@ -6,9 +6,9 @@ import { createRecoveryStore } from "../ui/src/recoveryStore.js";
 import { createEditorRecovery } from "../ui/src/editorRecovery.js";
 import { JSDOM } from "jsdom";
 import { registerAllBlocks } from "../ui/src/blocks/index.js";
-import { generateWorkspaceLua } from "../ui/src/compileWorkspace.js";
+import { compileWorkspace as compileForContext } from "../ui/src/compileWorkspace.js";
 import { parseLuaToBlocklyState } from "../ui/src/parser/lua-to-blocks.js";
-import { _state } from "../ui/src/generator/state.js";
+
 import { getFailedRecovery, replaceWorkspace, validateWorkspaceState, WORKSPACE_LIMITS } from "../ui/src/workspaceImport.js";
 import * as ui from "../ui/src/ui.js";
 import { initHelpPanel } from "../ui/src/help.js";
@@ -20,6 +20,14 @@ import { guard } from "../ui/src/examples/guard.js";
 import { inventoryQuest } from "../ui/src/examples/inventory_quest.js";
 import { questGiver } from "../ui/src/examples/quest_giver.js";
 import { localizeWorkspaceState } from "../ui/src/i18n.js";
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 registerAllBlocks(Blockly);
 const rootState = (text = "Imported") => ({ blocks: { languageVersion: 0, blocks: [{ type: "npc_greeting", fields: { TEXT: text } }] } });
 const fail = () => {
@@ -167,20 +175,20 @@ describe("Editor safety with Blockly 10.4.3", () => {
       if (type !== "npc_sqlite_table") connectAction(root, block);
     }
     compile("subsystems");
-    assert.equal(_state.dbTables.size, 1);
-    for (const key of ["usesHsqlMemory", "usesQuestTable", "usesReputation", "usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(_state[key], true);
+    assert.equal(generationContext.state.dbTables.size, 1);
+    for (const key of ["usesHsqlMemory", "usesQuestTable", "usesReputation", "usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(generationContext.state[key], true);
     const get = variable.getFieldValue.bind(variable);
     patch(variable, "getFieldValue", (name) => name === "NAME" ? " " : get(name));
     assert.equal(variable.getFieldValue("VALUE"), "7");
     ref.dispose();
     compile("blank-name");
-    assert.equal(_state.luaVars.length, 0);
+    assert.equal(generationContext.state.luaVars.length, 0);
     patch(variable, "getFieldValue", (name) => name === "NAME" ? "fallback" : null);
     compile("default-values");
-    assert.deepEqual(_state.luaVars, [{ name: "fallback", mode: "raw", value: "" }]);
+    assert.deepEqual(generationContext.state.luaVars, [{ name: "fallback", mode: "raw", value: "" }]);
     patch(variable, "getFieldValue", () => null);
     compile("missing-name");
-    assert.equal(_state.luaVars.length, 0);
+    assert.equal(generationContext.state.luaVars.length, 0);
   });
   it("keeps quest and generic memory table dependencies independent", async () => {
     const root = workspace.newBlock("npc_greeting");
@@ -188,14 +196,14 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const memory = workspace.newBlock("npc_memory_set");
     const choice = connectAction(root, memory);
     const memoryLua = compile("memory-only");
-    assert.equal(_state.usesHsqlMemory, true);
-    assert.equal(_state.usesQuestTable, false);
+    assert.equal(generationContext.state.usesHsqlMemory, true);
+    assert.equal(generationContext.state.usesQuestTable, false);
     assert.doesNotMatch(memoryLua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_QUESTS\\"/);
     memory.dispose();
     choice.getInput("ACTIONS").connection.connect(workspace.newBlock("npc_quest_start").previousConnection);
     const questLua = compile("quest-only");
-    assert.equal(_state.usesQuestTable, true);
-    assert.equal(_state.usesHsqlMemory, false);
+    assert.equal(generationContext.state.usesQuestTable, true);
+    assert.equal(generationContext.state.usesHsqlMemory, false);
     assert.doesNotMatch(questLua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_MEMORY\\"/);
   });
   it("exposes explicit persistent scopes on both greeting types and keeps dialog blocks constructible", async () => {
@@ -239,9 +247,9 @@ describe("Editor safety with Blockly 10.4.3", () => {
     root.setFieldValue("fixture", "PROJECT_ID"); root.setFieldValue("main", "MODULE_ID");
     disabledChoice.setEnabled(true);
     const lua = compile("reward-dependencies");
-    assert.equal(_state.usesReputation, true); assert.equal(_state.usesHsqlMemory, true);
-    assert.equal(_state.usesQuestTable, true); assert.equal(_state.usesQuestEffects, true);
-    for (const key of ["usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(_state[key], false);
+    assert.equal(generationContext.state.usesReputation, true); assert.equal(generationContext.state.usesHsqlMemory, true);
+    assert.equal(generationContext.state.usesQuestTable, true); assert.equal(generationContext.state.usesQuestEffects, true);
+    for (const key of ["usesCooldowns", "usesShopStock", "usesWorldState"]) assert.equal(generationContext.state[key], false);
     assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_REPUTATION\\"/);
     assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_QUESTS\\"/);
     reward.setFieldValue("0", "REP_DELTA"); reward.setFieldValue("", "FLAG_NAME");
@@ -251,7 +259,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     reward.setFieldValue("0", "REP_DELTA"); disabledChoice.setEnabled(false);
     table.setEnabled(true);
     assert.match(compile("explicit-table"), /CREATE CACHED TABLE IF NOT EXISTS \\"MY_TABLE\\"/);
-    assert.equal(_state.usesQuestTable, false);
+    assert.equal(generationContext.state.usesQuestTable, false);
   });
   it("uses nested conditions, rejects disabled expressions and ignores unconsumed successors", async () => {
     const root = workspace.newBlock("npc_greeting");
@@ -261,7 +269,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const quest = workspace.newBlock("npc_cond_quest_status"); and.getInput("A").connection.connect(quest.outputConnection);
     const memory = workspace.newBlock("npc_cond_memory_exists"); and.getInput("B").connection.connect(memory.outputConnection);
     compile("nested-conditions");
-    assert.equal(_state.usesQuestTable, true); assert.equal(_state.usesHsqlMemory, true);
+    assert.equal(generationContext.state.usesQuestTable, true); assert.equal(generationContext.state.usesHsqlMemory, true);
     quest.setEnabled(false);
     assert.throws(() => compile("disabled-expression"), /DISABLED_CONDITION/);
     branch.setEnabled(false);
@@ -270,7 +278,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     menu.nextConnection.connect(workspace.newBlock("npc_stock_init").previousConnection);
     // A menu dispatches its choices, not an implicit successor after player interaction.
     assert.doesNotMatch(compile("unconsumed-next"), /CREATE CACHED TABLE IF NOT EXISTS \\"NPC_SHOP_STOCK\\"/);
-    assert.equal(_state.usesShopStock, false); assert.equal(_state.usesHsqlMemory, false);
+    assert.equal(generationContext.state.usesShopStock, false); assert.equal(generationContext.state.usesHsqlMemory, false);
   });
   it("requires enabled custom HSQLDB declarations for active readers and writers", async () => {
     const root = workspace.newBlock("npc_greeting");
@@ -310,7 +318,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.equal(el("tab-help").classList.contains("active"), true);
     dom.window._npcState = {};
     assert.equal(ui.generateAndShow(compile), true);
-    dom.window._npcState = _state;
+    dom.window._npcState = generationContext.state;
     assert.equal(ui.generateAndShow(compile), true);
     assert.match(el("statusBar").textContent, /1 nodes, 0 hooks/);
     ui.showTab("lua");

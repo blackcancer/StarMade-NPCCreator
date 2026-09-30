@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
-import { _state } from '../ui/src/generator/state.js';
-import { processActionBlock } from '../ui/src/generator/core.js';
+
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 const say = (TEXT: string) => ({ type: 'npc_say', fields: { TEXT, MS: 0 } });
 const actionOf = (state: any) => state.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
@@ -16,9 +24,9 @@ function workspaceFor(action: object) {
   }, inputs: { CHOICES: { block: { type: 'npc_choice', fields: { LABEL: 'Run' }, inputs: { ACTIONS: { block: action } } } } } }] } }, workspace);
   return workspace;
 }
-const node = (id: string) => _state.nodes.find(entry => entry.varName === id);
-const primary = () => node(node(_state.rootVar).choices[0].targetVarName);
-const emitted = () => emitLua('metadata', { projectId: 'quest_metadata', moduleId: 'main' });
+const node = (id: string) => generationContext.state.nodes.find(entry => entry.varName === id);
+const primary = () => node(node(generationContext.state.rootVar).choices[0].targetVarName);
+const emitted = () => generationContext.emitLua('metadata', { projectId: 'quest_metadata', moduleId: 'main' });
 
 describe('Quest and linear node metadata fidelity', () => {
   it('uses a successful no-op default sequence and initializes related sequence blocks', () => {
@@ -99,7 +107,7 @@ describe('Quest and linear node metadata fidelity', () => {
           const objective = primary();
           assert.equal(objective.text, ''); assert.equal(objective.ms, 0);
           if (next) assert.equal(node(objective.choices[0].targetVarName).choices[0].targetVarName, objective.varName);
-          assert.deepEqual(_state.menuStack, []);
+          assert.deepEqual(generationContext.state.menuStack, []);
           const state = parseLuaToBlocklyState(source), restored = actionOf(state);
           assert.equal(restored.type, 'npc_quest_objective');
           assert.deepEqual(restored.fields, action.fields);
@@ -163,9 +171,9 @@ describe('Quest and linear node metadata fidelity', () => {
     const shared = marker + node('objective') + '\n' + node('endNode') + '\nobjective:add(endNode,"Continue")\nroot:add(endNode,"End")\n';
     assert.throws(() => read(shared + Array(5000).fill('root:add(objective,"Run")').join('\n')), /rendered choice limit/);
     const child = { type: 'unknown', getInputTargetBlock: () => null, getFieldValue: () => null };
-    assert.throws(() => processActionBlock({ type: 'npc_quest_objective', getFieldValue: () => undefined,
+    assert.throws(() => generationContext.processActionBlock({ type: 'npc_quest_objective', getFieldValue: () => undefined,
       getNextBlock: () => child, getInputTargetBlock: () => null }, 'root'), /UNSUPPORTED_OBJECTIVE_CONTINUATION/);
-    assert.deepEqual(_state.menuStack, []);
+    assert.deepEqual(generationContext.state.menuStack, []);
   });
 
   it('preserves objective Continue labels, disabled buttons and editable Say fields', () => {

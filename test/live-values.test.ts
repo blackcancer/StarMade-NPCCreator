@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import { resetState, _state } from '../ui/src/generator/state.js';
-import { processActionBlock, makeNode, getNode } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
-import { processGreeting } from '../ui/src/generator/core.js';
+
+
+
+
 import { LIVE_VALUE_DEFAULTS, LIVE_VALUE_MARKER, liveValueContract, readLiveValueContract } from '../src/emitter/LiveValue.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 function adapter(data: any): any {
   return { type: data.type, getFieldValue: (key: string) => data.fields?.[key],
@@ -19,28 +23,28 @@ function fixture(next = false, disabled = false) {
   const action: any = { type: 'npc_say_value', fields: { VALUE_TYPE: 'credits', TEXT: 'Value %s %%s', MS: 0 },
     enabled: !disabled, icons: { comment: { text: 'Authored note' } } };
   if (next) action.next = { block: { type: 'npc_say', fields: { TEXT: 'After', MS: 2000 } } };
-  processGreeting(adapter({ type: 'npc_greeting', fields: { TEXT: 'Root' }, inputs: { CHOICES: { block: {
+  generationContext.processGreeting(adapter({ type: 'npc_greeting', fields: { TEXT: 'Root' }, inputs: { CHOICES: { block: {
     type: 'npc_choice', fields: { LABEL: 'Read' }, inputs: { ACTIONS: { block: action } },
   } } } }));
-  const reader = _state.nodes.find(node => node.liveDisplay);
-  return { lua: emitLua('live-fixture'), reader, display: getNode(reader.liveDisplay) };
+  const reader = generationContext.state.nodes.find(node => node.liveDisplay);
+  return { lua: generationContext.emitLua('live-fixture'), reader, display: generationContext.getNode(reader.liveDisplay) };
 }
 function imported(lua: string) { return parseLuaToBlocklyState(lua).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block; }
 
 describe('Native live-value display generation', () => {
   it('routes reads to a separate display message, bound per create instance', () => {
     for (const type of ['npc_get_rep', 'npc_get_cooldown_remaining', 'npc_get_stock', 'npc_get_world', 'npc_world_get', 'npc_get_info', 'npc_say_value']) {
-      resetState(); _state.rootVar = makeNode('Root');
+      resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
       const fields = { NPC_ID: 'guild', ACTION_ID: 'daily', SHOP_ID: 'shop', ITEM_TYPE: 12, KEY: 'phase', DEFAULT: '',
         TEXT: 'Value: %s', SUCCESS: 'Value: %s', VALUE_TYPE: 'credits', INFO_TYPE: 'credits', MS: 0 };
-      const source = getNode(processActionBlock({ type, getFieldValue: name => fields[name], getNextBlock: () => null }, _state.rootVar));
-      getNode(_state.rootVar).choices.push({ label: type, targetVarName: source.varName });
+      const source = generationContext.getNode(generationContext.processActionBlock({ type, getFieldValue: name => fields[name], getNextBlock: () => null }, generationContext.state.rootVar));
+      generationContext.getNode(generationContext.state.rootVar).choices.push({ label: type, targetVarName: source.varName });
       assert.equal(source.reactions.length, 1, type + ' must route the read result');
-      const display = getNode(source.reactions[0].target);
+      const display = generationContext.getNode(source.reactions[0].target);
       assert.equal(display.hook, null, 'the display must not immediately transition away through a hook');
       assert.equal(display.liveTemplate, 'Value: %s');
       assert.deepEqual(source.hookArguments, ['__npc_text_' + display.varName]);
-      const lua = emitLua('live-display');
+      const lua = generationContext.emitLua('live-display');
       assert.match(lua, /_message\[1\] = _text/);
       assert.match(lua, /local __npc_text_entry\d+ = dialogObject:format\("Reading value\.\.\."\)/);
     }
@@ -48,10 +52,10 @@ describe('Native live-value display generation', () => {
 
   it('validates every field before producing a canonical executable body', () => {
     resetState();
-    processGreeting(adapter({ type: 'npc_greeting', fields: { TEXT: 'No choices' } }));
-    assert.equal(getNode(_state.rootVar).choices.length, 0);
-    const defaults = getNode(processActionBlock(adapter({ type: 'npc_say_value' }), 'root'));
-    assert.equal(getNode(defaults.liveDisplay).liveTemplate, '%s');
+    generationContext.processGreeting(adapter({ type: 'npc_greeting', fields: { TEXT: 'No choices' } }));
+    assert.equal(generationContext.getNode(generationContext.state.rootVar).choices.length, 0);
+    const defaults = generationContext.getNode(generationContext.processActionBlock(adapter({ type: 'npc_say_value' }), 'root'));
+    assert.equal(generationContext.getNode(defaults.liveDisplay).liveTemplate, '%s');
     for (const type of Object.keys(LIVE_VALUE_DEFAULTS)) {
       const contract = liveValueContract(type, {});
       assert.deepEqual(readLiveValueContract('liveValueHook_test', contract.body.join('\n'), ['_message']), contract);
@@ -109,35 +113,35 @@ describe('Native live-value display generation', () => {
 
   it('counts message-array locals at the native create limit, excluding disabled drafts', () => {
     fixture();
-    for (let i = 0; i < 189; i++) makeNode('Extra');
-    assert.match(emitLua('limit-200'), /function create/);
-    const extra = getNode(makeNode('One too many'));
-    assert.throws(() => emitLua('limit-201'), /NATIVE_CREATE_LOCAL_LIMIT: 201/);
+    for (let i = 0; i < 189; i++) generationContext.makeNode('Extra');
+    assert.match(generationContext.emitLua('limit-200'), /function create/);
+    const extra = generationContext.getNode(generationContext.makeNode('One too many'));
+    assert.throws(() => generationContext.emitLua('limit-201'), /NATIVE_CREATE_LOCAL_LIMIT: 201/);
     extra.disabled = true;
-    assert.match(emitLua('disabled-extra'), /function create/);
+    assert.match(generationContext.emitLua('disabled-extra'), /function create/);
   });
 
   it('rejects inconsistent live display graphs before generating native code', () => {
     const mutations = [
-      (r, d) => { r.hook = 'custom'; _state.hooks.set('custom', { body: ['return 0'], parameterNames: ['_message'] }); },
+      (r, d) => { r.hook = 'custom'; generationContext.state.hooks.set('custom', { body: ['return 0'], parameterNames: ['_message'] }); },
       r => { r.liveDisplay = 'missing'; },
       (r, d) => { d.liveTemplate = 'Changed'; }, (r, d) => { d.ms = 1; },
       (r, d) => { d.hook = r.hook; }, (r, d) => { d.disabled = true; },
       r => { r.text = 'Changed'; }, r => { r.ms = 1; }, r => { r.hookArguments = ['wrong']; },
-      r => { r.reactions = []; }, r => { r.reactions[0].code = 1; }, r => { r.reactions[0].target = _state.rootVar; },
-      r => { r.choices = [{ label: 'Skip', targetVarName: _state.rootVar }]; },
-      (r, d) => { d.choices = [{ label: 'Continue', targetVarName: _state.rootVar }, { label: 'Other', targetVarName: _state.rootVar }]; },
-      (r, d) => { d.choices = [{ label: 'Changed', targetVarName: _state.rootVar }]; },
+      r => { r.reactions = []; }, r => { r.reactions[0].code = 1; }, r => { r.reactions[0].target = generationContext.state.rootVar; },
+      r => { r.choices = [{ label: 'Skip', targetVarName: generationContext.state.rootVar }]; },
+      (r, d) => { d.choices = [{ label: 'Continue', targetVarName: generationContext.state.rootVar }, { label: 'Other', targetVarName: generationContext.state.rootVar }]; },
+      (r, d) => { d.choices = [{ label: 'Changed', targetVarName: generationContext.state.rootVar }]; },
     ];
     for (const mutate of mutations) {
       const { reader, display } = fixture(); mutate(reader, display);
-      assert.throws(() => emitLua('mutated'), /INVALID_LIVE_VALUE_GRAPH/);
+      assert.throws(() => generationContext.emitLua('mutated'), /INVALID_LIVE_VALUE_GRAPH/);
     }
-    fixture(); getNode(makeNode('Orphan')).liveTemplate = 'Unused';
-    assert.throws(() => emitLua('orphan'), /SHARED_OR_UNUSED_LIVE_MESSAGE/);
+    fixture(); generationContext.getNode(generationContext.makeNode('Orphan')).liveTemplate = 'Unused';
+    assert.throws(() => generationContext.emitLua('orphan'), /SHARED_OR_UNUSED_LIVE_MESSAGE/);
     const { reader } = fixture();
-    _state.nodes.push({ ...reader, varName: 'secondRead' });
-    assert.throws(() => emitLua('shared'), /SHARED_OR_UNUSED_LIVE_MESSAGE/);
+    generationContext.state.nodes.push({ ...reader, varName: 'secondRead' });
+    assert.throws(() => generationContext.emitLua('shared'), /SHARED_OR_UNUSED_LIVE_MESSAGE/);
   });
 
   it('uses real Blockly fields without silently clamping zero durations', () => {

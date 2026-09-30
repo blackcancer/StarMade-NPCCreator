@@ -10,9 +10,13 @@
  */
 
 import { assert } from 'chai';
-import { resetState } from '../ui/src/generator/state.js';
-import { processGreeting } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 // =============================================================================
 // MOCK HELPERS
@@ -47,8 +51,8 @@ function mockBlock(type, fields = {}, enabled = true, inputs = {}, next = null) 
  */
 function generateFromGreeting(greetingBlock) {
   resetState();
-  processGreeting(greetingBlock);
-  return emitLua('test');
+  generationContext.processGreeting(greetingBlock);
+  return generationContext.emitLua('test');
 }
 
 // =============================================================================
@@ -56,6 +60,13 @@ function generateFromGreeting(greetingBlock) {
 // =============================================================================
 
 describe('Disabled choice/goback Lua output', () => {
+
+  it('keeps an empty greeting valid with default duration and absent inputs', () => {
+    const lua = generateFromGreeting(mockBlock('npc_greeting', { TEXT: 'Root' }));
+    assert.match(lua, /newInstance\(TextEntry, dialogObject:format\("Root"\), 2000\)/);
+    assert.notMatch(lua, /entry:add\(/);
+    assert.match(lua, /dSys:add\(factory\)/);
+  });
 
   it('disabled npc_choice produces -- [DISABLED] :add() line', () => {
     const actionBlock = mockBlock('npc_say', { TEXT: 'Hello', MS: 2000 }, true);

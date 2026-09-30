@@ -1,23 +1,32 @@
 /** Actual generated purchases over native inventory/credits and installed HSQLDB. */
 import Blockly from 'blockly';
-import { getNode, makeNode, processActionBlock } from '../../ui/src/generator/core.js';
-import { emitLua } from '../../ui/src/generator/emitter.js';
-import { _state, resetState } from '../../ui/src/generator/state.js';
+
+
+
 import { registerAllBlocks } from '../../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
 import { luaStringLiteral } from '../../src/emitter/LuaText.js';
 import { PURCHASE_INTENT_BINDING } from '../../src/db/StockPurchase.js';
+import { createGenerator } from "../../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 function purchaseSource(file: boolean, roundtrip: boolean): { source: string; hook: string } {
   resetState();
-  _state.usesShopStock = true;
+  generationContext.state.usesShopStock = true;
   const fields = { SHOP_ID: 'shop', ITEM_TYPE: 424, COUNT: 2, PRICE: 20 };
-  const root = processActionBlock({ type: 'npc_stock_sell', getFieldValue: (key: keyof typeof fields) => fields[key],
+  const root = generationContext.processActionBlock({ type: 'npc_stock_sell', getFieldValue: (key: keyof typeof fields) => fields[key],
     getInputTargetBlock: () => null }, 'root');
-  _state.rootVar = makeNode('Shop');
-  getNode(_state.rootVar).choices.push({ label: 'Buy', targetVarName: root });
-  let source = emitLua('native-purchase', { projectId: 'purchases', moduleId: 'main' });
+  generationContext.state.rootVar = generationContext.makeNode('Shop');
+  generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Buy', targetVarName: root });
+  let source = generationContext.emitLua('native-purchase', { projectId: 'purchases', moduleId: 'main' });
   if (roundtrip) {
     registerAllBlocks(Blockly); const workspace = new Blockly.Workspace();
     try {
@@ -25,7 +34,7 @@ function purchaseSource(file: boolean, roundtrip: boolean): { source: string; ho
       source = generateWorkspaceLua(workspace, 'native-purchase-reloaded');
     } finally { workspace.dispose(); }
   }
-  const hook = _state.nodes.find(node => node.hook?.startsWith('stockSellHook_'))!.hook;
+  const hook = generationContext.state.nodes.find(node => node.hook?.startsWith('stockSellHook_'))!.hook;
   source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "purchase_fixture_' + roundtrip + '" end}}');
   if (!file) source = source.replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:purchases"');
   return { source, hook };

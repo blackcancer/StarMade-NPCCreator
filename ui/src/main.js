@@ -2,8 +2,7 @@
 // Blockly is loaded from CDN as window.Blockly
 
 import { registerAllBlocks }                          from './blocks/index.js';
-import { _state }                                    from './generator/state.js';
-import { generateWorkspaceLua }                       from './compileWorkspace.js';
+import { compileWorkspace }                       from './compileWorkspace.js';
 import { syncVariableDisplays,
          updateVariableReferenceWarnings }             from './varSync.js';
 import { showTab, generateAndShow, copyLua, downloadLua,
@@ -57,8 +56,8 @@ const workspace = Blockly.inject('blocklyDiv', {
 /** Compile the current workspace and publish counts only after success. */
 function generateLua(scriptName) {
   showImportConversion(workspace);
-  const lua = generateWorkspaceLua(workspace, scriptName);
-  window._npcState = _state;
+  const { lua, state } = compileWorkspace(workspace, scriptName);
+  window._npcState = state;
   return lua;
 }
 

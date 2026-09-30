@@ -1,9 +1,17 @@
 /** Real result dispatch and HSQLDB effects; world/item/crew methods are doubles. */
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
-import { _state } from '../../ui/src/generator/state.js';
+
+import { createGenerator } from "../../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 /** Native graph inspection rejects fabricated edges for every singleton result. */
 export function sparseResultScript(roundtrip: boolean): string {
@@ -134,10 +142,10 @@ export function resultScript(roundtrip: boolean, lineEnding = '\n'): string {
       workspace.clear(); Blockly.serialization.workspaces.load(imported, workspace);
       source = generateWorkspaceLua(workspace, 'results-imported');
     }
-    const root = _state.nodes.find(node => node.varName === _state.rootVar);
+    const root = generationContext.state.nodes.find(node => node.varName === generationContext.state.rootVar);
     for (const [index, [, method]] of cases.entries()) {
       if (!method) continue;
-      const hook = _state.nodes.find(node => node.varName === root.choices[index].targetVarName).hook;
+      const hook = generationContext.state.nodes.find(node => node.varName === root.choices[index].targetVarName).hook;
       wrappers.push(`do local original = ${hook}
 ${hook} = function(dialogObject, ...)
   local boundary = {${method}=function() probe_calls = probe_calls + 1; return probe_result end}

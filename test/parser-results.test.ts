@@ -5,11 +5,19 @@ import { ScriptDefinition } from '../src/core/ScriptDefinition.js';
 import { Hooks } from '../src/core/Hook.js';
 import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { _state } from '../ui/src/generator/state.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
 import { BINARY_RESULT_TYPES, EXACT_RESULT_TYPES, explicitResultReactions, nativeResultCodes, resultInput, validateResultCodes } from '../ui/src/resultRoutes.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 const cases = [
   ['npc_activate_block', Hooks.activateBlock(1, -2, 3, false), [0, 1, -1]],
@@ -47,7 +55,7 @@ describe('Exact native and custom result import', () => {
         } }] } }, workspace);
         const original = Blockly.serialization.workspaces.save(workspace);
         generateWorkspaceLua(workspace, 'subset');
-        const originalNode = _state.nodes.find(node => node.varName === _state.nodes.find(node => node.varName === _state.rootVar).choices[0].targetVarName);
+        const originalNode = generationContext.state.nodes.find(node => node.varName === generationContext.state.nodes.find(node => node.varName === generationContext.state.rootVar).choices[0].targetVarName);
         const expected = BINARY_RESULT_TYPES.has(type) ? [0, -1]
           : ({ npc_give_type: [0, -1], npc_give_meta_item: [0, -1, -2], npc_sell_item: [0, -1, -2], npc_hire: [0, -2, -3],
             npc_unhire: [0, -1], npc_spawn_crew: [0, -1, -2], npc_stock_sell: [0, 1], npc_give_credits: [0, -1] })[type];
@@ -56,18 +64,18 @@ describe('Exact native and custom result import', () => {
           const retained = expected.filter((code, index) => mask & (1 << index));
           workspace.clear(); Blockly.serialization.workspaces.load(original, workspace);
           generateWorkspaceLua(workspace, 'subset');
-          const selected = _state.nodes.find(node => node.varName === originalNode.varName);
+          const selected = generationContext.state.nodes.find(node => node.varName === originalNode.varName);
           selected.text = ''; selected.ms = 0;
           selected.reactions = selected.reactions.filter(reaction => retained.includes(reaction.code));
-          const source = emitLua('subset', { projectId: 'subset', moduleId: 'main' });
+          const source = generationContext.emitLua('subset', { projectId: 'subset', moduleId: 'main' });
           let state = parseLuaToBlocklyState(source);
           for (let pass = 0; pass < 2; pass++) {
             assert.equal(importedAction(state).type, type, type);
             assert.deepEqual(importedAction(state).extraState.resultCodes, retained, type);
             workspace.clear(); Blockly.serialization.workspaces.load(state, workspace);
             const recompiled = generateWorkspaceLua(workspace, 'subset');
-            const root = _state.nodes.find(node => node.varName === _state.rootVar);
-            const node = _state.nodes.find(node => node.varName === root.choices[0].targetVarName);
+            const root = generationContext.state.nodes.find(node => node.varName === generationContext.state.rootVar);
+            const node = generationContext.state.nodes.find(node => node.varName === root.choices[0].targetVarName);
             assert.deepEqual(node.reactions.map(reaction => reaction.code), retained, type);
             assert.equal(node.text, '', type); assert.equal(node.ms, 0, type);
             state = parseLuaToBlocklyState(recompiled);
@@ -93,10 +101,10 @@ describe('Exact native and custom result import', () => {
           continue;
         }
         const source = generateWorkspaceLua(workspace, 'regenerated');
-        const generated = _state.nodes.find(node => node.hook);
+        const generated = generationContext.state.nodes.find(node => node.hook);
         assert.equal(generated.text, 'Authored wait'); assert.equal(generated.ms, 0);
-        assert.deepEqual(generated.reactions.map(reaction => [reaction.code, _state.nodes.find(node => node.varName === reaction.target).text,
-          _state.nodes.find(node => node.varName === reaction.target).ms]), codes.map((code, index) => [code, 'Result ' + code, index]));
+        assert.deepEqual(generated.reactions.map(reaction => [reaction.code, generationContext.state.nodes.find(node => node.varName === reaction.target).text,
+          generationContext.state.nodes.find(node => node.varName === reaction.target).ms]), codes.map((code, index) => [code, 'Result ' + code, index]));
         state = parseLuaToBlocklyState(source);
       }
     } finally { workspace.dispose(); }

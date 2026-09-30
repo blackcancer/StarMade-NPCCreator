@@ -27,10 +27,14 @@
  */
 
 import { assert } from 'chai';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { processGreeting, makeNode } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 // =============================================================================
 // MOCK HELPERS
@@ -77,8 +81,8 @@ function inChoice(action, label = 'Test') {
  */
 function gen(greeting) {
   resetState();
-  processGreeting(greeting);
-  return emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+  generationContext.processGreeting(greeting);
+  return generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
 }
 
 /**
@@ -252,17 +256,17 @@ describe('Generator → Sequence blocks', () => {
     const condBlock = b('npc_cond_custom', { EXPR: 'true' });
     const action    = b('npc_wait_until', { WAIT: 'Waiting...' }, { COND: condBlock });
     assert.throws(() => gen(inChoice(action)), /UNQUALIFIED_POLLING/);
-    const draft = _state.nodes.find(node => node._unqualifiedPolling);
+    const draft = generationContext.state.nodes.find(node => node._unqualifiedPolling);
     assert.ok(draft);
-    assert.match(_state.hooks.get(draft.hook).body.join('\n'), /local _c = \(true\)/);
+    assert.match(generationContext.state.hooks.get(draft.hook).body.join('\n'), /local _c = \(true\)/);
     assert.deepEqual(draft.reactions[1], { code: -1, target: draft.varName });
   });
 
   it('npc_wait_until cannot bypass the export guard when disabled', () => {
     const condBlock = b('npc_cond_custom', { EXPR: 'true' });
     assert.throws(() => gen(inChoice(b('npc_wait_until', { WAIT: 'Waiting...' }, { COND: condBlock }))), /UNQUALIFIED_POLLING/);
-    _state.nodes.find(node => node._unqualifiedPolling).disabled = true;
-    assert.throws(() => emitLua('disabled-wait', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_POLLING/);
+    generationContext.state.nodes.find(node => node._unqualifiedPolling).disabled = true;
+    assert.throws(() => generationContext.emitLua('disabled-wait', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_POLLING/);
   });
 });
 
@@ -878,9 +882,9 @@ describe('Generator → Multi-block sequences', () => {
     const credits = mockBlock('npc_give_credits', { AMOUNT: 100 }, false, {}, quest); // disabled
     const say     = b('npc_say', { TEXT: 'Chain start', MS: 2000 }, {}, credits);
     assert.throws(() => gen(inChoice(say)), /Disabled speech continuation target/);
-    const disabled = _state.nodes.find(node => node.disabled && node.hook);
+    const disabled = generationContext.state.nodes.find(node => node.disabled && node.hook);
     assert.ok(disabled);
-    assert.ok(_state.nodes.some(node => !node.disabled && node.choices.some(choice => choice.targetVarName === disabled.varName)));
+    assert.ok(generationContext.state.nodes.some(node => !node.disabled && node.choices.some(choice => choice.targetVarName === disabled.varName)));
     credits.isEnabled = () => true;
     const lua = gen(inChoice(say));
     assert.match(lua, /Chain start/, 'say node must appear');

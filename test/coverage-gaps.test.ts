@@ -20,14 +20,9 @@
  */
 
 import { assert } from 'chai';
-import { resetState, _state } from '../ui/src/generator/state.js';
-import {
-  processGreeting,
-  processCondGreeting,
-  buildConditionExpression,
-  processActionBlock,
-} from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import {
   sanitizeIdentPart,
@@ -38,6 +33,10 @@ import {
   escapeRegExp,
   luaVarLiteral,
 } from '../ui/src/generator/helpers.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 // =============================================================================
 // MOCK HELPERS
@@ -80,16 +79,16 @@ function inChoice(action) {
 /** Generate Lua from a root block (greeting or cond_greeting). */
 function gen(rootBlock, isCond = false) {
   resetState();
-  if (isCond) processCondGreeting(rootBlock);
-  else processGreeting(rootBlock);
-  return emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+  if (isCond) generationContext.processCondGreeting(rootBlock);
+  else generationContext.processGreeting(rootBlock);
+  return generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
 }
 
 /** Generate Lua from action wrapped in greeting → choice. */
 function genAction(action, scriptName = 'test') {
   resetState();
-  processGreeting(inChoice(action));
-  return emitLua(scriptName, { projectId: 'fixture', moduleId: 'main' });
+  generationContext.processGreeting(inChoice(action));
+  return generationContext.emitLua(scriptName, { projectId: 'fixture', moduleId: 'main' });
 }
 
 /** Round-trip: generate then parse, return first action block. */
@@ -209,23 +208,23 @@ describe('Generator → npc_delayed_followup', () => {
 
   function draft(block) {
     resetState();
-    const variable = processActionBlock(block, 'root');
-    assert.throws(() => emitLua('unqualified', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_DELAYED_FOLLOWUP/,
+    const variable = generationContext.processActionBlock(block, 'root');
+    assert.throws(() => generationContext.emitLua('unqualified', { projectId: 'fixture', moduleId: 'main' }), /UNQUALIFIED_DELAYED_FOLLOWUP/,
       'unqualified delayed lifecycle must not become a hook_null export');
-    return _state.nodes.find(node => node.varName === variable);
+    return generationContext.state.nodes.find(node => node.varName === variable);
   }
 
   it('retains two draft definitions but blocks unqualified export', () => {
     const node = draft(delayedBlock('true', 'myFollowup', 'return 0'));
-    assert.equal(_state.hooks.size, 2);
+    assert.equal(generationContext.state.hooks.size, 2);
     assert.match(node._delayedFollowup.condHookFn, /^delayedCondHook_/);
     assert.equal(node._delayedFollowup.followupHook, 'myFollowup');
-    assert.deepEqual(_state.hooks.get('myFollowup').body, ['return 0']);
+    assert.deepEqual(generationContext.state.hooks.get('myFollowup').body, ['return 0']);
   });
 
   it('condition draft evaluates its expression and returns a Lua boolean', () => {
     const node = draft(delayedBlock('x > 5', 'onDone', 'return 0'));
-    const body = _state.hooks.get(node._delayedFollowup.condHookFn).body;
+    const body = generationContext.state.hooks.get(node._delayedFollowup.condHookFn).body;
     assert.deepEqual(body, ['local _c = (x > 5)', 'return not not _c']);
     assert.notMatch(body.join('\n'), /return (?:0|-1)/, 'a native delayed condition is not an integer action hook');
   });
@@ -233,7 +232,7 @@ describe('Generator → npc_delayed_followup', () => {
   it('retains the followup draft body verbatim while blocking export', () => {
     const body = 'dialogObject:hireConverationPartner()';
     draft(delayedBlock('true', 'hireOnComplete', body));
-    assert.deepEqual(_state.hooks.get('hireOnComplete').body, [body]);
+    assert.deepEqual(generationContext.state.hooks.get('hireOnComplete').body, [body]);
   });
 
   it('different condition expressions produce different delayedCondHook_ names', () => {
@@ -247,7 +246,7 @@ describe('Generator → npc_delayed_followup', () => {
     assert.equal(node.text, '...');
     assert.equal(node.hook, null);
     assert.equal(node._delayedFollowup.followupHook, 'myFn');
-    assert.equal(_state.nodes.find(target => target.varName === node.reactions[0].target).text, 'Done.');
+    assert.equal(generationContext.state.nodes.find(target => target.varName === node.reactions[0].target).text, 'Done.');
   });
 });
 
@@ -258,7 +257,7 @@ describe('Generator → npc_delayed_followup', () => {
 describe('buildConditionExpression — all npc_cond_* types', () => {
   /** Evaluate a condition block and return the Lua expression string. */
   function expr(type, fields = {}, inputs = {}) {
-    return buildConditionExpression(b(type, fields, inputs));
+    return generationContext.buildConditionExpression(b(type, fields, inputs));
   }
 
   it('npc_cond_player_value: credits >= N', () => {
@@ -400,18 +399,18 @@ describe('buildConditionExpression — all npc_cond_* types', () => {
   });
 
   it('null block returns "false"', () => {
-    assert.equal(buildConditionExpression(null), 'false', 'null block must return "false"');
+    assert.equal(generationContext.buildConditionExpression(null), 'false', 'null block must return "false"');
   });
 
   it('unknown block type returns "false"', () => {
-    assert.equal(buildConditionExpression(b('npc_unknown_type', {})), 'false',
+    assert.equal(generationContext.buildConditionExpression(b('npc_unknown_type', {})), 'false',
       'unknown block type must return "false"');
   });
 
   it('npc_cond_and combines A and B', () => {
     const a = b('npc_cond_custom', { EXPR: 'x' });
     const bk = b('npc_cond_custom', { EXPR: 'y' });
-    const e = buildConditionExpression(b('npc_cond_and', {}, { A: a, B: bk }));
+    const e = generationContext.buildConditionExpression(b('npc_cond_and', {}, { A: a, B: bk }));
     assert.include(e, 'and', 'AND expression must contain "and"');
     assert.include(e, 'x',   'AND must include left operand');
     assert.include(e, 'y',   'AND must include right operand');
@@ -420,7 +419,7 @@ describe('buildConditionExpression — all npc_cond_* types', () => {
   it('npc_cond_or combines A or B', () => {
     const a = b('npc_cond_custom', { EXPR: 'p' });
     const bk = b('npc_cond_custom', { EXPR: 'q' });
-    const e = buildConditionExpression(b('npc_cond_or', {}, { A: a, B: bk }));
+    const e = generationContext.buildConditionExpression(b('npc_cond_or', {}, { A: a, B: bk }));
     assert.include(e, 'or', 'OR expression must contain "or"');
     assert.include(e, 'p',  'OR must include left operand');
     assert.include(e, 'q',  'OR must include right operand');
@@ -428,7 +427,7 @@ describe('buildConditionExpression — all npc_cond_* types', () => {
 
   it('npc_cond_not negates expression', () => {
     const inner = b('npc_cond_custom', { EXPR: 'z' });
-    const e = buildConditionExpression(b('npc_cond_not', {}, { COND: inner }));
+    const e = generationContext.buildConditionExpression(b('npc_cond_not', {}, { COND: inner }));
     assert.include(e, 'not', 'NOT expression must contain "not"');
     assert.include(e, 'z',   'NOT must include inner expression');
   });
@@ -443,9 +442,9 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
     const varBlock = m('npc_lua_var', { NAME: 'priceLaser', MODE: 'number', VALUE: '100000' });
     // Simulate main.js: push var to _state before emitting
     resetState();
-    _state.luaVars.push({ name: 'priceLaser', mode: 'number', value: '100000' });
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.luaVars.push({ name: 'priceLaser', mode: 'number', value: '100000' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /priceLaser = 100000/, 'number variable must be emitted as numeric literal');
     // Must appear before create()
     const varPos    = lua.indexOf('priceLaser = 100000');
@@ -455,17 +454,17 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
 
   it('npc_lua_var (text) emits global variable as string literal', () => {
     resetState();
-    _state.luaVars.push({ name: 'npcTitle', mode: 'text', value: 'Commander' });
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.luaVars.push({ name: 'npcTitle', mode: 'text', value: 'Commander' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /npcTitle = "Commander"/, 'text variable must be emitted as string literal');
   });
 
   it('npc_lua_var (raw) emits global variable as raw Lua', () => {
     resetState();
-    _state.luaVars.push({ name: 'myRef', mode: 'raw', value: 'someGlobal.value' });
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.luaVars.push({ name: 'myRef', mode: 'raw', value: 'someGlobal.value' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /myRef = someGlobal\.value/, 'raw variable must be emitted verbatim');
   });
 
@@ -479,11 +478,11 @@ describe('Generator → Variable blocks (npc_lua_var / npc_var_ref)', () => {
 
   it('multiple variables appear in order of declaration', () => {
     resetState();
-    _state.luaVars.push({ name: 'varA', mode: 'number', value: '1' });
-    _state.luaVars.push({ name: 'varB', mode: 'number', value: '2' });
-    _state.luaVars.push({ name: 'varC', mode: 'number', value: '3' });
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.luaVars.push({ name: 'varA', mode: 'number', value: '1' });
+    generationContext.state.luaVars.push({ name: 'varB', mode: 'number', value: '2' });
+    generationContext.state.luaVars.push({ name: 'varC', mode: 'number', value: '3' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     const posA = lua.indexOf('varA = 1');
     const posB = lua.indexOf('varB = 2');
     const posC = lua.indexOf('varC = 3');
@@ -668,15 +667,15 @@ describe('textExpr — placeholder resolution', () => {
 describe('emitLua — script name in header', () => {
   it('script name appears in Lua header comment', () => {
     resetState();
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('My Trading NPC', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('My Trading NPC', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /NPC Dialog Script: My Trading NPC/, 'script name must appear in header');
   });
 
   it('header is always the first comment block', () => {
     resetState();
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua  = emitLua('Test Script', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua  = generationContext.emitLua('Test Script', { projectId: 'fixture', moduleId: 'main' });
     const lines = lua.split('\n').filter(l => l.trim());
     assert.equal(lines[0], '--[[', 'Lua must start with --[[');
     assert.match(lines[1], /NPC Dialog Script/, 'second line must be the header');
@@ -684,8 +683,8 @@ describe('emitLua — script name in header', () => {
 
   it('special characters in script name do not break the header', () => {
     resetState();
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('NPC "Guild Master" — v1.0', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('NPC "Guild Master" — v1.0', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /NPC "Guild Master"/, 'special chars must appear literally in comment');
   });
 });
@@ -794,9 +793,9 @@ describe('npc_quest_objective — hookless import behaviour', () => {
 describe('Generator → npc_sqlite_table DDL', () => {
   it('custom table DDL appears in Lua when dbTables is populated', () => {
     resetState();
-    _state.dbTables.set('my_custom', { cols: 'player VARCHAR(255) NOT NULL PRIMARY KEY, score INTEGER NOT NULL DEFAULT 0' });
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.dbTables.set('my_custom', { cols: 'player VARCHAR(255) NOT NULL PRIMARY KEY, score INTEGER NOT NULL DEFAULT 0' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /\\"MY_CUSTOM\\"/, 'quoted custom table name must appear in Lua');
     assert.match(lua, /\\"SCORE\\" INTEGER/, 'quoted custom column definition must appear');
     assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS/, 'DDL must use CREATE CACHED TABLE IF NOT EXISTS');
@@ -804,19 +803,19 @@ describe('Generator → npc_sqlite_table DDL', () => {
 
   it('multiple custom tables all appear in Lua', () => {
     resetState();
-    _state.dbTables.set('tbl_a', { cols: 'id VARCHAR(255) PRIMARY KEY' });
-    _state.dbTables.set('tbl_b', { cols: 'val INTEGER' });
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.dbTables.set('tbl_a', { cols: 'id VARCHAR(255) PRIMARY KEY' });
+    generationContext.state.dbTables.set('tbl_b', { cols: 'val INTEGER' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /\\"TBL_A\\"/, 'first custom table must appear');
     assert.match(lua, /\\"TBL_B\\"/, 'second custom table must appear');
   });
 
   it('custom table triggers _dbGet / _dbExec helper emission', () => {
     resetState();
-    _state.dbTables.set('my_tbl', { cols: 'player VARCHAR(255) PRIMARY KEY' });
-    processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
-    const lua = emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.dbTables.set('my_tbl', { cols: 'player VARCHAR(255) PRIMARY KEY' });
+    generationContext.processGreeting(m('npc_greeting', { TEXT: 'Hi', MS: 2000 }));
+    const lua = generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /function _dbGet/, '_dbGet helper must be emitted');
     assert.match(lua, /function _dbExec/, '_dbExec helper must be emitted');
   });

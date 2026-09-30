@@ -2,10 +2,14 @@ import assert from 'node:assert/strict';
 import { DialogNode } from '../src/core/DialogNode.js';
 import { ScriptDefinition } from '../src/core/ScriptDefinition.js';
 import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { makeNode, getNode, registerHook, processActionBlock } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
 import { validateDialogGraph, type GraphNodeShape } from '../src/core/GraphContract.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 const hook = { funcName: 'action', body: ['return 0'] };
 
@@ -31,15 +35,15 @@ describe('Export graph invariants', () => {
       const script = new ScriptDefinition({ name: 'names' });
       script.root = new DialogNode(name, 'Root');
       assert.throws(() => LuaEmitter.emit(script), /identifier|reserved/i);
-      resetState(); const root = getNode(makeNode('Root')); root.varName = name; _state.rootVar = name;
-      assert.throws(() => emitLua('names'), /identifier|reserved/i);
+      resetState(); const root = generationContext.getNode(generationContext.makeNode('Root')); root.varName = name; generationContext.state.rootVar = name;
+      assert.throws(() => generationContext.emitLua('names'), /identifier|reserved/i);
     }
     for (const ms of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       const script = new ScriptDefinition({ name: 'duration' });
       script.root = new DialogNode('root', 'Root', ms);
       assert.throws(() => LuaEmitter.emit(script), /duration/);
-      resetState(); _state.rootVar = makeNode('Root', ms);
-      assert.throws(() => emitLua('duration'), /duration/);
+      resetState(); generationContext.state.rootVar = generationContext.makeNode('Root', ms);
+      assert.throws(() => generationContext.emitLua('duration'), /duration/);
     }
   });
 
@@ -59,24 +63,24 @@ describe('Export graph invariants', () => {
   });
 
   it('rejects UI roots and references that are missing, duplicated or disabled', () => {
-    resetState(); assert.throws(() => emitLua('empty'), /root/);
-    const root = getNode(makeNode('Root')); _state.rootVar = 'missing';
-    assert.throws(() => emitLua('missing-root'), /root/);
-    _state.rootVar = root.varName; root.disabled = true;
-    assert.throws(() => emitLua('disabled-root'), /Disabled dialog root/);
+    resetState(); assert.throws(() => generationContext.emitLua('empty'), /root/);
+    const root = generationContext.getNode(generationContext.makeNode('Root')); generationContext.state.rootVar = 'missing';
+    assert.throws(() => generationContext.emitLua('missing-root'), /root/);
+    generationContext.state.rootVar = root.varName; root.disabled = true;
+    assert.throws(() => generationContext.emitLua('disabled-root'), /Disabled dialog root/);
     root.disabled = false;
-    const other = getNode(makeNode('Other')); other.varName = root.varName;
-    assert.throws(() => emitLua('duplicates'), /Duplicate dialog node/);
+    const other = generationContext.getNode(generationContext.makeNode('Other')); other.varName = root.varName;
+    assert.throws(() => generationContext.emitLua('duplicates'), /Duplicate dialog node/);
     other.varName = 'other';
     root.choices = [{ label: 'Missing', targetVarName: 'missing' }];
-    assert.throws(() => emitLua('missing-choice'), /Unknown choice target/);
-    root.choices = []; registerHook(hook.funcName, hook.body); root.hook = hook.funcName;
+    assert.throws(() => generationContext.emitLua('missing-choice'), /Unknown choice target/);
+    root.choices = []; generationContext.registerHook(hook.funcName, hook.body); root.hook = hook.funcName;
     root.reactions = [{ code: 0, target: 'missing' }];
-    assert.throws(() => emitLua('missing-reaction'), /Unknown reaction target/);
+    assert.throws(() => generationContext.emitLua('missing-reaction'), /Unknown reaction target/);
     root.reactions[0].target = other.varName; other.disabled = true;
-    assert.throws(() => emitLua('disabled-target'), /Disabled reaction target/);
-    other.disabled = false; _state.hooks.get(hook.funcName).disabled = true;
-    assert.throws(() => emitLua('disabled-hook'), /Disabled hook on active node/);
+    assert.throws(() => generationContext.emitLua('disabled-target'), /Disabled reaction target/);
+    other.disabled = false; generationContext.state.hooks.get(hook.funcName).disabled = true;
+    assert.throws(() => generationContext.emitLua('disabled-hook'), /Disabled hook on active node/);
   });
 
   it('rejects automatic self-loops and multi-node reaction cycles, but permits player menu back-links', () => {
@@ -90,20 +94,20 @@ describe('Export graph invariants', () => {
     assert.throws(() => LuaEmitter.emit(script), /UNQUALIFIED_REACTION_CYCLE/);
     child.reactions.length = 0; child.hook = null; child.addChoice('Back', root);
     assert.match(LuaEmitter.emit(script), /child:add\(root,/);
-    resetState(); const first = getNode(makeNode('First')); const second = getNode(makeNode('Second'));
-    _state.rootVar = first.varName; registerHook(hook.funcName, hook.body);
+    resetState(); const first = generationContext.getNode(generationContext.makeNode('First')); const second = generationContext.getNode(generationContext.makeNode('Second'));
+    generationContext.state.rootVar = first.varName; generationContext.registerHook(hook.funcName, hook.body);
     first.hook = hook.funcName; second.hook = hook.funcName;
     first.reactions = [{ code: 0, target: second.varName }]; second.reactions = [{ code: 0, target: first.varName }];
-    assert.throws(() => emitLua('cycle'), /UNQUALIFIED_REACTION_CYCLE/);
+    assert.throws(() => generationContext.emitLua('cycle'), /UNQUALIFIED_REACTION_CYCLE/);
   });
 
   it('retains polling as an editable draft but blocks enabled and disabled native export', () => {
-    resetState(); _state.rootVar = makeNode('Root');
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
     const fields = { WAIT: 'Wait' };
-    const node = getNode(processActionBlock({ type: 'npc_wait_until', getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null }, _state.rootVar));
-    assert.throws(() => emitLua('polling'), /UNQUALIFIED_POLLING/);
+    const node = generationContext.getNode(generationContext.processActionBlock({ type: 'npc_wait_until', getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null }, generationContext.state.rootVar));
+    assert.throws(() => generationContext.emitLua('polling'), /UNQUALIFIED_POLLING/);
     node.disabled = true;
-    assert.throws(() => emitLua('disabled-polling'), /UNQUALIFIED_POLLING/);
+    assert.throws(() => generationContext.emitLua('disabled-polling'), /UNQUALIFIED_POLLING/);
   });
 
   it('validates text and marking types without rejecting empty text, zero duration or empty markings', () => {
@@ -149,13 +153,13 @@ describe('Export graph invariants', () => {
     script.root.choices.pop();
     assert.match(LuaEmitter.emit(script), /local hook_instance_1 =/);
 
-    resetState(); _state.rootVar = makeNode('Root');
-    for (let index = 1; index < 194; index++) makeNode('Node');
-    assert.match(emitLua('ui-local-boundary'), /local entry194 =/);
-    registerHook(hook.funcName, hook.body); getNode(_state.rootVar).hook = hook.funcName;
-    getNode(_state.rootVar).reactions = [{ code: 0, target: 'entry2' }];
-    assert.throws(() => emitLua('ui-extra-hook'), /NATIVE_CREATE_LOCAL_LIMIT.*201/);
-    getNode('entry194').disabled = true;
-    assert.match(emitLua('disabled-node-does-not-use-a-local'), /local hook_instance_1 =/);
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+    for (let index = 1; index < 194; index++) generationContext.makeNode('Node');
+    assert.match(generationContext.emitLua('ui-local-boundary'), /local entry194 =/);
+    generationContext.registerHook(hook.funcName, hook.body); generationContext.getNode(generationContext.state.rootVar).hook = hook.funcName;
+    generationContext.getNode(generationContext.state.rootVar).reactions = [{ code: 0, target: 'entry2' }];
+    assert.throws(() => generationContext.emitLua('ui-extra-hook'), /NATIVE_CREATE_LOCAL_LIMIT.*201/);
+    generationContext.getNode('entry194').disabled = true;
+    assert.match(generationContext.emitLua('disabled-node-does-not-use-a-local'), /local hook_instance_1 =/);
   });
 });

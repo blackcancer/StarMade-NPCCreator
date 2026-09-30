@@ -8,7 +8,6 @@
  * @author InitSysRev
  * @version 1.0.0
  */
-import { _state } from '../state.js';
 import { sqlReadContract } from '../../../../src/emitter/RuntimeVariables.ts';
 import { sqlIdentifier } from '../../../../src/db/SqlSchema.ts';
 
@@ -24,6 +23,7 @@ import { sqlIdentifier } from '../../../../src/db/SqlSchema.ts';
  * @returns {string|undefined} Root node variable name when handled; undefined otherwise.
  */
 export function genPersistenceAction(block, ctx) {
+  const { state: generatorState } = ctx;
   const {
     getOptionalVarExpression: getOptionalVarName,
     luaStringLiteral,
@@ -37,7 +37,7 @@ export function genPersistenceAction(block, ctx) {
     case 'npc_sqlite_get': {
       const contract = sqlReadContract(Object.fromEntries(['TABLE', 'COL', 'DEFAULT', 'VAR'].map(name => [name, block.getFieldValue(name)])));
       const { TABLE: table, COL: col, VAR: varN } = contract.fields;
-      _state.runtimeVariables.add(varN);
+      generatorState.runtimeVariables.add(varN);
       const hookFn = registerStorageHook(`sqliteGetHook_${table}_${col}`, contract.body);
       const waitVn = makeNode('...');
       const successVn = continueAction(block, waitVn, `Read: ${varN}`);

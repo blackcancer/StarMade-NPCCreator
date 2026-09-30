@@ -1,7 +1,5 @@
 /** @fileoverview Inspect complete imported source against its reconstructed model. */
-import { generateWorkspaceLua } from '../compileWorkspace.js';
-import { inspectGeneration } from '../generator/core.js';
-import { _state } from '../generator/state.js';
+import { compileWorkspace } from '../compileWorkspace.js';
 import { luaTokens } from './lua-tokens.js';
 import { extractGlobalFunctions } from './lua-functions.js';
 import { decodeLuaStringContent } from '../../../src/emitter/LuaText.ts';
@@ -84,11 +82,9 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
   const issue = (code, text) => issues.push({ code, statement: 1, text: text.slice(0, 200) });
   let expected;
   try {
-    expected = inspectGeneration(() => {
-      const { adapters, workspace } = auditWorkspace(state);
-      const lua = generateWorkspaceLua(workspace, 'Import fidelity');
-      return { lua, adapters, generated: _state };
-    });
+    const { adapters, workspace } = auditWorkspace(state);
+    const { lua, state: generated } = compileWorkspace(workspace, 'Import fidelity');
+    expected = { lua, adapters, generated };
   } catch (error) {
     issue('UNQUALIFIED_IMPORT_MODEL', String(error.message));
     return issues;

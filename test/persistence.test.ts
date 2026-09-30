@@ -4,9 +4,13 @@ import { emitIdentityProfileGuard, emitPlayerIdentity } from '../src/db/Persiste
 import { emitProjectScope, validatePersistenceScope } from '../src/db/PersistenceScope.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import { columnDefinition, schemaColumns, sqlIdentifier } from '../src/db/SqlSchema.js';
-import { resetState, _state } from '../ui/src/generator/state.js';
-import { makeNode, getNode, processActionBlock, buildConditionExpression } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 describe('Persistent schema and JDBC contracts', () => {
   it('requires explicit canonical project/module IDs without filename or NPC defaults', () => {
@@ -20,17 +24,17 @@ describe('Persistent schema and JDBC contracts', () => {
     assert.deepEqual(validatePersistenceScope(scope), scope);
     assert.notEqual(validatePersistenceScope(scope), scope);
     assert.match(emitProjectScope(scope), /UNVERSIONED_PROJECT_SCHEMA/);
-    resetState(); _state.rootVar = makeNode('Root');
-    assert.doesNotMatch(emitLua('no-storage'), /NPCC_PERSISTENCE_SCOPE/);
-    _state.usesQuestTable = true;
-    assert.throws(() => emitLua('no-default'), /PERSISTENCE_SCOPE_REQUIRED/);
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+    assert.doesNotMatch(generationContext.emitLua('no-storage'), /NPCC_PERSISTENCE_SCOPE/);
+    generationContext.state.usesQuestTable = true;
+    assert.throws(() => generationContext.emitLua('no-default'), /PERSISTENCE_SCOPE_REQUIRED/);
   });
   it('retains stable scope IDs through Lua imports and rejects ambiguous or invalid metadata', () => {
-    resetState(); _state.rootVar = makeNode('Root'); _state.usesQuestTable = true;
-    const lua = emitLua('filename-one', { projectId: 'campaign', moduleId: 'chapter_1' });
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root'); generationContext.state.usesQuestTable = true;
+    const lua = generationContext.emitLua('filename-one', { projectId: 'campaign', moduleId: 'chapter_1' });
     const fields = parseLuaToBlocklyState(lua).blocks.blocks[0].fields;
     assert.equal(fields.PROJECT_ID, 'campaign'); assert.equal(fields.MODULE_ID, 'chapter_1');
-    assert.equal(emitLua('filename-two', { projectId: 'campaign', moduleId: 'chapter_1' }).split('-- HSQLDB')[1], lua.split('-- HSQLDB')[1]);
+    assert.equal(generationContext.emitLua('filename-two', { projectId: 'campaign', moduleId: 'chapter_1' }).split('-- HSQLDB')[1], lua.split('-- HSQLDB')[1]);
     assert.throws(() => parseLuaToBlocklyState('-- NPCC_PERSISTENCE_SCOPE_V1 campaign chapter_1\n' + lua), /AMBIGUOUS_PERSISTENCE_SCOPE/);
     for (const marker of ['campaign', 'campaign chapter_1 extra', 'INVALID chapter_1']) {
       assert.throws(() => parseLuaToBlocklyState(lua.replace('NPCC_PERSISTENCE_SCOPE_V1 campaign chapter_1', 'NPCC_PERSISTENCE_SCOPE_V1 ' + marker)), /INVALID_PERSISTENCE_SCOPE/);
@@ -86,10 +90,10 @@ describe('Persistent schema and JDBC contracts', () => {
     }
   });
   it('restores custom HSQLDB declarations alongside ordered actions during Lua import', () => {
-    resetState(); _state.rootVar = makeNode('Root');
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
     const cols = 'player VARCHAR(255) NOT NULL, score INTEGER DEFAULT 0, note TEXT DEFAULT \'it\'\'s, (safe)\', PRIMARY KEY(player)';
-    _state.dbTables.set('custom', { cols });
-    const lua = emitLua('custom', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.dbTables.set('custom', { cols });
+    const lua = generationContext.emitLua('custom', { projectId: 'fixture', moduleId: 'main' });
     const imported = parseLuaToBlocklyState(lua).blocks.blocks;
     assert.equal(imported[0].type, 'npc_greeting');
     assert.deepEqual(imported[1].fields, { TABLE: 'CUSTOM', COLS: schemaColumns(cols) });
@@ -105,18 +109,18 @@ describe('Persistent schema and JDBC contracts', () => {
   });
   it('validates custom schemas before emitting Lua and has a valid quest default', () => {
     resetState();
-    _state.rootVar = makeNode('Root');
-    _state.usesQuestTable = true;
-    _state.dbTables.set('custom', { cols: 'player VARCHAR(255) PRIMARY KEY, done BOOLEAN DEFAULT FALSE' });
-    const lua = emitLua('schema', { projectId: 'fixture', moduleId: 'main' });
+    generationContext.state.rootVar = generationContext.makeNode('Root');
+    generationContext.state.usesQuestTable = true;
+    generationContext.state.dbTables.set('custom', { cols: 'player VARCHAR(255) PRIMARY KEY, done BOOLEAN DEFAULT FALSE' });
+    const lua = generationContext.emitLua('schema', { projectId: 'fixture', moduleId: 'main' });
     assert.match(lua, /DEFAULT 'none'/);
     assert.doesNotMatch(lua, /DEFAULT ''none''|local _npcDb\s*=|_npcDb:prepareStatement/);
     assert.match(lua, /CREATE CACHED TABLE IF NOT EXISTS \\"CUSTOM\\"/);
-    _state.dbTables.set('custom', { cols: 'x INTEGER); DROP TABLE npc_quests; --' });
-    assert.throws(() => emitLua('bad-schema', { projectId: 'fixture', moduleId: 'main' }), /INVALID_SQL_SCHEMA/);
-    _state.dbTables.clear();
-    _state.dbTables.set('x"; injected=true --', { cols: 'id INTEGER' });
-    assert.throws(() => emitLua('bad-name', { projectId: 'fixture', moduleId: 'main' }), /INVALID_SQL_IDENTIFIER/);
+    generationContext.state.dbTables.set('custom', { cols: 'x INTEGER); DROP TABLE npc_quests; --' });
+    assert.throws(() => generationContext.emitLua('bad-schema', { projectId: 'fixture', moduleId: 'main' }), /INVALID_SQL_SCHEMA/);
+    generationContext.state.dbTables.clear();
+    generationContext.state.dbTables.set('x"; injected=true --', { cols: 'id INTEGER' });
+    assert.throws(() => generationContext.emitLua('bad-name', { projectId: 'fixture', moduleId: 'main' }), /INVALID_SQL_IDENTIFIER/);
   });
 });
 
@@ -127,10 +131,10 @@ function block(type: string, fields: Record<string, unknown> = {}, inputs: Recor
 
 function action(input: any) {
   resetState();
-  _state.rootVar = makeNode('Root');
-  const node = getNode(processActionBlock(input, _state.rootVar));
-  getNode(_state.rootVar).choices.push({ label: 'Action', targetVarName: node.varName });
-  const body = [..._state.hooks.values()].map(hook => hook.body.join('\n')).join('\n');
+  generationContext.state.rootVar = generationContext.makeNode('Root');
+  const node = generationContext.getNode(generationContext.processActionBlock(input, generationContext.state.rootVar));
+  generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Action', targetVarName: node.varName });
+  const body = [...generationContext.state.hooks.values()].map(hook => hook.body.join('\n')).join('\n');
   assert.doesNotMatch(body, /getOwnName/);
   return { node, body };
 }
@@ -155,14 +159,14 @@ describe('Player-key propagation through persistence authoring', () => {
       ['npc_cond_conv_state', '(dialogObject:getConversationState() == "")'],
       ['npc_cond_custom', '(false)'],
       ['npc_cond_flag', 'false'],
-    ]) assert.equal(buildConditionExpression(block(type)), expected);
-    assert.equal(buildConditionExpression(block('npc_cond_quest_status', { STATUS: '' })), '(_questStatus(_playerKey(dialogObject), "intro_delivery") == "none")');
-    assert.equal(buildConditionExpression(block('npc_cond_sqlite_exists', { EXPECT: 'false' })), '(_dbHasPlayerRow("quest_state", _playerKey(dialogObject)) == false)');
-    assert.match(buildConditionExpression(block('npc_cond_player_value', { VALUE_TYPE: 'unknown', OP: '==', VALUE: 7 })), /getCredits\(\) == 7/);
-    assert.equal(buildConditionExpression(block('npc_cond_world', { OP: '==num', VALUE: '0' })), '(_worldGetNumber("guild_event_active", 0) == 0)');
+    ]) assert.equal(generationContext.buildConditionExpression(block(type)), expected);
+    assert.equal(generationContext.buildConditionExpression(block('npc_cond_quest_status', { STATUS: '' })), '(_questStatus(_playerKey(dialogObject), "intro_delivery") == "none")');
+    assert.equal(generationContext.buildConditionExpression(block('npc_cond_sqlite_exists', { EXPECT: 'false' })), '(_dbHasPlayerRow("quest_state", _playerKey(dialogObject)) == false)');
+    assert.match(generationContext.buildConditionExpression(block('npc_cond_player_value', { VALUE_TYPE: 'unknown', OP: '==', VALUE: 7 })), /getCredits\(\) == 7/);
+    assert.equal(generationContext.buildConditionExpression(block('npc_cond_world', { OP: '==num', VALUE: '0' })), '(_worldGetNumber("guild_event_active", 0) == 0)');
     const reference = block('npc_var_ref', { NAME: 'liveValue' });
     for (const type of ['npc_cond_sqlite_value', 'npc_cond_sqlite_number', 'npc_cond_sqlite_text', 'npc_cond_memory_number', 'npc_cond_memory_text']) {
-      const result = buildConditionExpression(block(type, {}, { VALUE_VAR: reference, DEFAULT_VAR: reference }));
+      const result = generationContext.buildConditionExpression(block(type, {}, { VALUE_VAR: reference, DEFAULT_VAR: reference }));
       assert.match(result, /liveValue\) == liveValue/);
       assert.match(result, /_playerKey\(dialogObject\)/);
     }
@@ -202,15 +206,15 @@ describe('Player-key propagation through persistence authoring', () => {
   it('connects persistent reads to unhooked displays; the separate native corpus checks displayed values', () => {
     for (const type of ['npc_get_rep', 'npc_get_cooldown_remaining', 'npc_get_stock', 'npc_get_world']) {
       const result = action(block(type, { NPC_ID: 'npc', ACTION_ID: 'daily', SHOP_ID: 'shop', KEY: 'key' }));
-      assert.equal(getNode(result.node.reactions[0].target).hook, null);
+      assert.equal(generationContext.getNode(result.node.reactions[0].target).hook, null);
       assert.match(result.body, /_message\[1\] = _text/);
-      assert.match(emitLua('live-value', { projectId: 'fixture', moduleId: 'main' }), /bindings:put\("__npc_live_instance_/);
+      assert.match(generationContext.emitLua('live-value', { projectId: 'fixture', moduleId: 'main' }), /bindings:put\("__npc_live_instance_/);
     }
   });
   it('preserves linear follow-ups across the changed player-key actions', () => {
     for (const type of ['npc_quest_start', 'npc_quest_set_step', 'npc_quest_complete', 'npc_quest_fail', 'npc_quest_reward', 'npc_rep_set', 'npc_cooldown_set']) {
       const result = action(block(type, { QUEST_ID: 'q', OPERATION_ID: 'reward', STEP: 2, NPC_ID: 'npc', ACTION_ID: 'daily' }, {}, block('npc_say', { TEXT: 'Next', MS: 0 })));
-      assert.equal(getNode(result.node.reactions[0].target).text, 'Next');
+      assert.equal(generationContext.getNode(result.node.reactions[0].target).text, 'Next');
     }
     assert.throws(() => action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 0 })), /INCOMPLETE_QUEST_ITEM_REWARD/);
     assert.match(action(block('npc_quest_complete', { QUEST_ID: 'q', REWARD_ITEM: 1, REWARD_COUNT: 2 })).body, /_questReward\(dialogObject, \(\.\.\.\), "q", "complete", true, 0, 1, 2/);
@@ -221,7 +225,7 @@ describe('Player-key propagation through persistence authoring', () => {
     for (const type of ['npc_sqlite_set', 'npc_sqlite_increment', 'npc_memory_set', 'npc_memory_increment',
       'npc_rep_reset', 'npc_cooldown_clear', 'npc_stock_init', 'npc_stock_add', 'npc_stock_reset', 'npc_flag_set', 'npc_world_set']) {
       const result = action(block(type, fields, {}, block('npc_say', { TEXT: 'Authored successor', MS: 0 })));
-      assert.equal(getNode(result.node.reactions[0].target).text, 'Authored successor', type);
+      assert.equal(generationContext.getNode(result.node.reactions[0].target).text, 'Authored successor', type);
     }
     assert.throws(() => action(block('npc_memory_increment', { KEY: 'key', AMOUNT: 1 }, {}, block('unsupported_block'))), /UNSUPPORTED_ACTION_CONTINUATION/);
   });
@@ -229,19 +233,19 @@ describe('Player-key propagation through persistence authoring', () => {
     const first = block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 1 }, {},
       block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 2 }));
     const result = action(first);
-    const successor = getNode(result.node.reactions[0].target);
+    const successor = generationContext.getNode(result.node.reactions[0].target);
     assert.notEqual(result.node.hook, successor.hook);
     assert.match(result.body, /_memSet\(player, "key", 1\)/);
-    assert.match(_state.hooks.get(successor.hook).body.join('\n'), /_memSet\(player, "key", 2\)/);
+    assert.match(generationContext.state.hooks.get(successor.hook).body.join('\n'), /_memSet\(player, "key", 2\)/);
   });
   it('imports ordered mutation chains instead of flattening their success reactions', () => {
     const input = block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 1 }, {},
       block('npc_memory_set', { KEY: 'key', MODE: 'number', VALUE: 2 }, {}, block('npc_say', { TEXT: 'Finished', MS: 0 })));
     const result = action(input);
-    const root = makeNode('Root'); _state.rootVar = root;
-    getNode(root).choices.push({ label: 'Run', targetVarName: result.node.varName });
-    _state.usesHsqlMemory = true;
-    const lua = emitLua('chain', { projectId: 'fixture', moduleId: 'main' });
+    const root = generationContext.makeNode('Root'); generationContext.state.rootVar = root;
+    generationContext.getNode(root).choices.push({ label: 'Run', targetVarName: result.node.varName });
+    generationContext.state.usesHsqlMemory = true;
+    const lua = generationContext.emitLua('chain', { projectId: 'fixture', moduleId: 'main' });
     const imported = parseLuaToBlocklyState(lua).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
     assert.equal(imported.type, 'npc_memory_set'); assert.equal(imported.fields.VALUE, '1');
     assert.equal(imported.next.block.type, 'npc_memory_set'); assert.equal(imported.next.block.fields.VALUE, '2');
@@ -296,28 +300,28 @@ end`;
   it('preserves quest-offer branches for omitted defaults and explicitly authored continuations', () => {
     for (const type of ['npc_quest_offer', 'npc_quest_offer_advanced']) {
       action(block(type, { QUEST_ID: 'q' }));
-      assert.ok(_state.nodes.some(node => node.text === 'Will you take this mission?'));
-      assert.ok(_state.nodes.some(node => node.text === 'Come back if you change your mind.'));
+      assert.ok(generationContext.state.nodes.some(node => node.text === 'Will you take this mission?'));
+      assert.ok(generationContext.state.nodes.some(node => node.text === 'Come back if you change your mind.'));
       const inputs = Object.fromEntries(['ACCEPTED', 'REFUSED', 'ALREADY_ACTIVE', 'ALREADY_COMPLETE'].map(name => [name, block('npc_say', { TEXT: name, MS: 2000 })]));
       action(block(type, { QUEST_ID: 'q', OFFER_TEXT: 'Offer', ACCEPT_LABEL: 'Accept', REFUSE_LABEL: 'Refuse', STEP: 3 }, inputs));
-      const offer = _state.nodes.find(node => node.text === 'Offer');
+      const offer = generationContext.state.nodes.find(node => node.text === 'Offer');
       assert.deepEqual(offer.choices.map(choice => choice.label), ['Accept', 'Refuse']);
-      assert.ok(_state.nodes.some(node => node.text === 'ACCEPTED'));
-      assert.ok(_state.nodes.some(node => node.text === 'REFUSED'));
-      assert.ok([..._state.hooks.values()].some(hook => hook.body.includes('return _questChange(dialogObject, (...), "q", "start", 3)')));
+      assert.ok(generationContext.state.nodes.some(node => node.text === 'ACCEPTED'));
+      assert.ok(generationContext.state.nodes.some(node => node.text === 'REFUSED'));
+      assert.ok([...generationContext.state.hooks.values()].some(hook => hook.body.includes('return _questChange(dialogObject, (...), "q", "start", 3)')));
     }
   });
   it('requires reward identities and delegates composite delivery to the journaled adapter', () => {
     assert.throws(() => action(block('npc_quest_reward')), /QUEST_IDENTITY_REQUIRED/);
     const all = action(block('npc_quest_reward', { QUEST_ID: 'q', OPERATION_ID: 'reward', SUCCESS: 'Reward', CREDITS: 7, ITEM: 1, COUNT: 2, NPC_ID: 'npc', REP_DELTA: 3, FLAG_NAME: 'flag', FLAG_VALUE: 'true' }));
     assert.equal(all.body, '-- NPCC_QUEST_REWARD_SUCCESS_V1 "Reward"\nreturn _questReward(dialogObject, (...), "q", "reward", false, 7, 1, 2, "npc", 3, "flag", true)');
-    assert.equal(getNode(all.node.reactions[0].target).text, 'Reward');
-    assert.equal(_state.usesReputation, true);
-    assert.equal(_state.usesHsqlMemory, true);
+    assert.equal(generationContext.getNode(all.node.reactions[0].target).text, 'Reward');
+    assert.equal(generationContext.state.usesReputation, true);
+    assert.equal(generationContext.state.usesHsqlMemory, true);
     const flagOnly = action(block('npc_quest_reward', { QUEST_ID: 'q', OPERATION_ID: 'flag', FLAG_NAME: 'flag', FLAG_VALUE: 'false', NPC_ID: 'npc', REP_DELTA: 0, ITEM: 0, COUNT: 0 }));
     assert.match(flagOnly.body, /_questReward\(dialogObject, \(\.\.\.\), "q", "flag", false, 0, 0, 0, "npc", 0, "flag", false\)/);
     assert.doesNotMatch(flagOnly.body, /_repAdd|giveType|setCredits/);
-    assert.equal(_state.usesReputation, false);
-    assert.equal(getNode(flagOnly.node.reactions[0].target).text, 'Reward received!');
+    assert.equal(generationContext.state.usesReputation, false);
+    assert.equal(generationContext.getNode(flagOnly.node.reactions[0].target).text, 'Reward received!');
   });
 });

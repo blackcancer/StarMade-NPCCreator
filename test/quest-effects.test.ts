@@ -52,10 +52,18 @@ import { QUEST_EFFECT_SCHEMAS } from '../src/db/SqlSchema.js';
 import { HsqlState } from '../src/db/HsqlState.js';
 import { validateHookDefinition } from '../src/core/HookContract.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { _state } from '../ui/src/generator/state.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 const reward = { QUEST_ID: 'delivery"é', OPERATION_ID: 'cargo', CREDITS: 20, ITEM: 424, COUNT: 2,
   NPC_ID: 'guild', REP_DELTA: 3, FLAG_NAME: 'paid', FLAG_VALUE: 'false', SUCCESS: 'Delivered' };
@@ -154,7 +162,7 @@ describe('Journaled quest authoring and import', () => {
         block.nextConnection!.connect(success.previousConnection!);
         for (let pass = 0; pass < 3; pass++) {
           const source = generateWorkspaceLua(workspace, 'quests');
-          assert.deepEqual(_state.nodes.find(node => node.hook?.startsWith(type === 'npc_quest_reward' ? 'questRewardHook_' : 'questCompleteHook_'))!.hookArguments, [QUEST_INVOCATION_BINDING]);
+          assert.deepEqual(generationContext.state.nodes.find(node => node.hook?.startsWith(type === 'npc_quest_reward' ? 'questRewardHook_' : 'questCompleteHook_'))!.hookArguments, [QUEST_INVOCATION_BINDING]);
           const imported = parseLuaToBlocklyState(source);
           workspace.clear(); Blockly.serialization.workspaces.load(imported, workspace);
           const restored = workspace.getBlocksByType(type, false)[0];
@@ -188,9 +196,9 @@ describe('Journaled quest authoring and import', () => {
       }
       for (const codes of [[0], [1, 2], [0, 2]]) {
         generateWorkspaceLua(workspace, 'bad routing');
-        const node = _state.nodes.find(node => node.hook?.startsWith('questCompleteHook_'))!;
+        const node = generationContext.state.nodes.find(node => node.hook?.startsWith('questCompleteHook_'))!;
         node.reactions = codes.map(code => ({ code, target: node.reactions[0].target }));
-        const changed = emitLua('bad routing', { projectId: 'quest_test', moduleId: 'main' });
+        const changed = generationContext.emitLua('bad routing', { projectId: 'quest_test', moduleId: 'main' });
         assert.throws(() => parseLuaToBlocklyState(changed), /UNSUPPORTED_QUEST_RESULTS/);
       }
     } finally { workspace.dispose(); }

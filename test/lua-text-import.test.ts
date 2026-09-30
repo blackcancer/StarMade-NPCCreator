@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { readCallArguments, decodeStringExpression, extractDialogText } from '../ui/src/parser/lua-text.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { makeNode, getNode } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
 import { textExpr } from '../src/emitter/LuaText.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 describe('Generated Lua text import', () => {
   it('isolates format arguments from outer constructor duration and choice syntax', () => {
@@ -43,10 +47,10 @@ describe('Generated Lua text import', () => {
   it('preserves real generated greeting text and choice labels after import', () => {
     for (const text of ['', '100% %s %n', '100% {entity} {name} {entity}', '"quotes"\\n\\path\r\n\0\u0001123\u007f 漢😀', 'unbalanced ( -- literal comment', 'unbalanced ) and \\"quote"']) {
       resetState();
-      _state.rootVar = makeNode(text, 2000);
-      const target = makeNode('Target', 2000);
-      getNode(_state.rootVar).choices.push({ targetVarName: target, label: text });
-      const parsed = parseLuaToBlocklyState(emitLua('text-round-trip')).blocks.blocks[0];
+      generationContext.state.rootVar = generationContext.makeNode(text, 2000);
+      const target = generationContext.makeNode('Target', 2000);
+      generationContext.getNode(generationContext.state.rootVar).choices.push({ targetVarName: target, label: text });
+      const parsed = parseLuaToBlocklyState(generationContext.emitLua('text-round-trip')).blocks.blocks[0];
       assert.equal(parsed.fields.TEXT, text);
       assert.equal(parsed.inputs.CHOICES.block.fields.LABEL, text);
     }

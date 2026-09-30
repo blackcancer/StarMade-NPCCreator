@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { Hooks } from '../src/core/Hook.js';
 import { DialogBuilder } from '../src/core/DialogBuilder.js';
 import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { makeNode, getNode, processActionBlock } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import { createPositionHook, positionCoordinate } from '../src/core/PositionHook.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 function block(type: string, fields: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}, next: unknown = null) {
   return { type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: (key: string) => inputs[key], getNextBlock: () => next };
@@ -54,14 +58,14 @@ describe('Position hook definitions and bindings', () => {
       ['npc_activate_block', 'true', 'activateBlock'], ['npc_activate_block', 'false', 'activateBlock'],
       ['npc_activate_block', 'toggle', 'activateBlockSwitch'], ['npc_move_to', '', 'moveTo'], ['npc_is_at_block', '', 'isAtBlock'],
     ] as const) {
-      resetState(); _state.rootVar = makeNode('Root');
-      const action = getNode(processActionBlock(block(type, { X: '-1', Y: '0', Z: '2', STATE: state }), _state.rootVar));
-      getNode(_state.rootVar).choices.push({ label: 'Action', targetVarName: action.varName });
+      resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+      const action = generationContext.getNode(generationContext.processActionBlock(block(type, { X: '-1', Y: '0', Z: '2', STATE: state }), generationContext.state.rootVar));
+      generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Action', targetVarName: action.varName });
       const expected = method === 'activateBlock' ? Hooks.activateBlock(-1, 0, 2, state === 'true') : Hooks[method](-1, 0, 2);
       assert.equal(action.hook, expected.funcName);
-      assert.deepEqual(_state.hooks.get(action.hook).body, expected.body);
+      assert.deepEqual(generationContext.state.hooks.get(action.hook).body, expected.body);
       assert.deepEqual(action.hookArguments, expected.params);
-      const imported = parseLuaToBlocklyState(emitLua('position-roundtrip')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+      const imported = parseLuaToBlocklyState(generationContext.emitLua('position-roundtrip')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
       assert.equal(imported.type, type);
       assert.deepEqual([imported.fields.X, imported.fields.Y, imported.fields.Z], [-1, 0, 2]);
       if (type === 'npc_activate_block') assert.equal(imported.fields.STATE, state);
@@ -69,18 +73,18 @@ describe('Position hook definitions and bindings', () => {
   });
 
   it('retains explicit global variable bindings and rejects invalid literal fields or states', () => {
-    resetState(); _state.rootVar = makeNode('Root');
-    _state.luaVars.push({ name: 'where', mode: 'number', value: '-4' });
-    const action = getNode(processActionBlock(block('npc_move_to', { X: 0, Y: 1, Z: 2 }, { X_VAR: block('npc_var_ref', { NAME: 'where' }) }), _state.rootVar));
-    getNode(_state.rootVar).choices.push({ label: 'Move', targetVarName: action.varName });
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+    generationContext.state.luaVars.push({ name: 'where', mode: 'number', value: '-4' });
+    const action = generationContext.getNode(generationContext.processActionBlock(block('npc_move_to', { X: 0, Y: 1, Z: 2 }, { X_VAR: block('npc_var_ref', { NAME: 'where' }) }), generationContext.state.rootVar));
+    generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Move', targetVarName: action.varName });
     assert.deepEqual(action.hookArguments, ['where', '1', '2']);
-    const imported = parseLuaToBlocklyState(emitLua('variable-coordinate')).blocks.blocks.at(-1).inputs.CHOICES.block.inputs.ACTIONS.block;
+    const imported = parseLuaToBlocklyState(generationContext.emitLua('variable-coordinate')).blocks.blocks.at(-1).inputs.CHOICES.block.inputs.ACTIONS.block;
     assert.equal(imported.inputs.X_VAR.block.fields.NAME, 'where');
     assert.equal(imported.fields.X, -4);
     for (const value of ['', '1.5', '0x10', 'x + 1', null, undefined, NaN, 2147483648]) {
-      assert.throws(() => processActionBlock(block('npc_move_to', { X: value, Y: 0, Z: 0 }), _state.rootVar), /coordinate/);
+      assert.throws(() => generationContext.processActionBlock(block('npc_move_to', { X: value, Y: 0, Z: 0 }), generationContext.state.rootVar), /coordinate/);
     }
-    assert.throws(() => processActionBlock(block('npc_activate_block', { X: 1, Y: 2, Z: 3, STATE: 'invalid' }), _state.rootVar), /block state/);
+    assert.throws(() => generationContext.processActionBlock(block('npc_activate_block', { X: 1, Y: 2, Z: 3, STATE: 'invalid' }), generationContext.state.rootVar), /block state/);
   });
 
   it('rejects malformed shared-contract calls before creating a definition', () => {
@@ -94,10 +98,10 @@ describe('Position hook definitions and bindings', () => {
 
   it('retains the declared gravity default and the fail-closed empty custom predicate', () => {
     resetState();
-    const gravity = getNode(processActionBlock(block('npc_give_gravity'), 'root'));
-    assert.deepEqual(_state.hooks.get(gravity.hook).body, ['return dialogObject:giveGravity(true);']);
-    const condition = getNode(processActionBlock(block('npc_check_custom_condition'), 'root'));
-    assert.deepEqual(_state.hooks.get(condition.hook).body, ['if (false) then return 0 end', 'return -1']);
+    const gravity = generationContext.getNode(generationContext.processActionBlock(block('npc_give_gravity'), 'root'));
+    assert.deepEqual(generationContext.state.hooks.get(gravity.hook).body, ['return dialogObject:giveGravity(true);']);
+    const condition = generationContext.getNode(generationContext.processActionBlock(block('npc_check_custom_condition'), 'root'));
+    assert.deepEqual(generationContext.state.hooks.get(condition.hook).body, ['if (false) then return 0 end', 'return -1']);
     assert.deepEqual(condition.reactions.map(reaction => reaction.code), [0, -1]);
   });
 });

@@ -1,27 +1,36 @@
 /** Actual generated quest completions over installed inventory, credits and HSQLDB. */
-import { getNode, makeNode, processActionBlock } from '../../ui/src/generator/core.js';
-import { emitLua } from '../../ui/src/generator/emitter.js';
-import { _state, resetState } from '../../ui/src/generator/state.js';
+
+
+
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
 import { luaStringLiteral } from '../../src/emitter/LuaText.js';
 import { emitQuestStore } from '../../src/db/QuestEffects.js';
+import { createGenerator } from "../../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 function questSource(roundtrip: boolean, file: boolean) {
   resetState();
-  _state.rootVar = makeNode('Quests');
+  generationContext.state.rootVar = generationContext.makeNode('Quests');
   const hooks = [];
   for (const type of ['npc_quest_start', 'npc_quest_complete', 'npc_quest_reward', 'npc_quest_set_step', 'npc_quest_fail']) {
     const fields = { QUEST_ID: 'delivery', STEP: 0, REWARD_CREDITS: 20, REWARD_ITEM: 424, REWARD_COUNT: 2,
       OPERATION_ID: 'cargo', CREDITS: 5, ITEM: 424, COUNT: 1, NPC_ID: 'guild', REP_DELTA: 3, FLAG_NAME: 'paid', FLAG_VALUE: 'true' };
-    const action = processActionBlock({ type, getFieldValue: (key: keyof typeof fields) => fields[key],
-      getNextBlock: () => null, getInputTargetBlock: () => null }, _state.rootVar);
-    getNode(_state.rootVar).choices.push({ label: type, targetVarName: action });
-    hooks.push(getNode(action).hook);
+    const action = generationContext.processActionBlock({ type, getFieldValue: (key: keyof typeof fields) => fields[key],
+      getNextBlock: () => null, getInputTargetBlock: () => null }, generationContext.state.rootVar);
+    generationContext.getNode(generationContext.state.rootVar).choices.push({ label: type, targetVarName: action });
+    hooks.push(generationContext.getNode(action).hook);
   }
-  let source = emitLua('quest-completion', { projectId: 'quest_effects', moduleId: 'main' });
+  let source = generationContext.emitLua('quest-completion', { projectId: 'quest_effects', moduleId: 'main' });
   if (roundtrip) {
     registerAllBlocks(Blockly); const workspace = new Blockly.Workspace();
     try {

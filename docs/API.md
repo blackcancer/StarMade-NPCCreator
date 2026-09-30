@@ -8,6 +8,7 @@
 ## Table of contents
 
 - [Installation](#installation)
+- [Shared navigation IR — development branch](#shared-navigation-ir--development-branch)
 - [DialogBuilder](#dialogbuilder)
 - [NodeBuilder](#nodebuilder)
   - [Dialog flow](#dialog-flow)
@@ -45,6 +46,159 @@ import {
 ```
 
 ---
+
+## Shared navigation IR — development branch
+
+This incremental L07 API is not included in the published `v2.0.0` tag. It
+models navigation and the first migrated native action (gravity), not the future
+project file format, simulator or complete semantic Blockly adapter. Existing
+authoring APIs remain available. Both default exporters now lower their graph
+and bindings into one browser-independent native compiler; migration into the
+typed semantic IR remains incremental rather than guessing arbitrary Lua effects.
+
+`DialogueIR` contains `version: 1`, a script `name`, a stable `root` node ID and
+readonly `nodes`. Each node has a stable `id`, `kind: 'text'`, `text`, millisecond
+`duration` and ordered `{ label, target }` choices. IDs are business references,
+not Lua identifiers; renaming display text does not require changing them.
+Node declaration order is immaterial, while choice order remains meaningful.
+
+```ts
+import { compileDialogue, type DialogueIR } from 'starmade-npccreator';
+
+const dialogue: DialogueIR = {
+  version: 1, name: 'welcome', root: 'npc/welcome',
+  nodes: [{ id: 'npc/welcome', kind: 'text', text: 'Hello {entity}',
+    duration: 2000, choices: [] }],
+};
+const result = compileDialogue(dialogue);
+if (result.lua === null) console.error(result.diagnostics);
+else console.log(result.lua);
+```
+
+`validateDialogue()` returns structured errors with `code`, `nodeId` (or null
+for document properties), `property` and `severity`. Unknown node kinds,
+duplicate/missing references, unreachable declarations, invalid text/durations,
+placeholder overloads and the qualified native local-variable limit block
+compilation. No unsupported action is silently executed as a no-op.
+
+`compileDialogue()` returns `{ lua, diagnostics, sourceMap }`; blocked results
+have `lua: null` and an empty source map. `DialogueSourceSpan` entries identify
+stable business node IDs and construction properties with one-based `start`/`end`
+line/column positions, `disabled` and a compatibility `line` equal to `start.line`.
+Text/duration, marking, root, action attachment, choices and reactions are mapped
+directly during emission, not found by reparsing generated text. These are not
+yet complete action-body/condition spans or Blockly source-block IDs. Compilation does
+not mutate the input or use DOM, Blockly, JDBC, Java sources or runtime I/O.
+It lowers through the same native compiler as the fluent and visual exporters,
+not a separate Lua backend. The API accepts typed in-memory values; decoding
+arbitrary JSON with resource limits belongs to the future project adapter.
+
+`LuaEmitter.emitWithSourceMap(script)` preserves the legacy fluent output and
+returns `{ lua, sourceMap }`. Each generated construction statement identifies a
+compiler-owned `nodeId`, its `property`, one-based `start`/`end` line and UTF-16
+column positions, and whether that statement is disabled. Mapped properties
+include text/duration, marking, root, hook attachment, reaction codes/targets and
+choice labels/targets. These spans are not yet complete hook-body diagnostics or
+Blockly source-block IDs. The native lowering model preserves opaque authored
+source without evaluating it or claiming simulator/effect semantics.
+
+```ts
+import { DialogNode, ScriptDefinition, LuaEmitter } from 'starmade-npccreator';
+
+const script = new ScriptDefinition({ name: 'mapped' });
+script.root = new DialogNode('welcome', 'Hello', 0);
+const compiled = LuaEmitter.emitWithSourceMap(script);
+for (const span of compiled.sourceMap) {
+  console.log(span.nodeId, span.property, span.start.line, span.end.column);
+}
+```
+
+An optional `action: { kind: 'gravity', active: boolean }` attaches the native
+gravity effect. It requires explicit `reactions: [{ code, target }, ...]` for
+every result: `0` (requested), `1` (already set), `-1` (failed). Missing, extra or
+duplicate outcomes and automatic reaction cycles block export. Optional
+`marking` preserves native conversation-state labels; duplicates are invalid.
+
+`dialogueActionContract('gravity')` returns a deeply frozen contract: boolean
+argument, integer results, failure `-1`, capability `native.gravity`, effect
+`player.gravity`, player scope, and visual block/field metadata. Both existing
+authoring paths obtain the gravity hook body from this shared definition.
+No compiler call performs the game effect. The current native implementation
+schedules a gravity change: result `0` is not confirmation of its completion.
+Changing it requires a conversation partner with ship affinity; native refusal
+remains a real result, not a compile-time guess about the live world.
+
+`dialogueFromScript(script)` and `dialogueFromGenerator(state, name)` return
+`{ ir, diagnostics }`. They normalize declaration order without mutating the
+source. Unsupported semantics return `ir: null`, never a partially converted
+project. They require explicit action metadata and verify the hook body against
+the canonical contract; arbitrary Lua that looks similar is not inferred as a
+built-in action. The generator input is a read-only structural interface and
+does not import Blockly or the browser.
+
+```ts
+import { DialogNode, ScriptDefinition, Hooks, dialogueFromScript,
+  compileDialogue } from 'starmade-npccreator';
+
+const script = new ScriptDefinition({ name: 'gravity' });
+const action = new DialogNode('enable', 'Enabling gravity...', 0)
+  .setHook(Hooks.giveGravity(true));
+const ready = new DialogNode('ready', 'Gravity change requested or already set.', 2000);
+const refused = new DialogNode('refused', 'Could not change gravity.', 2000);
+action.addReaction(0, ready).addReaction(1, ready).addReaction(-1, refused);
+script.root = action;
+const adapted = dialogueFromScript(script);
+if (adapted.ir !== null) {
+  const compiled = compileDialogue(adapted.ir);
+  console.log(compiled.lua);
+}
+```
+
+The transitional script adapter refuses DB initialization, custom descriptions,
+preambles, custom/unmigrated hooks and unused registered definitions. The visual
+adapter also refuses comments, disabled drafts, live values, persistent state,
+variables and unknown metadata rather than erasing them. Keep such inputs on the
+qualified existing export path until their contracts are migrated.
+
+The development visual pipeline now uses explicit compilation contexts.
+`compileWorkspace(workspace, name)` in `ui/src/compileWorkspace.js` returns
+`{ lua, state }`, with fresh nodes, hooks, counters, variables and visited-block
+collections. The existing `generateWorkspaceLua(workspace, name)` remains a
+string-returning wrapper but also allocates a fresh context for every call.
+Nested compilation and import-fidelity checks cannot replace the caller's state.
+The UI publishes its completed graph for counts only after successful compilation.
+
+`createGenerator()` in `ui/src/generator/core.js` binds action dispatch, condition
+expressions, editor metadata and Lua emission to one context. An advanced caller
+can pass an explicitly owned state to inspect or extend it; sharing that mutable
+state between contexts is a deliberate caller choice, not a global default.
+There is no exported `_state`, global reset, global helper dispatcher or temporary
+state-swapping inspection API. Old internal callers must use the context methods.
+Pure formatting helpers retain their named exports.
+
+Full L07 still requires the remaining action/condition contracts, runtime ports,
+complete semantic authoring migration, broader source maps and the CLI. The
+duplicate graph/hook renderers have been removed; visual storage declarations
+and fluent preambles remain explicit lowering inputs, not inferred semantics.
+
+Development qualification on 2026-09-30: 880 application tests, 35 live-runner
+unit tests, 7 browser tests, 6 native-example tests and 245 native runtime
+scenarios passed. The application gate enforced 100% lines, branches, statements
+and functions per required executable file (152 files; 30,853 lines and 7,015
+branches). Native Node fixtures passed their independent per-file gate; required
+original Java fixtures recorded 542 covered lines and 110 covered branches with
+none missed. Real LuaJ/native factory/HSQLDB assertions remain independent of
+compiler/parser agreement; effects explicitly doubled by a fixture are not
+claimed as live-game acceptance.
+
+Five legacy-output digests, all 36 example/locale outputs and all 296 generated
+native-corpus artifacts preserved their exact Lua bytes. Counter-tests detect
+missing native failure edges, unsafe disabled statements, malformed hook source
+and incorrect generated positions. Public documentation snippets were strictly
+type-checked against the actual API. The test-only serialization dependency was
+patched to 7.1.2 with a reproduced HTML-boundary regression and a clean audit.
+This verifies the shared native backend increment, not completion of L07 or the
+remaining roadmap and not a deployment of the development branch.
 
 ## DialogBuilder
 

@@ -15,7 +15,6 @@ import { ITEM_METHODS, createPricedHook, createMetaItemHook, itemNumberField } f
 
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
 import { QUEST_INVOCATION_BINDING, questIdentity, questInteger } from '../../../../src/db/QuestEffects.ts';
-import { _state } from '../state.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -29,6 +28,7 @@ import { _state } from '../state.js';
  * @returns {string|undefined} Root node variable name when handled; undefined otherwise.
  */
 export function genItemAction(block, ctx) {
+  const { state: generatorState } = ctx;
   const {
     getOptionalVarName,
     sanitizeIdentPart,
@@ -140,8 +140,8 @@ export function genItemAction(block, ctx) {
       const questId = block.getFieldValue('QUEST_ID') ?? '';
       let hookFn = `takeItemHook_${itemType}_${count}`;
       if (questId !== '') {
-        _state.usesQuestTable = true;
-        _state.usesQuestEffects = true;
+        generatorState.usesQuestTable = true;
+        generatorState.usesQuestEffects = true;
         hookFn = registerStorageHook('questTakeHook_' + sanitizeIdentPart(questIdentity(questId)), [
           'return _questTake(dialogObject, (...), ' + luaStringLiteral(questId) + ', ' +
           luaStringLiteral(questIdentity(block.getFieldValue('OPERATION_ID'))) + ', ' +

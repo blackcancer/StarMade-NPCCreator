@@ -1,4 +1,4 @@
-// generator/state.js — GeneratorState singleton reset between generations
+// generator/state.js — Explicit state allocated by each generator context
 
 /** Create a fresh mutable generator state object. */
 export function createState() {
@@ -26,20 +26,4 @@ export function createState() {
     usesPaidActivations: false,
     usesWorldState: false,
   };
-}
-
-// Module-level mutable state (reset on each generateLua call)
-export let _state = createState();
-
-/** Reset the module-level generator state before a new generation pass. */
-export function resetState() {
-  _state = createState();
-}
-
-/** Run a synchronous inspection without replacing the caller's generator state. */
-export function withGeneratorState(callback) {
-  const previous = _state;
-  _state = createState();
-  try { return callback(); }
-  finally { _state = previous; }
 }

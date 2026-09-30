@@ -1,0 +1,163 @@
+/**
+ * @fileoverview Browser-independent navigation IR and deterministic lowering.
+ * This incremental IR models text, player choices and qualified gravity. It is
+ * not the project file schema or an effect simulator. Effects require later
+ * typed contracts; unknown node kinds are rejected, never treated as no-ops.
+ */
+import { DialogNode } from './DialogNode.js';
+import { ScriptDefinition } from './ScriptDefinition.js';
+import { QUALIFIED_LUA_LOCAL_LIMIT, validateDialogGraph } from './GraphContract.js';
+import { LuaEmitter } from '../emitter/LuaEmitter.js';
+import { formatArgs } from '../emitter/LuaText.js';
+import { createDialogueActionHook, dialogueActionContract, type DialogueAction } from './DialogueActions.js';
+import type { NativeDialogueSourceSpan } from './NativeDialogueProgram.js';
+
+/** Stable business IDs are independent of emitted Lua variable names. */
+export interface DialogueIR {
+  readonly version: 1;
+  readonly name: string;
+  readonly root: string;
+  readonly nodes: readonly DialogueIRNode[];
+}
+
+/** Player choices preserve authored order; declaration order has no meaning. */
+export interface DialogueIRNode {
+  readonly id: string;
+  readonly kind: 'text';
+  readonly text: string;
+  readonly duration: number;
+  readonly choices: readonly { readonly label: string; readonly target: string }[];
+  readonly action?: DialogueAction;
+  readonly reactions?: readonly { readonly code: number; readonly target: string }[];
+  readonly marking?: string;
+}
+
+/** A property path is relative to the identified node, or to the whole IR. */
+export interface DialogueDiagnostic {
+  readonly severity: 'error';
+  readonly code: string;
+  readonly nodeId: string | null;
+  readonly property: string;
+}
+
+/** Stable business ID and property mapped to a generated construction span. */
+export interface DialogueSourceSpan extends NativeDialogueSourceSpan {
+  /** Compatibility shorthand for start.line. */
+  readonly line: number;
+}
+
+/**
+ * Check a typed in-memory IR without mutation or I/O. JSON decoding belongs to
+ * the project adapter; this API does not claim to decode arbitrary unknown data.
+ * @returns Blocking diagnostics; an empty list permits qualified compilation.
+ */
+export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
+  const diagnostics: DialogueDiagnostic[] = [];
+  const report = (code: string, nodeId: string | null, property: string) => {
+    diagnostics.push({ severity: 'error', code, nodeId, property });
+  };
+  const checkFormat = (text: string, nodeId: string, property: string) => {
+    try { formatArgs(text); }
+    catch { report('NATIVE_PLACEHOLDER_LIMIT', nodeId, property); }
+  };
+  const checkFields = (value: object, allowed: readonly string[], nodeId: string | null, prefix: string) => {
+    for (const key of Object.keys(value)) if (!allowed.includes(key)) report('UNSUPPORTED_PROPERTY', nodeId, prefix + key);
+  };
+  checkFields(ir, ['version', 'name', 'root', 'nodes'], null, '');
+  if (ir.version !== 1) report('UNSUPPORTED_IR_VERSION', null, 'version');
+  if (typeof ir.name !== 'string' || ir.name.length === 0) report('INVALID_SCRIPT_NAME', null, 'name');
+  const nodes = new Map<string, DialogueIRNode>();
+  for (const node of ir.nodes) {
+    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'reactions', 'marking'], node.id, '');
+    if (typeof node.id !== 'string' || node.id.length === 0) report('INVALID_NODE_ID', null, 'id');
+    if (nodes.has(node.id)) report('DUPLICATE_NODE', node.id, 'id');
+    nodes.set(node.id, node);
+    if (node.kind !== 'text') report('UNSUPPORTED_NODE_KIND', node.id, 'kind');
+    if (typeof node.text !== 'string') report('INVALID_TEXT', node.id, 'text');
+    else checkFormat(node.text, node.id, 'text');
+    if (!Number.isSafeInteger(node.duration) || node.duration < 0) report('INVALID_DURATION', node.id, 'duration');
+    node.choices.forEach((choice, i) => {
+      checkFields(choice, ['label', 'target'], node.id, `choices.${i}.`);
+      if (typeof choice.label !== 'string') report('INVALID_CHOICE_LABEL', node.id, `choices.${i}.label`);
+      else checkFormat(choice.label, node.id, `choices.${i}.label`);
+    });
+    if (node.marking !== undefined && typeof node.marking !== 'string') report('INVALID_MARKING', node.id, 'marking');
+    if (node.action) {
+      checkFields(node.action, ['kind', 'active'], node.id, 'action.');
+      try {
+        const contract = dialogueActionContract(node.action.kind);
+        if (typeof node.action.active !== 'boolean') report('INVALID_ACTION_ARGUMENT', node.id, 'action.active');
+        const codes = (node.reactions ?? []).map(reaction => reaction.code);
+        if (contract.results.some(code => !codes.includes(code)) || codes.some(code => !contract.results.includes(code))) {
+          report('INCOMPLETE_ACTION_RESULTS', node.id, 'reactions');
+        }
+      } catch { report('UNSUPPORTED_ACTION', node.id, 'action.kind'); }
+    } else if (node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
+    node.reactions?.forEach((reaction, i) => checkFields(reaction, ['code', 'target'], node.id, `reactions.${i}.`));
+  }
+  if (!nodes.has(ir.root)) report('UNKNOWN_ROOT', null, 'root');
+  for (const node of ir.nodes) node.choices.forEach((choice, i) => {
+    if (!nodes.has(choice.target)) report('UNKNOWN_TARGET', node.id, `choices.${i}.target`);
+  });
+  for (const node of ir.nodes) node.reactions?.forEach((reaction, i) => {
+    if (!nodes.has(reaction.target)) report('UNKNOWN_TARGET', node.id, `reactions.${i}.target`);
+  });
+  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action).length > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
+  if (diagnostics.length) return diagnostics;
+  // Reuse the qualified integer/cycle/marking checks with compiler-owned names.
+  const ids = new Map(ir.nodes.map((node, i) => [node.id, `entry_${i}`]));
+  try {
+    validateDialogGraph(ir.nodes.map(node => ({ id: ids.get(node.id)!, text: node.text, duration: node.duration,
+      marking: node.marking, hook: node.action?.kind,
+      choices: node.choices.map(choice => ({ ...choice, target: ids.get(choice.target)! })),
+      reactions: (node.reactions ?? []).map(reaction => ({ ...reaction, target: ids.get(reaction.target)! })),
+    })), ids.get(ir.root)!);
+  } catch { report('INVALID_REACTION_GRAPH', null, 'nodes'); return diagnostics; }
+  const visited = new Set<string>();
+  const pending = [ir.root];
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    pending.push(...nodes.get(id)!.choices.map(choice => choice.target));
+    pending.push(...(nodes.get(id)!.reactions ?? []).map(reaction => reaction.target));
+  }
+  for (const node of ir.nodes) if (!visited.has(node.id)) report('UNREACHABLE_NODE', node.id, 'id');
+  return diagnostics;
+}
+
+/**
+ * Compile supported IR through the existing qualified API Lua backend.
+ * No duplicate Lua generator or shared mutable compilation context is created.
+ * @returns Lua or blocking diagnostics, with stable-ID construction source spans.
+ * @example compileDialogue({ version: 1, name: 'hello', root: 'greeting', nodes:
+ * [{ id: 'greeting', kind: 'text', text: 'Hello', duration: 0, choices: [] }] });
+ */
+export function compileDialogue(ir: DialogueIR): {
+  lua: string | null;
+  diagnostics: DialogueDiagnostic[];
+  sourceMap: DialogueSourceSpan[];
+} {
+  const diagnostics = validateDialogue(ir);
+  if (diagnostics.length) return { lua: null, diagnostics, sourceMap: [] };
+  const sorted = [...ir.nodes].sort((a, b) => a.id < b.id ? -1 : 1);
+  const nodes = new Map(sorted.map((node, i) => [node.id, new DialogNode(`entry_${i}`, node.text, node.duration)]));
+  for (const node of sorted) for (const choice of node.choices) {
+    nodes.get(node.id)!.addChoice(choice.label, nodes.get(choice.target)!);
+  }
+  for (const node of sorted) {
+    const lowered = nodes.get(node.id)!;
+    if (node.action) lowered.setHook(createDialogueActionHook(node.action));
+    if (node.marking !== undefined) lowered.setMarking(node.marking);
+    for (const reaction of node.reactions ?? []) lowered.addReaction(reaction.code, nodes.get(reaction.target)!);
+  }
+  const script = new ScriptDefinition({ name: ir.name });
+  script.root = nodes.get(ir.root)!;
+  const { lua, sourceMap: nativeSpans } = LuaEmitter.emitWithSourceMap(script);
+  const businessIds = new Map(sorted.map(node => [nodes.get(node.id)!.varName, node.id]));
+  // Positions are recorded during emission, never recovered by parsing authored
+  // comments or hook bodies. Only compiler-owned symbols become business IDs.
+  const sourceMap = nativeSpans.map(span => ({ ...span, nodeId: businessIds.get(span.nodeId)!,
+    property: span.property === 'hook' ? 'action' : span.property, line: span.start.line }));
+  return { lua, diagnostics, sourceMap };
+}

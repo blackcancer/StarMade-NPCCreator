@@ -25,6 +25,14 @@ export type { ScriptOptions } from './core/ScriptDefinition.js';
 
 export { DialogBuilder, NodeBuilder } from './core/DialogBuilder.js';
 
+// Incremental shared compiler and loss-averse authoring adapters.
+export { compileDialogue, validateDialogue } from './core/DialogueIR.js';
+export type { DialogueIR, DialogueIRNode, DialogueDiagnostic, DialogueSourceSpan } from './core/DialogueIR.js';
+export { dialogueFromScript, dialogueFromGenerator } from './core/DialogueAdapters.js';
+export type { DialogueAdapterResult, DialogueGeneratorInput } from './core/DialogueAdapters.js';
+export { dialogueActionContract } from './core/DialogueActions.js';
+export type { DialogueAction } from './core/DialogueActions.js';
+
 // Emitter
 export { LuaEmitter } from './emitter/LuaEmitter.js';
 

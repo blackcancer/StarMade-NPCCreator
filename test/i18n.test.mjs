@@ -6,9 +6,17 @@ import * as i18n from '../ui/src/i18n.js';
 import { updateVariableReferenceWarnings } from '../ui/src/varSync.js';
 import { initHelpPanel } from '../ui/src/help.js';
 import { generateAndShow } from '../ui/src/ui.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
-import { _state } from '../ui/src/generator/state.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
+
 import { TOOLBOX_XML, createToolboxElement } from '../ui/src/toolbox.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 describe('Localization contracts', () => {
   it('constructs the actual localized toolbox with the paid activation block in every locale', () => {
@@ -80,12 +88,12 @@ describe('Localization contracts', () => {
       for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
         globalThis.localStorage = { getItem: () => locale };
         generateWorkspaceLua(workspace, 'paid-locale');
-        const texts = _state.nodes.map(node => node.text);
+        const texts = generationContext.state.nodes.map(node => node.text);
         for (const key of ['Processing...', 'Activation confirmed.', 'Activation refused. Payment refunded.', 'Not enough credits.']) {
           assert.ok(texts.includes(i18n.t(key)), locale + ': ' + key);
         }
         assert.ok(texts.includes('My authored confirmation'));
-        assert.ok(_state.nodes.some(node => node.choices.some(choice => choice.label === 'My button')));
+        assert.ok(generationContext.state.nodes.some(node => node.choices.some(choice => choice.label === 'My button')));
       }
     } finally { workspace.dispose(); }
   });

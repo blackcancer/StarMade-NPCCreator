@@ -2,10 +2,19 @@
 import assert from 'node:assert/strict';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { processActionBlock } from '../ui/src/generator/core.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 registerAllBlocks(Blockly);
 const noNext = () => null;
@@ -15,16 +24,16 @@ describe('Credit mutation boundaries', () => {
     for (const amount of [NaN, Infinity, -Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1, -Number.MAX_SAFE_INTEGER - 1,
       '', '1.5', '1e2', '0x10', ' 1', '1; injected()', false, {}]) {
       resetState();
-      assert.throws(() => processActionBlock({ type: 'npc_give_credits', getFieldValue: () => amount, getNextBlock: noNext }, 'root'), /INVALID_CREDIT_AMOUNT/);
-      assert.equal(_state.hooks.size, 0);
+      assert.throws(() => generationContext.processActionBlock({ type: 'npc_give_credits', getFieldValue: () => amount, getNextBlock: noNext }, 'root'), /INVALID_CREDIT_AMOUNT/);
+      assert.equal(generationContext.state.hooks.size, 0);
     }
   });
 
   it('accepts exact signed integer amounts, including explicit zero and the safe boundaries', () => {
     for (const amount of [0, '0', -17, '-17', 17, Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER, undefined]) {
       resetState();
-      processActionBlock({ type: 'npc_give_credits', getFieldValue: () => amount, getNextBlock: noNext }, 'root');
-      const [hook] = _state.hooks.values();
+      generationContext.processActionBlock({ type: 'npc_give_credits', getFieldValue: () => amount, getNextBlock: noNext }, 'root');
+      const [hook] = generationContext.state.hooks.values();
       assert.ok(hook.body.includes('local _creditDelta = ' + Number(amount ?? 0)));
       assert.ok(hook.body.some(line => line.includes('CREDIT_BALANCE_RANGE')));
       assert.ok(hook.body.some(line => line.includes('CREDIT_WRITE_UNCONFIRMED')));

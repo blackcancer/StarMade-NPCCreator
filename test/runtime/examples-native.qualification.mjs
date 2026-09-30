@@ -11,10 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../../ui/src/compileWorkspace.js';
 import { localizeWorkspaceState } from '../../ui/src/i18n.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
-import { _state } from '../../ui/src/generator/state.js';
+
 import { examples } from '../../ui/src/examples/index.js';
 import { merchant } from '../../ui/src/examples/merchant.js';
 import { dailyTrader } from '../../ui/src/examples/daily_trader.js';
@@ -23,6 +23,14 @@ import { inventoryQuest } from '../../ui/src/examples/inventory_quest.js';
 import { questGiver } from '../../ui/src/examples/quest_giver.js';
 import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from '../../src/db/PaidActivation.ts';
 import { DialogBuilder, DialogNode, HsqlState, LuaEmitter } from '../../src/index.ts';
+import { createGenerator } from "../../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 registerAllBlocks(Blockly);
 const directory = new URL('../../ui/src/examples/', import.meta.url);
@@ -626,8 +634,8 @@ return "ECONOMY_ASSERTIONS_COMPLETE"
       .replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")',
         '{WORLD={getCurrentState=function() return "shop_fixture" end}}')
       .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:shop_fixture"');
-    const guard = [..._state.hooks.entries()].find(([, hook]) => hook.body.join('\n').includes(':isAdmin()'))[0];
-    const initializers = [..._state.hooks.keys()].filter(name => name.startsWith('stockInitHook_'));
+    const guard = [...generationContext.state.hooks.entries()].find(([, hook]) => hook.body.join('\n').includes(':isAdmin()'))[0];
+    const initializers = [...generationContext.state.hooks.keys()].filter(name => name.startsWith('stockInitHook_'));
     assert.equal(initializers.length, 2);
     writeFileSync(path, shop + `
 local guard = ${guard}

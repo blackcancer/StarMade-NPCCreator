@@ -6,10 +6,14 @@ import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
 import { DialogNode } from '../src/core/DialogNode.js';
 import { ScriptDefinition } from '../src/core/ScriptDefinition.js';
 import { ITEM_METHODS, META_TYPES, createPricedHook, createMetaItemHook, itemNumber, itemNumberField } from '../src/core/NativeItemHook.js';
-import { _state, resetState } from '../ui/src/generator/state.js';
-import { getNode, makeNode, processActionBlock } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 function block(type: string, fields: Record<string, unknown> = {}, inputs: Record<string, unknown> = {}) {
   return { type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: (key: string) => inputs[key] ?? null, getNextBlock: () => null };
@@ -45,45 +49,45 @@ describe('Free block grant contract', () => {
   });
 
   it('routes Blockly inventory-full to its authored branch and rejects obsolete credit handling', () => {
-    resetState(); _state.rootVar = makeNode('Root');
-    const action = getNode(processActionBlock(block('npc_give_type', { TYPE_ID: 424, COUNT: 5 }, {
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+    const action = generationContext.getNode(generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: 424, COUNT: 5 }, {
       INV_FULL: block('npc_say', { TEXT: 'Make room', MS: 2000 }),
-    }), _state.rootVar));
+    }), generationContext.state.rootVar));
     assert.deepEqual(action.reactions.map(r => r.code), [0, -1]);
-    assert.equal(getNode(action.reactions[1].target).text, 'Make room');
-    getNode(_state.rootVar).choices.push({ label: 'Give', targetVarName: action.varName });
-    const imported = parseLuaToBlocklyState(emitLua('grant')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+    assert.equal(generationContext.getNode(action.reactions[1].target).text, 'Make room');
+    generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Give', targetVarName: action.varName });
+    const imported = parseLuaToBlocklyState(generationContext.emitLua('grant')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
     assert.equal(imported.fields.TYPE_ID, 424); assert.equal(imported.fields.COUNT, 5);
     assert.equal(imported.inputs.INV_FULL.block.fields.TEXT, 'Make room');
     assert.equal(imported.inputs.NO_CREDITS, undefined);
-    assert.throws(() => processActionBlock(block('npc_give_type', { TYPE_ID: 424, COUNT: 5 }, {
+    assert.throws(() => generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: 424, COUNT: 5 }, {
       NO_CREDITS: block('npc_say', { TEXT: 'Old wrong branch' }),
-    }), _state.rootVar), /LEGACY_GIVE_TYPE_CREDITS_BRANCH/);
+    }), generationContext.state.rootVar), /LEGACY_GIVE_TYPE_CREDITS_BRANCH/);
   });
 
   it('preserves zero durations on terminal grant text and retains the menu default', () => {
     resetState();
-    assert.equal(getNode(processActionBlock(block('npc_say', { TEXT: 'Instant', MS: 0 }), 'root')).ms, 0);
-    assert.equal(getNode(processActionBlock(block('npc_say_menu', { TEXT: 'Menu' }), 'root')).ms, 2000);
+    assert.equal(generationContext.getNode(generationContext.processActionBlock(block('npc_say', { TEXT: 'Instant', MS: 0 }), 'root')).ms, 0);
+    assert.equal(generationContext.getNode(generationContext.processActionBlock(block('npc_say_menu', { TEXT: 'Menu' }), 'root')).ms, 2000);
   });
 
   it('binds explicit count variables, accepts integer fields and rejects injected expressions', () => {
     resetState();
-    const action = getNode(processActionBlock(block('npc_give_type', { TYPE_ID: '424', COUNT: '5' }, {
+    const action = generationContext.getNode(generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: '424', COUNT: '5' }, {
       COUNT_VAR: block('npc_var_ref', { NAME: 'quantity' }),
     }), 'root'));
     assert.deepEqual(action.hookArguments, ['424', 'quantity']);
-    assert.match(_state.hooks.get(action.hook).body.join('\n'), /INVALID_ITEM_COUNT/);
-    const literal = getNode(processActionBlock(block('npc_give_type', { TYPE_ID: '424', COUNT: '5' }), 'root'));
+    assert.match(generationContext.state.hooks.get(action.hook).body.join('\n'), /INVALID_ITEM_COUNT/);
+    const literal = generationContext.getNode(generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: '424', COUNT: '5' }), 'root'));
     assert.deepEqual(literal.hookArguments, ['424', '5']);
-    assert.throws(() => processActionBlock(block('npc_give_type', { TYPE_ID: 1, COUNT: 1 }, {
+    assert.throws(() => generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: 1, COUNT: 1 }, {
       COUNT_VAR: block('npc_var_ref', { NAME: 'invalid-name' }),
     }), 'root'), /identifier/i);
     for (const value of ['1); injected()', '', '1e2', '1.5', true, undefined]) {
-      assert.throws(() => processActionBlock(block('npc_give_type', { TYPE_ID: 1, COUNT: value }), 'root'), /INVALID_ITEM_COUNT/);
-      assert.throws(() => processActionBlock(block('npc_give_type', { TYPE_ID: value, COUNT: 1 }), 'root'), /INVALID_ITEM_TYPE/);
+      assert.throws(() => generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: 1, COUNT: value }), 'root'), /INVALID_ITEM_COUNT/);
+      assert.throws(() => generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: value, COUNT: 1 }), 'root'), /INVALID_ITEM_TYPE/);
     }
-    assert.equal(processActionBlock(block('unknown'), 'root'), null);
+    assert.equal(generationContext.processActionBlock(block('unknown'), 'root'), null);
   });
 
   it('rejects legacy grant result remapping and preserves supported result continuations', () => {
@@ -113,13 +117,13 @@ describe('Free block grant contract', () => {
   });
 
   it('keeps an explicit quantity binding on import and rejects narrowed native numbers', () => {
-    resetState(); _state.rootVar = makeNode('Root');
-    _state.luaVars.push({ name: 'quantity', value: '5', mode: 'number' });
-    const action = getNode(processActionBlock(block('npc_give_type', { TYPE_ID: 424, COUNT: 1 }, {
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+    generationContext.state.luaVars.push({ name: 'quantity', value: '5', mode: 'number' });
+    const action = generationContext.getNode(generationContext.processActionBlock(block('npc_give_type', { TYPE_ID: 424, COUNT: 1 }, {
       GIVEN: block('npc_say', { TEXT: 'Given', MS: 0 }), COUNT_VAR: block('npc_var_ref', { NAME: 'quantity' }),
-    }), _state.rootVar));
-    getNode(_state.rootVar).choices.push({ label: 'Give', targetVarName: action.varName });
-    const source = emitLua('variable-grant');
+    }), generationContext.state.rootVar));
+    generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Give', targetVarName: action.varName });
+    const source = generationContext.emitLua('variable-grant');
     const imported = parseLuaToBlocklyState(source).blocks.blocks.at(-1).inputs.CHOICES.block.inputs.ACTIONS.block;
     assert.equal(imported.inputs.COUNT_VAR.block.fields.NAME, 'quantity');
     assert.equal(imported.fields.COUNT, 5);
@@ -172,9 +176,9 @@ describe('Native equipment and crew parameter contracts', () => {
       assert.throws(() => new DialogBuilder({ name: 'crew' }).greeting('Root').addChoice('Hire', n => n.hire(price as number)).build(), /PAID_HIRE_UNQUALIFIED/);
     }
     resetState();
-    assert.throws(() => processActionBlock(block('npc_hire', { PRICE: 1 }), 'root'), /PAID_HIRE_UNQUALIFIED/);
-    assert.throws(() => processActionBlock(block('npc_hire', { PRICE: 0 }, { PRICE_VAR: block('npc_var_ref', { NAME: 'fee' }) }), 'root'), /PAID_HIRE_UNQUALIFIED/);
-    assert.throws(() => processActionBlock(block('npc_hire', { PRICE: -1 }), 'root'), /INVALID_ITEM_COST/);
+    assert.throws(() => generationContext.processActionBlock(block('npc_hire', { PRICE: 1 }), 'root'), /PAID_HIRE_UNQUALIFIED/);
+    assert.throws(() => generationContext.processActionBlock(block('npc_hire', { PRICE: 0 }, { PRICE_VAR: block('npc_var_ref', { NAME: 'fee' }) }), 'root'), /PAID_HIRE_UNQUALIFIED/);
+    assert.throws(() => generationContext.processActionBlock(block('npc_hire', { PRICE: -1 }), 'root'), /INVALID_ITEM_COST/);
   });
 
   it('preserves explicit price variables and all terminal equipment/crew result branches', () => {
@@ -182,13 +186,13 @@ describe('Native equipment and crew parameter contracts', () => {
       ['npc_sell_item', { ITEM: 'laser', PRICE: 12 }, ['SOLD', 'NO_CREDITS', 'INV_FULL']],
       ['npc_spawn_crew', { PRICE: 12 }, ['SUCCESS', 'NO_CREDITS', 'CREW_FULL']],
     ] as const) {
-      resetState(); _state.rootVar = makeNode('Root'); _state.luaVars.push({ name: 'fee', mode: 'number', value: '12' });
+      resetState(); generationContext.state.rootVar = generationContext.makeNode('Root'); generationContext.state.luaVars.push({ name: 'fee', mode: 'number', value: '12' });
       const inputs = Object.fromEntries(paths.map(path => [path, block('npc_say', { TEXT: path, MS: 0 })]));
       inputs.PRICE_VAR = block('npc_var_ref', { NAME: 'fee' });
-      const action = getNode(processActionBlock(block(type, fields, inputs), _state.rootVar));
+      const action = generationContext.getNode(generationContext.processActionBlock(block(type, fields, inputs), generationContext.state.rootVar));
       assert.deepEqual(action.hookArguments, ['fee']);
-      getNode(_state.rootVar).choices.push({ label: 'Act', targetVarName: action.varName });
-      const parsed = parseLuaToBlocklyState(emitLua('cost-variable')).blocks.blocks.at(-1).inputs.CHOICES.block.inputs.ACTIONS.block;
+      generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Act', targetVarName: action.varName });
+      const parsed = parseLuaToBlocklyState(generationContext.emitLua('cost-variable')).blocks.blocks.at(-1).inputs.CHOICES.block.inputs.ACTIONS.block;
       assert.equal(parsed.inputs.PRICE_VAR.block.fields.NAME, 'fee');
       assert.equal(parsed.fields.PRICE, 12);
       for (const path of paths) assert.deepEqual(parsed.inputs[path].block.fields, { TEXT: path, MS: 0 });
@@ -198,10 +202,10 @@ describe('Native equipment and crew parameter contracts', () => {
       ['npc_unhire', {}, ['SUCCESS', 'FAIL']],
       ['npc_give_meta_item', { META_TYPE: 'HELMET', SUB_TYPE: '-1', COST: '0' }, ['GIVEN', 'NO_CREDITS', 'INV_FULL']],
     ] as const) {
-      resetState(); _state.rootVar = makeNode('Root');
-      const action = getNode(processActionBlock(block(type, fields, Object.fromEntries(paths.map(path => [path, block('npc_say', { TEXT: path, MS: 0 })]))), _state.rootVar));
-      getNode(_state.rootVar).choices.push({ label: 'Act', targetVarName: action.varName });
-      const parsed = parseLuaToBlocklyState(emitLua('result-paths')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
+      resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+      const action = generationContext.getNode(generationContext.processActionBlock(block(type, fields, Object.fromEntries(paths.map(path => [path, block('npc_say', { TEXT: path, MS: 0 })]))), generationContext.state.rootVar));
+      generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Act', targetVarName: action.varName });
+      const parsed = parseLuaToBlocklyState(generationContext.emitLua('result-paths')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
       for (const path of paths) assert.deepEqual(parsed.inputs[path].block.fields, { TEXT: path, MS: 0 });
     }
   });

@@ -1,0 +1,271 @@
+/**
+ * @fileoverview Shared native graph validation, binding and Lua emission.
+ * No DOM, authoring singleton, Java source or runtime I/O is used here. Prefix
+ * fragments are supplied by qualified storage/authoring adapters, never evaluated.
+ */
+import type { NativeDialogueProgram, NativeDialogueNode, NativeDialogueHook, NativeDialogueSourceSpan } from '../core/NativeDialogueProgram.js';
+import { JAVA_CLASSES } from '../core/DialogObject.js';
+import { readLiveValueContract } from './LiveValue.js';
+import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeValueExpression } from './RuntimeVariables.js';
+import { textExpr, luaStringLiteral } from './LuaText.js';
+import { CUSTOM_HOOK_MARKER, assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from '../core/HookContract.js';
+import { luaLongComment } from './LuaText.js';
+import { validateCreateLocalCount, validateDialogGraph } from '../core/GraphContract.js';
+import { emitResultGuard, RESULT_GUARD_PREFIX } from './HookResultGuard.js';
+
+/** Emit native statements and construction spans from an explicit lowering model. */
+export function compileNativeDialogue(program: NativeDialogueProgram): {
+  lua: string; sourceMap: NativeDialogueSourceSpan[];
+} {
+  if (!['fluent', 'visual'].includes(program.presentation)) throw new Error('UNSUPPORTED_NATIVE_PRESENTATION');
+  const fluent = program.presentation === 'fluent';
+  const unsupported = program.nodes.find(node => node._unsupportedNative && !node.disabled);
+  if (unsupported) throw new Error(unsupported._unsupportedNative);
+  if (program.nodes.some(node => node._delayedFollowup)) {
+    throw new Error('UNQUALIFIED_DELAYED_FOLLOWUP: installed queue lifecycle is not qualified; draft metadata cannot be exported');
+  }
+  if (program.nodes.some(node => node._unqualifiedPolling)) {
+    throw new Error('UNQUALIFIED_POLLING: draft waits require a qualified scheduler before native export');
+  }
+  const definitions = new Map<string, NativeDialogueHook>();
+  const runtimeValues = program.runtimeVariables.size > 0;
+  for (const definition of program.hooks) {
+    const { funcName } = definition;
+    if (definition.resultType !== 'integer') throw new Error('INVALID_NATIVE_HOOK_RESULT_TYPE');
+    if (!['generated', 'opaque'].includes(definition.sourceKind)) throw new Error('INVALID_NATIVE_HOOK_SOURCE_KIND');
+    validateHookDefinition(definition);
+    if (runtimeValues && definition.parameterNames?.includes('__npc_values')) throw new Error('RESERVED_RUNTIME_CONTEXT_PARAMETER');
+    if (definition.unsupportedNative) throw new Error(definition.unsupportedNative);
+    const previous = definitions.get(funcName);
+    if (previous) assertCompatibleHookDefinitions(previous, definition);
+    else definitions.set(funcName, definition);
+  }
+  const nodesWithHooks = program.nodes.filter(node => node.hook);
+  const liveNodes = program.nodes.filter(node => node.liveTemplate !== undefined);
+  const liveOwners = new Map(liveNodes.map(node => [node.varName, 0]));
+  if (!program.validateLiveValues && program.nodes.some(node => node.liveDisplay !== undefined || node.liveTemplate !== undefined)) throw new Error('LIVE_VALUES_NOT_ENABLED');
+  const attachments = new Map<NativeDialogueNode, { name: string; guard: string; binding: string; args: readonly string[] }>();
+  for (const node of nodesWithHooks) {
+    const definition = definitions.get(node.hook!);
+    if (!definition) throw new Error(`UI hook attachment references missing definition ${node.hook}`);
+    const args = node.hookArguments === undefined ? [] : node.hookArguments;
+    validateHookArguments(definition, args);
+    const contract = program.validateLiveValues ? readLiveValueContract(node.hook!, definition.body.join('\n'), definition.parameterNames?.slice() ?? []) : undefined;
+    if (contract || node.liveDisplay !== undefined) {
+      const display = program.nodes.find(candidate => candidate.varName === node.liveDisplay);
+      if (!contract || !display || display.liveTemplate !== contract.text || display.ms !== contract.ms
+          || display.hook || display.disabled !== node.disabled || node.text !== 'Reading value...' || node.ms !== 0
+          || args[0] !== '__npc_text_' + display.varName
+          || node.reactions.length !== 1 || node.reactions[0].code !== 0 || node.reactions[0].target !== display.varName
+          || node.choices.length || display.choices.length > 1
+          || (display.choices.length === 1 && display.choices[0].label !== 'Continue')) throw new Error('INVALID_LIVE_VALUE_GRAPH');
+      liveOwners.set(display.varName, liveOwners.get(display.varName)! + 1);
+    }
+    attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, guard: RESULT_GUARD_PREFIX + (attachments.size + 1),
+      binding: `__npc_live_instance_${attachments.size + 1}`, args });
+  }
+  for (const count of liveOwners.values()) if (count !== 1) throw new Error('SHARED_OR_UNUSED_LIVE_MESSAGE');
+  const targetId = (target: string | { readonly varName: string }, kind: string) => {
+    const id = typeof target === 'string' ? target : target?.varName;
+    if (typeof id !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(id)) throw new Error('Invalid UI ' + kind + ' target');
+    return id;
+  };
+  const graph = validateDialogGraph(program.nodes.map(node => ({
+    id: node.varName, text: node.text, duration: node.ms, disabled: node.disabled, marking: node.marking,
+    hook: node.hook, hookDisabled: node.hook ? !!definitions.get(node.hook)!.disabled : false,
+    reactions: node.reactions.map(reaction => ({ code: reaction.code, target: targetId(reaction.target, 'reaction') })),
+    choices: node.choices.map(choice => ({ label: choice.label, disabled: choice.disabled, target: targetId(choice.targetVarName, 'choice') })),
+  })), program.rootVar);
+  // Two parameters plus dSys/factory/TextEntry/HookLua; comments allocate no locals.
+  validateCreateLocalCount((fluent ? 4 : 6) + program.nodes.filter(node => !node.disabled).length
+    + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues));
+  const lines: string[] = [];
+  const sourceMap: NativeDialogueSourceSpan[] = [];
+  let nextLine = 1;
+  const append = (...chunks: string[]) => {
+    for (const chunk of chunks) {
+      lines.push(chunk);
+      nextLine += chunk.split('\n').length;
+    }
+  };
+  const nodeLine = (node: NativeDialogueNode, properties: readonly string[], line: string, disabled = !!node.disabled) => {
+    const parts = line.split('\n');
+    for (const property of properties) sourceMap.push({ nodeId: node.varName, property,
+      start: { line: nextLine, column: 1 },
+      end: { line: nextLine + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
+    append(line);
+  };
+  append(...program.prefix);
+
+  // Hook functions
+  if (runtimeValues) append(RUNTIME_VALUE_HELPER, '');
+  if (definitions.size > 0) {
+    append('-- Hook functions');
+    for (const [fn, hook] of definitions) {
+      const { body, disabled, comment } = hook;
+      const parameterNames = hook.parameterNames === undefined ? ['...'] : hook.parameterNames;
+      const parameters = ['dialogObject', ...(runtimeValues ? ['__npc_values'] : []), ...parameterNames].join(', ');
+
+      if (comment) {
+        // Emit block comment above the hook function
+        for (const cline of comment.split('\n')) {
+          append(`-- ${cline}`);
+        }
+      }
+
+      if (disabled) {
+        // A literal closing delimiter in custom source must not enable the hook.
+        const source = [`function ${fn}(${parameters})`, ...body.map(line => `  ${line}`), 'end'].join('\n');
+        append(luaLongComment(source).replace(/\[\n/, '[ DISABLED\n'));
+      } else {
+        append(`function ${fn}(${parameters})`);
+        if (fluent && hook.opaque) append('  ' + CUSTOM_HOOK_MARKER);
+        for (const l of body) append(`  ${l}`);
+        append('end');
+      }
+      append('');
+    }
+  }
+
+  for (const node of nodesWithHooks) {
+    if (!node.disabled) append(...emitResultGuard(attachments.get(node)!.guard, node.hook!, node.reactions.map(reaction => reaction.code)));
+  }
+
+  // create()
+  append('function create(dialogObject, bindings)');
+  append('');
+  if (runtimeValues) append('  ' + RUNTIME_VALUE_CONTEXT);
+  if (fluent) append('  -- Bind Java dialog classes');
+  append('  local dSys = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogSystem", dialogObject)');
+  append('  local factory = dSys:getFactory(bindings)');
+  if (!fluent) {
+    append('  local TextEntry = "org.schema.game.common.data.player.dialog.TextEntry"');
+    append('  local HookLua   = "org.schema.game.common.data.player.dialog.DialogTextEntryHookLua"');
+  }
+  append('');
+
+  const isHookDisabled = (fn: string) => !!definitions.get(fn)!.disabled;
+  const disabledLine = (line: string) => `  -- [DISABLED] ${line.trim()}`;
+
+  // The native TextEntry and read hook share one message array per create call.
+  for (const node of liveNodes) {
+    const line = `local __npc_text_${node.varName} = dialogObject:format("Reading value...")`;
+    append(node.disabled ? disabledLine(line) : `  ${line}`);
+  }
+
+  // Hook instances — keep disabled ones as commented Lua, not silently removed
+  if (nodesWithHooks.length > 0) {
+    append('  -- Hook instances');
+    for (const node of nodesWithHooks) {
+      const attachment = attachments.get(node)!;
+      const target = node.disabled ? node.hook : attachment.guard;
+      const live = node.liveDisplay !== undefined;
+      const contextual = runtimeValues;
+      const bindingName = contextual ? `__npc_context_instance_${attachment.name.slice('hook_instance_'.length)}` : attachment.binding;
+      if (contextual) {
+        const slot = `__npc_values.bound_${attachment.name.slice('hook_instance_'.length)}`;
+        const capturedArgs: string[] = [];
+        const args = attachment.args.map(arg => {
+          if (program.runtimeVariables.has(arg)) return runtimeValueExpression(arg);
+          capturedArgs.push(arg);
+          return `${slot}[${capturedArgs.length}]`;
+        });
+        if (capturedArgs.length) {
+          // Ordinary native arguments are evaluated once at create(), including
+          // operation UUIDs. Only explicit SQL-value references are late-bound.
+          const capture = `${slot} = {${capturedArgs.join(', ')}}`;
+          append(node.disabled ? disabledLine(capture) : `  ${capture}`);
+        }
+        const binding = `bindings:put("${bindingName}", function(_contextDialog) return ${target}(_contextDialog, __npc_values${args.length ? ', ' + args.join(', ') : ''}) end)`;
+        append(node.disabled ? disabledLine(binding) : `  ${binding}`);
+      } else if (live) {
+        // Native hook arguments accept scalars only. The bound Lua closure owns
+        // the message reference; constructing another dialog cannot replace it.
+        const binding = `bindings:put("${attachment.binding}", function(_liveDialog) return ${target}(_liveDialog, ${attachment.args.join(', ')}) end)`;
+        append(node.disabled ? disabledLine(binding) : `  ${binding}`);
+      }
+      const captured = live || contextual;
+      const line = `local ${attachment.name} = luajava.newInstance(${fluent ? '"' + JAVA_CLASSES.DialogTextEntryHookLua + '"' : 'HookLua'}, "${captured ? bindingName : target}", {${captured ? '' : attachment.args.join(', ')}})`;
+      if (node.disabled || isHookDisabled(node.hook!)) append(disabledLine(line));
+      else append(`  ${line}`);
+    }
+    append('');
+  }
+
+  // Node declarations
+  append('  -- Dialog nodes');
+  for (const node of program.nodes) {
+    if (node.menuKind) append('  -- NPCC_MENU_V1 ' + node.menuKind);
+    if (node.objectiveQuestId !== undefined) append('  -- NPCC_OBJECTIVE_V1 ' + JSON.stringify(node.objectiveQuestId));
+    if (node.comment) {
+      // One JSON marker preserves exact multiline text without section ambiguity.
+      append('  -- NPCC_COMMENT_V1 ' + JSON.stringify(node.comment));
+    }
+    const message = node.liveTemplate === undefined ? textExpr(node.text) : '__npc_text_' + node.varName;
+    const line = `local ${node.varName} = luajava.newInstance(${fluent ? '"' + JAVA_CLASSES.TextEntry + '"' : 'TextEntry'}, ${message}, ${node.ms})`;
+    if (node.disabled) {
+      // Disabled node: preserve exact generated Lua as a comment
+      nodeLine(node, ['text', 'duration'], disabledLine(line));
+    } else {
+      nodeLine(node, ['text', 'duration'], `  ${line}`);
+    }
+    if (node.marking) {
+      const marking = `${node.varName}:setEntryMarking(${luaStringLiteral(node.marking)})`;
+      nodeLine(node, ['marking'], node.disabled ? disabledLine(marking) : `  ${marking}`);
+    }
+  }
+  append('');
+
+  // Root
+  const rootLine = `factory:setRootEntry(${program.rootVar})`;
+  if (fluent) append('  -- Root entry');
+  nodeLine(program.nodes.find(node => node.varName === program.rootVar)!, ['root'], `  ${rootLine}`);
+  append('');
+
+  // Hooks — disabled node/hook wiring is preserved as commented Lua
+  if (nodesWithHooks.length > 0) {
+    append('  -- Attach hooks');
+    for (const n of nodesWithHooks) {
+      const line = `${n.varName}:setHook(${attachments.get(n)!.name})`;
+      if (n.disabled || isHookDisabled(n.hook!)) nodeLine(n, ['hook'], disabledLine(line));
+      else nodeLine(n, ['hook'], `  ${line}`);
+    }
+    append('');
+  }
+
+  // Reactions — disabled source/target wiring is preserved as commented Lua
+  const nodesWithReactions = program.nodes.filter(n => n.reactions.length > 0);
+  if (nodesWithReactions.length > 0) {
+    append('  -- Hook reactions');
+    for (const n of nodesWithReactions) {
+      for (const [index, r] of graph.get(n.varName)!.reactions.entries()) {
+        const line = `${n.varName}:addReaction(${attachments.get(n)!.name}, ${r.code}, ${r.target})`;
+        if (n.disabled) nodeLine(n, [`reactions.${index}.code`, `reactions.${index}.target`], disabledLine(line));
+        else nodeLine(n, [`reactions.${index}.code`, `reactions.${index}.target`], `  ${line}`);
+      }
+    }
+    append('');
+  }
+
+  // Choices — choices leading to disabled nodes, or disabled themselves, are preserved as commented Lua
+  const nodesWithChoices = program.nodes.filter(n => n.choices.length > 0);
+  if (nodesWithChoices.length > 0) {
+    append('  -- Player choices');
+    for (const n of nodesWithChoices) {
+      for (const [index, c] of graph.get(n.varName)!.choices.entries()) {
+        const targetNode = graph.get(c.target)!;
+        const line = `${n.varName}:add(${c.target}, ${textExpr(c.label)})`;
+        const disabled = !!(n.disabled || c.disabled || targetNode.disabled);
+        nodeLine(n, [`choices.${index}.label`, `choices.${index}.target`], disabled ? disabledLine(line) : `  ${line}`, disabled);
+      }
+    }
+    append('');
+  }
+
+  append('  dSys:add(factory)');
+  append('  return dSys');
+  append('');
+  append('end');
+
+  return { lua: lines.join('\n'), sourceMap };
+}

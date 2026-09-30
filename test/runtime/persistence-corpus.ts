@@ -1,14 +1,23 @@
 /** Generated-Lua assertions execute on the installed HSQLDB, not a SQL emulator. */
 import assert from 'node:assert/strict';
 import { emitJdbcRuntime } from '../../src/db/JdbcRuntime.js';
-import { resetState, _state } from '../../ui/src/generator/state.js';
-import { makeNode, getNode, processActionBlock } from '../../ui/src/generator/core.js';
-import { emitLua } from '../../ui/src/generator/emitter.js';
+
+
+
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../../ui/src/compileWorkspace.js';
 import { luaStringLiteral } from '../../src/emitter/LuaText.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
+import { createGenerator } from "../../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 /** Follow real native reaction edges while SQL mutations execute on isolated HSQLDB. */
 export function storageChainScript(roundtrip: boolean): string {
@@ -167,13 +176,13 @@ return {{native:format("subsystems-ok"), "subsystems-ok"}}`;
 
 export function persistenceScript(file: boolean): string {
   resetState();
-  _state.rootVar = makeNode('Isolated JDBC qualification');
-  for (const flag of ['usesQuestTable', 'usesHsqlMemory', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesWorldState']) _state[flag] = true;
-  _state.dbTables.set('probe', { cols: 'player VARCHAR(255) PRIMARY KEY, n DOUBLE, b BOOLEAN, s LONGVARCHAR, z INTEGER, big BIGINT' });
+  generationContext.state.rootVar = generationContext.makeNode('Isolated JDBC qualification');
+  for (const flag of ['usesQuestTable', 'usesHsqlMemory', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesWorldState']) generationContext.state[flag] = true;
+  generationContext.state.dbTables.set('probe', { cols: 'player VARCHAR(255) PRIMARY KEY, n DOUBLE, b BOOLEAN, s LONGVARCHAR, z INTEGER, big BIGINT' });
   const fields = { QUEST_ID: 'identity_quest', STEP: 1 };
-  const startQuest = processActionBlock({ type: 'npc_quest_start', getFieldValue: (name: string) => fields[name], getNextBlock: () => null }, _state.rootVar);
-  getNode(_state.rootVar).choices.push({ label: 'Start', targetVarName: startQuest });
-  let source = emitLua('jdbc-native', { projectId: 'fixture', moduleId: 'main' });
+  const startQuest = generationContext.processActionBlock({ type: 'npc_quest_start', getFieldValue: (name: string) => fields[name], getNextBlock: () => null }, generationContext.state.rootVar);
+  generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Start', targetVarName: startQuest });
+  let source = generationContext.emitLua('jdbc-native', { projectId: 'fixture', moduleId: 'main' });
   // Only world configuration is supplied by the fixture. JDBC, DDL and helpers are real.
   source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "Fixture" end}}');
   if (!file) source = source.replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:npc_qualification"');
@@ -183,9 +192,9 @@ native:getEntity():setName("Alice")
 nativeOther:getEntity():setName("Bob")
 local alice, bob = _playerKey(native), _playerKey(nativeOther)
 assert(alice == "ENTITY_PLAYERSTATE_Alice" and bob == "ENTITY_PLAYERSTATE_Bob" and alice ~= bob, "player keys must match distinct native identities")
-assert(${getNode(startQuest).hook}(native,"identity_start") == 0)
+assert(${generationContext.getNode(startQuest).hook}(native,"identity_start") == 0)
 assert(_questStatus(alice, "identity_quest") == "active" and _questStatus(bob, "identity_quest") == "none")
-assert(${getNode(startQuest).hook}(nativeOther,"identity_start") == 0)
+assert(${generationContext.getNode(startQuest).hook}(nativeOther,"identity_start") == 0)
 _questSet(alice, "identity_quest", "complete", 2)
 assert(_questStatus(bob, "identity_quest") == "active" and _questStep(bob, "identity_quest") == 1)
 local renamedNpc = {getEntity=function() return native:getEntity() end, getOwnName=function() error("NPC names must never identify players") end}
@@ -365,16 +374,16 @@ return {{native:format("jdbc-ok"), "jdbc-ok"}}
 
 /** Separate generated script instances; only the world configuration is supplied. */
 export function persistenceScopeScript(): string {
-  resetState(); _state.rootVar = makeNode('Scope qualification');
-  for (const flag of ['usesQuestTable', 'usesHsqlMemory', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesWorldState']) _state[flag] = true;
-  _state.dbTables.set('custom', { cols: 'player VARCHAR(255) PRIMARY KEY, n INTEGER' });
+  resetState(); generationContext.state.rootVar = generationContext.makeNode('Scope qualification');
+  for (const flag of ['usesQuestTable', 'usesHsqlMemory', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesWorldState']) generationContext.state[flag] = true;
+  generationContext.state.dbTables.set('custom', { cols: 'player VARCHAR(255) PRIMARY KEY, n INTEGER' });
   const factories = [
     ['first', 'alpha', 'main', 'scope_a'], ['same', 'alpha', 'main', 'scope_a'],
     ['module', 'alpha', 'side', 'scope_a'], ['project', 'beta', 'main', 'scope_a'],
     ['world', 'alpha', 'main', 'scope_b'], ['orphan', 'orphan', 'main', 'scope_a'],
     ['empty', 'empty', 'main', 'scope_a'],
   ].map(([name, projectId, moduleId, world]) => {
-    const source = emitLua('Independently named ' + name, { projectId, moduleId })
+    const source = generationContext.emitLua('Independently named ' + name, { projectId, moduleId })
       .replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "' + world + '" end}}');
     const exports = `return {questSet=_questSet, questStatus=_questStatus, questStep=_questStep,
 memSet=_memSet, memGet=_memGetText, memNumber=_memGetNumber, memHas=_memHas, memAdd=_memIncrement,

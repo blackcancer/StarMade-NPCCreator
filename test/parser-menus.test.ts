@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
 import Blockly from 'blockly';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { _state } from '../ui/src/generator/state.js';
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 const say = (TEXT: string) => ({ type: 'npc_say', fields: { TEXT, MS: 0 } });
 const choice = (LABEL: string, action: object) => ({ type: 'npc_choice', fields: { LABEL }, inputs: { ACTIONS: { block: action } } });
@@ -26,7 +34,7 @@ describe('Menu and terminal import fidelity', () => {
     try {
       for (let pass = 0; pass < 3; pass++) {
         const source = generateWorkspaceLua(workspace, 'speech');
-        const speech = _state.nodes.find(node => node.text === 'Read before writing')!;
+        const speech = generationContext.state.nodes.find(node => node.text === 'Read before writing')!;
         assert.equal(speech.hook, null);
         assert.equal(speech.reactions.length, 0);
         assert.equal(speech.choices.length, 1);
@@ -88,10 +96,10 @@ describe('Menu and terminal import fidelity', () => {
       try {
         for (const roundtrip of [false, true]) {
           const source = generateWorkspaceLua(workspace, 'offers');
-          const offer = _state.nodes.find(n => n.text === 'Offer');
-          for (const text of ['Accepted', 'Refused']) assert.equal(_state.nodes.find(n => n.text === text).choices[0].targetVarName, offer.varName);
-          if (type === 'npc_quest_offer_advanced') for (const text of ['Active', 'Complete']) assert.equal(_state.nodes.find(n => n.text === text).choices[0].targetVarName, _state.rootVar);
-          assert.deepEqual(_state.menuStack, []);
+          const offer = generationContext.state.nodes.find(n => n.text === 'Offer');
+          for (const text of ['Accepted', 'Refused']) assert.equal(generationContext.state.nodes.find(n => n.text === text).choices[0].targetVarName, offer.varName);
+          if (type === 'npc_quest_offer_advanced') for (const text of ['Active', 'Complete']) assert.equal(generationContext.state.nodes.find(n => n.text === text).choices[0].targetVarName, generationContext.state.rootVar);
+          assert.deepEqual(generationContext.state.menuStack, []);
           if (!roundtrip) { workspace.clear(); Blockly.serialization.workspaces.load(parseLuaToBlocklyState(source), workspace); }
         }
       } finally { workspace.dispose(); }
@@ -115,14 +123,14 @@ describe('Menu and terminal import fidelity', () => {
     try {
       workspace.clear(); Blockly.serialization.workspaces.load(state, workspace);
       generateWorkspaceLua(workspace, 'links');
-      const inner = _state.nodes.find(n => n.text === 'inner');
+      const inner = generationContext.state.nodes.find(n => n.text === 'inner');
       assert.equal(inner.choices[0].targetVarName, inner.varName); assert.equal(inner.choices[0].disabled, true);
-      assert.equal(inner.choices[1].targetVarName, _state.rootVar); assert.equal(inner.choices[1].disabled, false);
-      assert.equal(inner.choices[2].targetVarName, _state.nodes.find(n => n.text === 'outer').varName);
+      assert.equal(inner.choices[1].targetVarName, generationContext.state.rootVar); assert.equal(inner.choices[1].disabled, false);
+      assert.equal(inner.choices[2].targetVarName, generationContext.state.nodes.find(n => n.text === 'outer').varName);
       for (const depth of [-1, 0.5, 3, '1']) {
         workspace.getBlocksByType('npc_goback', false)[0].data = JSON.stringify({ menuBackDepth: depth });
         assert.throws(() => generateWorkspaceLua(workspace, 'invalid'), /INVALID_MENU_BACK_DEPTH/);
-        assert.deepEqual(_state.menuStack, []);
+        assert.deepEqual(generationContext.state.menuStack, []);
       }
     } finally { workspace.dispose(); }
   });
@@ -198,17 +206,17 @@ describe('Menu and terminal import fidelity', () => {
     const workspace = compile(write('opened', menu));
     try {
       const before = generateWorkspaceLua(workspace, 'before');
-      const root = _state.nodes.find(n => n.text === 'Root');
-      const outer = _state.nodes.find(n => n.text === 'Outer');
-      const inner = _state.nodes.find(n => n.text === 'Nested');
+      const root = generationContext.state.nodes.find(n => n.text === 'Root');
+      const outer = generationContext.state.nodes.find(n => n.text === 'Outer');
+      const inner = generationContext.state.nodes.find(n => n.text === 'Nested');
       assert.equal(outer.choices[1].targetVarName, root.varName);
       assert.equal(inner.choices[0].targetVarName, outer.varName);
       const parsed = parseLuaToBlocklyState(before);
       workspace.clear(); Blockly.serialization.workspaces.load(parsed, workspace);
       generateWorkspaceLua(workspace, 'after');
-      const restoredOuter = _state.nodes.find(n => n.text === 'Outer');
-      const restoredInner = _state.nodes.find(n => n.text === 'Nested');
-      assert.equal(restoredOuter.choices[1].targetVarName, _state.rootVar);
+      const restoredOuter = generationContext.state.nodes.find(n => n.text === 'Outer');
+      const restoredInner = generationContext.state.nodes.find(n => n.text === 'Nested');
+      assert.equal(restoredOuter.choices[1].targetVarName, generationContext.state.rootVar);
       assert.equal(restoredInner.choices[0].targetVarName, restoredOuter.varName);
     } finally { workspace.dispose(); }
   });

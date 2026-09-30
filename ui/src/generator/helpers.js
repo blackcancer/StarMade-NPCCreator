@@ -9,44 +9,10 @@
  * @version 1.0.0
  */
 
-import { _state } from './state.js';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 export { resolvePlaceholders, formatArgs, textExpr, luaStringLiteral } from '../../../src/emitter/LuaText.ts';
 import { luaStringLiteral } from '../../../src/emitter/LuaText.ts';
 import { runtimeValueExpression } from '../../../src/emitter/RuntimeVariables.ts';
-
-// =============================================================================
-// NODE HELPERS
-// =============================================================================
-
-/** Allocate a unique generated Lua variable name. */
-export function nextVar(prefix = 'entry') {
-  return `${prefix}${++_state.nodeCounter}`;
-}
-
-/** Create a basic dialog node in generator state. */
-export function makeNode(text, ms = 2000) {
-  const vn = nextVar();
-  _state.nodes.push({ varName: vn, text, ms, hook: null, hookArguments: [], reactions: [], choices: [] });
-  return vn;
-}
-
-/** Find a generated node by Lua variable name. */
-export function getNode(vn) {
-  return _state.nodes.find(n => n.varName === vn);
-}
-
-/** Register a validated Lua definition; reject conflicting bodies or formals. */
-export function registerHook(funcName, bodyLines, opts = {}) {
-  const definition = { funcName, body: bodyLines, parameterNames: opts.parameterNames };
-  validateHookDefinition(definition);
-  if (!_state.hooks.has(funcName)) {
-    _state.hooks.set(funcName, { body: [...bodyLines], parameterNames: opts.parameterNames?.slice() });
-  } else {
-    const existing = _state.hooks.get(funcName);
-    assertCompatibleHookDefinitions({ funcName, ...(Array.isArray(existing) ? { body: existing } : existing) }, definition);
-  }
-}
 
 // =============================================================================
 // TEXT / LUA LITERAL HELPERS
@@ -118,12 +84,6 @@ export function getOptionalVarName(block, inputName) {
   return String(child.getFieldValue('NAME') || '').trim();
 }
 
-/** Body expressions read SQL variables at invocation; native argument names stay separate. */
-export function getOptionalVarExpression(block, inputName) {
-  const name = getOptionalVarName(block, inputName);
-  return _state.runtimeVariables.has(name) ? runtimeValueExpression(name) : name;
-}
-
 /** Build serialized Blockly state for a Var Reference block. */
 export function serializedVarRef(varName) {
   if (!varName) return null;
@@ -173,76 +133,119 @@ export function luaVarLiteral(mode, value) {
   return String(value || 'nil');
 }
 
-// =============================================================================
-// LEGACY FLOW HELPERS
-// =============================================================================
 
-/** Legacy branch helper retained for modules still importing helpers.js directly. */
-export function makeBranchAction(hookFn, bodyLines, block, waitText) {
-  registerHook(hookFn, bodyLines);
-  const waitVn   = makeNode(waitText || 'Checking...');
-  const waitNode = getNode(waitVn);
-  waitNode.hook  = hookFn;
-  const thenVn = processActions(block, 'THEN', waitVn);
-  const elseVn = processActions(block, 'ELSE', waitVn);
-  waitNode.reactions = [
-    { code:  0, target: thenVn  || makeNode('Done.') },
-    { code: -1, target: elseVn  || makeNode('Condition not met.') },
-  ];
-  return waitVn;
-}
+/** Bind stateful legacy helpers to one explicit context, never a module singleton. */
+export function createHelpers(state) {
+  // =============================================================================
+  // NODE HELPERS
+  // =============================================================================
 
-// =============================================================================
-// LEGACY CHOICE PROCESSING
-// =============================================================================
-
-/** Legacy choice-chain processor retained for older generator modules. */
-export function processChoices(block, inputName, parentVarName) {
-  const choices = [];
-  let child = block.getInputTargetBlock(inputName);
-  while (child) {
-    if (child.type === 'npc_choice') {
-      const label  = child.getFieldValue('LABEL');
-      const action = processActions(child, 'ACTIONS', parentVarName);
-      choices.push({ label, targetVarName: action || makeNode(label) });
-    } else if (child.type === 'npc_goback') {
-      const label = child.getFieldValue('LABEL');
-      choices.push({ label, targetVarName: '__BACK__' + parentVarName });
-    }
-    child = child.getNextBlock();
+  /** Allocate a unique generated Lua variable name. */
+  function nextVar(prefix = 'entry') {
+    return `${prefix}${++state.nodeCounter}`;
   }
-  return choices;
-}
 
-/** Legacy action processor retained for older generator modules. */
-export function processActions(block, inputName, parentVarName) {
-  const child = block.getInputTargetBlock(inputName);
-  if (!child) return null;
-
-  if (child.type === 'npc_choice' || child.type === 'npc_goback') {
-    const meta = readBlockData(block);
-    const nodeText = meta.nodeText || block.getFieldValue('LABEL') || '...';
-    const nodeMs   = Number(meta.nodeMs) || 2000;
-    const vn   = makeNode(nodeText, nodeMs);
-    const node = getNode(vn);
-    const choices = processChoices(block, inputName, parentVarName);
-    for (const c of choices) {
-      node.choices.push({
-        label: c.label,
-        targetVarName: c.targetVarName?.startsWith('__BACK__') ? parentVarName : c.targetVarName,
-      });
-    }
+  /** Create a basic dialog node in generator state. */
+  function makeNode(text, ms = 2000) {
+    const vn = nextVar();
+    state.nodes.push({ varName: vn, text, ms, hook: null, hookArguments: [], reactions: [], choices: [] });
     return vn;
   }
 
-  return processActionBlock(child, parentVarName);
-}
+  /** Find a generated node by Lua variable name. */
+  function getNode(vn) {
+    return state.nodes.find(n => n.varName === vn);
+  }
 
+  /** Register a validated Lua definition; reject conflicting bodies or formals. */
+  function registerHook(funcName, bodyLines, opts = {}) {
+    const definition = { funcName, body: bodyLines, parameterNames: opts.parameterNames };
+    validateHookDefinition(definition);
+    if (!state.hooks.has(funcName)) {
+      state.hooks.set(funcName, { body: [...bodyLines], parameterNames: opts.parameterNames?.slice() });
+    } else {
+      const existing = state.hooks.get(funcName);
+      assertCompatibleHookDefinitions({ funcName, ...(Array.isArray(existing) ? { body: existing } : existing) }, definition);
+    }
+  }
 
-// Forward declaration — filled by generator/blocks/index.js
-export let processActionBlock = (_block, _parentVarName) => null;
+  /** Body expressions read SQL variables at invocation; native argument names stay separate. */
+  function getOptionalVarExpression(block, inputName) {
+    const name = getOptionalVarName(block, inputName);
+    return state.runtimeVariables.has(name) ? runtimeValueExpression(name) : name;
+  }
 
-/** Inject the current processActionBlock implementation to avoid circular imports. */
-export function setProcessActionBlock(fn) {
-  processActionBlock = fn;
+  // =============================================================================
+  // LEGACY FLOW HELPERS
+  // =============================================================================
+
+  /** Legacy branch helper retained for modules still importing helpers.js directly. */
+  function makeBranchAction(hookFn, bodyLines, block, waitText) {
+    registerHook(hookFn, bodyLines);
+    const waitVn   = makeNode(waitText || 'Checking...');
+    const waitNode = getNode(waitVn);
+    waitNode.hook  = hookFn;
+    const thenVn = processActions(block, 'THEN', waitVn);
+    const elseVn = processActions(block, 'ELSE', waitVn);
+    waitNode.reactions = [
+      { code:  0, target: thenVn  || makeNode('Done.') },
+      { code: -1, target: elseVn  || makeNode('Condition not met.') },
+    ];
+    return waitVn;
+  }
+
+  // =============================================================================
+  // LEGACY CHOICE PROCESSING
+  // =============================================================================
+
+  /** Legacy choice-chain processor retained for older generator modules. */
+  function processChoices(block, inputName, parentVarName) {
+    const choices = [];
+    let child = block.getInputTargetBlock(inputName);
+    while (child) {
+      if (child.type === 'npc_choice') {
+        const label  = child.getFieldValue('LABEL');
+        const action = processActions(child, 'ACTIONS', parentVarName);
+        choices.push({ label, targetVarName: action || makeNode(label) });
+      } else if (child.type === 'npc_goback') {
+        const label = child.getFieldValue('LABEL');
+        choices.push({ label, targetVarName: '__BACK__' + parentVarName });
+      }
+      child = child.getNextBlock();
+    }
+    return choices;
+  }
+
+  /** Legacy action processor retained for older generator modules. */
+  function processActions(block, inputName, parentVarName) {
+    const child = block.getInputTargetBlock(inputName);
+    if (!child) return null;
+
+    if (child.type === 'npc_choice' || child.type === 'npc_goback') {
+      const meta = readBlockData(block);
+      const nodeText = meta.nodeText || block.getFieldValue('LABEL') || '...';
+      const nodeMs   = Number(meta.nodeMs) || 2000;
+      const vn   = makeNode(nodeText, nodeMs);
+      const node = getNode(vn);
+      const choices = processChoices(block, inputName, parentVarName);
+      for (const c of choices) {
+        node.choices.push({
+          label: c.label,
+          targetVarName: c.targetVarName?.startsWith('__BACK__') ? parentVarName : c.targetVarName,
+        });
+      }
+      return vn;
+    }
+
+    return processActionBlock(child, parentVarName);
+  }
+
+  // Forward declaration — filled by generator/blocks/index.js
+  let processActionBlock = (_block, _parentVarName) => null;
+
+  /** Inject the current processActionBlock implementation to avoid circular imports. */
+  function setProcessActionBlock(fn) {
+    processActionBlock = fn;
+  }
+  return { nextVar, makeNode, getNode, registerHook, getOptionalVarExpression, makeBranchAction, processChoices, processActions, setProcessActionBlock, get processActionBlock() { return processActionBlock; } };
 }

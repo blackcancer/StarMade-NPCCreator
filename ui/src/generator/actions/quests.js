@@ -7,7 +7,6 @@
  * @version 1.0.0
  */
 
-import { _state } from '../state.js';
 import { readBlockData } from '../helpers.js';
 import { QUEST_INVOCATION_BINDING, questIdentity, questInteger, questRewardAmounts } from '../../../../src/db/QuestEffects.ts';
 
@@ -23,6 +22,7 @@ import { QUEST_INVOCATION_BINDING, questIdentity, questInteger, questRewardAmoun
  * @returns {string|undefined} Root node variable name when handled; undefined otherwise.
  */
 export function genQuestAction(block, ctx) {
+  const { state: generatorState } = ctx;
   const {
     getOptionalVarName,
     sanitizeIdentPart,
@@ -37,14 +37,14 @@ export function genQuestAction(block, ctx) {
   } = ctx;
   const metadata = readBlockData(block);
   const registerChange = (name, id, action, step) => {
-    _state.usesQuestEffects = true;
+    generatorState.usesQuestEffects = true;
     return registerStorageHook(name, ['return _questChange(dialogObject, (...), ' + luaStringLiteral(questIdentity(id)) +
       ', ' + luaStringLiteral(action) + ', ' + questInteger(step, 0, 2147483647) + ')']);
   };
 
   switch (block.type) {
     case 'npc_quest_offer_advanced': {
-      _state.usesQuestTable = true;
+      generatorState.usesQuestTable = true;
 
       const questId     = block.getFieldValue('QUEST_ID');
       const offerText   = block.getFieldValue('OFFER_TEXT')   ?? 'Will you take this mission?';
@@ -70,11 +70,11 @@ export function genQuestAction(block, ctx) {
       const activeVn  = processActions(block, 'ALREADY_ACTIVE', checkVn) || makeNode('You already have this quest active.');
       const completeVn = processActions(block, 'ALREADY_COMPLETE', checkVn) || makeNode('You have already completed this quest.');
       let acceptedVn, refusedVn;
-      _state.menuStack.push(offerVn);
+      generatorState.menuStack.push(offerVn);
       try {
         acceptedVn = processActions(block, 'ACCEPTED', waitVn) || makeNode('Quest started. Good luck!');
         refusedVn = processActions(block, 'REFUSED', offerVn) || makeNode('Come back if you change your mind.');
-      } finally { _state.menuStack.pop(); }
+      } finally { generatorState.menuStack.pop(); }
       checkNode.hook = checkHookFn;
       checkNode.reactions = [
         { code: 0, target: offerVn },
@@ -92,7 +92,7 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_start': {
-      _state.usesQuestTable = true;
+      generatorState.usesQuestTable = true;
 
       const questId = block.getFieldValue('QUEST_ID');
       const step    = block.getFieldValue('STEP');
@@ -109,7 +109,7 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_set_step': {
-      _state.usesQuestTable = true;
+      generatorState.usesQuestTable = true;
 
       const questId = block.getFieldValue('QUEST_ID');
       const step    = block.getFieldValue('STEP');
@@ -126,7 +126,7 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_require_status': {
-      _state.usesQuestTable = true;
+      generatorState.usesQuestTable = true;
 
       const questId = block.getFieldValue('QUEST_ID');
       const status  = block.getFieldValue('STATUS') || 'active';
@@ -139,7 +139,7 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_require_step': {
-      _state.usesQuestTable = true;
+      generatorState.usesQuestTable = true;
 
       const questId = block.getFieldValue('QUEST_ID');
       const op      = block.getFieldValue('OP') || '==';
@@ -160,20 +160,20 @@ export function genQuestAction(block, ctx) {
       objectiveNode.objectiveQuestId = block.getFieldValue('QUEST_ID') ?? '';
       const nextBlock = block.getNextBlock();
       if (nextBlock) {
-        _state.menuStack.push(objectiveVn);
+        generatorState.menuStack.push(objectiveVn);
         try {
           const nextVn = processActionBlock(nextBlock, objectiveVn);
           if (!nextVn) throw new Error('UNSUPPORTED_OBJECTIVE_CONTINUATION');
           objectiveNode.choices = [{ label: metadata.continueLabel ?? 'Continue.', targetVarName: nextVn,
             disabled: metadata.continueDisabled ?? false }];
-        } finally { _state.menuStack.pop(); }
+        } finally { generatorState.menuStack.pop(); }
       }
       return objectiveVn;
     }
 
     case 'npc_quest_reward': {
-      _state.usesQuestTable = true;
-      _state.usesQuestEffects = true;
+      generatorState.usesQuestTable = true;
+      generatorState.usesQuestEffects = true;
       const questId = questIdentity(block.getFieldValue('QUEST_ID'));
       const operationId = questIdentity(block.getFieldValue('OPERATION_ID'));
       const success    = block.getFieldValue('SUCCESS') || 'Reward received!';
@@ -186,11 +186,11 @@ export function genQuestAction(block, ctx) {
       if (!['true', 'false'].includes(flagValue)) throw new Error('INVALID_QUEST_BOOLEAN');
       if (repDelta !== 0) {
         questIdentity(npcId);
-        _state.usesReputation = true;
+        generatorState.usesReputation = true;
       }
       if (flagName) {
         questIdentity(flagName);
-        _state.usesHsqlMemory = true;
+        generatorState.usesHsqlMemory = true;
       }
       const hookFn = registerStorageHook('questRewardHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(operationId), [
         '-- NPCC_QUEST_REWARD_SUCCESS_V1 ' + luaStringLiteral(success),
@@ -209,8 +209,8 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_complete': {
-      _state.usesQuestTable = true;
-      _state.usesQuestEffects = true;
+      generatorState.usesQuestTable = true;
+      generatorState.usesQuestEffects = true;
       const questId = questIdentity(block.getFieldValue('QUEST_ID'));
       const { credits, item, count } = questRewardAmounts(block.getFieldValue('REWARD_CREDITS') ?? 0,
         block.getFieldValue('REWARD_ITEM') ?? 0, block.getFieldValue('REWARD_COUNT') ?? 0);
@@ -230,7 +230,7 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_fail': {
-      _state.usesQuestTable = true;
+      generatorState.usesQuestTable = true;
 
       const questId = block.getFieldValue('QUEST_ID');
       let hookFn  = 'questFailHook_' + sanitizeIdentPart(questId);
@@ -246,7 +246,7 @@ export function genQuestAction(block, ctx) {
     }
 
     case 'npc_quest_offer': {
-      _state.usesQuestTable = true;
+      generatorState.usesQuestTable = true;
 
       const questId     = block.getFieldValue('QUEST_ID');
       const offerText   = block.getFieldValue('OFFER_TEXT')   ?? 'Will you take this mission?';
@@ -262,11 +262,11 @@ export function genQuestAction(block, ctx) {
       waitNode.hook   = hookFn;
       waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
       let acceptedVn, refusedVn;
-      _state.menuStack.push(offerVn);
+      generatorState.menuStack.push(offerVn);
       try {
         acceptedVn = processActions(block, 'ACCEPTED', waitVn) || makeNode('Quest started. Good luck!');
         refusedVn = processActions(block, 'REFUSED', offerVn) || makeNode('Come back if you change your mind.');
-      } finally { _state.menuStack.pop(); }
+      } finally { generatorState.menuStack.pop(); }
       waitNode.reactions = [{ code: 0, target: acceptedVn }];
       offerNode.choices  = [
         { label: acceptLabel, targetVarName: waitVn },

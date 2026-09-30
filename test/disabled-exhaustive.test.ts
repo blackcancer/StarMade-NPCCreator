@@ -23,9 +23,13 @@
  */
 
 import { assert } from 'chai';
-import { resetState } from '../ui/src/generator/state.js';
-import { processGreeting } from '../ui/src/generator/core.js';
-import { emitLua } from '../ui/src/generator/emitter.js';
+
+
+
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 // =============================================================================
 // MOCK HELPERS
@@ -61,8 +65,8 @@ function b(type, fields = {}, enabled = true, inputs = {}, next = null) {
  */
 function gen(greetingBlock) {
   resetState();
-  processGreeting(greetingBlock);
-  return emitLua('test', { projectId: 'fixture', moduleId: 'main' });
+  generationContext.processGreeting(greetingBlock);
+  return generationContext.emitLua('test', { projectId: 'fixture', moduleId: 'main' });
 }
 
 /** Assert a line appears only as [DISABLED] comment, never active. */

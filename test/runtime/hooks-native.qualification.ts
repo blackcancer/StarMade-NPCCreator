@@ -11,17 +11,17 @@ import { DialogNode } from '../../src/core/DialogNode.js';
 import { DialogBuilder } from '../../src/core/DialogBuilder.js';
 import { ScriptDefinition } from '../../src/core/ScriptDefinition.js';
 import { LuaEmitter } from '../../src/emitter/LuaEmitter.js';
-import { _state, resetState } from '../../ui/src/generator/state.js';
-import { getNode, makeNode, registerHook } from '../../ui/src/generator/core.js';
-import { emitLua } from '../../ui/src/generator/emitter.js';
+
+
+
 import { luaStringLiteral, textExpr } from '../../src/emitter/LuaText.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
-import { buildConditionExpression } from '../../ui/src/generator/conditions.js';
+
 import { Hooks } from '../../src/core/Hook.js';
 import { emitHsqlConnection } from '../../src/db/HsqlRuntime.js';
 import { ITEM_METHODS, META_TYPES } from '../../src/core/NativeItemHook.js';
 import type { PositionMethod } from '../../src/core/PositionHook.js';
-import { processActionBlock, processGreeting } from '../../ui/src/generator/core.js';
+
 import { persistenceScript, persistenceScopeScript, jdbcFaultScript, subsystemScript, storageChainScript } from './persistence-corpus.js';
 import { qualifyLegacyMigration } from './migration-corpus.js';
 import { liveValueScript, liveValueBoundaryScript } from './live-values-corpus.js';
@@ -37,6 +37,10 @@ import { jdbcTransactionScript, jdbcConcurrencyScript } from './jdbc-transaction
 import { effectJournalScript } from './effect-journal-corpus.js';
 import { contextualPurchaseScript, stockCargoCrashScripts, stockCargoPurchaseScript, stockPurchaseConcurrencyScript, stockPurchaseCrashScripts, stockPurchaseFaultScript, stockPurchaseScript, stockSaveTargetsScript } from './stock-purchase-corpus.js';
 import { RUNTIME_VALUE_CONTEXT } from '../../src/emitter/RuntimeVariables.js';
+import { createGenerator } from "../../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function resetState() { generationContext = createGenerator(); }
+
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'starmade-hooks-native-'));
@@ -61,8 +65,8 @@ function importedScript(lua: string): string {
   }
   const greeting = parseLuaToBlocklyState(lua).blocks.blocks[0];
   resetState();
-  processGreeting(block(greeting));
-  return emitLua('native-import-regenerated');
+  generationContext.processGreeting(block(greeting));
+  return generationContext.emitLua('native-import-regenerated');
 }
 
 function messageScript(mutate = false, legacyReceiver = false): string {
@@ -81,8 +85,8 @@ function messageScript(mutate = false, legacyReceiver = false): string {
     const text = '100% {self} {self}\n\\n';
     resetState();
     const fields = { TYPE: type, TEXT: text };
-    const uiNode = getNode(processActionBlock({ type: 'npc_send_message', getFieldValue: (key: keyof typeof fields) => fields[key], getNextBlock: () => null }, 'root'));
-    for (const definition of [Hooks.sendMessage(text, type), _state.hooks.get(uiNode.hook)]) {
+    const uiNode = generationContext.getNode(generationContext.processActionBlock({ type: 'npc_send_message', getFieldValue: (key: keyof typeof fields) => fields[key], getNextBlock: () => null }, 'root'));
+    for (const definition of [Hooks.sendMessage(text, type), generationContext.state.hooks.get(uiNode.hook)]) {
       let body = definition.body.join('\n');
       if (mutate) body = body.replace(', 2)', ', 1)');
       if (legacyReceiver) body = body.replace(new RegExp(', ' + code + '\\)'), ', ' + code + ', ps:getId())').replace('  message.receiverPlayerId = ps:getId()', '');
@@ -111,7 +115,7 @@ function conditionScript(mutate = false): string {
     check.addReaction(0, new DialogNode('yes', 'Yes')).addReaction(-1, new DialogNode('no', 'No'));
     script.root = new DialogNode('root', 'Root').addChoice('Check', check);
     const action = parseLuaToBlocklyState(LuaEmitter.emit(script)).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
-    const regenerated = buildConditionExpression(block(action.inputs.COND.block));
+    const regenerated = generationContext.buildConditionExpression(block(action.inputs.COND.block));
     for (const a of [false, true]) for (const b of [false, true]) for (const c of [false, true]) {
       lines.push('do', `local A, B, C = ${a}, ${b}, ${c}`, `local expected = (${expression})`,
         `local actual = ${mutate ? 'false' : regenerated}`,
@@ -127,7 +131,7 @@ function textScript(): string {
   const api = new ScriptDefinition({ name: hostile, description: hostile });
   api.root = new DialogNode('root', 'API "\\\r\n\0😀');
   resetState();
-  _state.rootVar = makeNode('UI "\\\r\n\0😀');
+  generationContext.state.rootVar = generationContext.makeNode('UI "\\\r\n\0😀');
   const values = [
     ['100% / %% / %s / %n', '100% / %% / %s / %n'],
     ['100% {name} / %% / %s', '100% NAME / %% / %s'],
@@ -138,7 +142,7 @@ function textScript(): string {
     ...Array.from({ length: 6 }, (_, count) => ['{name}'.repeat(count), 'NAME'.repeat(count)]),
   ];
   return [
-    LuaEmitter.emit(api), emitLua(hostile),
+    LuaEmitter.emit(api), generationContext.emitLua(hostile),
     'local dialogObject = {',
     '  format = function(self, ...) return native:format(...) end,',
     '  getConverationParterName = function() return "NAME" end,',
@@ -168,20 +172,20 @@ function typescriptScript(): string {
 
 function blocklyScript(): string {
   resetState();
-  registerHook('shared', body, { parameterNames: ['value'] });
-  const rootNode = getNode(makeNode('probe root', 1));
-  _state.rootVar = rootNode.varName;
+  generationContext.registerHook('shared', body, { parameterNames: ['value'] });
+  const rootNode = generationContext.getNode(generationContext.makeNode('probe root', 1));
+  generationContext.state.rootVar = rootNode.varName;
   for (const [name, value] of [['first', '11'], ['second', '22']]) {
-    const action = getNode(makeNode('probe ' + name, 1));
+    const action = generationContext.getNode(generationContext.makeNode('probe ' + name, 1));
     action.hook = 'shared';
     action.hookArguments = [value];
     action.reactions = [
-      { code: 0, target: makeNode('probe ' + name + '_yes', 1) },
-      { code: -1, target: makeNode('probe ' + name + '_no', 1) }
+      { code: 0, target: generationContext.makeNode('probe ' + name + '_yes', 1) },
+      { code: -1, target: generationContext.makeNode('probe ' + name + '_no', 1) }
     ];
     rootNode.choices.push({ label: 'choose ' + name, targetVarName: action.varName });
   }
-  return emitLua('native-two-hook-blockly');
+  return generationContext.emitLua('native-two-hook-blockly');
 }
 
 /** Real native result/exception handling; no world effects are simulated here. */
@@ -198,14 +202,14 @@ function resultGuardScript(adapter: string): string {
     }
     return LuaEmitter.emit(script);
   }
-  resetState(); _state.rootVar = makeNode('Root');
-  registerHook('shared', definition, { parameterNames: ['value'] });
+  resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
+  generationContext.registerHook('shared', definition, { parameterNames: ['value'] });
   for (const codes of resultSets) {
-    const action = getNode(makeNode('Action')); action.hook = 'shared'; action.hookArguments = ['11'];
-    for (const code of codes) action.reactions.push({ code, target: makeNode('Result') });
-    getNode(_state.rootVar).choices.push({ label: 'Action', targetVarName: action.varName });
+    const action = generationContext.getNode(generationContext.makeNode('Action')); action.hook = 'shared'; action.hookArguments = ['11'];
+    for (const code of codes) action.reactions.push({ code, target: generationContext.makeNode('Result') });
+    generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Action', targetVarName: action.varName });
   }
-  return emitLua('native-result-policy');
+  return generationContext.emitLua('native-result-policy');
 }
 
 /** Real factory edges and hook dispatch; game effects are STUBBED. */
@@ -242,15 +246,15 @@ function worldRoutingScript(adapter: string, method: string): string {
     BODY: 'return dialogObject:callTutorial("intro")',
     TYPE_ID: 424, COUNT: 5, PRICE: method === 'hireConverationPartner' ? 0 : 42, META_TYPE: 'HELMET', SUB_TYPE: -1, COST: 42, ITEM: item?.[0] };
   if (method === 'callTutorial') {
-    _state.rootVar = processActionBlock({ type: 'npc_call_tutorial', getFieldValue: () => 'intro',
+    generationContext.state.rootVar = generationContext.processActionBlock({ type: 'npc_call_tutorial', getFieldValue: () => 'intro',
       getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
-    assert.throws(() => emitLua('unsupported-tutorial'), /UNSUPPORTED_NATIVE_TUTORIAL/);
+    assert.throws(() => generationContext.emitLua('unsupported-tutorial'), /UNSUPPORTED_NATIVE_TUTORIAL/);
     resetState();
   }
-  _state.rootVar = processActionBlock({ type: item ? 'npc_sell_item' : types[method], getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
-  const definition = _state.hooks.get(getNode(_state.rootVar).hook);
+  generationContext.state.rootVar = generationContext.processActionBlock({ type: item ? 'npc_sell_item' : types[method], getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
+  const definition = generationContext.state.hooks.get(generationContext.getNode(generationContext.state.rootVar).hook);
   definition.body = [...capture, ...definition.body];
-  return emitLua('world-routing');
+  return generationContext.emitLua('world-routing');
 }
 
 /** Real LuaJ execution and Java enum lookup; inventory/crew mutations remain STUBBED. */
@@ -259,8 +263,8 @@ function inventoryParameterScript(adapter: string, mutate = false): string {
   const badCost = ['nil', 'false', '"1"', '-1', '2147483648', '1.5', '0/0', 'math.huge'];
   const add = (method: string, api: any, type: string, fields: Record<string, unknown>, expected: string[], invalid: string[][]) => {
     resetState();
-    const action = getNode(processActionBlock({ type, getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root'));
-    const definition = adapter === 'typescript' ? api : { ..._state.hooks.get(action.hook), params: action.hookArguments };
+    const action = generationContext.getNode(generationContext.processActionBlock({ type, getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root'));
+    const definition = adapter === 'typescript' ? api : { ...generationContext.state.hooks.get(action.hook), params: action.hookArguments };
     rows.push([method, definition, expected, invalid]);
   };
   add('giveType', Hooks.giveType(32767, 2147483647), 'npc_give_type', { TYPE_ID: 32767, COUNT: 2147483647 }, ['32767', '2147483647'], [
@@ -305,12 +309,12 @@ function compilerBoundaryScript(adapter: string, mutate: boolean): string {
     for (let index = 1; index < 196; index++) script.root.addChoice('Choice', new DialogNode('node' + index, 'Node'));
     source = LuaEmitter.emit(script);
   } else {
-    resetState(); _state.rootVar = makeNode('Root');
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
     const contextual = adapter === 'context';
-    if (contextual) _state.runtimeVariables.add('probe');
-    const root = getNode(_state.rootVar);
-    for (let index = 1; index < 194 - Number(contextual); index++) root.choices.push({ label: 'Choice', targetVarName: makeNode('Node') });
-    source = emitLua('native-compiler-boundary');
+    if (contextual) generationContext.state.runtimeVariables.add('probe');
+    const root = generationContext.getNode(generationContext.state.rootVar);
+    for (let index = 1; index < 194 - Number(contextual); index++) root.choices.push({ label: 'Choice', targetVarName: generationContext.makeNode('Node') });
+    source = generationContext.emitLua('native-compiler-boundary');
   }
   if (mutate) source = source.replace('function create(dialogObject, bindings)', 'function create(dialogObject, bindings)\n  local excessLocal = 0');
   assert.equal([...source.matchAll(/^  local \w+\s+=/gm)].length + 2, mutate ? 201 : 200);
@@ -349,22 +353,22 @@ function positionBindingScript(adapter: string, method: PositionMethod, mutation
     }
     source = LuaEmitter.emit(script);
   } else {
-    resetState(); _state.rootVar = makeNode('probe root', 1);
+    resetState(); generationContext.state.rootVar = generationContext.makeNode('probe root', 1);
     for (const [name, x] of [['first', -11], ['second', -22]] as const) {
       const fields = { X: x, Y: -2147483648, Z: 2147483647, STATE: method === 'activateBlockSwitch' ? 'toggle' : String(x === -22) };
       const type = method === 'isAtBlock' ? 'npc_is_at_block' : method === 'moveTo' ? 'npc_move_to' : 'npc_activate_block';
-      const action = getNode(processActionBlock({ type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => null }, _state.rootVar));
+      const action = generationContext.getNode(generationContext.processActionBlock({ type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => null }, generationContext.state.rootVar));
       action.text = 'probe ' + name;
-      getNode(action.reactions[0].target).text = 'probe ' + name + '_yes';
+      generationContext.getNode(action.reactions[0].target).text = 'probe ' + name + '_yes';
       const failure = action.reactions.find(reaction => reaction.code === -1 && reaction.target !== action.reactions[0].target);
-      const failureTarget = failure ? failure.target : makeNode('probe ' + name + '_no', 1);
-      getNode(failureTarget).text = 'probe ' + name + '_no';
+      const failureTarget = failure ? failure.target : generationContext.makeNode('probe ' + name + '_no', 1);
+      generationContext.getNode(failureTarget).text = 'probe ' + name + '_no';
       // Binding-only recipe: normalize its explicitly STUBBED result destinations.
       action.reactions = [{ code: 0, target: action.reactions[0].target }, { code: -1, target: failureTarget }];
-      getNode(_state.rootVar).choices.push({ label: name, targetVarName: action.varName });
+      generationContext.getNode(generationContext.state.rootVar).choices.push({ label: name, targetVarName: action.varName });
     }
-    for (const definition of _state.hooks.values()) definition.body = [...capture, ...definition.body];
-    source = emitLua('native-position-bindings');
+    for (const definition of generationContext.state.hooks.values()) definition.body = [...capture, ...definition.body];
+    source = generationContext.emitLua('native-position-bindings');
   }
   if (mutation === 'coordinate') {
     const changed = source.replace('{-11, -2147483648, 2147483647', '{-11, -2147483647, 2147483647');

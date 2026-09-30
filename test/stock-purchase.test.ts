@@ -3,12 +3,20 @@ import assert from 'node:assert/strict';
 import Blockly from 'blockly';
 import { emitStockPurchaseRuntime, PURCHASE_INTENT_BINDING, stockPurchaseFields, stockPurchaseCooldown } from '../src/db/StockPurchase.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../ui/src/compileWorkspace.js';
+import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
-import { _state } from '../ui/src/generator/state.js';
+
 import { EFFECT_JOURNAL_SCHEMAS } from '../src/db/SqlSchema.js';
 import { HsqlState } from '../src/db/HsqlState.js';
 import { validateHookDefinition } from '../src/core/HookContract.js';
+import { createGenerator } from "../ui/src/generator/core.js";
+let generationContext = createGenerator();
+function generateWorkspaceLua(workspace, name) {
+  const { lua, state } = compileForContext(workspace, name);
+  generationContext = createGenerator(state);
+  return lua;
+}
+
 
 describe('Journaled stock purchase authoring', () => {
   it('validates optional cooldowns and preserves them across Lua imports', () => {
@@ -77,7 +85,7 @@ describe('Journaled stock purchase authoring', () => {
       } } } } } } }] } }, workspace);
       for (let cycle = 0; cycle < 3; cycle++) {
         const source = generateWorkspaceLua(workspace, 'purchase');
-        const hookNode = _state.nodes.find(node => node.hook?.startsWith('stockSellHook_'))!;
+        const hookNode = generationContext.state.nodes.find(node => node.hook?.startsWith('stockSellHook_'))!;
         assert.deepEqual(hookNode.hookArguments, [PURCHASE_INTENT_BINDING]);
         assert.match(source, /local function _stockPurchase/);
         const imported = parseLuaToBlocklyState(source);
