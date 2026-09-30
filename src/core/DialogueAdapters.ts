@@ -4,6 +4,7 @@ import type { ScriptDefinition } from './ScriptDefinition.js';
 import type { HookDefinition } from './Hook.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
+import { createDialogueConditionHook, decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
 import { assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from './HookContract.js';
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 
@@ -11,6 +12,7 @@ interface VisualHook {
   readonly body: readonly string[];
   readonly parameterNames?: readonly string[];
   readonly action?: DialogueAction;
+  readonly condition?: DialogueCondition;
   readonly disabled?: boolean;
   readonly comment?: string | null;
 }
@@ -22,6 +24,7 @@ interface VisualNode {
   readonly hookArguments?: readonly string[];
   /** Attachment-owned semantics; shared function definitions cannot own literals. */
   readonly action?: DialogueAction;
+  readonly condition?: DialogueCondition;
   readonly choices: readonly { label: string; targetVarName: string; disabled?: boolean }[];
   readonly reactions: readonly { code: number; target: string }[];
   readonly comment?: string | null;
@@ -48,22 +51,23 @@ function reporter(diagnostics: DialogueDiagnostic[]) {
 }
 
 /** Require an explicit declaration and check it against the canonical body. */
-function actionForHook(hook: HookDefinition, nodeId: string | null, diagnostics: DialogueDiagnostic[]): DialogueAction | undefined {
+function semanticsForHook(hook: HookDefinition, nodeId: string | null, diagnostics: DialogueDiagnostic[]):
+  { action?: DialogueAction; condition?: DialogueCondition } | undefined {
   const reject = reporter(diagnostics);
-  if (!hook.action || hook.opaque || hook.unsupportedNative) { reject(nodeId, 'hook'); return; }
+  if ((!hook.action && !hook.condition) || (hook.action && hook.condition) || hook.opaque || hook.unsupportedNative) { reject(nodeId, 'hook'); return; }
   try {
     validateHookDefinition(hook);
     validateHookArguments(hook, hook.params ?? []);
   } catch { reject(nodeId, 'hook'); return; }
   try {
-    const expected = createDialogueActionHook(hook.action);
+    const expected = hook.condition ? createDialogueConditionHook(hook.condition) : createDialogueActionHook(hook.action!);
     if (hook.body.join('\n') !== expected.body.join('\n')
         || JSON.stringify(hook.params ?? []) !== JSON.stringify(expected.params ?? [])
         || JSON.stringify(hook.parameterNames ?? []) !== JSON.stringify(expected.parameterNames ?? [])) {
       reject(nodeId, 'hook'); return;
     }
-    return { ...hook.action };
-  } catch { reject(nodeId, 'hook.action'); return; }
+    return hook.condition ? { condition: expected.condition! } : { action: { ...hook.action! } };
+  } catch { reject(nodeId, hook.condition ? 'hook.condition' : 'hook.action'); return; }
 }
 
 function finish(ir: DialogueIR, diagnostics: DialogueDiagnostic[]): DialogueAdapterResult {
@@ -87,7 +91,7 @@ export function dialogueFromScript(script: ScriptDefinition): DialogueAdapterRes
     if (!(node instanceof DialogNode)) { reject(null, 'nodes'); continue; }
     if (visited.has(node)) continue;
     visited.add(node);
-    const action = node.hook ? actionForHook(node.hook, node.varName, diagnostics) : undefined;
+    const semantics = node.hook ? semanticsForHook(node.hook, node.varName, diagnostics) : undefined;
     if (node.hook) {
       const previous = usedHooks.get(node.hook.funcName);
       if (previous) {
@@ -98,16 +102,16 @@ export function dialogueFromScript(script: ScriptDefinition): DialogueAdapterRes
     }
     nodes.push({ id: node.varName, kind: 'text', text: node.text, duration: node.displayMs,
       choices: node.choices.map(choice => ({ label: choice.label, target: choice.target.varName })),
-      ...(action ? { action, reactions: node.reactions.map(reaction => ({ code: reaction.code, target: reaction.target.varName })) } : {}),
+      ...(semantics ? { ...semantics, reactions: node.reactions.map(reaction => ({ code: reaction.code, target: reaction.target.varName })) } : {}),
       ...(node.marking !== null ? { marking: node.marking } : {}),
     });
-    if (!action && node.reactions.length) reject(node.varName, 'reactions');
+    if (!semantics && node.reactions.length) reject(node.varName, 'reactions');
     pending.push(...node.choices.map(choice => choice.target), ...node.reactions.map(reaction => reaction.target));
   }
   for (const [name, hook] of script.hooks) {
     if (!usedHooks.has(name)) reject(null, 'hooks.' + name);
     else {
-      actionForHook(hook, null, diagnostics);
+      semanticsForHook(hook, null, diagnostics);
       try { assertCompatibleHookDefinitions(usedHooks.get(name)!, hook); }
       catch { reject(null, 'hooks.' + name); }
     }
@@ -135,11 +139,11 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   const usedHooks = new Set<string>();
   const nodes = state.nodes.map(node => {
     for (const key of Object.keys(node)) {
-      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'action', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
+      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
     }
     if (node.disabled) reject(node.varName, 'disabled');
     if (node.comment) reject(node.varName, 'comment');
-    let action: DialogueAction | undefined;
+    let semantics: { action?: DialogueAction; condition?: DialogueCondition } | undefined;
     if (node.hook) {
       usedHooks.add(node.hook);
       const hook = state.hooks.get(node.hook);
@@ -147,7 +151,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
       else {
         const definition = hook;
         for (const key of Object.keys(definition)) {
-          if (!['body', 'parameterNames', 'action', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
+          if (!['body', 'parameterNames', 'action', 'condition', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
         }
         if (definition.disabled || definition.comment) reject(node.varName, 'hook.metadata');
         if (node.action && definition.action) {
@@ -156,21 +160,29 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
           if (attachment.action === null || declaration.action === null
               || JSON.stringify(attachment.action) !== JSON.stringify(declaration.action)) reject(node.varName, 'hook.action');
         }
-        action = actionForHook({ funcName: node.hook, body: [...definition.body], params: [...(node.hookArguments ?? [])],
-          parameterNames: definition.parameterNames?.slice(), action: node.action ?? definition.action }, node.varName, diagnostics);
+        if (node.condition && definition.condition) {
+          const attachment = decodeDialogueCondition(node.condition);
+          const declaration = decodeDialogueCondition(definition.condition);
+          if (attachment.condition === null || declaration.condition === null
+              || JSON.stringify(attachment.condition) !== JSON.stringify(declaration.condition)) reject(node.varName, 'hook.condition');
+        }
+        semantics = semanticsForHook({ funcName: node.hook, body: [...definition.body], params: [...(node.hookArguments ?? [])],
+          parameterNames: definition.parameterNames?.slice(), action: node.action ?? definition.action,
+          condition: node.condition ?? definition.condition }, node.varName, diagnostics);
       }
     } else {
       if (node.hookArguments?.length) reject(node.varName, 'hookArguments');
       if (node.action) reject(node.varName, 'action');
+      if (node.condition) reject(node.varName, 'condition');
     }
-    if (!action && node.reactions.length) reject(node.varName, 'reactions');
+    if (!semantics && node.reactions.length) reject(node.varName, 'reactions');
     return { id: node.varName, kind: 'text' as const, text: node.text, duration: node.ms,
       choices: node.choices.map(choice => {
         for (const key of Object.keys(choice)) if (!['label', 'targetVarName', 'disabled'].includes(key)) reject(node.varName, 'choices.' + key);
         if (choice.disabled) reject(node.varName, 'choices.disabled');
         return { label: choice.label, target: choice.targetVarName };
       }),
-      ...(action ? { action, reactions: node.reactions.map(reaction => ({ ...reaction })) } : {}),
+      ...(semantics ? { ...semantics, reactions: node.reactions.map(reaction => ({ ...reaction })) } : {}),
     };
   });
   for (const hook of state.hooks.keys()) if (!usedHooks.has(hook)) reject(null, 'hooks.' + hook);

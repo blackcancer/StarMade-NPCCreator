@@ -13,6 +13,7 @@ import { createPositionHook } from './PositionHook.js';
 import { createBlockGrantHook } from './BlockGrantHook.js';
 import { createPricedHook, createMetaItemHook } from './NativeItemHook.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
+import { createDialogueConditionHook, type DialogueCondition } from './DialogueConditions.js';
 
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
@@ -62,10 +63,16 @@ export interface HookDefinition {
   unsupportedNative?: string;
   /** Explicit migrated semantic contract; never inferred from custom Lua. */
   action?: DialogueAction;
+  /** Explicit boolean predicate; its native entry bridge returns 0/-1, not boolean. */
+  condition?: DialogueCondition;
 }
 
 /** Built-in hooks for common dialogObject actions. */
 export const Hooks = {
+  /** Immediate typed predicate routing; not a delayed-condition scheduler. */
+  condition(condition: DialogueCondition, name?: string): HookDefinition {
+    return createDialogueConditionHook(condition, name);
+  },
   /** Hire the conversation partner as crew. */
   hire(): HookDefinition {
     return createDialogueActionHook({ kind: 'hire' });

@@ -2,6 +2,7 @@
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 import type { DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
+import { decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
 
 /** Input limits, separate from the qualified native create-function local limit. */
 export const DIALOGUE_INPUT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, nodes: 5000, edgesPerNode: 5000, totalEdges: 20000,
@@ -62,7 +63,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
     for (const [index, candidate] of value.nodes.entries()) {
       if (!record(candidate)) { report('EXPECTED_OBJECT', null, `nodes.${index}`); continue; }
       const nodeId = typeof candidate.id === 'string' ? candidate.id : null;
-      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'reactions', 'marking'], nodeId, '');
+      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'reactions', 'marking'], nodeId, '');
       const validId = string(candidate.id, DIALOGUE_INPUT_LIMITS.identifier, nodeId, 'id');
       if (candidate.kind !== 'text') report('UNSUPPORTED_NODE_KIND', nodeId, 'kind');
       const validText = string(candidate.text, DIALOGUE_INPUT_LIMITS.text, nodeId, 'text');
@@ -97,6 +98,13 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
         if (decoded.action !== null) action = decoded.action;
       }
       let marking: string | undefined;
+      let condition: DialogueCondition | undefined;
+      if (candidate.condition !== undefined) {
+        const decoded = decodeDialogueCondition(candidate.condition);
+        for (const diagnostic of decoded.diagnostics) report(diagnostic.code, nodeId,
+          'condition' + (diagnostic.property ? '.' + diagnostic.property : ''));
+        if (decoded.condition !== null) condition = decoded.condition;
+      }
       if (candidate.marking !== undefined) {
         const decodedMarking = string(candidate.marking, DIALOGUE_INPUT_LIMITS.identifier, nodeId, 'marking');
         if (decodedMarking !== null) marking = decodedMarking;
@@ -104,7 +112,8 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
       if (validId !== null && candidate.kind === 'text' && validText !== null && typeof candidate.duration === 'number') {
         nodes.push({ id: validId, kind: 'text', text: validText, duration: candidate.duration,
           choices, ...(candidate.reactions === undefined ? {} : { reactions }),
-          ...(action === undefined ? {} : { action }), ...(marking === undefined ? {} : { marking }) });
+          ...(action === undefined ? {} : { action }), ...(condition === undefined ? {} : { condition }),
+          ...(marking === undefined ? {} : { marking }) });
       }
     }
   }

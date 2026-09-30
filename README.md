@@ -18,7 +18,9 @@ not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
 Its shared IR now covers eight scalar native action contracts, with literal
 bindings owned by each attachment and source maps for shared/opaque hook bodies.
 See the [development registry](docs/API.md#migrated-native-action-registry--development-branch)
-for exact results and limits; typed conditions and declared custom effects remain pending.
+for exact results and limits. The core/API/CLI also support bounded typed boolean
+conditions with explicit true/false routing; their Blockly migration and declared
+custom effects remain pending. See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
 
 Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).
 This is a development snapshot, not the stabilized corrective release. Editing,

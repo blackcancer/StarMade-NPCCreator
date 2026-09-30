@@ -103,9 +103,21 @@ describe('Executable compiler CLI', () => {
         { cwd: consumer, encoding: 'utf8', timeout: 10000 });
       assert.equal(library.status, 0, library.stderr);
       assert.equal(library.stdout, 'EXPECTED_OBJECT\n');
+      const conditionInput = { version: 1, name: 'conditions', root: 'check', nodes: [
+        { id: 'check', kind: 'text', text: '', duration: 0, choices: [], condition: { kind: 'constant', value: true },
+          reactions: [{ code: 0, target: 'yes' }, { code: -1, target: 'no' }] },
+        { id: 'yes', kind: 'text', text: 'Yes', duration: 0, choices: [] },
+        { id: 'no', kind: 'text', text: 'No', duration: 0, choices: [] },
+      ] };
+      const conditionCli = spawnSync(binary, ['compile', '-', '--json'],
+        { cwd: consumer, input: JSON.stringify(conditionInput), encoding: 'utf8', timeout: 10000 });
+      assert.equal(conditionCli.error, undefined); assert.equal(conditionCli.status, 0, conditionCli.stderr);
+      const compiledCondition = JSON.parse(conditionCli.stdout);
+      assert.deepEqual(compiledCondition.diagnostics, []); assert.match(compiledCondition.lua, /if true then return 0 end/);
+      assert.ok(compiledCondition.sourceMap.some((span: { property: string }) => span.property === 'condition.body.0'));
       const types = join(consumer, 'consumer.mts');
       writeFileSync(types, `import { decodeDialogueInput, compileDialogue, type DialogueRuntimePorts,
-        type DialogueGravityRequestResult } from 'starmade-npccreator';
+        type DialogueGravityRequestResult, type DialogueCondition, Hooks, DIALOGUE_CONDITIONS } from 'starmade-npccreator';
         declare const ports: DialogueRuntimePorts;
         const decoded = decodeDialogueInput(null);
         if (decoded.ir !== null) compileDialogue(decoded.ir);
@@ -113,6 +125,12 @@ describe('Executable compiler CLI', () => {
         ports.clock.epochMs();
         // @ts-expect-error installed declarations must not turn a request into completion
         const completed: DialogueGravityRequestResult = {code:0,status:'unchanged'};
+        const condition: DialogueCondition = {kind:'credits',operator:'>=',amount:100};
+        Hooks.condition(condition);
+        // @ts-expect-error installed declarations must preserve boolean condition types
+        const effect: DialogueCondition = {kind:'hire'};
+        // @ts-expect-error installed descriptor signatures must remain readonly
+        DIALOGUE_CONDITIONS.credits.signature.amount = 'any';
       `);
       const checked = spawnSync(process.execPath, [join(project, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
         '--skipLibCheck', 'false', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', types],

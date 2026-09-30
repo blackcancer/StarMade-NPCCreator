@@ -50,7 +50,7 @@ import {
 ## Shared navigation IR — development branch
 
 This incremental L07 API is not included in the published `v2.0.0` tag. It
-models navigation and migrated scalar native actions, not the future
+models navigation, migrated scalar native actions and typed boolean conditions, not the future
 project file format, simulator or complete semantic Blockly adapter. Existing
 authoring APIs remain available. Both default exporters now lower their graph
 and bindings into one browser-independent native compiler; migration into the
@@ -385,8 +385,8 @@ metadata; they never infer a typed effect from custom Lua. Tampered bindings
 block conversion. Literal actions are migrated; live variables, priced actions,
 stored quests and arbitrary custom source remain on their qualified existing
 export paths until their semantic contracts are migrated. Boolean conditions
-remain a separate upcoming contract; integer action outcomes must not substitute
-for them. The canonical native emitter and opaque-source preservation are unchanged.
+are covered by the separate core contract below; integer action outcomes must not
+substitute for them. The canonical native emitter and opaque-source preservation are unchanged.
 
 This subsequent registry/body-span increment passed 910 application tests and
 35 live-runner unit tests. The blocking application gate measured 32,377 lines,
@@ -405,6 +405,80 @@ factory counter-tests qualify that boundary separately. Seven browser tests,
 the native block registry/proprietary-source ledger and dependency audit passed.
 These results do not qualify a simulator, typed boolean conditions, declared
 custom-effect contracts, native runtime-port adapters or the complete L07 plan.
+
+### Typed boolean conditions — development branch
+
+`DialogueIRNode.condition` contains a closed `DialogueCondition` tree. It is
+mutually exclusive with `action` and requires both integer reaction codes:
+`0` routes a true observation, `-1` routes false. The predicate itself returns a
+boolean; `Hooks.condition(condition)` supplies the immediate integer entry-hook
+bridge required by StarMade. IR lowering assigns compiler-owned unique symbols,
+not predicate hashes. For legacy fluent hooks, `Hooks.condition(condition, name?)`
+accepts an explicit Lua identifier; default helper hashes are not collision-proof
+and conflicting definitions are refused rather than merged. This is not a delayed-condition scheduler, retry
+policy or completion receipt. Condition body spans use `condition.body.<index>`.
+
+<!-- DIALOGUE_CONDITION_REGISTRY_START -->
+| Kind | Native read | Required capability |
+| --- | --- | --- |
+| constant | — | — |
+| credits | getCredits | native.player.credits.read |
+| in-team | isConverationPartnerInTeam | native.crew.membership.read |
+| at-block | isAtBlock | native.npc.block-position.read |
+| not | — | — |
+| all | — | — |
+| any | — | — |
+<!-- DIALOGUE_CONDITION_REGISTRY_END -->
+
+Constants require `value: boolean`; membership requires `expected: boolean`;
+position requires signed int32 `x`, `y`, `z`. Credits require `operator` from
+`==`, `~=`, `<`, `<=`, `>`, `>=` and a nonnegative safe integer `amount`.
+StarMade balances are Java longs, not int32: reads above `2^31-1` remain valid,
+but values beyond JavaScript/LuaJ's exact integer range (`2^53-1`) raise rather
+than silently rounding an observation. `not` owns one `operand`; `all`/`any`
+own nonempty ordered `operands`, short-circuiting left to right. No raw source,
+runtime-variable binding or integer action may substitute for a predicate.
+
+`decodeDialogueCondition(unknown)` returns a complete owned tree or blocking
+diagnostics. Budgets are depth 32, 4,096 visited nodes and 256 operands per
+combinator; these do not qualify larger native graphs. `compileDialogueCondition`
+returns boolean Lua plus a sorted deduplicated capability list. Compilation
+reads no game state and needs no DOM, Blockly, JDBC, Java sources or game JAR.
+Both authoring adapters require explicit metadata and exact canonical hook
+bodies/bindings; custom Lua is never inferred as a typed condition.
+
+All observations require a stable conversation context during their native
+call. Missing/invalid reads and native exceptions propagate as errors, never
+false routing. The current engine's `isAtBlock` fallback can return true without
+a valid partner/affinity when JVM assertions are disabled. The generated position
+predicate therefore checks AIPlayer, creature and SegmentController affinity
+before invoking that method. This does not establish an atomic world snapshot
+or eliminate concurrent affinity changes. Legacy Blockly branch/delayed/custom
+conditions are unchanged and not yet migrated into this semantic contract.
+
+Qualification distinguishes installed LuaJ predicate assertions and explicit
+fault doubles from native effects. Native PlayerState credit reads cover the
+int32 boundary and reject unsafe precision; real native classes cover absent/
+wrong partner, creature and affinity. An independent native entry-hook/factory
+fixture checks both integer routes using a doubled player read. Removed-context-
+guard and removed-route mutants must fail. These bounded proofs do not qualify
+live crew membership, valid world-position geometry, delayed execution or a
+simulator. Existing release evidence above remains historical, not an automatic
+PASS for this increment.
+
+This condition increment passed 921 application tests, 35 live-runner unit tests
+and 7 browser tests on 2026-09-30. The blocking application gate includes the
+new implementation and test file: 165 required executable files, 33,016 lines,
+7,765 branches and 948 functions, all 100% per file in all four metrics, with no
+coverage exclusions or reduced thresholds. Reports are generated under
+`coverage/dialog-runtime/`; the threshold is enforced by `npm run test:quick`.
+Build, offline installed CLI/declarations, strict public-type counter-tests,
+registry/proprietary-Java ledger, Node/Bash contract gates and dependency audit
+(zero vulnerabilities) passed. The real reproduced 32-bit helper-hash collision
+now compiles with unique IR-owned symbols; legacy conflicting names still refuse
+conversion and can be named explicitly. Native fixtures remain unchanged and
+no external Java source or game binary is shipped. These results do not certify
+full L07, the remaining roadmap or publication of the development branch.
 
 ## DialogBuilder
 
