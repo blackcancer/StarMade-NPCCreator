@@ -1,7 +1,7 @@
 # API Reference — StarMade NPC Creator Library
 
 > TypeScript fluent API for generating StarMade NPC Lua dialog scripts.  
-> Package: `starmade-npccreator` · Version: `1.0.0`
+> Package: `starmade-npccreator` · Version: `2.0.0` (development APIs marked below)
 
 ---
 
@@ -90,8 +90,9 @@ directly during emission, not found by reparsing generated text. These are not
 yet complete action-body/condition spans or Blockly source-block IDs. Compilation does
 not mutate the input or use DOM, Blockly, JDBC, Java sources or runtime I/O.
 It lowers through the same native compiler as the fluent and visual exporters,
-not a separate Lua backend. The API accepts typed in-memory values; decoding
-arbitrary JSON with resource limits belongs to the future project adapter.
+not a separate Lua backend. This API accepts typed in-memory values. Use
+`decodeDialogueInput` below for bounded compilation IR decoding; multi-NPC
+business project decoding remains part of the future project adapter.
 
 `LuaEmitter.emitWithSourceMap(script)` preserves the legacy fluent output and
 returns `{ lua, sourceMap }`. Each generated construction statement identifies a
@@ -176,8 +177,8 @@ There is no exported `_state`, global reset, global helper dispatcher or tempora
 state-swapping inspection API. Old internal callers must use the context methods.
 Pure formatting helpers retain their named exports.
 
-Full L07 still requires the remaining action/condition contracts, runtime ports,
-complete semantic authoring migration, broader source maps and the CLI. The
+Full L07 still requires the remaining action/condition contracts,
+complete semantic authoring migration and broader source maps. The
 duplicate graph/hook renderers have been removed; visual storage declarations
 and fluent preambles remain explicit lowering inputs, not inferred semantics.
 
@@ -199,6 +200,130 @@ type-checked against the actual API. The test-only serialization dependency was
 patched to 7.1.2 with a reproduced HTML-boundary regression and a clean audit.
 This verifies the shared native backend increment, not completion of L07 or the
 remaining roadmap and not a deployment of the development branch.
+
+### Data-only input and first CLI — development branch
+
+`decodeDialogueInput(value: unknown)` returns `{ ir, diagnostics }` after shape
+and semantic validation. Unknown fields, wrong scalar/array types and unsupported
+actions block the entire conversion; no partly decoded project is returned.
+This accepts compilation IR version 1, not a Blockly workspace or the future
+multi-NPC business project schema. It currently models navigation and gravity;
+other authoring semantics must remain on their qualified adapters until migrated.
+
+```ts
+import { decodeDialogueInput, compileDialogue } from 'starmade-npccreator';
+
+const data: unknown = JSON.parse('{"version":1,"name":"hello","root":"greeting",'
+  + '"nodes":[{"id":"greeting","kind":"text","text":"Hello","duration":0,"choices":[]}]}');
+const decoded = decodeDialogueInput(data);
+if (decoded.ir === null) console.error(decoded.diagnostics);
+else console.log(compileDialogue(decoded.ir).lua);
+```
+
+After `npm run build-lib` in the development checkout:
+
+```sh
+node dist/cli/main.js validate dialogue-ir.json
+node dist/cli/main.js compile dialogue-ir.json
+node dist/cli/main.js compile dialogue-ir.json --json --out new-compilation.json
+```
+
+The installed package exposes the same executable as `starmade-npc`. `INPUT`
+may be `-` for stdin; `--help` reads nothing. Validation is read-only. Compilation
+prints Lua by default, or `{ lua, diagnostics, sourceMap }` with `--json`.
+`--out` exclusively publishes a complete NEW artifact using a same-filesystem
+hard link; existing files and symlinks, including input aliases, are never
+overwritten. There is deliberately no `--force`. An I/O failure can leave a
+completed artifact if publication succeeded but temporary cleanup failed; its
+exit status still fails. This is atomic publication, not a power-loss durability
+or multi-artifact transaction guarantee. No command contacts a game server,
+executes imported Lua/Java or requires game/source libraries to run the compiler.
+
+Exit status is `0` for acceptance, `1` for malformed/unsupported input or blocked
+compilation, and `2` for invalid invocation or I/O/compiler failure. Structured
+errors go to stderr; invalid compilation never prints a Lua error comment or
+creates an output artifact. A broken output/diagnostic channel cannot produce a
+success status. Temporary files are private and cleanup is non-recursive.
+
+`DIALOGUE_INPUT_LIMITS` bounds source bytes to 2 MiB, nodes to 5,000, edges per
+node to 5,000 and total edges to 20,000. Names are at most 128 UTF-16 code units,
+identifiers/markings 512 and text/choice labels 65,536. These are decoder resource
+limits, not a claim that the current native backend can lower 5,000 nodes: its
+qualified 200-local limit remains blocking. UTF-8 must be valid; split code points
+are streamed correctly and invalid sequences are not silently repaired.
+
+`runDialogueCli(argv, io, compiler?)` embeds the command protocol using explicit
+`DialogueCliIO` ports for bounded input, exclusive artifact publication and
+stdout/stderr. It defaults to the canonical compiler; an explicitly supplied
+compiler remains responsible for its capability qualification. A refusal from
+that compiler stays an error even in JSON mode. The decoder/compiler themselves
+perform no I/O. Headless scenario execution is still part of L10, not implemented
+by these compilation commands.
+
+### Runtime port contracts — development branch
+
+`DialogueRuntimePorts` defines host-owned clock, identity, inventory, credits,
+persistence and optional gravity boundaries. These are type-only contracts, not
+a shipped native adapter, simulation interpreter or new storage driver.
+Compilation does not receive these ports and cannot execute game effects.
+
+Every actor operation carries `{ worldId, npcId, playerId }`; deferred requests
+must retain that context instead of consulting global "current player" state.
+The host resolves the keys. `worldId` identifies its coherent save, not an
+invented native UUID. The qualified identity profile is `playerstate-name/v1`,
+which does not promise immutable account identity or automatic rename migration.
+Read failures are `unavailable`, never silently converted to a zero balance.
+
+```ts
+import type { DialogueRuntimePorts, DialogueActorContext } from 'starmade-npccreator';
+
+async function observedBalance(ports: DialogueRuntimePorts, actor: DialogueActorContext) {
+  const resolved = await ports.identities.resolve(actor);
+  if (resolved.status === 'unavailable') return { error: resolved.reason };
+  const balance = await ports.credits.balance(resolved.value);
+  if (balance.status === 'unavailable') return { error: balance.reason };
+  return { credits: balance.value, observedAt: ports.clock.epochMs() };
+}
+```
+
+Epoch time and monotonic elapsed time are separate clock methods. Only epoch
+time can represent a persisted date across restarts. Inventory and credits
+mutations return `applied`, `pending`, `refused` or `indeterminate` observations;
+`applied` is a current-host observation, not confirmation of a native player
+save or atomic commit with HSQLDB. Operation IDs correlate requests but do not
+create idempotency guarantees. Signed inventory removal must use a qualified
+adapter, not assume that a negative `giveType` grant is valid. Adapters must
+validate scalar ranges, affordability, identities and ownership at runtime;
+TypeScript numbers and strings do not establish those invariants by themselves.
+
+Persistence addresses explicitly include world, project, module, owner and key.
+Owners are discriminated `world`, `npc` or `player` records; only the latter two
+carry their corresponding ID. The existing HSQLDB project/module ID rules still
+apply. Values are scalars, and a missing entry is different from a stored NULL.
+The port is bound to the world's HSQLDB; it exposes no raw SQL, Java source,
+alternate database or world-save management. Writes/removals do not imply
+atomicity across ports or calls. Restore the coherent complete world as required
+by the release recovery policy.
+
+The optional gravity port preserves exact integer/status pairs: `0/pending`,
+`1/unchanged`, `-1/refused`. A queued native request is not a completed effect.
+Absent gravity capability must block an executor. Deterministic test doubles
+qualify these public boundaries and their types, not actual engine effects,
+HSQLDB persistence or the future L10 simulator.
+
+The subsequent CLI/port increment passed 901 application tests, 35 live-runner
+unit tests and 7 browser tests. Its blocking application coverage gate measured
+31,856 lines, 7,362 branches and 925 functions across 161 required executable
+files, all at 100% per file. Type-only port declarations have no manufactured
+runtime coverage: positive implementations, negative public-type combinations
+and all five shared-core documentation snippets are strictly compiled with
+`skipLibCheck: false`. Fresh offline package installation exercises the actual
+bin executable, public library and strictly checked installed declarations.
+Targeted LuaJ/native-factory tests accept decoded
+CLI actions and reject missing-result-edge mutants; the gravity effect itself
+is explicitly doubled. The previous 245-scenario native corpus qualifies the
+unchanged canonical emitter, not a new native implementation of these ports.
+No native adapter, simulator, deployment or full L07 completion is claimed.
 
 ## DialogBuilder
 

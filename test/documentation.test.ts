@@ -1,6 +1,8 @@
 /** Execute the published Markdown examples against the actual public API. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import ts from 'typescript';
@@ -60,15 +62,18 @@ describe('Published TypeScript documentation examples', () => {
     });
 
     it(`compiles example ${index + 1} with installed LuaJ`, () => {
-      const native = spawnSync('java', ['-cp', '/srv/StarMade/lib/luaj-jse-3.0.jar',
-        'luac', '-p', '-c', 'UTF-8', '-'], {
-        input: execute(), encoding: 'utf8', timeout: 30000,
-      });
-      assert.equal(native.error, undefined);
-      assert.equal(native.status, 0);
-      // The installed compiler reports syntax failures on stderr with exit 0.
-      assert.equal(native.stderr, '');
-      assert.equal(native.stdout, '');
+      const scratch = mkdtempSync(join(tmpdir(), 'npcc-doc-luaj-'));
+      try {
+        const native = spawnSync('java', ['-cp', '/srv/StarMade/lib/luaj-jse-3.0.jar',
+          'luac', '-p', '-c', 'UTF-8', '-'], {
+          input: execute(), encoding: 'utf8', timeout: 30000, cwd: scratch,
+        });
+        assert.equal(native.error, undefined);
+        assert.equal(native.status, 0);
+        // The installed compiler reports syntax failures on stderr with exit 0.
+        assert.equal(native.stderr, '');
+        assert.equal(native.stdout, '');
+      } finally { rmSync(scratch, { recursive: true, force: true }); }
     });
   }
 });

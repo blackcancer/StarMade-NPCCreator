@@ -7,7 +7,7 @@
  * Native effects and release acceptance remain subject to qualification.
  *
  * @author InitSysRev
- * @version 1.0.0
+ * @version 2.0.0
  */
 
 // Core
@@ -28,10 +28,20 @@ export { DialogBuilder, NodeBuilder } from './core/DialogBuilder.js';
 // Incremental shared compiler and loss-averse authoring adapters.
 export { compileDialogue, validateDialogue } from './core/DialogueIR.js';
 export type { DialogueIR, DialogueIRNode, DialogueDiagnostic, DialogueSourceSpan } from './core/DialogueIR.js';
+export { decodeDialogueInput, DIALOGUE_INPUT_LIMITS, DialogueInputError } from './core/DialogueInput.js';
+export type { DialogueInputResult } from './core/DialogueInput.js';
 export { dialogueFromScript, dialogueFromGenerator } from './core/DialogueAdapters.js';
 export type { DialogueAdapterResult, DialogueGeneratorInput } from './core/DialogueAdapters.js';
 export { dialogueActionContract } from './core/DialogueActions.js';
 export type { DialogueAction } from './core/DialogueActions.js';
+export type {
+  DialogueActorContext, DialoguePortRead, DialogueMutationObservation, DialogueOperation,
+  DialogueClockPort, DialogueIdentityPort, DialogueInventoryPort, DialogueCreditsPort,
+  DialogueDataOwner, DialoguePersistenceAddress, DialoguePersistentValue, DialoguePersistenceEntry,
+  DialoguePersistencePort, DialogueGravityRequestResult, DialogueGravityPort, DialogueRuntimePorts,
+} from './core/DialogueRuntimePorts.js';
+export { runDialogueCli, DIALOGUE_CLI_USAGE } from './cli/DialogueCommand.js';
+export type { DialogueCliIO } from './cli/DialogueCommand.js';
 
 // Emitter
 export { LuaEmitter } from './emitter/LuaEmitter.js';

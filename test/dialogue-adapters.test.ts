@@ -260,15 +260,20 @@ describe('Shared authoring adapters', () => {
     try {
       const section = readFileSync(join(root, 'docs/API.md'), 'utf8').split('## Shared navigation IR — development branch')[1].split('## DialogBuilder')[0];
       const examples = [...section.matchAll(/^```ts\n([\s\S]*?)^```/gm)].map(match => match[1]);
-      assert.equal(examples.length, 3);
+      assert.equal(examples.length, 5);
+      const paths: string[] = [];
       for (const [index, example] of examples.entries()) {
         const path = join(scratch, 'example-' + index + '.mts');
         writeFileSync(path, example.replaceAll("'starmade-npccreator'", JSON.stringify(join(root, 'src/index.js'))));
-        const result = spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
-          '--skipLibCheck', 'false', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', path], { encoding: 'utf8', timeout: 15000 });
-        assert.equal(result.error, undefined);
-        assert.equal(result.status, 0, result.stdout + result.stderr);
+        paths.push(path);
       }
+      // Separate .mts modules retain every snippet's independent scope while
+      // one compiler invocation shares type-library parsing and resolution.
+      const result = spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
+        '--skipLibCheck', 'false', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', ...paths],
+        { encoding: 'utf8', timeout: 15000 });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
     } finally { rmSync(scratch, { recursive: true, force: true }); }
   });
 });

@@ -9,6 +9,12 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
 ## Hosted development preview
 
+The development branch also provides a data-only compiler CLI after
+`npm run build-lib`: `node dist/cli/main.js --help`. It validates compilation IR
+and exports Lua/source maps without game libraries or source execution; it is
+not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
+[development CLI contract](docs/API.md#data-only-input-and-first-cli--development-branch).
+
 Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).
 This is a development snapshot, not the stabilized corrective release. Editing,
 imports, Lua generation and draft recovery run in your browser; this static site
