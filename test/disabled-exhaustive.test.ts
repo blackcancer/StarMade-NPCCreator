@@ -182,7 +182,7 @@ describe('Exhaustive disabled propagation — all block categories', () => {
     const choice = b('npc_choice', { LABEL: 'Check' }, true, { ACTIONS: ck });
     const greeting = b('npc_greeting', { TEXT: 'Hi', MS: 2000 }, true, { CHOICES: choice });
     const lua = gen(greeting);
-    assert.match(lua, /--\[\[ DISABLED[\s\S]*checkCredits[\s\S]*--\]\]/,
+    assert.match(lua, /--\[\[ DISABLED[\s\S]*NPCC_TYPED_CONDITION_V1[\s\S]*getCredits[\s\S]*--\]\]/,
       'npc_check_credits disabled: hook fn must be commented');
   });
 

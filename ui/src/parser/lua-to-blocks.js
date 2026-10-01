@@ -18,6 +18,8 @@ import { readBlockData } from '../generator/helpers.js';
 import { extractGlobalFunctions } from './lua-functions.js';
 import { isCompleteLuaCall, isImportScaffolding, maskLuaLongComments, luaTokens } from './lua-tokens.js';
 import { auditLuaFidelity } from './lua-fidelity.js';
+import { readDialogueConditionAuthoringHook, DIALOGUE_CONDITION_AUTHORING_MARKER, assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
+import { typedConditionBlock } from '../generator/typedConditions.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -955,6 +957,10 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const action = live ? { type: live.spec.type, fields: live.spec.fields }
       : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation);
     if (!live) budget.importedActions.set(action, { name: funcName, body, parameters: argDefs, arguments: boundParams });
+    if (['npc_check_credits', 'npc_check_player_value', 'npc_check_flag', 'npc_is_at_block', 'npc_if_condition'].includes(action.type)
+        && !body.startsWith(DIALOGUE_CONDITION_AUTHORING_MARKER)) {
+      enrichSerializedBlock(action, { ...readBlockData(action), conditionProfile: 'legacy-v1' });
+    }
     if (EXACT_RESULT_TYPES.has(action.type)) {
       if (BINARY_RESULT_TYPES.has(action.type)) {
         delete action.fields.SUCCESS; delete action.fields.FAIL;
@@ -1007,6 +1013,23 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 // ── Map hook body + bound params to a Blockly action block ───────────────────
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
   if (body.split(/\r?\n/)[0] === CUSTOM_HOOK_MARKER) return customHookBlock(funcName, body.slice(CUSTOM_HOOK_MARKER.length).trimStart(), boundParams, argDefs);
+  const typed = readDialogueConditionAuthoringHook(body);
+  if (typed) {
+    if (boundParams.length || argDefs.length) throw new Error('INVALID_TYPED_CONDITION_BINDINGS');
+    assertDialogueConditionResults(reactions.map(reaction => reaction.code));
+    const condition = typed.condition;
+    const block = { type: 'npc_if_condition', fields: {}, inputs: {} };
+    switch (typed.origin) {
+      case 'credits': block.type = 'npc_check_credits'; block.fields = { AMOUNT: condition.amount }; break;
+      case 'player-value': block.type = 'npc_check_player_value'; block.fields = { VALUE_TYPE: 'credits', OP: condition.operator, VALUE: condition.amount }; break;
+      case 'membership': block.type = 'npc_check_flag'; block.fields = { FLAG: 'inTeam', EXPECT: String(condition.expected) }; break;
+      case 'position': block.type = 'npc_is_at_block'; block.fields = { X: condition.x, Y: condition.y, Z: condition.z }; break;
+      case 'if': block.inputs.COND = { block: typedConditionBlock(condition) }; break;
+    }
+    attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r => Number(r.code) === 0)?.targetVar));
+    attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r => Number(r.code) === -1)?.targetVar));
+    return block;
+  }
   const sequence = body.split(/\r?\n/)[0] === SEQUENCE_HOOK_MARKER;
   if (sequence || /^sequenceHook_/.test(funcName)) {
     const block = customHookBlock(funcName, sequence ? body.slice(SEQUENCE_HOOK_MARKER.length).trimStart() : body, boundParams, argDefs);

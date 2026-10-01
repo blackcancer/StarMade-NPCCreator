@@ -5,6 +5,7 @@ import type { HookDefinition } from './Hook.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
 import { createDialogueConditionHook, decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
+import { createDialogueConditionAuthoringHook, readDialogueConditionAuthoringHook } from './DialogueConditionAuthoring.js';
 import { assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from './HookContract.js';
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 
@@ -60,7 +61,9 @@ function semanticsForHook(hook: HookDefinition, nodeId: string | null, diagnosti
     validateHookArguments(hook, hook.params ?? []);
   } catch { reject(nodeId, 'hook'); return; }
   try {
-    const expected = hook.condition ? createDialogueConditionHook(hook.condition) : createDialogueActionHook(hook.action!);
+    const authored = hook.condition ? readDialogueConditionAuthoringHook(hook.body.join('\n')) : null;
+    const expected = hook.condition ? authored ? createDialogueConditionAuthoringHook(hook.condition, authored.origin)
+      : createDialogueConditionHook(hook.condition) : createDialogueActionHook(hook.action!);
     if (hook.body.join('\n') !== expected.body.join('\n')
         || JSON.stringify(hook.params ?? []) !== JSON.stringify(expected.params ?? [])
         || JSON.stringify(hook.parameterNames ?? []) !== JSON.stringify(expected.parameterNames ?? [])) {

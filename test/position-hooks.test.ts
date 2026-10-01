@@ -7,6 +7,7 @@ import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
 
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import { createPositionHook, positionCoordinate } from '../src/core/PositionHook.js';
+import { createDialogueConditionAuthoringHook } from '../src/core/DialogueConditionAuthoring.js';
 import { createGenerator } from "../ui/src/generator/core.js";
 let generationContext = createGenerator();
 function resetState() { generationContext = createGenerator(); }
@@ -61,10 +62,16 @@ describe('Position hook definitions and bindings', () => {
       resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
       const action = generationContext.getNode(generationContext.processActionBlock(block(type, { X: '-1', Y: '0', Z: '2', STATE: state }), generationContext.state.rootVar));
       generationContext.getNode(generationContext.state.rootVar).choices.push({ label: 'Action', targetVarName: action.varName });
-      const expected = method === 'activateBlock' ? Hooks.activateBlock(-1, 0, 2, state === 'true') : Hooks[method](-1, 0, 2);
+      const expected = method === 'isAtBlock'
+        ? createDialogueConditionAuthoringHook({ kind: 'at-block', x: -1, y: 0, z: 2 }, 'position', 'typedCondition_' + action.varName)
+        : method === 'activateBlock' ? Hooks.activateBlock(-1, 0, 2, state === 'true') : Hooks[method](-1, 0, 2);
       assert.equal(action.hook, expected.funcName);
       assert.deepEqual(generationContext.state.hooks.get(action.hook).body, expected.body);
-      assert.deepEqual(action.hookArguments, expected.params);
+      assert.deepEqual(action.hookArguments, expected.params ?? []);
+      if (method === 'isAtBlock') {
+        assert.deepEqual(action.condition, { kind: 'at-block', x: -1, y: 0, z: 2 });
+        assert.ok(expected.body.join('\n').includes('CONDITION_AFFINITY_UNAVAILABLE'));
+      }
       const imported = parseLuaToBlocklyState(generationContext.emitLua('position-roundtrip')).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
       assert.equal(imported.type, type);
       assert.deepEqual([imported.fields.X, imported.fields.Y, imported.fields.Z], [-1, 0, 2]);

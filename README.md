@@ -19,8 +19,10 @@ Its shared IR now covers eight scalar native action contracts, with literal
 bindings owned by each attachment and source maps for shared/opaque hook bodies.
 See the [development registry](docs/API.md#migrated-native-action-registry--development-branch)
 for exact results and limits. The core/API/CLI also support bounded typed boolean
-conditions with explicit true/false routing; their Blockly migration and declared
-custom effects remain pending. See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
+conditions with explicit true/false routing. Newly authored literal Blockly
+branches use the same predicate compiler; imported legacy profiles retain their
+old semantics explicitly. Variable-bound reads and declared custom effects remain
+pending. See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
 
 Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).
 This is a development snapshot, not the stabilized corrective release. Editing,
@@ -134,7 +136,16 @@ Quest rewards now use explicit operation IDs within durable quest instances.
 Confirmed inventory refusal leaves the quest active; replay does not grant again.
 See the [quest contract and migration limits](docs/GUIDE.md#journaled-quest-rewards).
 Concurrent-purchase tests use independent generated instances, JVM threads,
-native inventories and real SQL arbitration. Native entity saves now precede
+native inventories and real SQL arbitration. The current development branch's
+original-runtime gate completed 244 of 245 scenarios, with a concurrent-purchase
+failure traced to the original LuaJ coercion cache. Following explicit operator
+authorization, public LuaJ JSE 3.0.2 was installed on the disposable server with
+rollback available and StarMade's own binding retained. The fresh native gate
+passes all 245 scenarios with blocking 100% per-file lines and branches. This
+qualifies that explicit runtime corpus, not the complete live-world campaign;
+the original failed report remains preserved.
+see the [development evidence and limits](docs/API.md#shared-navigation-ir--development-branch).
+Native entity saves now precede
 purchase/reward confirmation. Actual player-file restart tests pass, including
 inert replay and a new purchase without blanket restart approval. Restoration
 requires a coherent complete world, including native entities and NPC HSQLDB

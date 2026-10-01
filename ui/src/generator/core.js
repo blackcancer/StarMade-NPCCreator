@@ -13,6 +13,7 @@
 import { createState } from './state.js';
 import { emitLua } from './emitter.js';
 import { explicitResultReactions, makeResultNode } from '../resultRoutes.js';
+import { assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
 import { LIVE_VALUE_DEFAULTS, liveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 import { createConditionCompiler } from './conditions.js';
@@ -206,15 +207,17 @@ export function createGenerator(state = createState()) {
    *
    * @returns {string} Root wait-node variable name.
    */
-  function makeBranchAction(hookFn, bodyLines, block, waitText) {
-    registerHook(hookFn, bodyLines);
+  function makeBranchAction(hookFn, bodyLines, block, waitText, opts = {}) {
+    registerHook(hookFn, bodyLines, opts);
     const waitVn   = makeResultNode(block, waitText ?? 'Checking...', makeNode);
     const waitNode = getNode(waitVn);
     waitNode.hook  = hookFn;
+    if (opts.condition) waitNode.condition = opts.condition;
     waitNode.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
       { code: 0,  target: processActions(block, 'THEN', waitVn) || makeNode('Done.') },
       { code: -1, target: processActions(block, 'ELSE', waitVn) || makeNode('Condition not met.') },
     ];
+    if (opts.condition) assertDialogueConditionResults(waitNode.reactions.map(reaction => reaction.code));
     return waitVn;
   }
 

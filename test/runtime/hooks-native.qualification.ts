@@ -11,6 +11,7 @@ import { DialogNode } from '../../src/core/DialogNode.js';
 import { DialogBuilder } from '../../src/core/DialogBuilder.js';
 import { ScriptDefinition } from '../../src/core/ScriptDefinition.js';
 import { LuaEmitter } from '../../src/emitter/LuaEmitter.js';
+import { selectLuaJCompilerProfile } from '../../runtime/compatibility/luaj-runtime-profile.mjs';
 
 
 
@@ -48,6 +49,11 @@ const reports = resolve(root, 'coverage/hooks-native-java');
 const dependencies = join(scratch, 'dependencies');
 const classes = join(scratch, 'classes');
 const installed = '/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar:/srv/StarMade/lib/junit-4.10.jar';
+const runtimeHashes = Object.fromEntries([
+  ['game', '/srv/StarMade/StarMade.jar'], ['jme', '/srv/StarMade/lib/luaj-jme-3.0.jar'],
+  ['jse', '/srv/StarMade/lib/luaj-jse-3.0.jar'],
+].map(([name, path]) => [name, createHash('sha256').update(readFileSync(path)).digest('hex')]));
+const compilerProfile = selectLuaJCompilerProfile(runtimeHashes);
 const classpath = classes + ':' + dependencies + ':' + installed;
 const agent = join(scratch, 'jacocoagent.jar');
 const cli = join(scratch, 'jacococli.jar');
@@ -321,7 +327,7 @@ function compilerBoundaryScript(adapter: string, mutate: boolean): string {
   return source + '\nlocal graph = create(native, luajava.newInstance("javax.script.SimpleBindings"))\nassert(graph:getMainState() ~= nil, "native boundary graph missing")\nreturn { {native:format("boundary graph constructed"), "boundary graph constructed"} }';
 }
 
-/** Native descriptors and graph; world methods/result destinations are STUBBED. */
+/** Legacy parametric descriptors and graph; world methods/destinations are STUBBED. */
 function positionBindingScript(adapter: string, method: PositionMethod, mutation = ''): string {
   // Execute the real generated call against a recording Lua receiver. No world
   // action is invoked; this qualifies argument marshalling, not game effects.
@@ -357,7 +363,12 @@ function positionBindingScript(adapter: string, method: PositionMethod, mutation
     for (const [name, x] of [['first', -11], ['second', -22]] as const) {
       const fields = { X: x, Y: -2147483648, Z: 2147483647, STATE: method === 'activateBlockSwitch' ? 'toggle' : String(x === -22) };
       const type = method === 'isAtBlock' ? 'npc_is_at_block' : method === 'moveTo' ? 'npc_move_to' : 'npc_activate_block';
-      const action = generationContext.getNode(generationContext.processActionBlock({ type, getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => null }, generationContext.state.rootVar));
+      // This independent payload recipe qualifies the retained parametric
+      // compatibility profile. Strict typed position reads have native context/
+      // geometry counter-tests in dialogue-conditions.test.ts, not this double.
+      const action = generationContext.getNode(generationContext.processActionBlock({ type,
+        data: JSON.stringify({ conditionProfile: 'legacy-v1' }),
+        getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => null }, generationContext.state.rootVar));
       action.text = 'probe ' + name;
       generationContext.getNode(action.reactions[0].target).text = 'probe ' + name + '_yes';
       const failure = action.reactions.find(reaction => reaction.code === -1 && reaction.target !== action.reactions[0].target);
@@ -409,6 +420,8 @@ describe('Generated hooks: installed-JAR qualification', function () {
   this.timeout(180000);
   before(() => {
     for (const directory of [reports, classes, dependencies]) mkdirSync(directory, { recursive: true });
+    writeFileSync(join(reports, 'runtime-profile.json'), JSON.stringify({ id: compilerProfile.id, hashes: runtimeHashes,
+      createLocalLimit: compilerProfile.createLocalLimit, excessCreateLocalDiagnostic: compilerProfile.excessCreateLocalDiagnostic.source }, null, 2));
     for (const [path, artifact, sha256] of [
       [agent, 'org.jacoco.agent/0.8.13/org.jacoco.agent-0.8.13-runtime.jar', '47e700ccb0fdb9e27c5241353f8161938f4e53c3561dd35e063c5fe88dc3349b'],
       [cli, 'org.jacoco.cli/0.8.13/org.jacoco.cli-0.8.13-nodeps.jar', '8f748683833d4dc4d72cea5d6b43f49344687b831e0582c97bcb9b984e3de0a3']
@@ -1167,9 +1180,9 @@ return {{native:format("bootstrap"), "bootstrap"}}`);
     it(adapter + ': native compiler rejects a mutation adding the 201st create local', () => {
       const path = join(reports, adapter + '-compiler-excess.lua');
       writeFileSync(path, compilerBoundaryScript(adapter, true));
-      // This exact installed LuaJ throws while formatting its limit diagnostic.
+      // Each immutable LuaJ profile throws its own exact limit diagnostic.
       // The pair differs by one verified local; generic runtime failures do not pass.
-      javaCase(adapter + '-compiler-excess', [path], 1, /LuaError: load generated-text.lua: java.lang.NullPointerException.*LuaC\.pushfstring/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+      javaCase(adapter + '-compiler-excess', [path], 1, compilerProfile.excessCreateLocalDiagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
     });
   }
   it('rejects a guard fixture invocation without input', () => {
@@ -1181,7 +1194,7 @@ return {{native:format("bootstrap"), "bootstrap"}}`);
       const path = join(reports, name + '.lua');
       writeFileSync(path, compilerBoundaryScript('context', mutate));
       javaCase(name, [path], mutate ? 1 : 0,
-        mutate ? /LuaError: load generated-text.lua: java.lang.NullPointerException.*LuaC\.pushfstring/ : /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/,
+        mutate ? compilerProfile.excessCreateLocalDiagnostic : /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/,
         'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
     });
   }

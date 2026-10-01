@@ -98,6 +98,34 @@ passing report; the runner's green unit gate does not certify these families.
 Heavy Java suites and graphical clients must remain sequential after the
 observed host memory exhaustion.
 
+## Reversible LuaJ runtime trial
+
+The disposable test server now uses an explicitly authorized public LuaJ JSE
+3.0.2 trial. Its archive retains the engine manifest's `lib/luaj-jse-3.0.jar`
+filename, but has SHA-256
+`5af786ddacc35587eeaf9a82b7639e6d1259bfdaf9718ba2bd7be90601decfa5`.
+The original JSE hash is
+`884bb8a29c08152530547fb9e2a32e1c9ef02942e0e95c2f9b52ff9832a19e77`.
+Keep both runtime profiles and their reports distinct. Historical L01 evidence
+does not automatically qualify the changed library.
+
+The original JSE backup is private, outside `lib`, the repository and delivered
+archives. Stop the server through its native shutdown command and verify queued
+writes, database closure and saved state before changing the single JSE file.
+Restore the original owner/mode when replacing bytes, then restart and verify
+loaded class origins. StarMade's own `LuajavaLib` must still originate in the
+game JAR; loading the public library before the game JAR is not an acceptable
+substitute. Do not replace the game or JME JAR. Rollback follows the same native
+shutdown/verification sequence using the backed-up JSE bytes; do not restore
+world database files independently.
+
+An original API-only metadata probe on the restarted server confirmed that
+`LuaValue`, `JsePlatform` and `CoerceJavaToLua` originate in the replacement JSE,
+`LuajavaLib` originates in StarMade, and the coercion cache is a synchronized
+map. This is provenance evidence, not a replacement for semantic recipes. The
+complete fresh native suite and blocking per-file coverage remain required;
+the complete live-world campaign is not implicitly reaccepted by startup.
+
 ## First live qualification
 
 The committed paid-activation replay recipe has run successfully on 0.304.7

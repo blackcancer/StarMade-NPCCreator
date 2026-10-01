@@ -296,6 +296,9 @@ describe('Typed boolean conditions in the shared IR', () => {
       assert.equal(compilation.error, undefined); assert.equal(compilation.status, 0, compilation.stderr);
       const at = compileDialogueCondition({ kind: 'at-block', x: 1, y: 2, z: 3 }).lua!;
       const credit = compileDialogueCondition({ kind: 'credits', operator: '>=', amount: 2147483648 }).lua!;
+      const position = compileDialogueCondition({ kind: 'at-block', x: 16, y: 16, z: 16 }).lua!;
+      const wrongPosition = compileDialogueCondition({ kind: 'at-block', x: 17, y: 16, z: 16 }).lua!;
+      const member = compileDialogueCondition({ kind: 'in-team', expected: true }).lua!;
       const path = join(scratch, 'condition.lua');
       const source = `
         local dialogObject=native
@@ -328,6 +331,26 @@ describe('Typed boolean conditions in the shared IR', () => {
         fixture:field(classes:forName("org.schema.game.common.data.creature.AICreature"),creature,"affinity",creature)
         ok,err=pcall(function() return ${at} end)
         assert(not ok and tostring(err):find("CONDITION_AFFINITY_UNAVAILABLE",1,true))
+        -- The installed transform/query implementations are real. Startup,
+        -- physics and recruitment are not exercised by these synthetic objects.
+        local ship=fixture:allocate(classes:forName("org.schema.game.common.controller.Ship"))
+        creature:initialize()
+        creature:getWorldTransform():setIdentity()
+        ship:setRemoteTransformable(creature:getRemoteTransformable())
+        fixture:field(classes:forName("org.schema.game.common.data.creature.AICreature"),creature,"affinity",ship)
+        assert(native:isAtBlock(16,16,16)==true)
+        assert(${position}==true and ${wrongPosition}==false)
+        creature:setUniqueIdentifier("ENTITY_CREATURE_CONDITION_FIXTURE")
+        assert(${member}==false)
+        local crew=native:getEntity():getPlayerAiManager():getCrew()
+        local container=luajava.newInstance("org.schema.game.common.controller.ai.UnloadedAiContainer",creature:getUniqueIdentifier(),native:getEntity():getState(),0)
+        crew:add(container)
+        assert(${member}==true)
+        local previous=dialogObject; dialogObject=nativeOther
+        fixture:field(aiClass,nativeOther,"converationPartner",partner)
+        assert(${member}==false)
+        dialogObject=previous; container.uid="ENTITY_CREATURE_OTHER"
+        assert(${member}==false)
         return "ECONOMY_ASSERTIONS_COMPLETE"
       `;
       for (const broken of [false, true]) {

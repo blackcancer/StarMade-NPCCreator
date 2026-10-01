@@ -13,6 +13,7 @@
     "note": "The submitted candidate SHA is bound after commit in the external L01 evidence manifest; this repository file deliberately does not self-reference a Git revision."
   },
   "target": {
+    "evidenceRole": "Historical L01 profile, preserved unchanged. The separately authorized installedRuntimeTrial below records changed library bytes; historical capabilities are not automatically requalified by that change.",
     "installation": "/srv/StarMade",
     "installedBuild": "0.304.7#20260628_193755",
     "starMadeJar": { "path": "StarMade.jar", "sha256": "0aaac82a1ffd335d1dbcba9a6b13a08b333441603ad48f739285874a91728f6f" },
@@ -24,6 +25,44 @@
       { "path": "lib/hsqldb.jar", "sha256": "05d9db29e690dc84d4d359690a55eddd7cbbcc245334bccc9cc0d380e969f837" },
       { "path": "lib/junit-4.10.jar", "sha256": "5ccbfcf78fb3663d9bed8ce826934231f93ad40e9a4c6796ba4ccf8557a28d69", "classesExercised": ["org.junit.Assert"] }
     ]
+  },
+  "installedRuntimeTrial": {
+    "id": "starmade-0.304.7-luaj-3.0.2",
+    "authorization": "Explicit operator authorization on 2026-10-01 UTC for a reversible LuaJ JSE update on the disposable server.",
+    "installedBuild": "0.304.7#20260628_193755",
+    "starMadeJarSha256": "0aaac82a1ffd335d1dbcba9a6b13a08b333441603ad48f739285874a91728f6f",
+    "luaJJmeSha256": "5562b043ca79d81a6be4618387137767dded40b305530374441ac6deaf7735cf",
+    "hsqldbSha256": "05d9db29e690dc84d4d359690a55eddd7cbbcc245334bccc9cc0d380e969f837",
+    "junitSha256": "5ccbfcf78fb3663d9bed8ce826934231f93ad40e9a4c6796ba4ccf8557a28d69",
+    "luaJJse": {
+      "path": "lib/luaj-jse-3.0.jar",
+      "version": "3.0.2",
+      "sha256": "5af786ddacc35587eeaf9a82b7639e6d1259bfdaf9718ba2bd7be90601decfa5",
+      "source": "https://github.com/luaj/luaj/releases/download/v3.0.2/luaj-jse-3.0.2.jar",
+      "filenameInvariant": "The original manifest path is retained; version selection uses immutable bytes, not this filename. Only the public JSE archive was replaced."
+    },
+    "loadedOrigins": {
+      "LuaValue": "lib/luaj-jse-3.0.jar",
+      "JsePlatform": "lib/luaj-jse-3.0.jar",
+      "CoerceJavaToLua": "lib/luaj-jse-3.0.jar",
+      "LuajavaLib": "StarMade.jar",
+      "coercionCache": "java.util.Collections$SynchronizedMap",
+      "evidence": "Original API-only metadata probe attached to the restarted test server; private journal records NPCC_LUAJ_ORIGINS_COMPLETE. No game implementation was copied or decoded."
+    },
+    "nativeQualification": {
+      "status": "PASS_BOUNDED_NATIVE_CORPUS",
+      "completedUtc": "2026-10-01T22:45:51.698Z",
+      "tests": 245,
+      "passes": 245,
+      "failures": 0,
+      "pending": 0,
+      "reportSha256": "a53569674436ca9254835ece3379951d8ebe182fa089a61bb4e25c711c08a351",
+      "nodeCoverage": "15 required files, 4262 lines, 503 branches and 81 functions; every file 100% in all four metrics with blocking thresholds.",
+      "javaCoverage": "Seven original API-only fixture files, 542 lines and 110 branches; every file 100% lines and branches with blocking thresholds.",
+      "serverJvmBoundaryControls": "Six additional Java 21 cases pass using the identical TypeScript, Blockly and SQL-context source pairs: 200 locals construct native graphs; the single 201st declaration rejects with the exact new-profile diagnostic and without a completion marker.",
+      "limitations": "Complete isolated native corpus on Java 24.0.2; Java 21 compiler-boundary controls, server startup and loaded origins are separately observed. This is not general live-world acceptance, an automatic requalification of historical capabilities or complete L07/release approval."
+    },
+    "rollback": "Original JSE bytes are retained privately outside lib and the public repository; shutdown natively before restoring that single file and restarting."
   },
   "sourceProfile": {
     "repository": "https://github.com/blackcancer/StarMade-Open",

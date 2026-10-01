@@ -210,6 +210,12 @@ describe('Lua conversion loss diagnostics', () => {
         assert.ok(hooks.length > 0);
         for (const fn of hooks) {
           const modified = source.slice(0, fn.start) + source.slice(fn.start, fn.end).replace(fn.rawBody, '\nprint("LOST_EFFECT")' + fn.rawBody) + source.slice(fn.end);
+          if (type === 'npc_check_credits') {
+            // An explicit typed declaration cannot turn into a custom escape
+            // merely by prepending an effect before its metadata comment.
+            assert.throws(() => parseLuaToBlocklyState(modified), /ALTERED_TYPED_CONDITION_BODY/);
+            continue;
+          }
           const imported = parseLuaToBlocklyState(modified);
           assert.equal(imported.npcImport.source, modified);
           assert.ok(imported.npcImport.issues.length > 0, type + '/' + fn.name);

@@ -49,6 +49,9 @@ describe('Exact native and custom result import', () => {
         if (cases.some(([covered]) => covered === type)) continue;
         workspace.clear();
         const action: any = { type };
+        // Historical partial-result profiles remain importable. Newly authored
+        // typed predicates require both outcomes (dialogue-blockly-conditions).
+        action.data = JSON.stringify({ conditionProfile: 'legacy-v1' });
         if (type === 'npc_hire') action.fields = { PRICE: 0 };
         Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Root', PROJECT_ID: 'subset', MODULE_ID: 'main' }, inputs: {
           CHOICES: { block: { type: 'npc_choice', fields: { LABEL: 'Run' }, inputs: { ACTIONS: { block: action } } } },

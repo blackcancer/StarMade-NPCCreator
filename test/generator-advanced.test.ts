@@ -333,8 +333,9 @@ describe('Generator → Branch blocks', () => {
 
   it('npc_is_at_block emits isAtBlock with coordinates', () => {
     const lua = gen(inChoice(b('npc_is_at_block', { X: 10, Y: 11, Z: 12 })));
-    assert.match(lua, /isAtBlock\(x, y, z\)/);
-    assert.include(lua, '"__npc_result_1", {10, 11, 12}');
+    assert.match(lua, /isAtBlock\(10, 11, 12\)/);
+    assert.include(lua, '"__npc_result_1", {}');
+    assert.include(lua, 'CONDITION_AFFINITY_UNAVAILABLE');
   });
 
   it('npc_is_at_block round-trips', () => {

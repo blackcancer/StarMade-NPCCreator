@@ -13,7 +13,7 @@ function generateWorkspaceLua(workspace, name) {
 }
 
 
-/** Native graph inspection rejects fabricated edges for every singleton result. */
+/** Historical native graph inspection rejects fabricated singleton-result edges. */
 export function sparseResultScript(roundtrip: boolean): string {
   registerAllBlocks(Blockly); const workspace = new Blockly.Workspace();
   const binary = ['npc_if_condition', 'npc_check_credits', 'npc_check_player_value', 'npc_check_flag',
@@ -40,7 +40,9 @@ export function sparseResultScript(roundtrip: boolean): string {
       if (ordinal >= results.length) continue;
       const [code, input] = results[ordinal], index = assertions.length;
       const text = type + '/' + code;
-      const block = { type, fields, extraState: { resultCodes: [code] }, inputs: {
+      // Partial outcomes belong to the retained compatibility profile, not the
+      // strict typed predicate bridge, whose two outcomes are mandatory.
+      const block = { type, fields, data: JSON.stringify({ conditionProfile: 'legacy-v1' }), extraState: { resultCodes: [code] }, inputs: {
         [input]: { block: { type: 'npc_say', fields: { TEXT: text, MS: 0 } } },
       } };
       const choice: any = { type: 'npc_choice', fields: { LABEL: text }, inputs: { ACTIONS: { block } } };

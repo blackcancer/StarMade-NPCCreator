@@ -453,20 +453,47 @@ false routing. The current engine's `isAtBlock` fallback can return true without
 a valid partner/affinity when JVM assertions are disabled. The generated position
 predicate therefore checks AIPlayer, creature and SegmentController affinity
 before invoking that method. This does not establish an atomic world snapshot
-or eliminate concurrent affinity changes. Legacy Blockly branch/delayed/custom
-conditions are unchanged and not yet migrated into this semantic contract.
+or eliminate concurrent affinity changes.
+
+New literal Blockly branches use this same compiler: Check Credits, Check Player
+Value (credits only), Check Flag (in-team only), Is At Block and If Condition.
+The latter accepts literal true/false, those three reads and binary AND/OR/NOT.
+Both native outcomes are mandatory, including when exact result sockets are
+authored explicitly; missing outcomes block export and import. Ordered result
+sockets are not silently reordered or filled in. Disabled hook bodies still use
+the existing non-executing long-comment profile.
+
+An explicit `NPCC_TYPED_CONDITION_V1` comment carries presentation origin and
+owned predicate data. Import verifies it against the complete canonical body
+and empty binding signature before reconstructing editable blocks. Altered
+code, forged metadata, extra parameters and prefixed effects are rejected, not
+inferred as typed data or downgraded to an opaque successful conversion. Fluent
+`Hooks.condition` and IR/CLI compilation need no presentation metadata.
+
+Imported unmarked legacy branches persist `conditionProfile: legacy-v1`; their
+historical missing-player false routing is not silently upgraded to a strict
+error. They remain outside semantic IR conversion. Existing `Hooks.isAtBlock`
+retains its parametric compatibility contract; use `Hooks.condition` for the
+strict typed position contract. Variable-bound thresholds/coordinates, other
+player values/flags, arbitrary custom Lua and delayed/polling conditions are
+not migrated. Core conditions with non-binary AND/OR shapes are rejected by this
+editor importer rather than silently regrouped or flattened. This
+is not the durable project format or a claim of arbitrary source round trips.
 
 Qualification distinguishes installed LuaJ predicate assertions and explicit
 fault doubles from native effects. Native PlayerState credit reads cover the
 int32 boundary and reject unsafe precision; real native classes cover absent/
-wrong partner, creature and affinity. An independent native entry-hook/factory
+wrong partner, creature and affinity. Synthetic native AI/ship transforms also
+exercise true/false position geometry, and a real PlayerAiManager crew roster
+checks membership, player isolation and UID mismatch. These are query fixtures,
+not live movement or recruitment workflows. An independent native entry-hook/factory
 fixture checks both integer routes using a doubled player read. Removed-context-
 guard and removed-route mutants must fail. These bounded proofs do not qualify
-live crew membership, valid world-position geometry, delayed execution or a
+live crew recruitment, multiplayer sessions, delayed execution or a
 simulator. Existing release evidence above remains historical, not an automatic
 PASS for this increment.
 
-This condition increment passed 921 application tests, 35 live-runner unit tests
+The initial core-only condition increment passed 921 application tests, 35 live-runner unit tests
 and 7 browser tests on 2026-09-30. The blocking application gate includes the
 new implementation and test file: 165 required executable files, 33,016 lines,
 7,765 branches and 948 functions, all 100% per file in all four metrics, with no
@@ -479,6 +506,95 @@ now compiles with unique IR-owned symbols; legacy conflicting names still refuse
 conversion and can be named explicitly. Native fixtures remain unchanged and
 no external Java source or game binary is shipped. These results do not certify
 full L07, the remaining roadmap or publication of the development branch.
+
+Blockly migration qualification on 2026-10-01 passed 929 application tests,
+35 live-runner unit tests and 7 browser tests. Its blocking application gate
+covers 168 required executable files, 33,551 lines, 7,993 branches and 965
+functions, all 100% per file in all four metrics. Both new implementation files
+and the new visual-condition test file are explicitly included; no exclusion or
+threshold was relaxed. Fresh and reloaded visual Lua constructs actual native
+graphs and checks native long balances, separate players, unsafe precision and
+missing contexts. Build, strict installed public declarations and audit (zero
+vulnerabilities) passed. These are application results, not an implicit PASS
+for native/contract suites or the remainder of L07. The package dry-run contains
+no Java source, game binary or StarMade-Open source.
+
+The subsequent installed-runtime gate completed 245 scenarios with 244 passes
+and one failure in simultaneous stock purchases. This is not a native PASS,
+even though every required runtime fixture reached its blocking 100% coverage
+threshold. An independent diagnostic using only the installed LuaJ library,
+without StarMade classes or generated application code, reproduced corruption
+of its Java-to-Lua coercion cache: the `String` conversion became a userdata
+conversion under concurrent inserts. A private comparison with public LuaJ
+3.0.2 preserves the string conversion. At that comparison's revision, this was
+diagnostic evidence only and no installed game library had changed. The failed
+original report remains archived and is not relabeled as PASS.
+A comparison retaining StarMade's own Java/Lua binding also reported
+`EFFECT_CLAIM_LOST`: its SQL update count was userdata rather than a Lua number,
+despite matching ownership and a successful phase update. StarMade's manifest
+can load the installed library before a later classpath candidate, so merely
+adding a newer JAR after the game JAR is not an effective library substitution.
+Private comparisons must verify loaded origins and preserve the native binding.
+The corrected private comparison completed 40 fresh JVM executions of the
+original concurrent-purchase recipe without failures. It loaded the newer
+coercion code while retaining StarMade's own unmodified binding. The private
+public-library archive omits only that library's competing binding classes;
+no StarMade implementation is extracted, copied or shipped. This is bounded
+diagnostic evidence, not a full native-suite or live-server qualification.
+A subsequent private full-suite comparison completed 245 scenarios with 242
+passes and three diagnostic-signature failures. All three reject the 201st
+local as expected but name `LuaC$CompileState.pushfstring` rather than the
+installed profile's `LuaC.pushfstring`. A separate twelve-case comparison used
+byte-identical source pairs on both profiles: exactly 200 locals construct the
+native graph, and one additional declaration rejects compilation, with exact
+profile-specific failure signatures. Every required private Node and original
+Java fixture retained 100% per-file lines and branches. Neither failed full-suite
+report nor the project's existing assertions was rewritten to manufacture a
+PASS; the separate comparison is evidence for a future explicit profile decision.
+The operator subsequently authorized the reversible server-library trial on
+2026-10-01 UTC. Only public LuaJ JSE was replaced, with its original manifest
+filename retained and SHA-256
+`5af786ddacc35587eeaf9a82b7639e6d1259bfdaf9718ba2bd7be90601decfa5`.
+StarMade and JME bytes are unchanged. Native shutdown completed queued writes,
+closed HSQLDB and saved the world before replacement. The service stop also
+records SIGKILL for two leftover shell/FIFO workers after native
+save completion; this must not be described as a wholly graceful service stop.
+The restarted server
+reached its update loop; an original API-only metadata probe confirmed the new
+JSE class origins, the synchronized coercion cache and StarMade's own unchanged
+`LuajavaLib`. The original JSE is backed up privately outside the library search
+path and public repository.
+
+The fresh complete native gate finished on 2026-10-01 UTC with **245/245 passing
+scenarios**, no failures or pending tests. All 15 required runtime Node files
+have 100% per-file lines, branches, statements and functions: 4,262 lines,
+503 branches and 81 functions. All seven unchanged original Java fixtures have
+100% per-file lines and branches: 542 lines and 110 branches. The archived fresh
+report SHA-256 is
+`a53569674436ca9254835ece3379951d8ebe182fa089a61bb4e25c711c08a351`.
+The complete live-world campaign and remaining roadmap are not thereby accepted.
+
+Compiler-limit diagnostics now select a closed, immutable game/JME/JSE hash profile: each
+profile retains its exact observed exception method. Unknown bytes, the other
+profile's diagnostic and unrelated failures are refused. The native 200/201
+positive/control source pairs, result assertions, concurrency barriers and
+blocking per-file coverage thresholds remain required; no production claim or
+coercion check was weakened. These changes qualify an explicit new runtime
+profile, not an old-profile rerun or general release approval.
+Six further controls using the server's Java 21 JVM passed with the identical
+fresh TypeScript, Blockly and SQL-context source pairs: 200 locals construct
+native graphs, while the only added 201st declaration rejects with the exact
+new-profile diagnostic and no completion marker. The complete isolated corpus
+uses Java 24.0.2; these bounded Java 21 controls and loaded-origin observations
+must not be described as repeating the complete live-world campaign.
+The final new-profile application, browser and native-example gates also passed:
+929 application tests, 7 browser tests and all 6 native-example tests, including
+compilation of every shipped visual example in English and French. Application
+coverage retains the same required 168 files and 100% per-file four-metric
+thresholds. The native-example runner, Node/Bash contracts, example sources and
+live-runner unit gates all retain blocking 100% per-file coverage. Strict type
+checks (`skipLibCheck: false`), build and audit passed; the dry-run package
+contains no Java source, JAR, compiled class, game checkout or private evidence.
 
 ## DialogBuilder
 

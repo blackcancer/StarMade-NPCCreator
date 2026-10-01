@@ -10,6 +10,9 @@
  */
 import { createPositionHook, positionCoordinate } from '../../../../src/core/PositionHook.ts';
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
+import { readTypedCondition } from '../typedConditions.js';
+import { readBlockData } from '../helpers.js';
+import { createDialogueConditionAuthoringHook } from '../../../../src/core/DialogueConditionAuthoring.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -35,6 +38,20 @@ export function genBranchAction(block, ctx) {
     makeBranchAction,
     processActions,
   } = ctx;
+
+  // The source importer explicitly preserves the previous profile. Newly
+  // authored literal predicates use one verified, browser-independent compiler.
+  const origins = { npc_check_credits: 'credits', npc_check_player_value: 'player-value', npc_check_flag: 'membership',
+    npc_is_at_block: 'position', npc_if_condition: 'if' };
+  if (Object.hasOwn(origins, block.type) && readBlockData(block).conditionProfile !== 'legacy-v1') {
+    const condition = readTypedCondition(block.type === 'npc_if_condition' ? block.getInputTargetBlock('COND') : block, ctx.state);
+    if (condition !== null) {
+      const definition = createDialogueConditionAuthoringHook(condition, origins[block.type], 'typedCondition_entry' + (ctx.state.nodeCounter + 1));
+      const text = { credits: 'Checking credits...', 'player-value': 'Checking...', membership: 'Checking flag...', position: 'Checking position...', if: 'Checking...' }[origins[block.type]];
+      return makeBranchAction(definition.funcName, definition.body, block, text,
+        { parameterNames: definition.parameterNames, condition: definition.condition });
+    }
+  }
 
   switch (block.type) {
     case 'npc_check_credits': {
