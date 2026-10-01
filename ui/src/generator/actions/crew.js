@@ -73,6 +73,7 @@ export function genCrewAction(block, ctx) {
       const node   = getNode(waitVn);
       node.hook    = definition.funcName;
       node.hookArguments = definition.params;
+      if (definition.action) node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'SUCCESS',    waitVn) || makeNode('Welcome!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },

@@ -353,6 +353,10 @@ source-contract matrices remain the semantic oracle, not this generated table.
 | toggle-block | activateBlockSwitch | 0, -1 | world | request-only |
 | move-to | moveTo | -1 | npc | request-only |
 | destroy-prefix | destroyShip | 1, -1 | world | request-only |
+| adjust-credits | getCredits / setCredits | 0, -1 | player | return-only |
+| spawn-crew | spawnCrew | 0, -1, -2 | player | request-only |
+| grant-equipment | giveLaserWeapon / giveSniperRifle / giveRocketLauncher / giveHelmet / giveHealingBeam / givePowerSupplyBeam / giveMarkerBeam / giveTransporterMarkerBeam / giveGrappleBeam / giveTorchBeam / giveBuildProhibiter / giveFlashLight | 0, -1, -2 | player | return-only |
+| grant-meta-item | giveMetaItem | 0, -1, -2 | player | return-only |
 <!-- DIALOGUE_ACTION_REGISTRY_END -->
 
 Hiring is free: `-2` means capacity exceeded or already in the team, and `-3`
@@ -360,6 +364,25 @@ means a different faction. Dismissal returns `-1` when not in the team. A free
 block grant uses a positive native short type ID (1–32767) and a positive native
 int count (1–2147483647); `-1` means full inventory, not insufficient credits.
 Catalog membership and world availability are not established by scalar bounds.
+
+The subsequent literal priced/credit families share the same action registry,
+data-only decoder, fluent/visual semantic adapters and canonical compiler.
+`adjust-credits` takes an exact signed safe-integer `amount`; `Hooks.adjustCredits`
+exposes the same guarded adjustment. Result `0` confirms the current native
+balance write, not a saved entity or durable SQL receipt. `spawn-crew` takes a
+nonnegative Java-int `cost`; `0` means asynchronous creation was requested, not
+that a member already exists. `grant-equipment` uses a closed `NativeEquipmentKind`
+and nonnegative Java-int `cost`. `grant-meta-item` uses a closed
+`NativeMetaItemType`, signed Java-short `subType` and the same cost domain.
+Its third native argument is price, never quantity. Equipment and meta-item
+results `-1`/`-2` mean insufficient credits/full inventory respectively.
+These actions are explicitly non-idempotent; they do not create SQL transactions,
+crash-recovery receipts or exactly-once crew creation. Catalog-specific enum
+subtypes and live physical effects remain independently qualified boundaries.
+Literal values belong to each hook attachment. Dynamic prices retain the existing
+qualified export path and refuse semantic IR conversion; they are not silently
+frozen to zero or promoted to literal actions. Typed IR requires every declared
+outcome and refuses fabricated codes, tampered payloads or renamed formals.
 
 Position actions use signed int32 literal `x`, `y`, `z`; absolute activation also
 requires boolean `active`. The boolean denotes native activation state, not a
@@ -382,8 +405,8 @@ Two grants or activations can share native Lua bodies while retaining different
 literal quantities, coordinates and states. Both semantic adapters verify the
 canonical body, formal names and exact bound values against explicit action
 metadata; they never infer a typed effect from custom Lua. Tampered bindings
-block conversion. Literal actions are migrated; live variables, priced actions,
-stored quests and arbitrary custom source remain on their qualified existing
+block conversion. Literal actions, including the four subsequent priced/credit
+families, are migrated; live variables, stored quests and arbitrary custom source remain on their qualified existing
 export paths until their semantic contracts are migrated. Boolean conditions
 are covered by the separate core contract below; integer action outcomes must not
 substitute for them. The canonical native emitter and opaque-source preservation are unchanged.
@@ -595,6 +618,37 @@ thresholds. The native-example runner, Node/Bash contracts, example sources and
 live-runner unit gates all retain blocking 100% per-file coverage. Strict type
 checks (`skipLibCheck: false`), build and audit passed; the dry-run package
 contains no Java source, JAR, compiled class, game checkout or private evidence.
+
+The next grouped action migration, qualified on 2026-10-01 UTC, adds guarded
+credit adjustments, paid crew requests, equipment and meta-items. Its fresh
+application gate passed **938 tests**, with all 169 required files at 100%
+lines, branches, statements and functions: 33,941 lines, 8,111 branches and
+968 functions. Nine new contract tests cover API/Blockly/IR parity, attachment
+ownership, closed discriminants, numeric boundaries and strict public types.
+Native controls use the real graph, descriptors, bindings, enum and result
+transitions for all fourteen priced methods; only their physical effects are
+doubled. Removing a failure transition is detected. A separate credit control
+uses actual native player balances and transitions, refuses overdraft and
+unsafe balances, preserves the other player's credits and detects a reversed
+signed amount. These are not claims that equipment delivery or asynchronous
+crew creation has been observed in a live world.
+
+The full native regression again passed **245/245 scenarios**, with no failures
+or pending tests; report SHA-256
+`590247d962ece7f587d3b168618697509609a4e5e8cd9129e267bf496fdfc5e8`.
+The fifteen Node files and seven unchanged original Java fixtures retain their
+blocking per-file 100% gates. Of 433 archived Lua artifacts, all 296 outside the
+migration fixture are byte-identical to the preceding accepted run. The 137
+migration scripts differ only in their fresh private scratch path and expected
+dry-run fingerprints; their original independent native assertions still pass.
+Seven browser tests, six native-example tests, both source examples, live-runner
+units, Node/Bash/native contracts, strict type checks, build and dependency audit
+also pass. The private 99-file package installs offline, accepts strict public
+declarations and compiles a priced action through the installed CLI without a
+Java executable on its PATH or access to configured game-source locations.
+No proprietary Java source or game binary is delivered. Variable-bound semantic
+actions, persisted quest/effect contracts, declared custom effects and complete
+Blockly diagnostic origins remain pending; L07 and the roadmap are not complete.
 
 ## DialogBuilder
 

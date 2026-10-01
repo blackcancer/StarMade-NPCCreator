@@ -54,6 +54,7 @@ export function genItemAction(block, ctx) {
       const node   = getNode(waitVn);
       node.hook    = definition.funcName;
       node.hookArguments = definition.params;
+      if (definition.action) node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'SOLD',       waitVn) || makeNode('Thank you!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },
@@ -91,6 +92,7 @@ export function genItemAction(block, ctx) {
       const node = getNode(waitVn);
       node.hook = definition.funcName;
       node.hookArguments = definition.params;
+      node.action = definition.action;
       node.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code: 0,  target: processActions(block, 'GIVEN',      waitVn) || makeNode('Here you go!') },
         { code: -1, target: processActions(block, 'NO_CREDITS', waitVn) || makeNode("You don't have enough money!") },
@@ -106,6 +108,7 @@ export function genItemAction(block, ctx) {
       const waitVn   = makeResultNode(block, amount >= 0 ? 'Transferring credits...' : 'Charging credits...', makeNode);
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      waitNode.action = definition.action;
       const exact = explicitResultReactions(block, waitVn, processActions);
       if (exact !== undefined) waitNode.reactions = exact;
       else {

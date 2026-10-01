@@ -73,6 +73,15 @@ export const Hooks = {
   condition(condition: DialogueCondition, name?: string): HookDefinition {
     return createDialogueConditionHook(condition, name);
   },
+  /**
+   * Adjust a native balance by an exact signed integer, refusing overdraft.
+   * This is non-idempotent and confirms the write, not an entity save or SQL receipt.
+   * @throws Error for amounts outside the safe-integer domain.
+   * @example Hooks.adjustCredits(-500);
+   */
+  adjustCredits(amount: number): HookDefinition {
+    return createDialogueActionHook({ kind: 'adjust-credits', amount });
+  },
   /** Hire the conversation partner as crew. */
   hire(): HookDefinition {
     return createDialogueActionHook({ kind: 'hire' });

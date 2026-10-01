@@ -3,6 +3,8 @@ import type { HookDefinition } from './Hook.js';
 import { createPositionHook } from './PositionHook.js';
 import { createBlockGrantHook } from './BlockGrantHook.js';
 import { luaStringLiteral } from '../emitter/LuaText.js';
+import { createCreditHook } from './CreditHook.js';
+import { createPricedHook, createMetaItemHook, ITEM_METHODS, type NativeEquipmentKind, type NativeMetaItemType } from './NativeItemHook.js';
 
 /** Native integer actions are not delayed boolean conditions. */
 export type DialogueAction =
@@ -11,7 +13,11 @@ export type DialogueAction =
   | { readonly kind: 'grant-blocks'; readonly typeId: number; readonly count: number }
   | { readonly kind: 'activate-block'; readonly x: number; readonly y: number; readonly z: number; readonly active: boolean }
   | { readonly kind: 'toggle-block' | 'move-to'; readonly x: number; readonly y: number; readonly z: number }
-  | { readonly kind: 'destroy-prefix'; readonly uidPrefix: string };
+  | { readonly kind: 'destroy-prefix'; readonly uidPrefix: string }
+  | { readonly kind: 'adjust-credits'; readonly amount: number }
+  | { readonly kind: 'spawn-crew'; readonly cost: number }
+  | { readonly kind: 'grant-equipment'; readonly equipment: NativeEquipmentKind; readonly cost: number }
+  | { readonly kind: 'grant-meta-item'; readonly metaType: NativeMetaItemType; readonly subType: number; readonly cost: number };
 
 /** Public native profile; a return observation is never a world-save receipt. */
 export interface DialogueNativeActionContract {
@@ -26,7 +32,8 @@ export interface DialogueNativeActionContract {
   readonly resultMeanings: Readonly<Record<number, string>>;
   readonly failures: readonly number[];
   readonly constraints: Readonly<Record<string, boolean>>;
-  readonly signature: Readonly<Record<string, 'boolean' | 'positive-short' | 'positive-int' | 'int32' | 'nonempty-string'>>;
+  readonly signature: Readonly<Record<string, 'boolean' | 'positive-short' | 'positive-int' | 'int32' | 'nonempty-string'
+    | 'safe-integer' | 'nonnegative-int' | 'int16' | 'equipment' | 'meta-type'>>;
   readonly ui: { readonly block: string; readonly field?: string; readonly fields?: readonly string[] };
 }
 
@@ -92,6 +99,27 @@ export const DIALOGUE_ACTIONS = Object.freeze({
     results: [1, -1], resultMeanings: { 1: 'deletion-requested', '-1': 'not-found' }, failures: [-1],
     constraints: { dangerousPrefixMatch: true, exactEntityIdentity: false }, signature: { uidPrefix: 'nonempty-string' },
     ui: { block: 'npc_destroy_ship', fields: Object.freeze(['UID']) } }),
+  'adjust-credits': contract({ kind: 'adjust-credits', capability: 'native.player.credits.adjust', nativeMethod: 'getCredits / setCredits',
+    effect: 'player.credits', scope: 'player', completion: 'return-only', resultType: 'integer',
+    results: [0, -1], resultMeanings: { 0: 'write-confirmed', '-1': 'missing-player-or-insufficient-credits' }, failures: [-1],
+    constraints: { nonIdempotent: true, exactSafeIntegerBalance: true, nativeSaveConfirmed: false, sqlTransaction: false },
+    signature: { amount: 'safe-integer' }, ui: { block: 'npc_give_credits', fields: Object.freeze(['AMOUNT']) } }),
+  'spawn-crew': contract({ kind: 'spawn-crew', capability: 'native.crew.spawn', nativeMethod: 'spawnCrew',
+    effect: 'player.crew-creation', scope: 'player', completion: 'request-only', resultType: 'integer',
+    results: [0, -1, -2], resultMeanings: { 0: 'creation-requested', '-1': 'insufficient-credits', '-2': 'crew-full' }, failures: [-1, -2],
+    constraints: { nonIdempotent: true, asynchronousCreation: true, completionRequiresSeparateObservation: true, sqlTransaction: false },
+    signature: { cost: 'nonnegative-int' }, ui: { block: 'npc_spawn_crew', fields: Object.freeze(['PRICE']) } }),
+  'grant-equipment': contract({ kind: 'grant-equipment', capability: 'native.inventory.priced-equipment', nativeMethod: Object.values(ITEM_METHODS).join(' / '),
+    effect: 'player.inventory-and-credits', scope: 'player', completion: 'return-only', resultType: 'integer',
+    results: [0, -1, -2], resultMeanings: { 0: 'given', '-1': 'insufficient-credits', '-2': 'inventory-full' }, failures: [-1, -2],
+    constraints: { nonIdempotent: true, catalogMembershipRequiresQualification: true, sqlTransaction: false, nativeSaveConfirmed: false },
+    signature: { equipment: 'equipment', cost: 'nonnegative-int' }, ui: { block: 'npc_sell_item', fields: Object.freeze(['ITEM', 'PRICE']) } }),
+  'grant-meta-item': contract({ kind: 'grant-meta-item', capability: 'native.inventory.priced-meta-item', nativeMethod: 'giveMetaItem',
+    effect: 'player.inventory-and-credits', scope: 'player', completion: 'return-only', resultType: 'integer',
+    results: [0, -1, -2], resultMeanings: { 0: 'given', '-1': 'insufficient-credits', '-2': 'inventory-full' }, failures: [-1, -2],
+    constraints: { nonIdempotent: true, catalogMembershipRequiresQualification: true, sqlTransaction: false, nativeSaveConfirmed: false },
+    signature: { metaType: 'meta-type', subType: 'int16', cost: 'nonnegative-int' },
+    ui: { block: 'npc_give_meta_item', fields: Object.freeze(['META_TYPE', 'SUB_TYPE', 'COST']) } }),
 });
 
 /** Own-key lookup prevents Object prototype names from becoming capabilities. */
@@ -122,6 +150,14 @@ export function createDialogueActionHook(action: DialogueAction): HookDefinition
     case 'destroy-prefix':
       if (typeof action.uidPrefix !== 'string' || action.uidPrefix.trim() === '') throw new Error('Destruction requires a nonempty UID prefix');
       hook = { funcName: 'destroyShipHook', parameterNames: ['uidPrefix'], params: [luaStringLiteral(action.uidPrefix)], body: ['return dialogObject:destroyShip(uidPrefix);'] }; break;
+    case 'adjust-credits':
+      if (typeof action.amount !== 'number') throw new Error('INVALID_CREDIT_AMOUNT');
+      hook = createCreditHook(action.amount); break;
+    case 'spawn-crew': hook = createPricedHook('spawnCrew', action.cost); break;
+    case 'grant-equipment':
+      if (!Object.hasOwn(ITEM_METHODS, action.equipment)) throw new Error('INVALID_EQUIPMENT');
+      hook = createPricedHook(ITEM_METHODS[action.equipment], action.cost); break;
+    case 'grant-meta-item': hook = createMetaItemHook(action.metaType, action.subType, action.cost); break;
   }
   return { ...hook, action: { ...action } };
 }

@@ -1,5 +1,6 @@
 /** @fileoverview Data-only scalar action decoding from the shared registry. */
 import { dialogueActionContract, isDialogueActionKind, type DialogueAction } from './DialogueActions.js';
+import { ITEM_METHODS, META_TYPES, type NativeEquipmentKind } from './NativeItemHook.js';
 
 export interface DialogueActionDiagnostic { readonly code: string; readonly property: string }
 
@@ -37,6 +38,12 @@ export function decodeDialogueAction(value: unknown, stringLimit: number): {
     if (typeof v !== 'boolean') { report('EXPECTED_BOOLEAN', name); return null; }
     return v;
   };
+  const enumeration = <T extends string>(name: string, values: readonly T[]): T | null => {
+    const v = data[name];
+    if (typeof v !== 'string') { report('EXPECTED_STRING', name); return null; }
+    if (!values.includes(v as T)) { report('INVALID_ACTION_ARGUMENT', name); return null; }
+    return v as T;
+  };
   let action: DialogueAction | null = null;
   switch (data.kind) {
     case 'hire': case 'dismiss': action = { kind: data.kind }; break;
@@ -64,6 +71,26 @@ export function decodeDialogueAction(value: unknown, stringLimit: number): {
       else if (uidPrefix.trim() === '') report('INVALID_ACTION_ARGUMENT', 'uidPrefix');
       else if (uidPrefix.length > stringLimit) report('INPUT_STRING_LIMIT', 'uidPrefix');
       else action = { kind: 'destroy-prefix', uidPrefix };
+      break;
+    }
+    case 'adjust-credits': {
+      const amount = number('amount', -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+      if (amount !== null) action = { kind: 'adjust-credits', amount };
+      break;
+    }
+    case 'spawn-crew': {
+      const cost = number('cost', 0, 2147483647);
+      if (cost !== null) action = { kind: 'spawn-crew', cost };
+      break;
+    }
+    case 'grant-equipment': {
+      const equipment = enumeration('equipment', Object.keys(ITEM_METHODS) as NativeEquipmentKind[]), cost = number('cost', 0, 2147483647);
+      if (equipment !== null && cost !== null) action = { kind: 'grant-equipment', equipment, cost };
+      break;
+    }
+    case 'grant-meta-item': {
+      const metaType = enumeration('metaType', META_TYPES), subType = number('subType', -32768, 32767), cost = number('cost', 0, 2147483647);
+      if (metaType !== null && subType !== null && cost !== null) action = { kind: 'grant-meta-item', metaType, subType, cost };
       break;
     }
   }

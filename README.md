@@ -15,10 +15,13 @@ and exports Lua/source maps without game libraries or source execution; it is
 not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
 [development CLI contract](docs/API.md#data-only-input-and-first-cli--development-branch).
 
-Its shared IR now covers eight scalar native action contracts, with literal
+Its shared IR now covers twelve native action contracts, with literal
 bindings owned by each attachment and source maps for shared/opaque hook bodies.
 See the [development registry](docs/API.md#migrated-native-action-registry--development-branch)
-for exact results and limits. The core/API/CLI also support bounded typed boolean
+for exact results and limits. The four subsequent families cover guarded native
+credit adjustments, paid crew requests, equipment and meta-items. Costs stay
+attachment-owned; these non-idempotent actions do not become SQL transactions
+or saved completion receipts. The core/API/CLI also support bounded typed boolean
 conditions with explicit true/false routing. Newly authored literal Blockly
 branches use the same predicate compiler; imported legacy profiles retain their
 old semantics explicitly. Variable-bound reads and declared custom effects remain

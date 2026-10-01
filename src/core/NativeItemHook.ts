@@ -10,10 +10,14 @@ export const ITEM_METHODS = Object.freeze({
   marker: 'giveMarkerBeam', transporter: 'giveTransporterMarkerBeam',
   grapple: 'giveGrappleBeam', torch: 'giveTorchBeam', prohibiter: 'giveBuildProhibiter', flashlight: 'giveFlashLight',
 });
+/** Closed equipment choices backed by the qualified native method bindings. */
+export type NativeEquipmentKind = keyof typeof ITEM_METHODS;
 
 /** Public enum identifiers in the selected native profile; no engine implementation. */
 export const META_TYPES = Object.freeze(['WEAPON', 'HELMET', 'BLUEPRINT', 'RECIPE', 'LOG_BOOK',
-  'FLASH_LIGHT', 'BUILD_PROHIBITER', 'BLOCK_STORAGE', 'VIRTUAL_BLUEPRINT']);
+  'FLASH_LIGHT', 'BUILD_PROHIBITER', 'BLOCK_STORAGE', 'VIRTUAL_BLUEPRINT'] as const);
+/** Enum identifier only; valid subtypes still depend on the game catalog. */
+export type NativeMetaItemType = typeof META_TYPES[number];
 
 /** Validate a native nonnegative int cost or signed short subtype without narrowing. */
 export function itemNumber(value: unknown, kind: 'COST' | 'SUBTYPE'): number {
@@ -49,6 +53,9 @@ export function createPricedHook(method: string, cost: number, variable = ''): H
   if (variable) { validateLuaIdentifier(variable); argument = variable; }
   else argument = String(itemNumber(cost, 'COST'));
   return { funcName: method + 'Hook', parameterNames: ['cost'], params: [argument],
+    ...(variable ? {} : { action: method === 'spawnCrew' ? { kind: 'spawn-crew' as const, cost }
+      : { kind: 'grant-equipment' as const, equipment: (Object.keys(ITEM_METHODS) as NativeEquipmentKind[])
+        .find(equipment => ITEM_METHODS[equipment] === method)!, cost } }),
     body: [...costGuard, `return dialogObject:${method}(cost);`] };
 }
 
@@ -60,9 +67,10 @@ export function createPricedHook(method: string, cost: number, variable = ''): H
  * @example createMetaItemHook('HELMET', -1, 0);
  */
 export function createMetaItemHook(metaType: string, subType: number, cost: number): HookDefinition {
-  if (!META_TYPES.includes(metaType)) throw new Error('INVALID_META_TYPE: Unknown native enum identifier.');
+  if (!(META_TYPES as readonly string[]).includes(metaType)) throw new Error('INVALID_META_TYPE: Unknown native enum identifier.');
   itemNumber(subType, 'SUBTYPE'); itemNumber(cost, 'COST');
   return { funcName: 'giveMetaItemHook', parameterNames: ['metaType', 'subType', 'cost'],
+    action: { kind: 'grant-meta-item', metaType: metaType as NativeMetaItemType, subType, cost },
     params: [luaStringLiteral(metaType), String(subType), String(cost)], body: [
       ...costGuard,
       'if type(subType) ~= "number" or subType < -32768 or subType > 32767 or subType % 1 ~= 0 then',

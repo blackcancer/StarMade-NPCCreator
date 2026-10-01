@@ -15,7 +15,8 @@ export function creditAmount(value: unknown): number {
  */
 export function createCreditHook(amount: number): HookDefinition {
   amount = creditAmount(amount);
-  return { funcName: 'giveCreditsHook_' + (amount < 0 ? 'n' + Math.abs(amount) : amount), body: [
+  return { funcName: 'giveCreditsHook_' + (amount < 0 ? 'n' + Math.abs(amount) : amount),
+    action: { kind: 'adjust-credits', amount }, body: [
     'local ps = dialogObject:getEntity()',
     'if ps == nil then return -1 end',
     'local _creditDelta = ' + amount,
