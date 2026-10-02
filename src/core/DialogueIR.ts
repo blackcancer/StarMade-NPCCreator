@@ -4,7 +4,7 @@
  * explicitly declared opaque effects. It is not the project file schema or an
  * effect simulator. Unknown node kinds are rejected, never treated as no-ops.
  */
-import { DialogNode } from './DialogNode.js';
+import { DialogNode, isDialogueMenuPresentation, type DialogueMenuKind } from './DialogNode.js';
 import { ScriptDefinition } from './ScriptDefinition.js';
 import { QUALIFIED_LUA_LOCAL_LIMIT, validateDialogGraph } from './GraphContract.js';
 import { formatArgs } from '../emitter/LuaText.js';
@@ -18,6 +18,7 @@ import type { HookDefinition } from './Hook.js';
 import { decodeDialoguePersistence, emitDialoguePersistence, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
 import { lowerScriptDefinition } from '../emitter/ScriptDefinitionLowering.js';
 import { compileNativeDialogue } from '../emitter/NativeDialogueEmitter.js';
+import { isDialogueQuestActionKind, decodeDialogueQuestAction, dialogueQuestActionFeatures, validateDialogueQuestActionScope } from './DialogueQuestActions.js';
 
 /** Stable business IDs are independent of emitted Lua variable names. */
 export interface DialogueIR {
@@ -40,6 +41,8 @@ export interface DialogueIRNode {
   readonly customEffect?: DialogueCustomEffect;
   readonly reactions?: readonly { readonly code: number; readonly target: string }[];
   readonly marking?: string;
+  /** Lossless authoring marker for a non-root, non-effectful menu. */
+  readonly menuKind?: DialogueMenuKind;
 }
 
 /** A property path is relative to the identified node, or to the whole IR. */
@@ -74,8 +77,10 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
     for (const key of Object.keys(value)) if (!allowed.includes(key)) report('UNSUPPORTED_PROPERTY', nodeId, prefix + key);
   };
   checkFields(ir, ['version', 'name', 'root', 'nodes', 'persistence'], null, '');
+  let persistence: DialoguePersistence | null = null;
   if (ir.persistence !== undefined) {
     const decoded = decodeDialoguePersistence(ir.persistence);
+    persistence = decoded.persistence;
     for (const diagnostic of decoded.diagnostics) report(diagnostic.code, null,
       dialoguePersistenceProperty(diagnostic.property));
   }
@@ -83,7 +88,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   if (typeof ir.name !== 'string' || ir.name.length === 0) report('INVALID_SCRIPT_NAME', null, 'name');
   const nodes = new Map<string, DialogueIRNode>();
   for (const node of ir.nodes) {
-    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'reactions', 'marking'], node.id, '');
+    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'reactions', 'marking', 'menuKind'], node.id, '');
     if (typeof node.id !== 'string' || node.id.length === 0) report('INVALID_NODE_ID', null, 'id');
     if (nodes.has(node.id)) report('DUPLICATE_NODE', node.id, 'id');
     nodes.set(node.id, node);
@@ -91,6 +96,10 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
     if (typeof node.text !== 'string') report('INVALID_TEXT', node.id, 'text');
     else checkFormat(node.text, node.id, 'text');
     if (!Number.isSafeInteger(node.duration) || node.duration < 0) report('INVALID_DURATION', node.id, 'duration');
+    if (node.menuKind !== undefined && !isDialogueMenuPresentation(node.menuKind, node.id === ir.root,
+      Boolean(node.action || node.condition || node.customEffect), node.choices.map(choice => choice.label))) {
+      report('INVALID_MENU_PRESENTATION', node.id, 'menuKind');
+    }
     node.choices.forEach((choice, i) => {
       checkFields(choice, ['label', 'target'], node.id, `choices.${i}.`);
       if (typeof choice.label !== 'string') report('INVALID_CHOICE_LABEL', node.id, `choices.${i}.label`);
@@ -121,6 +130,16 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
       const decoded = decodeDialogueAction(node.action, Number.MAX_SAFE_INTEGER);
       for (const diagnostic of decoded.diagnostics) report(diagnostic.code.startsWith('EXPECTED_')
         ? 'INVALID_ACTION_ARGUMENT' : diagnostic.code, node.id, 'action.' + diagnostic.property);
+      if (decoded.action && isDialogueQuestActionKind(decoded.action.kind)) {
+        const quest = decodeDialogueQuestAction(decoded.action).action!;
+        if (!persistence) report('PERSISTENCE_REQUIRED', node.id, 'persistence');
+        else {
+          for (const feature of dialogueQuestActionFeatures(quest)) if (!persistence.features.includes(feature)) {
+            report('PERSISTENCE_FEATURE_REQUIRED', node.id, 'persistence.features');
+          }
+          for (const diagnostic of validateDialogueQuestActionScope(quest, persistence.scope)) report(diagnostic.code, node.id, 'action.' + diagnostic.property);
+        }
+      }
       try {
         const contract: DialogueNativeActionContract = dialogueActionContract(node.action.kind);
         const codes = (node.reactions ?? []).map(reaction => reaction.code);
@@ -206,6 +225,7 @@ export function compileDialogue(ir: DialogueIR): {
     if (node.condition) lowered.setHook(createDialogueConditionHook(node.condition, 'condition_' + lowered.varName));
     if (node.customEffect) lowered.setHook(createDialogueCustomEffectHook(node.customEffect));
     if (node.marking !== undefined) lowered.setMarking(node.marking);
+    if (node.menuKind !== undefined) lowered.setMenuKind(node.menuKind);
     for (const reaction of node.reactions ?? []) lowered.addReaction(reaction.code, nodes.get(reaction.target)!);
   }
   const script = new ScriptDefinition({ name: ir.name });

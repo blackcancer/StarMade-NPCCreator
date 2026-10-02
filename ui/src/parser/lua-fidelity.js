@@ -4,6 +4,8 @@ import { luaTokens } from './lua-tokens.js';
 import { extractGlobalFunctions } from './lua-functions.js';
 import { decodeLuaStringContent } from '../../../src/emitter/LuaText.ts';
 import { runtimeValueExpression } from '../../../src/emitter/RuntimeVariables.ts';
+import { readDialogueQuestAuthoringHook, matchesDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
+import { dialoguePersistenceFromVisual, decodeDialoguePersistence, emitDialoguePersistence } from '../../../src/db/DialoguePersistence.ts';
 
 export const LUA_FIDELITY_WORK_LIMIT = 8 * 1024 * 1024;
 
@@ -94,12 +96,18 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
   const audited = new Set();
   for (const [block, original] of actions) {
     const id = expected.generated.blockNodes.get(expected.adapters.get(block));
-    const node = expected.generated.nodes.find(node => node.varName === id);
+    let node = expected.generated.nodes.find(node => node.varName === id);
+    if (original.attachment === 'quest-offer-start') {
+      node = expected.generated.nodes.find(entry => entry.varName === node.choices[0].targetVarName);
+    }
     const hook = expected.generated.hooks.get(node?.hook);
     audited.add(original.name);
-    if (!hook || comparable(original.body, budget, original.parameters, original.arguments)
+    const quest = readDialogueQuestAuthoringHook(original.body, original.parameters, original.arguments);
+    const sameQuest = quest && hook?.action && JSON.stringify(quest) === JSON.stringify(hook.action)
+      && matchesDialogueQuestAuthoringHook({ ...hook, funcName: node.hook, params: node.hookArguments }, quest);
+    if (!sameQuest && (!hook || comparable(original.body, budget, original.parameters, original.arguments)
         !== comparable(hook.body.join('\n'), budget, hook.parameterNames || [], node.hookArguments.map(argument =>
-          expected.generated.runtimeVariables.has(argument) ? runtimeValueExpression(argument) : argument))) {
+          expected.generated.runtimeVariables.has(argument) ? runtimeValueExpression(argument) : argument)))) {
       issue('UNREPRESENTED_HOOK_BODY', original.name + ': ' + original.body);
     }
   }
@@ -122,8 +130,21 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
       issue('UNREPRESENTED_FUNCTION', fn.name + ': ' + fn.body);
     }
   }
-  if (comparable(preamble(source, functions), budget) !== comparable(preamble(expected.lua, generatedFunctions), budget)) {
-    issue('UNSUPPORTED_MODULE_PREAMBLE', 'Module-level source is not represented by the reconstructed declarations and persistence helpers.');
+  const originalPreamble = comparable(preamble(source, functions), budget);
+  if (originalPreamble !== comparable(preamble(expected.lua, generatedFunctions), budget)) {
+    // Canonical IR and legacy visual declarations have two exact, qualified
+    // initialization orders. Compare the complete canonical reconstruction too;
+    // never waive unknown module statements or reorder arbitrary user code.
+    const root = state.blocks.blocks.find(block => ['npc_greeting', 'npc_cond_greeting'].includes(block.type));
+    const declaration = dialoguePersistenceFromVisual(expected.generated, {
+      projectId: root.fields.PROJECT_ID, moduleId: root.fields.MODULE_ID,
+    });
+    const decoded = decodeDialoguePersistence(declaration);
+    const canonical = decoded.persistence ? expected.lua.replace(emitDialoguePersistence(declaration, 'visual').join('\n'),
+      emitDialoguePersistence(decoded.persistence).join('\n')) : null;
+    if (!canonical || originalPreamble !== comparable(preamble(canonical, extractGlobalFunctions(canonical)), budget)) {
+      issue('UNSUPPORTED_MODULE_PREAMBLE', 'Module-level source is not represented by the reconstructed declarations and persistence helpers.');
+    }
   }
   return issues;
 }

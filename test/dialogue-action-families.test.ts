@@ -65,7 +65,8 @@ describe('Migrated native action families', () => {
   it('freezes every contract layer and preserves method-specific failures and completion boundaries', () => {
     assert.equal(Object.isFrozen(DIALOGUE_ACTIONS), true);
     assert.deepEqual(Object.keys(DIALOGUE_ACTIONS).sort(), ['gravity', ...families.map(f => f.action.kind),
-      'adjust-credits', 'spawn-crew', 'grant-equipment', 'grant-meta-item'].sort());
+      'adjust-credits', 'spawn-crew', 'grant-equipment', 'grant-meta-item',
+      'quest-start', 'quest-set-step', 'quest-fail', 'quest-handover', 'quest-complete', 'quest-reward'].sort());
     for (const contract of Object.values(DIALOGUE_ACTIONS)) {
       for (const layer of [contract, contract.results, contract.failures, contract.resultMeanings, contract.constraints, contract.signature, contract.ui]) {
         assert.equal(Object.isFrozen(layer), true);

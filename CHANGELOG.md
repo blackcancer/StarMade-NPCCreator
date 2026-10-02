@@ -2,6 +2,24 @@
 
 All notable changes to StarMade-NPCCreator are documented in this file.
 
+## Development branch — shared core (not released)
+
+- Add bounded compilation IR, deterministic Lua/source maps, lossless semantic
+  adapters, runtime-port contracts and a data-only validation/compilation CLI.
+- Share twelve literal native actions and typed boolean conditions across the
+  API, Blockly and canonical compiler, with complete result routing and explicit
+  custom-effect contracts. Dynamic semantic bindings remain pending.
+- Unify world-bound HSQLDB declarations and integrate six typed journaled quest
+  actions, attachment-owned invocation identities, required helpers and UTF-8
+  storage-key limits. Retain qualified legacy export presentations.
+- Import exact canonical/API quest profiles without evaluating source; preserve
+  quest offers and closed speech/menu/confirmation presentations. Reject extra
+  callback/module effects and malformed menu shapes rather than losing them.
+- Add actual Blockly JSON/Lua round trips, strict public-type counterexamples,
+  independent two-player native effect/replay checks and blocking per-file 100%
+  coverage requirements for the added contracts and tests. The complete plan,
+  current feature qualification and publication remain separate acceptance gates.
+
 ## [2.0.0] - 2026-09-23
 
 Corrective stabilization for StarMade 0.304.7. This major version reflects public

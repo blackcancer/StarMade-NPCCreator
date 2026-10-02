@@ -15,7 +15,7 @@ export type { DialogObject } from './core/DialogObject.js';
 export { JAVA_CLASSES, HOOK_RESULT } from './core/DialogObject.js';
 
 export { DialogNode } from './core/DialogNode.js';
-export type { Reaction } from './core/DialogNode.js';
+export type { Reaction, DialogueMenuKind } from './core/DialogNode.js';
 
 export type { HookDefinition } from './core/Hook.js';
 export { Hooks } from './core/Hook.js';
@@ -34,6 +34,8 @@ export { dialogueFromScript, dialogueFromGenerator } from './core/DialogueAdapte
 export type { DialogueAdapterResult, DialogueGeneratorInput } from './core/DialogueAdapters.js';
 export { dialogueActionContract, DIALOGUE_ACTIONS } from './core/DialogueActions.js';
 export type { DialogueAction, DialogueNativeActionContract } from './core/DialogueActions.js';
+export { DIALOGUE_QUEST_ACTIONS, dialogueQuestActionContract, decodeDialogueQuestAction } from './core/DialogueQuestActions.js';
+export type { DialogueQuestAction, DialogueQuestActionContract, DialogueQuestDiagnostic } from './core/DialogueQuestActions.js';
 export type { NativeEquipmentKind, NativeMetaItemType } from './core/NativeItemHook.js';
 export { decodeDialogueCustomEffect, DIALOGUE_CUSTOM_EFFECT_LIMITS } from './core/DialogueCustomEffects.js';
 export type { DialogueCustomEffect, DialogueCustomEffectDiagnostic } from './core/DialogueCustomEffects.js';

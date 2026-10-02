@@ -15,7 +15,7 @@ and exports Lua/source maps without game libraries or source execution; it is
 not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
 [development CLI contract](docs/API.md#data-only-input-and-first-cli--development-branch).
 
-Its shared IR now covers twelve native action contracts, with literal
+Its shared IR now covers twelve native and six journaled quest action contracts, with literal
 bindings owned by each attachment and source maps for shared/opaque hook bodies.
 See the [development registry](docs/API.md#migrated-native-action-registry--development-branch)
 for exact results and limits. The four subsequent families cover guarded native
@@ -33,7 +33,11 @@ the same persistence prefix backend in both exporters and canonical IR. See the
 [declaration contract](docs/API.md#explicit-hsqldb-declarations--development-branch)
 for limits, legacy parity and the distinction between project-shared custom
 tables and module-keyed built-in storage. No Java or JDBC is used by compilation.
-Variable-bound semantic reads and persisted action contracts remain pending.
+The six quest lifecycle/handover/reward actions now have explicit typed contracts
+in the API, Blockly, data-only CLI and canonical backend, including exact Lua
+profile import. See the [quest action contract](docs/API.md#typed-journaled-quest-actions--development-branch).
+Variable-bound semantic reads and the remaining persisted economy/state actions
+remain pending; this is not completion of the shared-core plan or a release.
 See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
 
 Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).

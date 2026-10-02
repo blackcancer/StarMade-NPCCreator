@@ -20,6 +20,7 @@ import { isCompleteLuaCall, isImportScaffolding, maskLuaLongComments, luaTokens 
 import { auditLuaFidelity } from './lua-fidelity.js';
 import { readDialogueConditionAuthoringHook, DIALOGUE_CONDITION_AUTHORING_MARKER, assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
 import { typedConditionBlock } from '../generator/typedConditions.js';
+import { readDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -798,9 +799,12 @@ function questLiteral(token) {
   return decodeLuaStringContent(token.slice(1, -1));
 }
 
-function readQuestChange(body, params) {
+function readQuestChange(body, params, argDefs) {
   const call = /_questChange\s*\(/.exec(body);
   if (!call) return null;
+  const typed = readDialogueQuestAuthoringHook(body, argDefs, params);
+  if (typed) return { questId: typed.questId, action: { 'quest-start': 'start', 'quest-set-step': 'step', 'quest-fail': 'fail' }[typed.kind],
+    step: typed.kind === 'quest-fail' ? 0 : typed.step };
   questInvocation(params);
   const args = readCallArguments(body.slice(call.index + call[0].length - 1));
   if (args.length !== 5 || args[0] !== 'dialogObject' || args[1] !== '(...)') throw new Error('UNSUPPORTED_QUEST_CHANGE');
@@ -810,12 +814,12 @@ function readQuestChange(body, params) {
 }
 
 /** Recognize the exact two-choice offer shape without inventing missing data. */
-function readQuestOffer(choices, hookOf, hookInsts, hookBodies, reactionMap) {
+function readQuestOffer(choices, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap) {
   if (choices.length !== 2) return null;
   const [accept, refuse] = choices;
   const hook = hookInsts[hookOf[accept.targetVar]];
   if (!hook) return null;
-  const change = readQuestChange(hookBodies[hook.funcName], hook.params);
+  const change = readQuestChange(hookBodies[hook.funcName], hook.params, hookArgDefs[hook.funcName]);
   const quest = hookBodies[hook.funcName].match(/_questSet\(player,\s*"((?:[^"\\]|\\.)*)",\s*"active",\s*(\d+)\)/);
   if (!quest && (!change || change.action !== 'start')) return null;
   const reactions = reactionMap[accept.targetVar] || [];
@@ -884,7 +888,7 @@ function buildMenuTarget(targetVar, nodes, choiceMap, hookOf, hookInsts, hookBod
     }
     return applyNodeMetadata(objective, node);
   }
-  const offer = node.menuKind === undefined ? readQuestOffer(subChoices, hookOf, hookInsts, hookBodies, reactionMap) : null;
+  const offer = node.menuKind === undefined ? readQuestOffer(subChoices, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap) : null;
   const confirm = node.menuKind === 'npc_confirm' || (node.menuKind === undefined && subChoices.length === 2
     && subChoices.every(choice => !visited.has(choice.targetVar) && !hookOf[choice.targetVar] && !choiceMap[choice.targetVar]?.length));
   if (offer || confirm) {
@@ -898,6 +902,9 @@ function buildMenuTarget(targetVar, nodes, choiceMap, hookOf, hookInsts, hookBod
         ACCEPT_LABEL: offer.accept.label, REFUSE_LABEL: offer.refuse.label, STEP: offer.step } }
         : { type: 'npc_confirm', fields: { TEXT: node.text, MS: node.ms, YES_LABEL: subChoices[0].label, NO_LABEL: subChoices[1].label } };
       if (offer) {
+        const start = hookInsts[hookOf[offer.accept.targetVar]];
+        budget.importedActions.set(block, { name: start.funcName, body: hookBodies[start.funcName],
+          parameters: hookArgDefs[start.funcName], arguments: start.params, attachment: 'quest-offer-start' });
         enrichSerializedBlock(block, { offerNode: nodeMetadata(node), startNode: nodeMetadata(nodes[offer.accept.targetVar]) });
         attachStatementInput(block, 'ACCEPTED', continuation(offer.acceptedVar));
         attachStatementInput(block, 'REFUSED', continuation(offer.refuse.targetVar));
@@ -1039,6 +1046,24 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
   }
   const sqlRead = readSqlReadContract(body);
   if (sqlRead) return { type: 'npc_sqlite_get', fields: sqlRead.fields };
+  const questAction = readDialogueQuestAuthoringHook(body, argDefs, boundParams);
+  if (questAction) {
+    const fields = { QUEST_ID: questAction.questId };
+    switch (questAction.kind) {
+      case 'quest-start': case 'quest-set-step':
+        return { type: questAction.kind === 'quest-start' ? 'npc_quest_start' : 'npc_quest_set_step', fields: { ...fields, STEP: questAction.step } };
+      case 'quest-fail': return { type: 'npc_quest_fail', fields };
+      case 'quest-handover': return { type: 'npc_take_item', fields: { ...fields, OPERATION_ID: questAction.operationId,
+        ITEM_TYPE: questAction.typeId, COUNT: questAction.count, STEP: questAction.nextStep } };
+      case 'quest-complete': return { type: 'npc_quest_complete', fields: { ...fields, REWARD_CREDITS: questAction.credits,
+        REWARD_ITEM: questAction.typeId, REWARD_COUNT: questAction.count } };
+      case 'quest-reward': return { type: 'npc_quest_reward', fields: { ...fields, OPERATION_ID: questAction.operationId,
+        SUCCESS: nodeText(reactions.find(reaction => reaction.code === 0)?.targetVar, nodes, 'Reward received!'),
+        CREDITS: questAction.credits, ITEM: questAction.typeId, COUNT: questAction.count,
+        NPC_ID: questAction.reputationNpcId, REP_DELTA: questAction.reputationDelta,
+        FLAG_NAME: questAction.flagName, FLAG_VALUE: String(questAction.flagValue) } };
+    }
+  }
   // Resolve bound parameter values into named args
   // argDefs = ['x','y','z'] from function signature (if any)
   // boundParams = ['8','9','9','true'] from hook instance
@@ -1113,7 +1138,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     const offerVar    = reactions.find(r => Number(r.code) === 0)?.targetVar;
     const activeVar   = reactions.find(r => Number(r.code) === 1)?.targetVar;
     const completeVar = reactions.find(r => Number(r.code) === 2)?.targetVar;
-    const offer = readQuestOffer(choiceMap[offerVar] || [], hookOf, hookInsts, hookBodies, reactionMap);
+    const offer = readQuestOffer(choiceMap[offerVar] || [], hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
     if (!offer || !activeVar || !completeVar || reactions.length !== 3 || offer.questId !== decodeLuaStringContent(advOfferM[1])) throw new Error('Incomplete imported advanced quest offer');
     const block = {
       type: 'npc_quest_offer_advanced',
@@ -1133,7 +1158,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       offerNode: nodeMetadata(nodes[offerVar]), startNode: nodeMetadata(nodes[offer.accept.targetVar]) });
   }
 
-  const questChange = readQuestChange(body, boundParams);
+  const questChange = readQuestChange(body, boundParams, argDefs);
   if (questChange) return { type: { start: 'npc_quest_start', step: 'npc_quest_set_step', fail: 'npc_quest_fail' }[questChange.action],
     fields: { QUEST_ID: questChange.questId, ...(questChange.action === 'fail' ? {} : { STEP: questChange.step }) } };
 

@@ -5,9 +5,11 @@ import { createBlockGrantHook } from './BlockGrantHook.js';
 import { luaStringLiteral } from '../emitter/LuaText.js';
 import { createCreditHook } from './CreditHook.js';
 import { createPricedHook, createMetaItemHook, ITEM_METHODS, type NativeEquipmentKind, type NativeMetaItemType } from './NativeItemHook.js';
+import { DIALOGUE_QUEST_ACTIONS, createDialogueQuestActionHook, type DialogueQuestAction } from './DialogueQuestActions.js';
 
 /** Native integer actions are not delayed boolean conditions. */
 export type DialogueAction =
+  | DialogueQuestAction
   | { readonly kind: 'gravity'; readonly active: boolean }
   | { readonly kind: 'hire' | 'dismiss' }
   | { readonly kind: 'grant-blocks'; readonly typeId: number; readonly count: number }
@@ -33,7 +35,8 @@ export interface DialogueNativeActionContract {
   readonly failures: readonly number[];
   readonly constraints: Readonly<Record<string, boolean>>;
   readonly signature: Readonly<Record<string, 'boolean' | 'positive-short' | 'positive-int' | 'int32' | 'nonempty-string'
-    | 'safe-integer' | 'nonnegative-int' | 'int16' | 'equipment' | 'meta-type'>>;
+    | 'safe-integer' | 'nonnegative-int' | 'int16' | 'equipment' | 'meta-type'
+    | 'utf8-identity' | 'optional-utf8-identity' | 'nonnegative-short' | 'nonnegative-safe-integer'>>;
   readonly ui: { readonly block: string; readonly field?: string; readonly fields?: readonly string[] };
 }
 
@@ -63,6 +66,7 @@ const gravity = contract({
 
 /** One explicit registry; unmigrated actions are not implied by their Lua bodies. */
 export const DIALOGUE_ACTIONS = Object.freeze({
+  ...DIALOGUE_QUEST_ACTIONS,
   gravity,
   hire: contract({ kind: 'hire', capability: 'native.crew.hire', nativeMethod: 'hireConverationPartner',
     effect: 'player.crew', scope: 'player', completion: 'return-only', resultType: 'integer',
@@ -138,6 +142,8 @@ export function createDialogueActionHook(action: DialogueAction): HookDefinition
   dialogueActionContract(action.kind);
   let hook: HookDefinition;
   switch (action.kind) {
+    case 'quest-start': case 'quest-set-step': case 'quest-fail': case 'quest-handover': case 'quest-complete': case 'quest-reward':
+      hook = createDialogueQuestActionHook(action); break;
     case 'gravity':
       if (typeof action.active !== 'boolean') throw new Error('Gravity state must be a boolean');
       hook = { funcName: `giveGravityHook_${action.active ? 'on' : 'off'}`, body: [`return dialogObject:giveGravity(${action.active});`] }; break;

@@ -36,6 +36,7 @@ export function genItemAction(block, ctx) {
     luaStringLiteral,
     registerHook,
     registerStorageHook,
+    registerQuestAction,
     makeNode,
     getNode,
     makeBranchAction,
@@ -146,11 +147,10 @@ export function genItemAction(block, ctx) {
       if (questId !== '') {
         generatorState.usesQuestTable = true;
         generatorState.usesQuestEffects = true;
-        hookFn = registerStorageHook('questTakeHook_' + sanitizeIdentPart(questIdentity(questId)), [
-          'return _questTake(dialogObject, (...), ' + luaStringLiteral(questId) + ', ' +
-          luaStringLiteral(questIdentity(block.getFieldValue('OPERATION_ID'))) + ', ' +
-          [itemType, count, questInteger(block.getFieldValue('STEP'), 1, 2147483647)].join(', ') + ')',
-        ]);
+        hookFn = registerQuestAction('questTakeHook_' + sanitizeIdentPart(questIdentity(questId)), {
+          kind: 'quest-handover', questId, operationId: questIdentity(block.getFieldValue('OPERATION_ID')),
+          typeId: itemType, count, nextStep: questInteger(block.getFieldValue('STEP'), 1, 2147483647),
+        });
       } else registerHook(hookFn, [
         `local inv = dialogObject:getEntity():getInventory()`,
         `if inv == nil then return -1 end`,

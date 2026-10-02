@@ -7,6 +7,8 @@ import { QUEST_INVOCATION_BINDING,
   questIdentity, questInteger, questRewardAmounts } from './QuestEffects.js';
 import type { HookDefinition } from '../core/Hook.js';
 import { emitDialoguePersistence, type DialoguePersistence } from './DialoguePersistence.js';
+import { createDialogueQuestAuthoringHook } from '../core/DialogueQuestAuthoring.js';
+import { dialogueQuestActionFeatures, type DialogueQuestAction } from '../core/DialogueQuestActions.js';
 
 export interface TableSchema { [column: string]: string; }
 export interface HsqlStateOptions extends PersistenceScope { }
@@ -28,6 +30,8 @@ export class HsqlState {
   private paidActivations = false;
   private questEffects = false;
   private dailyRewards = false;
+  private questMemory = false;
+  private questReputation = false;
 
   /** Journal a credit bonus and rolling cooldown; repeated bound intents do not pay again. */
   dailyRewardHook(actionId: string, credits: number, seconds = 86400): HookDefinition {
@@ -40,36 +44,51 @@ export class HsqlState {
       body: ['return _dailyReward(dialogObject, intent, actionId, credits, duration)'] };
   }
 
-  /** Bind a stable native attachment identity to an existing shared quest operation. */
-  private questHook(name: string, names: string[], values: string[], call: string): HookDefinition {
+  /**
+   * Prepare a typed quest operation and select its required SQL helpers.
+   * @param action Complete literal state, handover, completion or reward contract.
+   * @returns An independent hook with explicit business metadata and owned bindings.
+   * @throws For missing fields, invalid scalars or unsupported action properties.
+   * No database is opened. Journal confirmation is not an atomic world save.
+   * @example
+   * const db = new HsqlState({ projectId: 'guild', moduleId: 'trader' });
+   * const hook = db.questActionHook({ kind: 'quest-start', questId: 'delivery', step: 1 });
+   */
+  questActionHook(action: DialogueQuestAction): HookDefinition {
+    const hook = createDialogueQuestAuthoringHook(action, 'api');
     this.questEffects = true;
-    return { funcName: name, parameterNames: ['invocation', ...names],
-      params: [QUEST_INVOCATION_BINDING, ...values], body: ['return ' + call] };
+    const features = dialogueQuestActionFeatures(hook.action);
+    if (features.includes('memory')) this.questMemory = true;
+    if (features.includes('reputation')) this.questReputation = true;
+    return hook;
   }
 
   /** Start/resume a quest; explicitly starting a completed quest creates a new instance. */
   questStartHook(questId: string, step = 1): HookDefinition {
-    return this.questHook('apiQuestStart', ['questId', 'step'],
-      [luaStringLiteral(questIdentity(questId)), String(questInteger(step, 0, 2147483647))],
-      '_questChange(dialogObject, invocation, questId, "start", step)');
+    return this.questActionHook({ kind: 'quest-start', questId: questIdentity(questId), step: questInteger(step, 0, 2147483647) });
+  }
+
+  /** Journal an explicit active quest step; no implicit objective validation. */
+  questSetStepHook(questId: string, step: number): HookDefinition {
+    return this.questActionHook({ kind: 'quest-set-step', questId: questIdentity(questId), step: questInteger(step, 0, 2147483647) });
+  }
+
+  /** Fail an active quest instance without delivering a reward. */
+  questFailHook(questId: string): HookDefinition {
+    return this.questActionHook({ kind: 'quest-fail', questId: questIdentity(questId) });
   }
 
   /** Save one inventory handover and its next step under one quest-instance receipt. */
   questHandoverHook(questId: string, operationId: string, item: number, count: number, nextStep: number): HookDefinition {
-    return this.questHook('apiQuestHandover', ['questId', 'operationId', 'item', 'count', 'nextStep'],
-      [luaStringLiteral(questIdentity(questId)), luaStringLiteral(questIdentity(operationId)),
-        String(questInteger(item, 1, 32767)), String(questInteger(count, 1, 2147483647)),
-        String(questInteger(nextStep, 1, 2147483647))],
-      '_questTake(dialogObject, invocation, questId, operationId, item, count, nextStep)');
+    return this.questActionHook({ kind: 'quest-handover', questId: questIdentity(questId), operationId: questIdentity(operationId),
+      typeId: questInteger(item, 1, 32767), count: questInteger(count, 1, 2147483647), nextStep: questInteger(nextStep, 1, 2147483647) });
   }
 
   /** Journal completion and its reward; the caller must check mission objectives first. */
   questCompleteHook(questId: string, credits = 0, item = 0, count = 0): HookDefinition {
-    const id = luaStringLiteral(questIdentity(questId));
+    const id = questIdentity(questId);
     const reward = questRewardAmounts(credits, item, count);
-    return this.questHook('apiQuestComplete', ['questId', 'credits', 'item', 'count'],
-      [id, String(reward.credits), String(reward.item), String(reward.count)],
-      '_questReward(dialogObject, invocation, questId, "complete", true, credits, item, count, "", 0, "", true)');
+    return this.questActionHook({ kind: 'quest-complete', questId: id, credits: reward.credits, typeId: reward.item, count: reward.count });
   }
 
   /** Read module/player-scoped quest status; no implicit start or reward. */
@@ -158,7 +177,8 @@ export class HsqlState {
     return { profile: 'hsqldb-world/v1', scope: this.scope,
       tables: [...this.tables].map(([name, table]) => ({ name, columns: table.sql })),
       features: [...(this.questEffects ? ['quests', 'quest-effects'] as const : []),
-        ...(this.paidActivations ? ['paid-activation'] as const : []), ...(this.dailyRewards ? ['daily-reward'] as const : [])] };
+        ...(this.paidActivations ? ['paid-activation'] as const : []), ...(this.dailyRewards ? ['daily-reward'] as const : []),
+        ...(this.questMemory ? ['memory'] as const : []), ...(this.questReputation ? ['reputation'] as const : [])] };
   }
 
   /** Read a scalar; evaluate trusted default code only for SQL NULL or an absent row. */

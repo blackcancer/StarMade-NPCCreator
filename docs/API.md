@@ -345,6 +345,12 @@ source-contract matrices remain the semantic oracle, not this generated table.
 <!-- DIALOGUE_ACTION_REGISTRY_START -->
 | Kind | Native method | Integer results | Scope | Completion boundary |
 | --- | --- | --- | --- | --- |
+| quest-start | _questChange | 0 | player | return-only |
+| quest-set-step | _questChange | 0 | player | return-only |
+| quest-fail | _questChange | 0 | player | return-only |
+| quest-handover | _questTake | 0, -1 | player | return-only |
+| quest-complete | _questReward | 0, 1 | player | return-only |
+| quest-reward | _questReward | 0, 1 | player | return-only |
 | gravity | giveGravity | 0, 1, -1 | player | request-only |
 | hire | hireConverationPartner | 0, -2, -3 | player | return-only |
 | dismiss | unhireConverationPartner | 0, -1 | player | return-only |
@@ -406,7 +412,7 @@ literal quantities, coordinates and states. Both semantic adapters verify the
 canonical body, formal names and exact bound values against explicit action
 metadata; they never infer a typed effect from custom Lua. Tampered bindings
 block conversion. Literal actions, including the four subsequent priced/credit
-families, are migrated; live variables, stored quests and arbitrary custom source remain on their qualified existing
+families and the six quest actions below, are migrated; live variables and remaining stored economy/state actions remain on their qualified existing
 export paths until their semantic contracts are migrated. Boolean conditions
 are covered by the separate core contract below; integer action outcomes must not
 substitute for them. The canonical native emitter and opaque-source preservation are unchanged.
@@ -734,6 +740,80 @@ locations; it contains no Java source, JAR, compiled class or private evidence.
 This qualifies the declared escape hatch, not a contract-editing UI, simulator,
 business project format, remaining L07 work or a release.
 
+### Typed journaled quest actions — development branch
+
+`DialogueQuestAction` is part of the public `DialogueAction` union. Its six
+closed kinds are `quest-start`, `quest-set-step`, `quest-fail`, `quest-handover`,
+`quest-complete` and `quest-reward`. `DIALOGUE_QUEST_ACTIONS` declares exact
+signatures, result sets, failures, UI fields and required persistence helpers.
+These operations execute first-party Lua helpers, **not additional Java APIs**.
+Start/step/failure return `0`; handover returns `0/-1`; completion/reward returns
+`0/1`. Each typed action must route every declared result. Thrown schema,
+stale-instance, journal or ambiguous-save failures are not numeric success
+results and never authorize an automatic retry.
+
+Every quest action requires an explicit world-bound persistence scope with
+`quests` and `quest-effects`. A reward additionally requires `reputation` when
+its signed int32 `reputationDelta` is nonzero and `memory` when `flagName` is
+nonempty. All reward fields are explicit, including inactive values: empty
+reputation/flag identities, zero deltas/items/counts and a real boolean flag.
+Credits are nonnegative safe integers; item ID/count must both be zero or both
+positive. Handovers use positive native-short item IDs, positive int counts and
+positive next steps. Catalog membership remains a separate runtime check.
+Quest/operation identities are nonempty strings of at most 255 UTF-8 bytes.
+Module-prefixed quest and flag keys must fit the native 255-byte storage limit;
+the compiler diagnoses overflow before export, including multibyte identities.
+
+`HsqlState.questActionHook(action)` enables the action's required helpers and
+returns an independent metadata-bearing hook. Existing start/handover/completion
+methods delegate to that same contract, retaining their old Lua presentations;
+`questSetStepHook` and `questFailHook` expose the remaining state changes.
+The invocation UUID is captured once per native hook attachment. It is not
+authored input, regenerated at each callback, or a compiler-side Java call.
+
+```ts
+import { HsqlState, ScriptDefinition, DialogNode,
+  dialogueFromScript, compileDialogue } from 'starmade-npccreator';
+
+const db = new HsqlState({ projectId: 'guild', moduleId: 'recruiter' });
+const script = new ScriptDefinition({ name: 'Delivery offer', db });
+script.root = new DialogNode('start', 'Starting delivery', 0)
+  .setHook(db.questActionHook({ kind: 'quest-start', questId: 'delivery', step: 1 }));
+script.root.addReaction(0, new DialogNode('accepted', 'Bring three crates to the trader.', 0));
+const adapted = dialogueFromScript(script);
+if (adapted.ir === null) console.error(adapted.diagnostics);
+else console.log(compileDialogue(adapted.ir).lua);
+```
+
+API and Blockly adapters require explicit metadata and verify the complete body,
+formal names and attachment arguments. Custom code is not promoted by matching
+a helper substring. Lua import accepts exact generated canonical/API profiles
+with complete literal arguments, as well as the qualified legacy visual format.
+It never evaluates imported source; extra callback or module effects remain
+blocked and the original source is preserved. Quest offers and all six action
+families retain their effects and result routing through actual Blockly JSON and
+Lua reimport. Missing runtime features, stale/invalid scopes and unsupported
+bindings yield blocking node/property diagnostics.
+
+Non-root, non-effectful menus retain their closed `menuKind` presentation:
+`npc_say`, `npc_say_menu` or `npc_confirm`. `DialogNode.setMenuKind` and bounded
+IR input preserve the marker through the same backend. Both IR and legacy
+compilation enforce its shape: confirmation has two choices, continued speech
+has one `Continue` choice, and a plain menu keeps its authored choice list.
+Unknown markers, root markers and effectful menu markers are rejected rather
+than silently stripped. This is presentation metadata, not a new native effect
+or a versioned business-project format.
+
+Native controls compare API/Blockly legacy and shared-IR programs on actual
+HSQLDB, player state, graph factories and result transitions. Independent
+assertions check two-player isolation, handover quantities, reward replay,
+reputation/flags, refusal before delivery and failed quests. Wrong quantities
+and invented result codes are counter-tests, not successful scenarios. Only
+world selection and a private in-memory database URL are doubled. These tests
+do not promise arbitrary mission-objective validation, automatic retry,
+cross-database/player atomicity, live-world restart qualification for this
+feature increment, completion of L07 or publication. Restore coherent worlds.
+
 ### Explicit HSQLDB declarations — development branch
 
 `DialogueIR.persistence` optionally declares the `hsqldb-world/v1` profile,
@@ -771,7 +851,7 @@ The closed feature set is `memory`, `quests`, `quest-effects`, `reputation`,
 `cooldowns`, `stock`, `stock-purchases`, `paid-activation`, `world-state` and
 `daily-reward`. Quest effects require `quests`; stock purchases require `stock`.
 Selecting helpers does not turn opaque actions into typed persisted contracts.
-Known persisted quest/economy action migration remains pending; unsupported raw
+The six explicit quest actions below are integrated; remaining persisted economy/state action migration is pending. Unsupported raw
 hooks and dynamic semantic variables still block structural IR adaptation.
 
 Both legacy authoring exporters and canonical IR now use one HSQLDB prefix

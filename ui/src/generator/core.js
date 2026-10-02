@@ -16,6 +16,8 @@ import { explicitResultReactions, makeResultNode } from '../resultRoutes.js';
 import { assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
 import { LIVE_VALUE_DEFAULTS, liveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
+import { createDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
+import { dialogueQuestActionFeatures } from '../../../src/core/DialogueQuestActions.ts';
 import { createConditionCompiler } from './conditions.js';
 import {
   textExpr,
@@ -187,10 +189,22 @@ export function createGenerator(state = createState()) {
   }
 
   /** Reuse identical definitions; the existing compatibility guard rejects hash collisions. */
-  function registerStorageHook(prefix, body) {
+  function registerStorageHook(prefix, body, opts = {}) {
     const name = storageHookName(prefix, body);
-    registerHook(name, body);
+    registerHook(name, body, opts);
     return name;
+  }
+
+  /** Exact legacy rendering plus explicit business metadata, with no Lua inference. */
+  function registerQuestAction(prefix, action, rewardTitle) {
+    const hook = createDialogueQuestAuthoringHook(action, 'visual', rewardTitle);
+    for (const feature of dialogueQuestActionFeatures(hook.action)) {
+      if (feature === 'quests') state.usesQuestTable = true;
+      else if (feature === 'quest-effects') state.usesQuestEffects = true;
+      else if (feature === 'reputation') state.usesReputation = true;
+      else state.usesHsqlMemory = true;
+    }
+    return registerStorageHook(prefix, hook.body, { action: hook.action });
   }
 
   /** Bind a persistent predicate's complete body to its own compatible definition. */
@@ -349,6 +363,7 @@ export function createGenerator(state = createState()) {
       sanitizeIdentPart,
       registerHook,
       registerStorageHook,
+      registerQuestAction,
       makeStorageBranchAction,
       makeNode,
       getNode,

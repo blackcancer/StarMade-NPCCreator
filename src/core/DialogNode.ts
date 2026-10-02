@@ -10,6 +10,21 @@
 
 import { HookDefinition } from './Hook.js';
 
+/** Editable menu presentation; not a new native effect or business node kind. */
+export type DialogueMenuKind = 'npc_say' | 'npc_say_menu' | 'npc_confirm';
+
+/** Closed generated presentation markers; unknown names must be preserved opaque. */
+export function isDialogueMenuKind(value: unknown): value is DialogueMenuKind {
+  return typeof value === 'string' && ['npc_say', 'npc_say_menu', 'npc_confirm'].includes(value);
+}
+
+/** One lossless marker/shape rule for both IR and legacy native compilation. */
+export function isDialogueMenuPresentation(kind: unknown, root: boolean, effectful: boolean, labels: readonly string[]): boolean {
+  return isDialogueMenuKind(kind) && !root && !effectful
+    && (kind !== 'npc_confirm' || labels.length === 2)
+    && (kind !== 'npc_say' || labels.length === 1 && labels[0] === 'Continue');
+}
+
 /** A named reaction: hook result code → destination node */
 export interface Reaction {
   code: number;
@@ -46,6 +61,9 @@ export class DialogNode {
   /** Optional entryMarking for setConversationState() jumps. */
   marking: string | null = null;
 
+  /** Optional authoring presentation, retained through canonical Lua/import. */
+  menuKind?: DialogueMenuKind;
+
   constructor(varName: string, text: string, displayMs = 2000) {
     this.varName = varName;
     this.text = text;
@@ -74,6 +92,13 @@ export class DialogNode {
   /** Mark this node with a name for setConversationState() jumps. */
   setMarking(name: string): this {
     this.marking = name;
+    return this;
+  }
+
+  /** Set an explicit menu presentation; graph shape is checked during compilation. */
+  setMenuKind(kind: DialogueMenuKind): this {
+    if (!isDialogueMenuKind(kind)) throw new Error('INVALID_MENU_PRESENTATION');
+    this.menuKind = kind;
     return this;
   }
 }

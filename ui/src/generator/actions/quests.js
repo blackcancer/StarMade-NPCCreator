@@ -29,6 +29,7 @@ export function genQuestAction(block, ctx) {
     hashCode,
     luaStringLiteral,
     registerStorageHook,
+    registerQuestAction,
     makeNode,
     getNode,
     makeStorageBranchAction: makeBranchAction,
@@ -37,9 +38,10 @@ export function genQuestAction(block, ctx) {
   } = ctx;
   const metadata = readBlockData(block);
   const registerChange = (name, id, action, step) => {
-    generatorState.usesQuestEffects = true;
-    return registerStorageHook(name, ['return _questChange(dialogObject, (...), ' + luaStringLiteral(questIdentity(id)) +
-      ', ' + luaStringLiteral(action) + ', ' + questInteger(step, 0, 2147483647) + ')']);
+    const questId = questIdentity(id);
+    const value = questInteger(step, 0, 2147483647);
+    return registerQuestAction(name, action === 'fail' ? { kind: 'quest-fail', questId }
+      : { kind: action === 'start' ? 'quest-start' : 'quest-set-step', questId, step: value });
   };
 
   switch (block.type) {
@@ -192,11 +194,9 @@ export function genQuestAction(block, ctx) {
         questIdentity(flagName);
         generatorState.usesHsqlMemory = true;
       }
-      const hookFn = registerStorageHook('questRewardHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(operationId), [
-        '-- NPCC_QUEST_REWARD_SUCCESS_V1 ' + luaStringLiteral(success),
-        'return _questReward(dialogObject, (...), ' + luaStringLiteral(questId) + ', ' + luaStringLiteral(operationId) +
-        ', false, ' + [credits, item, count, luaStringLiteral(npcId), repDelta, luaStringLiteral(flagName), flagValue].join(', ') + ')',
-      ]);
+      const hookFn = registerQuestAction('questRewardHook_' + sanitizeIdentPart(questId) + '_' + sanitizeIdentPart(operationId),
+        { kind: 'quest-reward', questId, operationId, credits, typeId: item, count,
+          reputationNpcId: npcId, reputationDelta: repDelta, flagName, flagValue: flagValue === 'true' }, success);
       const waitVn   = makeNode('Giving reward...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
@@ -215,9 +215,7 @@ export function genQuestAction(block, ctx) {
       const { credits, item, count } = questRewardAmounts(block.getFieldValue('REWARD_CREDITS') ?? 0,
         block.getFieldValue('REWARD_ITEM') ?? 0, block.getFieldValue('REWARD_COUNT') ?? 0);
       let hookFn      = 'questCompleteHook_' + sanitizeIdentPart(questId);
-      const hookBody = ['return _questReward(dialogObject, (...), ' + luaStringLiteral(questId) +
-        ', "complete", true, ' + [credits, item, count].join(', ') + ', "", 0, "", true)'];
-      hookFn = registerStorageHook(hookFn, hookBody);
+      hookFn = registerQuestAction(hookFn, { kind: 'quest-complete', questId, credits, typeId: item, count });
       const waitVn   = makeNode('Completing quest...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;

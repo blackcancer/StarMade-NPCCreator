@@ -1,6 +1,7 @@
 /** @fileoverview Data-only scalar action decoding from the shared registry. */
 import { dialogueActionContract, isDialogueActionKind, type DialogueAction } from './DialogueActions.js';
 import { ITEM_METHODS, META_TYPES, type NativeEquipmentKind } from './NativeItemHook.js';
+import { isDialogueQuestActionKind, decodeDialogueQuestAction } from './DialogueQuestActions.js';
 
 export interface DialogueActionDiagnostic { readonly code: string; readonly property: string }
 
@@ -24,6 +25,13 @@ export function decodeDialogueAction(value: unknown, stringLimit: number): {
   const data = value;
   if (!isDialogueActionKind(data.kind)) {
     report('UNSUPPORTED_ACTION', 'kind'); return { action: null, diagnostics };
+  }
+  if (isDialogueQuestActionKind(data.kind)) {
+    const decoded = decodeDialogueQuestAction(data);
+    for (const name of Object.keys(dialogueActionContract(data.kind).signature)) {
+      if (typeof data[name] === 'string' && data[name].length > stringLimit) decoded.diagnostics.push({ code: 'INPUT_STRING_LIMIT', property: name });
+    }
+    return { action: decoded.diagnostics.length ? null : decoded.action, diagnostics: decoded.diagnostics };
   }
   const allowed = ['kind', ...Object.keys(dialogueActionContract(data.kind).signature)];
   for (const key of Object.keys(data)) if (!allowed.includes(key)) report('UNSUPPORTED_PROPERTY', key);

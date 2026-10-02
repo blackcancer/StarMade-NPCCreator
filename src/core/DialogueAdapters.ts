@@ -11,6 +11,8 @@ import { assertCompatibleHookDefinitions, validateHookDefinition, validateHookAr
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 import { decodeDialoguePersistence, dialoguePersistenceFromVisual, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
 import type { PersistenceScope } from '../db/PersistenceScope.js';
+import { isDialogueQuestActionKind } from './DialogueQuestActions.js';
+import { matchesDialogueQuestAuthoringHook } from './DialogueQuestAuthoring.js';
 
 interface VisualHook {
   readonly body: readonly string[];
@@ -22,6 +24,7 @@ interface VisualHook {
   readonly comment?: string | null;
 }
 interface VisualNode {
+  readonly menuKind?: DialogueIRNode['menuKind'];
   readonly varName: string;
   readonly text: string;
   readonly ms: number;
@@ -76,6 +79,11 @@ function semanticsForHook(hook: HookDefinition, nodeId: string | null, diagnosti
     validateHookArguments(hook, hook.params ?? []);
   } catch { reject(nodeId, 'hook'); return; }
   try {
+    if (hook.action && isDialogueQuestActionKind(hook.action.kind)) {
+      const decoded = decodeDialogueAction(hook.action, Number.MAX_SAFE_INTEGER);
+      if (decoded.action === null || !matchesDialogueQuestAuthoringHook(hook, hook.action)) { reject(nodeId, 'hook.action'); return; }
+      return { action: decoded.action };
+    }
     const authored = hook.condition ? readDialogueConditionAuthoringHook(hook.body.join('\n')) : null;
     const expected = hook.customEffect ? createDialogueCustomEffectHook(hook.customEffect)
       : hook.condition ? authored ? createDialogueConditionAuthoringHook(hook.condition, authored.origin)
@@ -130,6 +138,7 @@ export function dialogueFromScript(script: ScriptDefinition): DialogueAdapterRes
       choices: node.choices.map(choice => ({ label: choice.label, target: choice.target.varName })),
       ...(semantics ? { ...semantics, reactions: node.reactions.map(reaction => ({ code: reaction.code, target: reaction.target.varName })) } : {}),
       ...(node.marking !== null ? { marking: node.marking } : {}),
+      ...(node.menuKind === undefined ? {} : { menuKind: node.menuKind }),
     });
     if (!semantics && node.reactions.length) reject(node.varName, 'reactions');
     pending.push(...node.choices.map(choice => choice.target), ...node.reactions.map(reaction => reaction.target));
@@ -174,7 +183,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   const usedHooks = new Set<string>();
   const nodes = state.nodes.map(node => {
     for (const key of Object.keys(node)) {
-      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'customEffect', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
+      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'customEffect', 'choices', 'reactions', 'comment', 'disabled', 'menuKind'].includes(key)) reject(node.varName, key);
     }
     if (node.disabled) reject(node.varName, 'disabled');
     if (node.comment) reject(node.varName, 'comment');
@@ -220,6 +229,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
     }
     if (!semantics && node.reactions.length) reject(node.varName, 'reactions');
     return { id: node.varName, kind: 'text' as const, text: node.text, duration: node.ms,
+      ...(node.menuKind === undefined ? {} : { menuKind: node.menuKind }),
       choices: node.choices.map(choice => {
         for (const key of Object.keys(choice)) if (!['label', 'targetVarName', 'disabled'].includes(key)) reject(node.varName, 'choices.' + key);
         if (choice.disabled) reject(node.varName, 'choices.disabled');

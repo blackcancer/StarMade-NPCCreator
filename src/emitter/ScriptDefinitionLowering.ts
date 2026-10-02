@@ -37,6 +37,7 @@ export function lowerScriptDefinition(script: ScriptDefinition): NativeDialogueP
     runtimeVariables: new Set(), validateLiveValues: false,
     nodes: collected.map(node => ({ varName: node.varName, text: node.text, ms: node.displayMs,
       marking: node.marking, hook: node.hook?.funcName,
+      ...(node.menuKind === undefined ? {} : { menuKind: node.menuKind }),
       hookArguments: Array.isArray(node.hook?.params) ? node.hook.params.slice() : node.hook?.params,
       reactions: node.reactions.map(reaction => ({ code: reaction.code, target: reaction.target.varName })),
       choices: node.choices.map(choice => ({ label: choice.label, targetVarName: choice.target.varName })),

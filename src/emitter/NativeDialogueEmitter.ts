@@ -12,6 +12,7 @@ import { CUSTOM_HOOK_MARKER, assertCompatibleHookDefinitions, validateHookDefini
 import { luaLongComment } from './LuaText.js';
 import { validateCreateLocalCount, validateDialogGraph } from '../core/GraphContract.js';
 import { emitResultGuard, RESULT_GUARD_PREFIX } from './HookResultGuard.js';
+import { isDialogueMenuPresentation } from '../core/DialogNode.js';
 
 /** Emit native statements and construction spans from an explicit lowering model. */
 export function compileNativeDialogue(program: NativeDialogueProgram): {
@@ -19,6 +20,10 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
 } {
   if (!['fluent', 'visual'].includes(program.presentation)) throw new Error('UNSUPPORTED_NATIVE_PRESENTATION');
   const fluent = program.presentation === 'fluent';
+  for (const node of program.nodes) if (node.menuKind !== undefined && !isDialogueMenuPresentation(node.menuKind,
+    node.varName === program.rootVar, Boolean(node.hook), node.choices.map(choice => choice.label))) {
+    throw new Error('INVALID_MENU_PRESENTATION');
+  }
   const unsupported = program.nodes.find(node => node._unsupportedNative && !node.disabled);
   if (unsupported) throw new Error(unsupported._unsupportedNative);
   if (program.nodes.some(node => node._delayedFollowup)) {
