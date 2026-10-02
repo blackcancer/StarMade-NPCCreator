@@ -117,7 +117,8 @@ describe('Executable compiler CLI', () => {
       assert.ok(compiledCondition.sourceMap.some((span: { property: string }) => span.property === 'condition.body.0'));
       const types = join(consumer, 'consumer.mts');
       writeFileSync(types, `import { decodeDialogueInput, compileDialogue, type DialogueRuntimePorts,
-        type DialogueGravityRequestResult, type DialogueCondition, Hooks, DIALOGUE_CONDITIONS } from 'starmade-npccreator';
+        type DialogueGravityRequestResult, type DialogueCondition, Hooks, DIALOGUE_CONDITIONS,
+        dialogueRuntimeRequirements, dialogueEditorContract, type DialogueRuntimeServiceId } from 'starmade-npccreator';
         declare const ports: DialogueRuntimePorts;
         const decoded = decodeDialogueInput(null);
         if (decoded.ir !== null) compileDialogue(decoded.ir);
@@ -131,6 +132,24 @@ describe('Executable compiler CLI', () => {
         const effect: DialogueCondition = {kind:'hire'};
         // @ts-expect-error installed descriptor signatures must remain readonly
         DIALOGUE_CONDITIONS.credits.signature.amount = 'any';
+        if (decoded.ir !== null) {
+          const admission = dialogueRuntimeRequirements(decoded.ir);
+          if (admission.requirements) {
+            const status: 'declared-not-qualified' = admission.requirements.status;
+            // @ts-expect-error declarations cannot become a qualified host receipt
+            const qualified: 'qualified' = admission.requirements.status;
+            // @ts-expect-error manifests are immutable admission snapshots
+            admission.requirements.capabilities.push('invented');
+          }
+        }
+        const service: DialogueRuntimeServiceId = 'native-block-observation';
+        // @ts-expect-error SQLite is not an available runtime service
+        const foreign: DialogueRuntimeServiceId = 'sqlite';
+        const editor = dialogueEditorContract('npc_activate_block');
+        if (editor) {
+          // @ts-expect-error presentation descriptors cannot mutate compiler contracts
+          editor.variants[0].stages[0].results = [999];
+        }
       `);
       const checked = spawnSync(process.execPath, [join(project, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
         '--skipLibCheck', 'false', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', types],

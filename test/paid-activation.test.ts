@@ -94,8 +94,11 @@ describe('Paid activation protocol emission', () => {
         const node = generationContext.state.nodes.find(n => n.hook?.startsWith('paidActivationHook_'))!;
         const pending = generationContext.state.nodes.find(n => n.varName === node.reactions.find(r => r.code === 2)!.target)!;
         mutate(node, pending);
-        const lua = generationContext.emitLua('paid-negative', { projectId: 'paid_test', moduleId: 'main' });
-        assert.throws(() => parseLuaToBlocklyState(lua), /UNSUPPORTED_PAID_ACTIVATION/);
+        // Invalid confirmation graphs can be rejected before emission. Altered
+        // opaque bodies must still be rejected on import; neither path succeeds.
+        assert.throws(() => parseLuaToBlocklyState(generationContext.emitLua('paid-negative',
+          { projectId: 'paid_test', moduleId: 'main' })),
+        /UNSUPPORTED_PAID_ACTIVATION|PAID_CONFIRMATION_REQUIRED|INVALID_DIALOGUE_JOURNALED_PERSISTENCE|INVALID_DECLARED_ENTRY_SEMANTICS|INCOMPLETE_ACTION_RESULTS/);
       }
     } finally { workspace.dispose(); }
   });

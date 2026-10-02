@@ -64,7 +64,18 @@ function mockBlock(type, fields = {}, enabled = true, inputs = {}, next = null) 
 
 /** Shorthand for enabled blocks with no inputs/next. */
 function b(type, fields = {}, inputs = {}, next = null) {
-  return mockBlock(type, fields, true, inputs, next);
+  const block = mockBlock(type, fields, true, inputs, next);
+  // This corpus asserts the preceding presentation byte/shape contracts.
+  // Fresh shared profiles have independent parity/native tests.
+  const data: Record<string, string> = {};
+  if (['npc_check_inventory', 'npc_quest_require_status', 'npc_quest_require_step', 'npc_check_rep',
+    'npc_check_cooldown', 'npc_check_stock', 'npc_check_flag_db', 'npc_check_world'].includes(type)) data.conditionProfile = 'legacy-v1';
+  if (['npc_get_info', 'npc_get_rep', 'npc_get_stock', 'npc_get_cooldown_remaining', 'npc_get_world', 'npc_say_value'].includes(type)) data.displayProfile = 'legacy-v1';
+  if (type === 'npc_sqlite_get') data.runtimeProfile = 'legacy-v1';
+  if (type === 'npc_take_item') data.inventoryProfile = 'legacy-v1';
+  if (type === 'npc_set_conv_state') data.communicationProfile = 'legacy-v1';
+  if (Object.keys(data).length) block.data = JSON.stringify(data);
+  return block;
 }
 
 /** Wrap a single action block in a Greeting + Choice. */

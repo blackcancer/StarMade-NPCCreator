@@ -43,7 +43,7 @@ export interface DialogObject {
 
   // ── Conversation state ───────────────────────────────────────────────────────
 
-  /** Jump to a named conversation state by entryMarking. Returns 0 on success. */
+  /** Store the player's named state on the NPC: 0 for an AIPlayer partner, -1 otherwise; no save receipt. */
   setConversationState(stateName: string): number;
 
   /** Returns the current conversation state's entryMarking. */

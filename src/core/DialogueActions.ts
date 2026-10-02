@@ -7,11 +7,17 @@ import { createCreditHook } from './CreditHook.js';
 import { createPricedHook, createMetaItemHook, ITEM_METHODS, type NativeEquipmentKind, type NativeMetaItemType } from './NativeItemHook.js';
 import { DIALOGUE_QUEST_ACTIONS, createDialogueQuestActionHook, type DialogueQuestAction } from './DialogueQuestActions.js';
 import { DIALOGUE_PERSISTENT_MUTATIONS, createDialoguePersistentMutationHook, type DialoguePersistentMutation } from './DialoguePersistentMutations.js';
+import { DIALOGUE_JOURNALED_ACTIONS, createDialogueJournaledActionHook, type DialogueJournaledAction } from './DialogueJournaledActions.js';
+import { createDialogueCommunicationHook, type DialogueCommunicationAction } from './DialogueCommunication.js';
+import { createDialogueWithdrawalHook, type DialogueWithdrawalAction } from './DialogueInventory.js';
 
 /** Native integer actions are not delayed boolean conditions. */
 export type DialogueAction =
+  | DialogueCommunicationAction
+  | DialogueWithdrawalAction
   | DialogueQuestAction
   | DialoguePersistentMutation
+  | DialogueJournaledAction
   | { readonly kind: 'gravity'; readonly active: boolean }
   | { readonly kind: 'hire' | 'dismiss' }
   | { readonly kind: 'grant-blocks'; readonly typeId: number; readonly count: number }
@@ -39,7 +45,9 @@ export interface DialogueNativeActionContract {
   readonly signature: Readonly<Record<string, 'boolean' | 'positive-short' | 'positive-int' | 'int32' | 'nonempty-string'
     | 'safe-integer' | 'nonnegative-int' | 'int16' | 'equipment' | 'meta-type'
     | 'utf8-identity' | 'optional-utf8-identity' | 'nonnegative-short' | 'nonnegative-safe-integer'
-    | 'literal-scalar' | 'nullable-scalar' | 'finite-number' | 'sql-identifier' | 'duration-ms'>>;
+    | 'literal-scalar' | 'nullable-scalar' | 'finite-number' | 'sql-identifier' | 'duration-ms'
+    | 'scalar-or-reference' | 'nullable-scalar-or-reference' | 'number-or-reference' | 'boolean-or-reference'
+    | 'int32-or-reference' | 'nonnegative-int-or-reference' | 'duration-ms-or-reference' | 'text' | 'message-type'>>;
   readonly ui: { readonly block: string; readonly field?: string; readonly fields?: readonly string[] };
 }
 
@@ -71,6 +79,7 @@ const gravity = contract({
 export const DIALOGUE_ACTIONS = Object.freeze({
   ...DIALOGUE_QUEST_ACTIONS,
   ...DIALOGUE_PERSISTENT_MUTATIONS,
+  ...DIALOGUE_JOURNALED_ACTIONS,
   gravity,
   hire: contract({ kind: 'hire', capability: 'native.crew.hire', nativeMethod: 'hireConverationPartner',
     effect: 'player.crew', scope: 'player', completion: 'return-only', resultType: 'integer',
@@ -112,6 +121,21 @@ export const DIALOGUE_ACTIONS = Object.freeze({
     results: [0, -1], resultMeanings: { 0: 'write-confirmed', '-1': 'missing-player-or-insufficient-credits' }, failures: [-1],
     constraints: { nonIdempotent: true, exactSafeIntegerBalance: true, nativeSaveConfirmed: false, sqlTransaction: false },
     signature: { amount: 'safe-integer' }, ui: { block: 'npc_give_credits', fields: Object.freeze(['AMOUNT']) } }),
+  'set-conversation-state': contract({ kind: 'set-conversation-state', capability: 'native.dialog.conversation-state.write', nativeMethod: 'setConversationState',
+    effect: 'player-npc.conversation-state', scope: 'npc', completion: 'return-only', resultType: 'integer',
+    results: [0, -1], resultMeanings: { 0: 'state-set', '-1': 'partner-not-ai-player' }, failures: [-1],
+    constraints: { playerScoped: true, nativeSaveConfirmed: false }, signature: { state: 'text' },
+    ui: { block: 'npc_set_conv_state', fields: Object.freeze(['STATE']) } }),
+  'hud-message': contract({ kind: 'hud-message', capability: 'native.player.message.send', nativeMethod: 'sendServerMessage',
+    effect: 'player.communication', scope: 'player', completion: 'request-only', resultType: 'integer',
+    results: [0], resultMeanings: { 0: 'processed-not-delivery-confirmed' }, failures: [],
+    constraints: { missingPlayerSkipsDelivery: true, networkDeliveryConfirmed: false, receiverPlayerIdRequired: true },
+    signature: { text: 'text', messageType: 'message-type' }, ui: { block: 'npc_send_message', fields: Object.freeze(['TEXT', 'TYPE']) } }),
+  'withdraw-blocks': contract({ kind: 'withdraw-blocks', capability: 'native.inventory.withdraw', nativeMethod: 'decreaseBatch / sendInventoryModification',
+    effect: 'player.inventory-withdrawal', scope: 'player', completion: 'return-only', resultType: 'integer',
+    results: [0, -1], resultMeanings: { 0: 'quantity-decrease-confirmed', '-1': 'missing-player-inventory-or-insufficient-quantity' }, failures: [-1],
+    constraints: { nonIdempotent: true, automaticRetry: false, journaled: false, nativeSaveConfirmed: false, notificationMayFailAfterMutation: true },
+    signature: { typeId: 'positive-short', count: 'positive-int' }, ui: { block: 'npc_take_item', fields: Object.freeze(['ITEM_TYPE', 'COUNT']) } }),
   'spawn-crew': contract({ kind: 'spawn-crew', capability: 'native.crew.spawn', nativeMethod: 'spawnCrew',
     effect: 'player.crew-creation', scope: 'player', completion: 'request-only', resultType: 'integer',
     results: [0, -1, -2], resultMeanings: { 0: 'creation-requested', '-1': 'insufficient-credits', '-2': 'crew-full' }, failures: [-1, -2],
@@ -146,12 +170,16 @@ export function createDialogueActionHook(action: DialogueAction): HookDefinition
   dialogueActionContract(action.kind);
   let hook: HookDefinition;
   switch (action.kind) {
+    case 'set-conversation-state': case 'hud-message': return createDialogueCommunicationHook(action);
+    case 'withdraw-blocks': return createDialogueWithdrawalHook(action);
+    case 'stock-purchase': case 'daily-reward': case 'paid-block-activation':
+      return createDialogueJournaledActionHook(action);
     case 'memory-set': case 'memory-increment': case 'flag-set':
     case 'reputation-set': case 'reputation-add': case 'reputation-reset':
     case 'cooldown-set': case 'cooldown-clear': case 'stock-initialize': case 'stock-add': case 'stock-set':
     case 'world-set': case 'table-set': case 'table-increment':
       return createDialoguePersistentMutationHook(action);
-    case 'quest-start': case 'quest-set-step': case 'quest-fail': case 'quest-handover': case 'quest-complete': case 'quest-reward':
+    case 'quest-start': case 'quest-set-step': case 'quest-fail': case 'quest-handover': case 'quest-complete': case 'quest-reward': case 'quest-offer-status':
       hook = createDialogueQuestActionHook(action); break;
     case 'gravity':
       if (typeof action.active !== 'boolean') throw new Error('Gravity state must be a boolean');

@@ -48,8 +48,8 @@ describe('Journaled stock purchase authoring', () => {
       const sale = workspace.getBlocksByType('npc_stock_sell', false)[0];
       sale.setFieldValue('day', 'COOLDOWN_ID');
       const source = generateWorkspaceLua(workspace, 'invalid-policy');
-      assert.throws(() => parseLuaToBlocklyState(source.replace(', "day", 86400000)', ', "", 86400000)')), /INVALID_PURCHASE_COOLDOWN/);
-      assert.throws(() => parseLuaToBlocklyState(source.replace(', "day", 86400000)', ', "day", 0)')), /INVALID_PURCHASE_COOLDOWN/);
+      assert.throws(() => parseLuaToBlocklyState(source.replace(', "day", 86400000)', ', "", 86400000)')), /ALTERED_JOURNALED_AUTHORING_BODY/);
+      assert.throws(() => parseLuaToBlocklyState(source.replace(', "day", 86400000)', ', "day", 0)')), /ALTERED_JOURNALED_AUTHORING_BODY/);
     } finally { workspace.dispose(); }
   });
   it('accepts only explicit bounded shop/item/count/price values', () => {
@@ -101,8 +101,8 @@ describe('Journaled stock purchase authoring', () => {
       const source = generateWorkspaceLua(workspace, 'purchase');
       const bindingTable = '{' + PURCHASE_INTENT_BINDING + '}';
       assert.ok(source.includes(bindingTable));
-      assert.throws(() => parseLuaToBlocklyState(source.replace(bindingTable, '{"reused-static-id"}')), /UNSUPPORTED_PURCHASE_INTENT/);
-      assert.throws(() => parseLuaToBlocklyState(source.replace(bindingTable, '{}')), /UNSUPPORTED_PURCHASE_INTENT/);
+      assert.throws(() => parseLuaToBlocklyState(source.replace(bindingTable, '{"reused-static-id"}')), /ALTERED_JOURNALED_AUTHORING_BODY/);
+      assert.throws(() => parseLuaToBlocklyState(source.replace(bindingTable, '{}')), /ALTERED_JOURNALED_AUTHORING_BODY/);
       workspace.getAllBlocks(false).find(block => block.type === 'npc_stock_sell')!.setEnabled(false);
       const memoryChoice = workspace.newBlock('npc_choice');
       memoryChoice.setFieldValue('Memory only', 'LABEL');

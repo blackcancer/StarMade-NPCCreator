@@ -9,6 +9,7 @@ import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from './Pai
 import { emitStockPurchaseRuntime } from './StockPurchase.js';
 import { emitDailyRewardRuntime } from './DailyReward.js';
 import { MEMORY_HELPERS, REP_HELPERS, COOLDOWN_HELPERS, STOCK_HELPERS, WORLD_HELPERS } from './PersistenceHelpers.js';
+import type { NativeDeclarationFragment } from '../core/NativeDialogueProgram.js';
 
 export const DIALOGUE_PERSISTENCE_FEATURES = Object.freeze(['memory', 'quests', 'quest-effects',
   'reputation', 'cooldowns', 'stock', 'stock-purchases', 'paid-activation', 'world-state', 'daily-reward'] as const);
@@ -90,6 +91,13 @@ function decodeDeclaration(value: unknown, tableLimit: number): {
 
 /** Emit only the selected world's qualified runtime; no path or driver override. */
 export function emitDialoguePersistence(value: DialoguePersistence, presentation: 'api' | 'visual' | 'canonical' = 'canonical'): string[] {
+  return emitDialoguePersistenceWithSourceMap(value, presentation).lines;
+}
+
+/** Track declaration/helper ownership while emitting; no JDBC or source parsing. */
+export function emitDialoguePersistenceWithSourceMap(value: DialoguePersistence, presentation: 'api' | 'visual' | 'canonical' = 'canonical'): {
+  lines: string[]; fragments: NativeDeclarationFragment[];
+} {
   if (!['api', 'visual', 'canonical'].includes(presentation)) throw new Error('UNSUPPORTED_PERSISTENCE_PRESENTATION');
   // Existing authoring callers retain their precise SQL validation errors.
   if (presentation !== 'canonical') for (const table of value.tables) {
@@ -99,39 +107,52 @@ export function emitDialoguePersistence(value: DialoguePersistence, presentation
   if (!decoded.persistence) throw new Error(decoded.diagnostics[0].code + ': ' + decoded.diagnostics[0].property);
   const declaration = decoded.persistence;
   const visual = presentation === 'visual';
+  const mappedDeclaration = presentation === 'canonical' ? declaration : value;
   // Legacy presentations keep declaration order; canonical IR is deterministic.
   const tables = presentation === 'canonical' ? declaration.tables
     : value.tables.map(raw => declaration.tables.find(table => table.name === sqlIdentifier(raw.name).slice(1, -1))!);
   const has = (feature: DialoguePersistenceFeature) => declaration.features.includes(feature);
   const lines = emitHsqlConnection(declaration.scope, tables.map(table => table.name));
+  const fragments: NativeDeclarationFragment[] = ['persistence.profile', 'persistence.scope.projectId', 'persistence.scope.moduleId']
+    .map(property => ({ property, startChunk: 0, endChunk: lines.length }));
+  const push = (properties: readonly string[], ...chunks: string[]) => {
+    const startChunk = lines.length; lines.push(...chunks);
+    for (const property of properties) fragments.push({ property, startChunk, endChunk: lines.length });
+  };
+  const feature = (name: DialoguePersistenceFeature, ...chunks: string[]) =>
+    push(['persistence.features.' + mappedDeclaration.features.indexOf(name)], ...chunks);
   const tableBlock = (name: string, columns: string) => [
     `_dbExec(${luaStringLiteral('CREATE CACHED TABLE IF NOT EXISTS ' + sqlIdentifier(name) + ' (' + schemaColumns(columns) + ')')})`, '',
   ];
-  if (visual && has('quests')) lines.push(emitQuestStore());
-  if (visual && has('memory')) lines.push(...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
-  for (const table of tables) lines.push(...tableBlock(table.name, table.columns));
+  if (visual && has('quests')) feature('quests', emitQuestStore());
+  if (visual && has('memory')) feature('memory', ...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
+  for (const table of tables) {
+    const index = mappedDeclaration.tables.findIndex(raw => sqlIdentifier(raw.name).slice(1, -1) === table.name);
+    push(['persistence.tables.' + index + '.name', 'persistence.tables.' + index + '.columns'], ...tableBlock(table.name, table.columns));
+  }
   if (visual && tables.length) lines.push('');
-  lines.push(...HSQL_STORAGE_HELPERS);
+  push(['persistence'], ...HSQL_STORAGE_HELPERS);
   if (visual) lines.push('');
-  if (!visual && has('quests')) lines.push(emitQuestStore());
-  if (has('quests')) lines.push(...QUEST_STATE_HELPERS);
-  if (!visual && has('memory')) lines.push(...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
-  if (has('memory')) lines.push(...MEMORY_HELPERS);
-  if (has('reputation')) lines.push(...tableBlock('npc_reputation', PERSISTENCE_TABLE_SCHEMAS.NPC_REPUTATION), ...REP_HELPERS);
-  if (has('cooldowns')) lines.push(...tableBlock('npc_cooldowns', PERSISTENCE_TABLE_SCHEMAS.NPC_COOLDOWNS), ...COOLDOWN_HELPERS);
-  if (has('stock')) lines.push(...tableBlock('npc_shop_stock', PERSISTENCE_TABLE_SCHEMAS.NPC_SHOP_STOCK), ...STOCK_HELPERS);
-  if (has('stock-purchases') || has('quest-effects') || has('paid-activation') || has('daily-reward')) lines.push(emitEffectJournal());
-  if (has('paid-activation')) lines.push(emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
-  if (has('stock-purchases')) lines.push(emitStockPurchaseRuntime());
-  if (has('quest-effects')) lines.push(emitQuestEffects());
-  if (has('daily-reward')) lines.push(emitDailyRewardRuntime());
-  if (has('world-state')) lines.push(...tableBlock('npc_world_state', PERSISTENCE_TABLE_SCHEMAS.NPC_WORLD_STATE), ...WORLD_HELPERS);
-  return lines;
+  if (!visual && has('quests')) feature('quests', emitQuestStore());
+  if (has('quests')) feature('quests', ...QUEST_STATE_HELPERS);
+  if (!visual && has('memory')) feature('memory', ...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
+  if (has('memory')) feature('memory', ...MEMORY_HELPERS);
+  if (has('reputation')) feature('reputation', ...tableBlock('npc_reputation', PERSISTENCE_TABLE_SCHEMAS.NPC_REPUTATION), ...REP_HELPERS);
+  if (has('cooldowns')) feature('cooldowns', ...tableBlock('npc_cooldowns', PERSISTENCE_TABLE_SCHEMAS.NPC_COOLDOWNS), ...COOLDOWN_HELPERS);
+  if (has('stock')) feature('stock', ...tableBlock('npc_shop_stock', PERSISTENCE_TABLE_SCHEMAS.NPC_SHOP_STOCK), ...STOCK_HELPERS);
+  const journalFeatures = (['stock-purchases', 'quest-effects', 'paid-activation', 'daily-reward'] as const).filter(has);
+  if (journalFeatures.length) push(journalFeatures.map(name => 'persistence.features.' + mappedDeclaration.features.indexOf(name)), emitEffectJournal());
+  if (has('paid-activation')) feature('paid-activation', emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
+  if (has('stock-purchases')) feature('stock-purchases', emitStockPurchaseRuntime());
+  if (has('quest-effects')) feature('quest-effects', emitQuestEffects());
+  if (has('daily-reward')) feature('daily-reward', emitDailyRewardRuntime());
+  if (has('world-state')) feature('world-state', ...tableBlock('npc_world_state', PERSISTENCE_TABLE_SCHEMAS.NPC_WORLD_STATE), ...WORLD_HELPERS);
+  return { lines, fragments };
 }
 
 const visualFeatures = Object.freeze({ usesHsqlMemory: 'memory', usesQuestTable: 'quests', usesQuestEffects: 'quest-effects',
   usesReputation: 'reputation', usesCooldowns: 'cooldowns', usesShopStock: 'stock', usesStockPurchases: 'stock-purchases',
-  usesPaidActivations: 'paid-activation', usesWorldState: 'world-state' } as const);
+  usesPaidActivations: 'paid-activation', usesDailyRewards: 'daily-reward', usesWorldState: 'world-state' } as const);
 export type DialoguePersistenceVisualSource = {
   readonly dbTables: ReadonlyMap<string, unknown>;
 } & { readonly [K in keyof typeof visualFeatures]?: boolean };

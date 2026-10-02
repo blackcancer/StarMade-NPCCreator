@@ -126,7 +126,7 @@ describe('Persistent schema and JDBC contracts', () => {
 
 function block(type: string, fields: Record<string, unknown> = {}, inputs: Record<string, any> = {}, next: any = null): any {
   // This corpus preserves legacy expression/default semantics; typed mutations have an independent native corpus.
-  return { type, data: JSON.stringify({ persistenceProfile: 'legacy-v1' }), getFieldValue: (name: string) => fields[name], getInputTargetBlock: (name: string) => inputs[name],
+  return { type, data: JSON.stringify({ persistenceProfile: 'legacy-v1', conditionProfile: 'legacy-v1', displayProfile: 'legacy-v1' }), getFieldValue: (name: string) => fields[name], getInputTargetBlock: (name: string) => inputs[name],
     getNextBlock: () => next, isEnabled: () => true, getCommentText: () => '' };
 }
 

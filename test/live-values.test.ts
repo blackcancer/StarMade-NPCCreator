@@ -13,7 +13,7 @@ function resetState() { generationContext = createGenerator(); }
 
 
 function adapter(data: any): any {
-  return { type: data.type, getFieldValue: (key: string) => data.fields?.[key],
+  return { type: data.type, data: data.data, getFieldValue: (key: string) => data.fields?.[key],
     getNextBlock: () => data.next ? adapter(data.next.block) : null,
     getInputTargetBlock: (key: string) => data.inputs?.[key] ? adapter(data.inputs[key].block) : null,
     isEnabled: () => data.enabled !== false, getCommentText: () => data.icons?.comment.text ?? '' };
@@ -21,6 +21,8 @@ function adapter(data: any): any {
 function fixture(next = false, disabled = false) {
   resetState();
   const action: any = { type: 'npc_say_value', fields: { VALUE_TYPE: 'credits', TEXT: 'Value %s %%s', MS: 0 },
+    // Preserve the independently qualified legacy protocol and its mutation oracles.
+    data: JSON.stringify({ displayProfile: 'legacy-v1' }),
     enabled: !disabled, icons: { comment: { text: 'Authored note' } } };
   if (next) action.next = { block: { type: 'npc_say', fields: { TEXT: 'After', MS: 2000 } } };
   generationContext.processGreeting(adapter({ type: 'npc_greeting', fields: { TEXT: 'Root' }, inputs: { CHOICES: { block: {
@@ -37,7 +39,7 @@ describe('Native live-value display generation', () => {
       resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
       const fields = { NPC_ID: 'guild', ACTION_ID: 'daily', SHOP_ID: 'shop', ITEM_TYPE: 12, KEY: 'phase', DEFAULT: '',
         TEXT: 'Value: %s', SUCCESS: 'Value: %s', VALUE_TYPE: 'credits', INFO_TYPE: 'credits', MS: 0 };
-      const source = generationContext.getNode(generationContext.processActionBlock({ type, getFieldValue: name => fields[name], getNextBlock: () => null }, generationContext.state.rootVar));
+      const source = generationContext.getNode(generationContext.processActionBlock({ type, data: JSON.stringify({ displayProfile: 'legacy-v1' }), getFieldValue: name => fields[name], getNextBlock: () => null }, generationContext.state.rootVar));
       generationContext.getNode(generationContext.state.rootVar).choices.push({ label: type, targetVarName: source.varName });
       assert.equal(source.reactions.length, 1, type + ' must route the read result');
       const display = generationContext.getNode(source.reactions[0].target);

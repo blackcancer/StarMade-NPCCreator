@@ -25,9 +25,9 @@ Blockly.Blocks['npc_check_inventory'] = {
   init() {
     this.appendDummyInput()
       .appendField('🎒 Check Inventory — item type')
-      .appendField(new Blockly.FieldNumber(424, 0), 'ITEM_TYPE')
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE')
       .appendField('qty ≥')
-      .appendField(new Blockly.FieldNumber(1, 1), 'COUNT');
+      .appendField(new Blockly.FieldNumber(1, 1, 2147483647, 1), 'COUNT');
     this.appendStatementInput('THEN').setCheck(null).appendField('✅ Has item →');
     this.appendStatementInput('ELSE').setCheck(null).appendField('❌ Missing →');
     this.setPreviousStatement(true, null);

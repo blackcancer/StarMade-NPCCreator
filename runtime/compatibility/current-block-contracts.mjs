@@ -7,6 +7,12 @@ export const currentContractVersion = 'L06-0.304.7-2026-09-23';
 
 const groups = [
   {
+    ids: ['npc_daily_reward'], exportPolicy: 'guarded', layer: 'development-journaled-economy',
+    behavior: 'L07 addition: typed attachment-owned credit reward with rolling per-player/module cooldown, literal milliseconds and exact replay semantics.',
+    evidence: ['test/dialogue-journaled-actions.test.ts', 'test/daily-reward.test.ts'],
+    limits: 'Development addition, not a released feature or a whole-world atomic save. Interrupted effects retain the shared reconciliation barrier.',
+  },
+  {
     ids: ['npc_cond_cooldown_remaining'], exportPolicy: 'guarded', layer: 'development-typed-hsqldb-condition',
     behavior: 'L07 addition: literal remaining-millisecond observation through the shared compiler with explicit player/module/clock requirements and validated boolean comparison.',
     evidence: ['test/dialogue-persistent-reads.test.ts', 'test/dialogue-persistent-conditions.test.ts'],
@@ -22,8 +28,8 @@ const groups = [
   {
     ids: ['npc_say_value', 'npc_get_info', 'npc_get_cooldown_remaining', 'npc_get_rep', 'npc_get_stock', 'npc_world_get', 'npc_get_world'],
     exportPolicy: 'guarded', layer: 'native-format-and-sql',
-    behavior: 'Values read on entry, isolated native message arrays, explicit Continue before a connected action.',
-    evidence: ['test/runtime/live-values-corpus.ts', 'test/runtime/hooks-native.qualification.ts', 'test/live-values.test.ts'],
+    behavior: 'Values read on entry, isolated native message arrays, explicit Continue before a connected action. Say + Value also exposes the full closed observation contract as bounded data-only JSON, with exact transforms, defaults and milliseconds.',
+    evidence: ['test/runtime/live-values-corpus.ts', 'test/runtime/hooks-native.qualification.ts', 'test/live-values.test.ts', 'test/dialogue-displays.test.ts'],
     limits: 'Read failures stop progression. No timed automatic continuation is claimed.',
   },
   {
@@ -50,9 +56,9 @@ const groups = [
   {
     ids: ['npc_set_conv_state', 'npc_cond_conv_state'],
     exportPolicy: 'guarded', layer: 'native-graph',
-    behavior: 'Conversation state belongs to the dialog context, not durable quest eligibility.',
+    behavior: 'Candidate shares typed state changes with 0/-1 routing and string predicates. Conversation state is player/NPC scoped, not durable quest eligibility.',
     evidence: ['test/runtime/branch-corpus.ts', 'test/runtime/result-corpus.ts', 'test/runtime/quest-corpus.ts'],
-    limits: 'No durable state or cross-restart guarantee for transient conversation state.',
+    limits: 'Candidate grouped L07 qualification NOT_RUN. No durable state or cross-restart guarantee; legacy single-edge state profiles stay explicit.',
   },
   {
     ids: ['npc_if_condition', 'npc_check_player_value', 'npc_cond_player_value', 'npc_cond_and', 'npc_cond_or', 'npc_cond_not', 'npc_cond_flag', 'npc_check_flag'],
@@ -78,9 +84,9 @@ const groups = [
   {
     ids: ['npc_check_inventory'],
     exportPolicy: 'guarded', layer: 'native-routing',
-    behavior: 'Reads and totals matching inventory slots; generated integer 0/-1 branch. Authored fields use numeric conversion.',
+    behavior: 'Candidate typed parent checks use guarded native aggregate quantity and positive-short/positive-int literals; legacy slot-loop profiles remain explicit.',
     evidence: ['test/runtime/branch-corpus.ts', 'test/hooks-ui.test.ts'],
-    limits: 'Does not inherit mutation helpers\' strict type/count validation. Read-only predicate, not an inventory reservation.',
+    limits: 'Candidate grouped L07 qualification NOT_RUN. Unavailable or malformed observations raise; read-only predicate, not an inventory reservation. Does not inherit mutation or withdrawal qualification.',
   },
   {
     ids: ['npc_take_item', 'npc_sell_item', 'npc_give_type', 'npc_give_meta_item'],

@@ -10,8 +10,127 @@ import { dialogueActionContract, createDialogueActionHook } from '../src/core/Di
 import { createState } from "../ui/src/generator/state.js";
 
 import { createGenerator } from "../ui/src/generator/core.js";
+import Blockly from 'blockly';
+import { registerAllBlocks } from '../ui/src/blocks/index.js';
+import { compileWorkspace, validateAndCompileWorkspace } from '../ui/src/compileWorkspace.js';
+import { dialogueFromVisualAuthoring } from '../src/core/DialogueAuthoringContext.js';
+import { LuaEmitter } from '../src/index.js';
+import { DIALOGUE_REGISTRY, dialogueRegistryBindings, dialogueRequiredCapabilities } from '../src/core/DialogueRegistry.js';
+import { currentBlockContracts } from '../runtime/compatibility/current-block-contracts.mjs';
+import { nativeLoweringFixtures } from './dialogue-ir.test.js';
 let generationContext = createGenerator();
 function resetState() { generationContext = createGenerator(); }
+
+describe('Integrated semantic ownership', () => {
+  it('keeps document declaration owners separate from stable semantic nodes', () => {
+    registerAllBlocks(Blockly); const workspace = new Blockly.Workspace();
+    try {
+      const root = workspace.newBlock('npc_greeting');
+      root.setFieldValue('maps', 'PROJECT_ID'); root.setFieldValue('main', 'MODULE_ID');
+      const variable = workspace.newBlock('npc_lua_var'); variable.setFieldValue('fallback', 'NAME');
+      variable.setFieldValue('text', 'MODE'); variable.setFieldValue('é\nsecond', 'VALUE');
+      const table = workspace.newBlock('npc_sqlite_table'); table.setFieldValue('visits', 'TABLE');
+      table.setFieldValue('player VARCHAR(255) PRIMARY KEY, value DOUBLE', 'COLS');
+      const result = compileWorkspace(workspace, 'declarations');
+      const vars = result.declarationSourceMap.filter(span => span.property.startsWith('variables.'));
+      assert.equal(vars.length, 3); assert.ok(vars.every(span => span.nodeId === null && span.blockId === variable.id));
+      const schema = result.declarationSourceMap.filter(span => span.property.startsWith('persistence.tables.'));
+      assert.equal(schema.length, 2); assert.ok(schema.every(span => span.nodeId === null && span.blockId === table.id));
+      assert.ok(result.declarationSourceMap.some(span => span.property === 'persistence.scope.projectId' && span.blockId === root.id));
+      assert.ok(result.sourceMap.every(span => span.nodeId !== null && span.blockId !== variable.id && span.blockId !== table.id));
+      const before = result.lua; const reloaded = compileWorkspace(workspace, 'declarations');
+      assert.equal(reloaded.lua, before); assert.deepEqual(reloaded.declarationSourceMap, result.declarationSourceMap);
+    } finally { workspace.dispose(); }
+  });
+
+  it('includes wall-clock dependencies for real time-sensitive paths, not every persistence action', () => {
+    const fixtures = nativeLoweringFixtures();
+    assert.deepEqual(dialogueRequiredCapabilities(fixtures.journaled).capabilities, ['native.wall-clock.read', 'persistence.daily-reward']);
+    assert.deepEqual(dialogueRequiredCapabilities(fixtures.mutation).capabilities, ['persistence.memory-set']);
+    const input = fixtures.journaled;
+    const stock = (cooldownId: string) => ({ ...input, persistence: { ...input.persistence!, features: ['stock', 'stock-purchases', 'cooldowns'] as const },
+      nodes: input.nodes.map(node => node.action ? { ...node, action: { kind: 'stock-purchase' as const, shopId: 'shop',
+        typeId: 424, count: 1, price: 5, cooldownId, cooldownMs: cooldownId === '' ? 0 : 1000 } } : node) });
+    assert.deepEqual(dialogueRequiredCapabilities(stock('')).capabilities, ['persistence.stock-purchase']);
+    assert.deepEqual(dialogueRequiredCapabilities(stock('once')).capabilities, ['native.wall-clock.read', 'persistence.stock-purchase']);
+  });
+
+  it('shares immutable registry descriptors and checks block correspondence without treating it as native certification', () => {
+    const ids = new Set(currentBlockContracts.map(contract => contract.id));
+    for (const binding of dialogueRegistryBindings()) assert.ok(ids.has(binding.block), JSON.stringify(binding));
+    assert.equal(Object.isFrozen(DIALOGUE_REGISTRY), true);
+    assert.deepEqual(DIALOGUE_REGISTRY.actions.dismiss.signature, {});
+    assert.deepEqual(DIALOGUE_REGISTRY.actions.dismiss.results, [0, -1]);
+    assert.equal(DIALOGUE_REGISTRY.actions.dismiss.capability, 'native.crew.dismiss');
+    assert.equal(DIALOGUE_REGISTRY.actions['quest-offer-status'].effect, 'none');
+    const input = dialogueFromScript(gravityScript()).ir!;
+    assert.deepEqual(dialogueRequiredCapabilities(input), { capabilities: ['native.gravity'], diagnostics: [] });
+    assert.deepEqual(dialogueRequiredCapabilities({ ...input, nodes: input.nodes.map(node => node.action ? { ...node, reactions: [] } : node) }).capabilities, []);
+    assert.deepEqual(dialogueRegistryBindings(), dialogueRegistryBindings());
+  });
+
+  it('preserves stable visual identities and exact choice provenance across an unrelated insertion', () => {
+    registerAllBlocks(Blockly); const workspace = new Blockly.Workspace();
+    try {
+      const root = workspace.newBlock('npc_greeting'), choice = workspace.newBlock('npc_choice'), menu = workspace.newBlock('npc_say_menu');
+      const inner = workspace.newBlock('npc_choice'), speech = workspace.newBlock('npc_say');
+      root.getInput('CHOICES')!.connection!.connect(choice.previousConnection!);
+      choice.getInput('ACTIONS')!.connection!.connect(menu.previousConnection!);
+      menu.getInput('CHOICES')!.connection!.connect(inner.previousConnection!);
+      inner.getInput('ACTIONS')!.connection!.connect(speech.previousConnection!);
+      const compile = () => dialogueFromVisualAuthoring(compileWorkspace(workspace, 'stable').state, 'stable');
+      const before = compile(); assert.deepEqual(before.diagnostics, []);
+      const ids = before.ir!.nodes.map(node => node.id); const snapshot = JSON.stringify(before.ir);
+      const compiled = compileDialogue(before.ir!, before.context); assert.deepEqual(compiled.diagnostics, []);
+      assert.ok(compiled.sourceMap.some(span => span.blockId === inner.id && span.property === 'choices.0.target'));
+      const extra = workspace.newBlock('npc_choice'), message = workspace.newBlock('npc_say');
+      choice.nextConnection!.connect(extra.previousConnection!); extra.getInput('ACTIONS')!.connection!.connect(message.previousConnection!);
+      const after = compile(); assert.deepEqual(after.diagnostics, []);
+      for (const id of ids) assert.ok(after.ir!.nodes.some(node => node.id === id));
+      assert.deepEqual(compile(), after); assert.equal(JSON.stringify(before.ir), snapshot);
+      const invalid = { ...before.ir!, nodes: before.ir!.nodes.map(node => node.id === before.ir!.root
+        ? { ...node, marking: 'same' } : { ...node, marking: 'same' }) };
+      const rejected = compileDialogue(invalid, before.context);
+      assert.equal(rejected.lua, null); assert.deepEqual(rejected.sourceMap, []);
+      assert.ok(rejected.diagnostics.some(d => d.code === 'DUPLICATE_MARKING' && d.nodeId !== null && d.blockId && d.property === 'marking'));
+    } finally { workspace.dispose(); }
+  });
+
+  it('ignores detached SQL destinations while retaining owned declaration failures', () => {
+    registerAllBlocks(Blockly); const workspace = new Blockly.Workspace();
+    try {
+      workspace.newBlock('npc_greeting');
+      const before = compileWorkspace(workspace, 'draft');
+      const reader = workspace.newBlock('npc_sqlite_get'); reader.setFieldValue('invalid name', 'VAR');
+      const after = compileWorkspace(workspace, 'draft');
+      assert.equal(after.lua, before.lua); assert.equal(after.state.runtimeVariables.size, 0);
+      assert.deepEqual(dialogueFromGenerator(after.state, 'draft').diagnostics, []);
+      const variable = workspace.newBlock('npc_lua_var'); variable.setFieldValue('observed', 'NAME');
+      variable.setFieldValue('number', 'MODE'); variable.setFieldValue('17', 'VALUE');
+      reader.setFieldValue('observed', 'VAR'); assert.ok(compileWorkspace(workspace, 'draft').lua);
+      const first = workspace.newBlock('npc_sqlite_table'), second = workspace.newBlock('npc_sqlite_table');
+      first.setFieldValue('visits', 'TABLE'); second.setFieldValue('visits', 'TABLE');
+      const rejected = validateAndCompileWorkspace(workspace, 'tables');
+      assert.equal(rejected.lua, null); assert.equal(rejected.state, null);
+      assert.ok(rejected.diagnostics.some(d => d.code === 'DUPLICATE_PERSISTENCE_TABLE' && d.blockId === second.id && d.property === 'persistence.tables'));
+    } finally { workspace.dispose(); }
+  });
+
+  it('types builder dismissal and rejects altered declared bodies at the shared native boundary', () => {
+    const script = new ScriptDefinition({ name: 'declared' });
+    script.root = new DialogNode('root', 'Dismiss', 0).setHook(Hooks.unhire());
+    script.root.addReaction(0, new DialogNode('done', 'Done', 0)).addReaction(-1, new DialogNode('refused', 'No', 0));
+    assert.deepEqual(dialogueFromScript(script).diagnostics, []); assert.ok(LuaEmitter.emit(script));
+    script.root.hook!.body.push('externalEffect()');
+    assert.equal(dialogueFromScript(script).ir, null);
+    assert.throws(() => LuaEmitter.emit(script), /INVALID_DECLARED_ENTRY_SEMANTICS/);
+    const generator = createGenerator(); generator.state.rootVar = generator.processActionBlock({ type: 'npc_unhire',
+      getFieldValue: () => undefined, getInputTargetBlock: () => null, getNextBlock: () => null }, null);
+    const hook = generator.state.hooks.values().next().value!; hook.body.push('externalEffect()');
+    assert.equal(dialogueFromGenerator(generator.state, 'declared').ir, null);
+    assert.throws(() => generator.emitLua('declared'), /INVALID_DECLARED_ENTRY_SEMANTICS/);
+  });
+});
 
 
 function gravityScript(active = true) {
@@ -197,8 +316,8 @@ describe('Shared authoring adapters', () => {
       [{ reactions: [] }, 'INCOMPLETE_ACTION_RESULTS', 'reactions'],
       [{ reactions: undefined }, 'INCOMPLETE_ACTION_RESULTS', 'reactions'],
       [{ reactions: [...action.reactions!, { code: 2, target: 'end' }] }, 'INCOMPLETE_ACTION_RESULTS', 'reactions'],
-      [{ reactions: [...action.reactions!, action.reactions![0]] }, 'INVALID_REACTION_GRAPH', 'nodes'],
-      [{ reactions: action.reactions!.map(reaction => ({ ...reaction, target: 'action' })) }, 'INVALID_REACTION_GRAPH', 'nodes'],
+      [{ reactions: [...action.reactions!, action.reactions![0]] }, 'DUPLICATE_REACTION_CODE', 'reactions.3.code'],
+      [{ reactions: action.reactions!.map(reaction => ({ ...reaction, target: 'action' })) }, 'UNQUALIFIED_REACTION_CYCLE', 'reactions'],
       [{ reactions: [{ code: 0, target: 'missing' }, ...action.reactions!.slice(1)] }, 'UNKNOWN_TARGET', 'reactions.0.target'],
       [{ reactions: [{ code: 0, target: 'end', extra: true }, ...action.reactions!.slice(1)] }, 'UNSUPPORTED_PROPERTY', 'reactions.0.extra'],
       [{ action: undefined }, 'REACTIONS_WITHOUT_ACTION', 'reactions'],
@@ -208,7 +327,7 @@ describe('Shared authoring adapters', () => {
       assert.equal(result.lua, null);
       assert.ok(result.diagnostics.some(d => d.code === code && d.property === property), code);
     }
-    assert.ok(validateDialogue({ ...ir, nodes: ir.nodes.map(node => ({ ...node, marking: 'duplicate' })) }).some(d => d.code === 'INVALID_REACTION_GRAPH'));
+    assert.ok(validateDialogue({ ...ir, nodes: ir.nodes.map(node => ({ ...node, marking: 'duplicate' })) }).some(d => d.code === 'DUPLICATE_MARKING' && d.property === 'marking' && d.nodeId !== null));
     assert.throws(() => dialogueActionContract('future' as 'gravity'), /Unsupported dialogue action/);
     assert.throws(() => createDialogueActionHook({ kind: 'gravity', active: 'false' } as unknown as Parameters<typeof createDialogueActionHook>[0]), /boolean/);
     assert.throws(() => Object.assign(dialogueActionContract('gravity'), { resultType: 'boolean' }), TypeError);
@@ -262,7 +381,7 @@ describe('Shared authoring adapters', () => {
     try {
       const section = readFileSync(join(root, 'docs/API.md'), 'utf8').split('## Shared navigation IR — development branch')[1].split('## DialogBuilder')[0];
       const examples = [...section.matchAll(/^```ts\n([\s\S]*?)^```/gm)].map(match => match[1]);
-      assert.equal(examples.length, 8);
+      assert.equal(examples.length, 9);
       const paths: string[] = [];
       for (const [index, example] of examples.entries()) {
         const path = join(scratch, 'example-' + index + '.mts');

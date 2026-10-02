@@ -225,7 +225,10 @@ describe('Shared HSQLDB declaration pipeline', () => {
     }
     const selections = [[], ['usesHsqlMemory'], ['usesQuestTable'], ['usesQuestTable', 'usesQuestEffects'], ['usesReputation'],
       ['usesCooldowns'], ['usesShopStock'], ['usesShopStock', 'usesStockPurchases'], ['usesPaidActivations'], ['usesWorldState'],
-      Object.keys(createState()).filter(key => key.startsWith('uses'))];
+      // Frozen preceding-prefix oracle: the new daily-reward flag is covered
+      // by its own action tests, not silently added to this historical corpus.
+      ['usesHsqlMemory', 'usesQuestTable', 'usesQuestEffects', 'usesReputation', 'usesCooldowns',
+        'usesShopStock', 'usesStockPurchases', 'usesPaidActivations', 'usesWorldState']];
     const hashes = [
       'cf73fd7b1fb3b85cc75ad4fc9f7a192dd1a108fd8f6c79f0a219c0c5cba4530e',
       '6afebb082e1ce468d1e4335a511c903e95b5e56b041ec8d52d650cef1834df9a',

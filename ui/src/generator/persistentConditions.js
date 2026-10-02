@@ -6,6 +6,43 @@ export function persistentNumber(value) {
 }
 const boolean = value => value === 'true' ? true : value === 'false' ? false : value;
 
+const persistentParents = {
+  npc_check_stock: ['npc_cond_stock', 'stock'], npc_check_rep: ['npc_cond_rep', 'reputation'],
+  npc_check_cooldown: ['npc_cond_cooldown', 'cooldown'], npc_check_flag_db: ['npc_cond_flag_db', 'flag-db'],
+  npc_check_world: ['npc_cond_world', 'world'], npc_quest_require_status: ['npc_cond_quest_status', 'quest-status'],
+  npc_quest_require_step: ['npc_cond_quest_step', 'quest-step'],
+};
+export const PERSISTENT_BRANCH_BLOCKS = new Set(Object.keys(persistentParents));
+
+/** Parent branches and nested expressions share the same closed read decoder. */
+export function readPersistentBranchBlock(block) {
+  if (!Object.hasOwn(persistentParents, block.type)) return null;
+  const [type, origin] = persistentParents[block.type];
+  const condition = readPersistentConditionBlock({ type,
+    getInputTargetBlock: name => block.getInputTargetBlock(name),
+    getFieldValue: name => {
+      const value = block.getFieldValue(name);
+      if (name === 'OP' && block.type === 'npc_check_world') return typeof value === 'string'
+        ? value.replace(/\s*(text|num)$/, ' $1') : value;
+      if (name === 'DEFAULT') return type === 'npc_cond_world' && String(block.getFieldValue('OP')).endsWith('text') ? '' : 0;
+      return value;
+    },
+  });
+  return condition === null ? null : { condition, origin };
+}
+
+/** Recover exact parent fields; unsupported operator/default shapes remain opaque. */
+export function persistentBranchBlock(condition, origin) {
+  const entry = Object.entries(persistentParents).find(([, pair]) => pair[1] === origin);
+  if (!entry) throw new Error('UNSUPPORTED_PERSISTENT_BRANCH_ORIGIN');
+  const expression = persistentConditionBlock(condition);
+  if (expression.type !== entry[1][0]) throw new Error('UNSUPPORTED_PERSISTENT_BRANCH_SHAPE');
+  const fields = { ...expression.fields };
+  if (typeof fields.OP === 'string') fields.OP = fields.OP.trim();
+  delete fields.DEFAULT;
+  return { type: entry[0], fields };
+}
+
 /** Read only literal configurations. Connected variables retain their explicit legacy profile. */
 export function readPersistentConditionBlock(block) {
   const field = name => block.getFieldValue(name), input = name => block.getInputTargetBlock(name);

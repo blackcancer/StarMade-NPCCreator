@@ -4,11 +4,128 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ## Development branch — shared core (not released)
 
+Current branch: `Update3.0.0`. L07 integrated qualification and independent review
+are accepted on the frozen candidate. The complete sequential gate passes 1,129
+application tests, seven browser tests, seven native examples, 248 runtime
+scenarios and all contracts, with required per-file 100% lines and branches.
+This final receipt supersedes the incremental pending statuses retained below.
+L08–L16, new-feature live acceptance and publication remain open.
+
+- Correct the independent-review finding on unused visual declarations: validate
+  reserved/duplicate names and hook collisions for every active declaration,
+  preserve declaring-block diagnostics, and reject invalid numeric values
+  instead of replacing them with zero. Explicit unconsumed raw expressions stay
+  legacy-only. Reject typed consumption through inherited hook bindings too.
+  Complete integrated requalification and independent review pass.
+
+- Qualify semantic ownership, graph diagnostics, malformed references and parser
+  admission together. Correct inherited hook action/binding validation and exact
+  historical cooldown milliseconds. Pass per-file 100% on 211 application files,
+  build/audit/examples and seven browser tests. Migrate native fixture probes
+  without loosening engine outcomes or effects. Pass seven native examples,
+  248 runtime scenarios and contract gates with Node/original-Java per-file 100%.
+  Complete integrated L07 review returns ACCEPT. Record transitive boundaries in
+  `docs/SHARED_CORE_QUALIFICATION.md`.
+  No release or hosted update is claimed.
+
+- Add an immutable correspondence catalogue for all 99 editor blocks, with
+  explicit composite stages, aliases, consumed historical profiles, native
+  argument sockets and exact unit conversions. Add pure, dependency-expanded
+  runtime admission declarations for downstream projects, simulation and
+  packaging: SQL readback, clocks, distinct catalogues, journal UUID roles,
+  native checkpoints and paid block observations. Preserve custom source as
+  an explicit boundary requiring stubs/admission, not a simulated no-op.
+  The integrated build and 1,096 functional tests pass, including strict public
+  types and nine shared API snippets; the independent compatibility index reports
+  99/99. Required per-file 100% gates include the additions and are not relaxed.
+  These declarations are not host qualification, a project format or a release;
+  exhaustive coverage and final L07/native/live qualification remain pending.
+- Share entry/dependency validation between semantic IR and the native backend:
+  closed literals, storage features, scoped references, confirmations and
+  observation graph ownership. Keep exhaustive IR outcomes and fail-closed
+  partial native builtin routing distinct; refuse fabricated native outcomes.
+  Add separate document declaration maps with canonical IR paths, real editor
+  owners and emission-time physical positions, without changing established
+  Lua/node/body maps. Declare actual wall-clock action dependencies, including
+  optional purchase cooldowns. The build and all 1,078 functional tests pass,
+  including unchanged pre-removal Lua/node-map controls. Coverage, profile/index
+  coherence and full-plan qualification remain required; no publication is claimed.
+- Integrate structured data-only observations for every shared read, preserving
+  defaults, transforms, durations, dependencies and owned imports. Type advanced
+  quest-offer status routing and builder dismissal; retain objective markers.
+  Share exact-source validation of declared entry hooks at the native boundary,
+  preserve structured graph/declaration diagnostics and menu choice provenance,
+  isolate detached SQL destinations, and expose stable authoring IDs, separate
+  source ownership and the common descriptor/capability inventory. Update guarded
+  examples to preserve their explicit legacy boundary without stale typed metadata.
+  The integrated build and all 1,071 functional tests pass, including unchanged
+  pre-removal Lua/source-map controls. Full L07 qualification and exhaustive
+  coverage remain pending; no gates are relaxed and no deployment is claimed.
+- Lower semantic IR directly to the shared native model, removing the fluent
+  authoring intermediate. Share emitted hook identities between validation and
+  lowering; detect real display/module collisions without refusing unused names.
+  Preserve explicit opaque hooks with display-looking names on emission/import,
+  without bypassing real display ownership or complete source checks.
+  Retain owned display function names and canonical source profiles through
+  visual edits, reloads and disabling; audit complete owned bodies and references.
+  Preserve established ordering, Lua bytes and semantic maps with pre-removal
+  controls. The grouped build and all 1,062 functional tests pass, including
+  eight unchanged Lua/source-map digest pairs. Exhaustive coverage and final
+  qualification remain pending; qualification gates are unchanged.
+- Expose explicit custom-effect JSON contracts and literal bindings in Blockly
+  hooks and single-success sequences. Preserve their owned Lua import presentation
+  and original body chunks until edited. Synchronize declared result sockets
+  without detaching connected branches. Keep existing profiles explicit, with
+  no inferred effects, sandbox or scheduler. The grouped build and 1,050
+  functional tests pass; exhaustive coverage and final shared-core qualification
+  remain pending, with unchanged gates.
+- Migrate conditional greeting predicates to the shared compiler. Add an owned
+  API presentation and import both plain greeting branches with their texts,
+  durations, choices and menu back-links. Refuse extra root actions, altered
+  source/signatures, incomplete routes and unrepresentable branch metadata.
+  Raw custom expressions remain opaque; no polling or scheduler is introduced.
+- Preserve module scalar imports, including nil, booleans and scientific
+  numbers. Keep declaration order during import-fidelity reconstruction and
+  safely encode control characters in textual initial values. Restore valid
+  masked numeric hints without replacing explicit native variable bindings.
+  Functional verification proceeds as a grouped correction campaign; exhaustive
+  line/branch coverage remains required at qualification, with unchanged gates.
+- Preserve declared custom-effect intent through owned Lua imports, with complete
+  source/signature checks and independently decoded literal attachment bindings.
+  Keep shared definitions compatible with different bindings and preserve interior
+  multiline-string whitespace. Raw Lua remains opaque; declarations are not effect
+  proofs or sandboxes. This candidate import support awaits grouped qualification.
+- Integrate scoped persistent mutation/default references, eager guarded fallbacks
+  and exact transactional increment readback. Clear SQL destinations before
+  evaluating defaults, with no global fallback or stale read reuse. Share HUD
+  messages, conversation-state changes and inventory checks/standalone withdrawals
+  across authoring paths. Preserve explicit legacy profiles and native failure
+  branches, without delivery/save/retry guarantees. The whole candidate remains
+  unqualified until the grouped L07 campaign completes.
+- Add shared live-display reads and correlated native value predicates. Preserve
+  conversation-state strings, displayed cooldown seconds, isolated message arrays
+  and explicit Continue. Add literal module declarations, per-conversation SQL
+  destinations and guarded native argument bindings with exact-source import
+  profiles. New parity and native wrong-contract controls are prepared; the
+  candidate has not yet run the grouped qualification campaign.
+- Implement shared typed stock-purchase, daily-reward and paid-block-activation
+  contracts across the canonical compiler and authoring adapters. Preserve
+  attachment-owned intents, exact import profiles and explicit paid confirmation.
+  Add the daily reward block and its translations. Grouped L07 qualification
+  remains pending; this entry is not a release or deployment claim.
+- Route literal stock/reputation/cooldown/flag/world/quest parent branches
+  through the same persistent predicate compiler as nested expressions.
+  Preserve explicit legacy import profiles and exact editable origins.
+- Add editor block provenance to construction/body source maps, structured
+  graph node/property failures and a nonthrowing workspace compilation API.
+  Keep provenance outside executable Lua and the future project schema.
 - Add bounded compilation IR, deterministic Lua/source maps, lossless semantic
   adapters, runtime-port contracts and a data-only validation/compilation CLI.
 - Share twelve literal native actions and typed boolean conditions across the
   API, Blockly and canonical compiler, with complete result routing and explicit
-  custom-effect contracts. Dynamic semantic bindings remain pending.
+  custom-effect contracts. Add explicit scoped predicate references; dynamic
+  persistent mutations/defaults and communication/inventory authoring are now
+  implemented in the unqualified candidate.
 - Unify world-bound HSQLDB declarations and integrate six typed journaled quest
   actions, attachment-owned invocation identities, required helpers and UTF-8
   storage-key limits. Retain qualified legacy export presentations.

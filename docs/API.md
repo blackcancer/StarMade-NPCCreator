@@ -81,15 +81,16 @@ duplicate/missing references, unreachable declarations, invalid text/durations,
 placeholder overloads and the qualified native local-variable limit block
 compilation. No unsupported action is silently executed as a no-op.
 
-`compileDialogue()` returns `{ lua, diagnostics, sourceMap }`; blocked results
-have `lua: null` and an empty source map. `DialogueSourceSpan` entries identify
+`compileDialogue()` returns `{ lua, diagnostics, sourceMap, declarationSourceMap }`; blocked results
+have `lua: null` and both maps empty. `DialogueSourceSpan` entries identify
 stable business node IDs and construction properties with one-based `start`/`end`
 line/column positions, `disabled` and a compatibility `line` equal to `start.line`.
 Text/duration, marking, root, action attachment, choices, reactions and indexed
 `action.body.<index>` chunks are mapped during emission, not found by reparsing
 generated text. Shared functions have one body span per owning business node at
-the same physical source position. These are not token-level syntax diagnostics,
-condition spans or Blockly source-block IDs. Compilation does
+the same physical source position. These are not token-level syntax diagnostics;
+optional compilation context supplies Blockly owners. Typed condition, custom,
+display and runtime-read bodies retain their corresponding semantic paths. Compilation does
 not mutate the input or use DOM, Blockly, JDBC, Java sources or runtime I/O.
 It lowers through the same native compiler as the fluent and visual exporters,
 not a separate Lua backend. This API accepts typed in-memory values. Use
@@ -97,7 +98,7 @@ not a separate Lua backend. This API accepts typed in-memory values. Use
 business project decoding remains part of the future project adapter.
 
 `LuaEmitter.emitWithSourceMap(script)` preserves the legacy fluent output and
-returns `{ lua, sourceMap }`. Each generated construction statement identifies a
+returns `{ lua, sourceMap, declarationSourceMap }`. Each generated construction statement identifies a
 compiler-owned `nodeId`, its `property`, one-based `start`/`end` line and UTF-16
 column positions, and whether that statement is disabled. Mapped properties
 include text/duration, marking, root, hook attachment, reaction codes/targets and
@@ -105,8 +106,9 @@ choice labels/targets and `hook.body.<index>` chunks, including authored opaque
 source and safe disabled long comments. A multiline chunk maps its complete
 physical range; unused definitions have no owning node span. `disabled` describes
 commented emitted source, not whether an individual owner can invoke a shared
-enabled function. Token-level syntax diagnostics and Blockly source-block IDs
-remain pending. The native lowering model preserves opaque authored
+enabled function. Token-level syntax diagnostics remain pending. The development
+visual adapter now includes optional block IDs as non-executable provenance.
+The native lowering model preserves opaque authored
 source without evaluating it or claiming simulator/effect semantics.
 
 ```ts
@@ -163,17 +165,35 @@ if (adapted.ir !== null) {
 
 The transitional script adapter refuses arbitrary DB initialization, custom descriptions,
 preambles, undeclared custom/unmigrated hooks and unused registered definitions. The visual
-adapter also refuses comments, disabled drafts, live displays, unmigrated economy actions,
-variables and unknown metadata rather than erasing them. Keep such inputs on the
+adapter also refuses comments, disabled drafts, legacy live displays, unmigrated effects,
+executable variable declarations and unknown metadata rather than erasing them. Typed
+shared displays, literal module values and explicit SQL destinations/native bindings
+are now supported on the development branch, pending grouped qualification. Keep other inputs on the
 qualified existing export path until their contracts are migrated.
 
 The development visual pipeline now uses explicit compilation contexts.
 `compileWorkspace(workspace, name)` in `ui/src/compileWorkspace.js` returns
-`{ lua, state }`, with fresh nodes, hooks, counters, variables and visited-block
+`{ lua, state, sourceMap, declarationSourceMap }`, with fresh nodes, hooks, counters, variables and visited-block
 collections. The existing `generateWorkspaceLua(workspace, name)` remains a
 string-returning wrapper but also allocates a fresh context for every call.
 Nested compilation and import-fidelity checks cannot replace the caller's state.
 The UI publishes its completed graph for counts only after successful compilation.
+
+`validateAndCompileWorkspace(workspace, name)` is the nonthrowing editor boundary.
+It returns structured `severity`, `code`, `nodeId`, `property` and, when known,
+`blockId` diagnostics. Failure returns `lua: null`, `state: null` and an empty
+source map, never a partial export. Successful physical spans carry their
+authoring block IDs, including choice owners and every owner of a shared hook.
+Block provenance is separate from semantic node IDs and does not change Lua
+output or define the future durable project format. Nested generator dispatch
+restores provenance on return or failure. These additions await grouped L07
+qualification.
+An imported shared terminal text stays one native destination when repeated
+result sockets retain identical text, duration and editor metadata. Its source
+map retains each editor owner. Editing one copy separates the destinations;
+effectful subtrees are never deduplicated by text or inferred Lua equivalence.
+Functional checks precede the deferred exhaustive coverage qualification; none
+of these candidate changes constitute a completed release gate.
 
 `createGenerator()` in `ui/src/generator/core.js` binds action dispatch, condition
 expressions, editor metadata and Lua emission to one context. An advanced caller
@@ -187,6 +207,214 @@ Full L07 still requires the remaining action/condition contracts,
 complete semantic authoring migration and broader source maps. The
 duplicate graph/hook renderers have been removed; visual storage declarations
 and fluent preambles remain explicit lowering inputs, not inferred semantics.
+
+The semantic compiler now lowers validated IR directly to `NativeDialogueProgram`
+without constructing a mutable `ScriptDefinition`/`DialogNode` authoring graph.
+One symbol plan and closed hook selector serve validation and lowering, including
+the emitted display function names and conditional-root presentation. This
+prevents both missed real collisions and refusals against unused validation-only
+names. Native rendering remains the same shared backend; the legacy authoring
+adapters still preserve their explicit source and presentation contracts.
+Explicit opaque hooks are not classified as live readers from their names or
+marker-looking text inside authored Lua. This rule is shared by native emission
+and owned Lua import; attempts to assign opaque source to a real display
+attachment still fail its ownership contract.
+Owned display imports also retain their original function identities and
+canonical source profile, including after text edits, JSON reload and disabling.
+The fidelity boundary reconstructs the complete owned body/signature before
+comparing display semantics and independently checks authored external references.
+Unrepresented module initialization still blocks regeneration; no memory read
+is silently replaced with a player statistic. The pending integrated candidate
+represents all closed shared reads in Blockly using structured observations.
+Eight pre-removal Lua/source-map digest pairs protect established output,
+alongside isolation and real-versus-unused identity regression tests. The grouped
+build and all 1,062 functional tests passed on 2026-10-02, including native
+factory/SQL and deliberately false-contract controls. This is not exhaustive
+coverage, final L07 qualification or live release acceptance; all qualification
+gates remain unchanged. That receipt predates the integrated candidate below.
+
+### Integrated shared-core candidate (qualification pending)
+
+`npc_say_value` retains its standard preset mode for existing projects. Select
+`READ_MODE: "declared"` to use `READ_CONTRACT` (a bounded JSON observation),
+`TRANSFORM` (`identity`, numeric `floor`, or cooldown `ceil-seconds`), `TEXT`
+and `MS`. The preset selector is ignored only in this explicitly selected mode.
+JSON is never Lua; incomplete shapes, unknown fields, incompatible transforms,
+undeclared default variables and missing storage dependencies block compilation.
+All shared player, conversation, memory, flag, quest, reputation, cooldown,
+stock, world and custom-table reads are preserved, including their exact defaults
+and millisecond durations. An additional action still requires Continue.
+Disabled observations do not initialize storage. Owned imports preserve full
+source/signatures and original function identities; unrelated initialization
+cannot be silently discarded.
+
+Advanced quest offers now declare `quest-offer-status`, an observation with
+results 0 (none/failed: offer), 1 (active) and 2 (complete). It requires `quests`,
+not the mutation journal, has effect `none`, and is not a game-save receipt.
+Objective markers are optional `objectiveQuestId` strings, separate from actual
+typed objective predicates. Builder dismissal uses the same `dismiss` contract
+as the fluent hook and editor. The common native boundary checks declared hook
+source and bindings; explicit opaque legacy source is not inferred as an effect.
+
+`dialogueFromVisualAuthoring(state, name, scope?)` adds stable block-owned IDs to
+the existing loss-averse adapter. Synthetic nodes use local ordinals per block;
+unrelated insertions cannot renumber existing owners. It returns a separate
+`context` for provenance. Pass it to `compileDialogue(result.ir, result.context)`
+for exact choice/block source spans and structured diagnostic ownership. This is
+an in-memory authoring bridge, not the L08 saved-project format. Existing adapter
+IDs and callers of `compileDialogue(ir)` remain supported.
+
+`DIALOGUE_REGISTRY` exposes the existing immutable action, condition and read
+descriptors. `dialogueRegistryBindings()` enumerates their editor correspondences;
+`dialogueRequiredCapabilities(ir)` returns sorted requirements only for a complete
+valid program. Neither metadata nor a custom declaration certifies native behavior.
+Time-sensitive action paths also declare `native.wall-clock.read`; purchase
+cooldowns require it only when enabled. This inventory is not yet a complete
+runtime/package manifest or a closure of every composite native service.
+
+Entry data, persistence requirements, scoped references, confirmation graphs
+and observation destinations now use the same data-only validators in semantic
+IR and native authoring. Semantic IR still requires exhaustive result routing.
+Existing partial native builtin graphs remain fail-closed through their emitted
+result guard; invented numeric outcomes are refused before emission. Declared
+custom effects always require their complete declared outcomes. Raw legacy
+callbacks remain opaque and are never inferred as typed or simulated effects.
+
+Compiler results now include `declarationSourceMap`, separate from the existing
+node/body `sourceMap`. Document spans have `nodeId: null`, one-based physical
+UTF-16 positions and document property paths. They cover literal module values,
+HSQLDB identity/profile, custom-table DDL and selected storage helpers; the
+fluent native adapter also maps explicitly opaque preamble chunks. Metadata is
+recorded during emission, never recovered by searching Lua. The established
+Lua and node/body maps remain unchanged.
+
+`DialogueCompilationContext.declarationOrigins` optionally maps document paths
+to editor block IDs. For direct IR calls, origins refer to input declaration
+positions; emitted document paths use canonical declaration order. Reordering
+input with its corresponding owners therefore preserves both Lua and mapped
+ownership. Diagnostics still point to the input positions. The visual native
+adapter preserves its authored declaration order and `compileWorkspace`
+supplies the actual declaration/greeting owners. These maps are provenance,
+not durable project IDs; L08 must keep them separate from business semantics.
+
+The integrated build and all 1,096 functional tests passed on 2026-10-02,
+including the pre-removal byte/map controls, owned imports, API/CLI type checks
+and native/LuaJ regression fixtures. Full qualification and exhaustive coverage
+remain pending; no release, deployment or complete L07 acceptance is claimed.
+That receipt includes the shared-validation/declaration-map changes, the complete
+editor presentation correspondence, dependency-expanded runtime admission
+metadata and strict checks of nine shared API examples and installed public types.
+Guarded custom
+callbacks in existing examples retain an explicit opaque legacy boundary; they
+are not promoted to simulated or typed built-in actions from their source.
+
+### Editor correspondence and runtime admission declarations
+
+`DIALOGUE_REGISTRY.editorContracts` / `DIALOGUE_EDITOR_CONTRACTS` describe all
+99 registered editor types without importing Blockly. `dialogueEditorContract(type)`
+returns an immutable descriptor or null. Each descriptor distinguishes its policy,
+consumed historical profile selectors, variants, callback stages, native action
+argument sockets and exact unit conversions. Boolean expressions are not integer
+entry bridges; advanced quest status and quest start remain separate callbacks.
+Dynamic display reads precede their message/Continue stage. Active tutorial,
+polling and delayed drafts remain blocked. Variant selections are descriptions
+of adapters, not executable workspace predicates or a new saved-project schema.
+`dialogueRegistryBindings()` includes aliases and composite correspondences to
+the existing closed descriptors; it is not a native compatibility certificate.
+
+`dialogueRuntimeRequirements(ir)` validates the complete IR and returns either
+blocking diagnostics with `requirements: null`, or a frozen JSON-safe snapshot:
+
+- `declaredCapabilities`: the public contract inventory retained by
+  `dialogueRequiredCapabilities`, including actual native clock observations;
+- `capabilities`: builtin dependencies added to that inventory, including SQL
+  arithmetic/scalar readback and optional price, inventory, reputation and flags;
+- `services`: deterministic transitive service/profile/policy metadata, with
+  world-bound HSQLDB initialization even for a navigation-only SQL project;
+- `nodes`: independently owned, stable-ID-ordered inventories and services;
+- `persistence`: canonical scope/schema/features, name-based player identity
+  limitations and the coherent-whole-world restoration policy;
+- `customBoundaries`: declared effect contracts requiring explicit simulation
+  stubs and host admission. Source is not interpreted or included in this snapshot.
+
+The snapshot has `profile: 'dialogue-runtime-requirements/v1'` and
+`status: 'declared-not-qualified'`. Service profile identifiers version these
+protocol declarations; they do not certify a particular installed game build.
+No host discovery, Java/JDBC binding, simulation or admission check runs here.
+Unknown custom capability names remain declarations, never inferred builtin
+implementations, storage providers or successful simulated no-ops.
+Builtin dependencies describe the operations actually reused by the selected
+hook/helper: stock compensation needs stock-add, offer routing needs the text
+quest-status observation, and handover needs the quest-step observation. This
+does not import another standalone action's readback wrapper transitively.
+Internal SQL finalization remains part of its composite contract, rather than
+being mistaken for a separately invoked quest-change action.
+
+```ts
+import { dialogueRuntimeRequirements, dialogueEditorContract, type DialogueIR }
+  from 'starmade-npccreator';
+
+const ir: DialogueIR = {
+  version: 1, name: 'Gravity', root: 'request', nodes: [
+    { id: 'request', kind: 'text', text: 'Requesting...', duration: 0, choices: [],
+      action: { kind: 'gravity', active: true },
+      reactions: [0, 1, -1].map(code => ({ code, target: 'ready' })) },
+    { id: 'ready', kind: 'text', text: 'Request returned.', duration: 0, choices: [] },
+  ],
+};
+const { requirements, diagnostics } = dialogueRuntimeRequirements(ir);
+if (requirements) console.log(requirements.capabilities); // ['native.gravity']
+const activationVariants = dialogueEditorContract('npc_activate_block')?.variants;
+```
+
+Catalogue admission distinguishes block IDs, native equipment methods/items and
+the actual meta-object enum/subtype pair; numeric bounds alone prove none of
+their memberships. Paid activation additionally needs stable affinity/UID/type/
+coordinate observations and `canActivate`/`isActive`, not just a queued request.
+Its sector segment checkpoint differs from the entity writers used for the player
+and optional structure-owned inventory. Intent, lock-owner and quest-instance
+UUID roles remain distinct. None of these requirements promises distributed
+SQL/game save atomicity, rename-transparent account identity or automatic retry.
+
+The downstream boundaries remain explicit while developing L07:
+
+| Consumer | Shared input now available | Work still required in its own lot |
+|---|---|---|
+| L08 projects | Semantic IR, separate origins and editor profiles | Versioned project schema, durable IDs and safe migrations |
+| L09 authoring | Presentation stages, aliases, sockets and diagnostics | Project-aware UX and supported editing workflows |
+| L10 simulation | Closed contracts, expanded dependencies and custom stub boundaries | Deterministic executable ports, state and independent replay evidence |
+| L12 reusable content | Catalogue-family admission requirements | Verified item data, parameterized services and dialogue locales |
+| L15 packaging | Pure JSON-safe runtime requirement declaration | Target admission, deterministic packages and clean offline qualification |
+
+Independent checks compare the presentation catalogue with the real registered
+Blockly blocks, result routing and actual adapters. Mutants remove IDs, invent
+results/sockets or promote blocked exports. Runtime requirements have separate
+expectations for all builtin action kinds, optional branches, SQL readback,
+custom isolation, immutable snapshots and strict installed public declarations.
+These checks do not replace exhaustive coverage, native/live qualification or
+the remaining L07 and L08–L16 acceptance criteria.
+The grouped receipts are `/tmp/npcc-l07-registry-runtime-build-complete-20261002.log`
+and `/tmp/npcc-l07-registry-runtime-functional-reviewed-20261002.log` (1,096 passed).
+The independent compatibility index reports 99/99, bidirectional correspondence
+and valid source-ledger entries in
+`/tmp/npcc-l07-registry-runtime-index-20261002.log`. Earlier failed fixture/document
+count runs are superseded, not qualification evidence. Required coverage gates
+include the new source/tests and retain `--per-file --100` with no exclusions.
+
+The final [whole-plan qualification checkpoint](SHARED_CORE_QUALIFICATION.md)
+records 211 required files at per-file 100% lines/branches/functions/statements,
+passing build/audit/examples and seven real browser tests. Native fixture probes
+retain independent effects and actual result contracts. Seven native examples,
+248 runtime scenarios and contract gates pass with blocking per-file Node and
+original-Java coverage. The single sequential `test:qualification` alias exits
+zero on 281 frozen executable files; 1,129 application tests pass. Independent
+review accepts L07 on the same source fingerprint, including the unused visual
+declaration finding and inherited-hook complement. This final receipt supersedes
+the historical incremental pending statuses elsewhere in this document.
+All active declarations now receive name/duplicate validation and declaring
+block diagnostics; invalid numbers no longer become zero. Explicit unconsumed
+raw expressions remain legacy-only, not typed IR values. The checkpoint branch
+is `Update3.0.0`; no L08–L16 consumer lot, host admission or release is certified.
 
 Development qualification on 2026-09-30: 880 application tests, 35 live-runner
 unit tests, 7 browser tests, 6 native-example tests and 245 native runtime
@@ -237,7 +465,7 @@ node dist/cli/main.js compile dialogue-ir.json --json --out new-compilation.json
 
 The installed package exposes the same executable as `starmade-npc`. `INPUT`
 may be `-` for stdin; `--help` reads nothing. Validation is read-only. Compilation
-prints Lua by default, or `{ lua, diagnostics, sourceMap }` with `--json`.
+prints Lua by default, or `{ lua, diagnostics, sourceMap, declarationSourceMap }` with `--json`.
 `--out` exclusively publishes a complete NEW artifact using a same-filesystem
 hard link; existing files and symlinks, including input aliases, are never
 overwritten. There is deliberately no `--force`. An I/O failure can leave a
@@ -345,6 +573,7 @@ source-contract matrices remain the semantic oracle, not this generated table.
 <!-- DIALOGUE_ACTION_REGISTRY_START -->
 | Kind | Native method | Integer results | Scope | Completion boundary |
 | --- | --- | --- | --- | --- |
+| quest-offer-status | _questStatus | 0, 1, 2 | player | return-only |
 | quest-start | _questChange | 0 | player | return-only |
 | quest-set-step | _questChange | 0 | player | return-only |
 | quest-fail | _questChange | 0 | player | return-only |
@@ -365,6 +594,9 @@ source-contract matrices remain the semantic oracle, not this generated table.
 | world-set | _worldSet | 0 | world | return-only |
 | table-set | _dbUpsert | 0 | player | return-only |
 | table-increment | _dbIncrement | 0 | player | return-only |
+| stock-purchase | _stockPurchase | 0, 1 | player | return-only |
+| daily-reward | _dailyReward | 0, 1 | player | return-only |
+| paid-block-activation | _paidBlockActivation | 0, 1, -1, -2, 2 | world | return-only |
 | gravity | giveGravity | 0, 1, -1 | player | request-only |
 | hire | hireConverationPartner | 0, -2, -3 | player | return-only |
 | dismiss | unhireConverationPartner | 0, -1 | player | return-only |
@@ -374,6 +606,9 @@ source-contract matrices remain the semantic oracle, not this generated table.
 | move-to | moveTo | -1 | npc | request-only |
 | destroy-prefix | destroyShip | 1, -1 | world | request-only |
 | adjust-credits | getCredits / setCredits | 0, -1 | player | return-only |
+| set-conversation-state | setConversationState | 0, -1 | npc | return-only |
+| hud-message | sendServerMessage | 0 | player | request-only |
+| withdraw-blocks | decreaseBatch / sendInventoryModification | 0, -1 | player | return-only |
 | spawn-crew | spawnCrew | 0, -1, -2 | player | request-only |
 | grant-equipment | giveLaserWeapon / giveSniperRifle / giveRocketLauncher / giveHelmet / giveHealingBeam / givePowerSupplyBeam / giveMarkerBeam / giveTransporterMarkerBeam / giveGrappleBeam / giveTorchBeam / giveBuildProhibiter / giveFlashLight | 0, -1, -2 | player | return-only |
 | grant-meta-item | giveMetaItem | 0, -1, -2 | player | return-only |
@@ -426,7 +661,8 @@ literal quantities, coordinates and states. Both semantic adapters verify the
 canonical body, formal names and exact bound values against explicit action
 metadata; they never infer a typed effect from custom Lua. Tampered bindings
 block conversion. Literal actions, including the four subsequent priced/credit
-families and the six quest actions below, are migrated; live variables and remaining stored economy/state actions remain on their qualified existing
+families, the six quest actions and the stored/economy actions below,
+are migrated; opaque executable variables remain on their qualified existing
 export paths until their semantic contracts are migrated. Boolean conditions
 are covered by the separate core contract below; integer action outcomes must not
 substitute for them. The canonical native emitter and opaque-source preservation are unchanged.
@@ -464,23 +700,26 @@ policy or completion receipt. Condition body spans use `condition.body.<index>`.
 <!-- DIALOGUE_CONDITION_REGISTRY_START -->
 | Kind | Native read | Required capability |
 | --- | --- | --- |
+| inventory | getOverallQuantity | native.inventory.quantity.read |
 | constant | — | — |
 | credits | getCredits | native.player.credits.read |
 | in-team | isConverationPartnerInTeam | native.crew.membership.read |
 | at-block | isAtBlock | native.npc.block-position.read |
 | persistent | — | — |
+| observed | — | — |
 | not | — | — |
 | all | — | — |
 | any | — | — |
 <!-- DIALOGUE_CONDITION_REGISTRY_END -->
 
 Persistent predicates use `kind: 'persistent'`, a complete `DialoguePersistentRead`,
-a comparison `operator` and a type-correlated literal `value`. The fifteen read
+a comparison `operator` and a type-correlated literal or scoped-reference `value`. The fifteen read
 kinds cover numeric/text/existence memory, flags, quest status/step, reputation,
 cooldown activity/remaining milliseconds, shop stock, numeric/text world state
 and declared numeric/text/existence player-table observations. Numeric values
 are finite and within the exact safe range; boolean reads permit only `==`/`~=`.
-Comparisons and defaults never accept authored Lua, SQL, runtime variables or coercion.
+Comparisons and defaults accept only typed literals or explicit
+`DialogueVariableReference` values, never authored Lua, SQL or coercion.
 
 `compileDialoguePersistentRead` and `compileDialogueCondition` perform no I/O;
 their output lists required storage features and capabilities. `HsqlState.conditionHook`
@@ -758,17 +997,52 @@ Compatible shared definitions keep independently bound parameter values on
 each node. Source maps identify `customEffect` attachments and exact authored
 `customEffect.body.<index>` chunks; compiler-only custom markers are not counted
 as authored body chunks. The API and visual structural adapters compare source,
-formal names and literal bindings with the declaration; edited or stale values
-cannot silently replace it.
+formal names and literal bindings with the declaration; stale existing tooling
+profiles cannot silently replace it.
 
-Tooling can explicitly opt an existing `npc_custom_hook` block into this contract
-by storing `{ customEffect: declaration }` in its JSON `block.data`. The block's
-`NAME` and `BODY` must match the declaration; supplied legacy parameter metadata
-must match too. This developer port is not a new visual contract-editing form.
-Real Blockly workspace JSON save/reload preserves this metadata. Lua export
-preserves executable source and guarded result routing, but does not serialize
-the semantic declaration: Lua re-import remains explicitly opaque and refuses
-semantic IR adaptation until a trusted declaration is supplied again. Business
+Both `npc_custom_hook` and `npc_auto_sequence` expose an explicit **Declared
+contract** source profile. Authors supply the complete effect contract as JSON
+and literal parameter bindings as a JSON array, alongside `NAME` and `BODY`.
+For example, a notification body `dialogObject:message(label)\nreturn 0` can use:
+
+```json
+{
+  "effects": [{ "resource": "communication", "scope": "player", "access": "write" }],
+  "capabilities": ["custom.notification"],
+  "results": [{ "code": 0, "meaning": "notification-requested", "classification": "success" }],
+  "completion": "return-only",
+  "retry": "never"
+}
+```
+
+Its bindings can be `[{"name":"label","value":"Welcome"}]`. Values are strings,
+booleans or safe integers, never expressions. Both JSON fields are bounded to
+2 MiB before parsing, then validated against the stricter declaration limits.
+Changing visible fields explicitly authors a new declaration; imported original
+body-chunk boundaries are retained while the body is unchanged. Custom result
+sockets follow the declared ordered integer codes. Removing a connected result
+is refused until the author disconnects that branch; surviving branches remain
+connected and missing destinations block export.
+
+Declared sequences carry explicit `presentation: "sequence"`, with exactly one
+result, code `0` classified as success. They preserve an ordinary next statement,
+not polling, timers or scheduling. This presentation is never inferred from a
+function name or raw Lua. Old workspaces default to **Existing profile** and do
+not acquire a declaration automatically. The sealed tooling port still accepts
+`{ customEffect: declaration }` in JSON `block.data`; its `NAME`, `BODY` and any
+legacy parameter metadata must match that declaration.
+
+Real Blockly workspace JSON save/reload preserves fields, sockets and metadata. Lua export
+now serializes the explicit function-owned signature/effect/result contract in
+an owned marker, not the attachment's independently bound literal values. Owned
+Lua re-import decodes those literals and verifies the complete source, signature,
+function identity and result routes without executing or inferring any effect.
+Declarations remain intent, never native capability or completion proofs. Raw
+hooks without a declaration remain explicitly opaque. The editable integration
+passed the build and all 1,050 functional tests on 2026-10-02, including real
+Blockly reload/owned import, connected-branch refusal, editable literal/source
+parity and LuaJ false-result controls. This is not exhaustive coverage or final
+L07 qualification; per-file qualification gates remain unchanged. Business
 project serialization remains part of L08; raw Lua is not that project format.
 
 The 2026-10-02 UTC qualification passed 948 application tests. All 171 required
@@ -797,6 +1071,55 @@ its installed CLI without executing custom source or consulting configured game
 locations; it contains no Java source, JAR, compiled class or private evidence.
 This qualifies the declared escape hatch, not a contract-editing UI, simulator,
 business project format, remaining L07 work or a release.
+
+### Typed journaled economy — development branch
+
+The closed `DialogueJournaledAction` union describes `stock-purchase`,
+`daily-reward` and `paid-block-activation`. `DIALOGUE_JOURNALED_ACTIONS`
+declares their signatures, storage requirements and distinct result meanings.
+`HsqlState.journaledActionHook(action)` snapshots literal configuration and
+selects the required helpers. Existing `dailyRewardHook` (integer seconds)
+and `NodeBuilder.paidActivateBlock` retain their callable authoring layouts
+and now carry the same typed metadata.
+
+Stock purchases require `stock` and `stock-purchases`; an optional nonempty
+`cooldownId` additionally requires `cooldowns`. An absent policy is exactly
+`cooldownId: ''` with `cooldownMs: 0`. Daily rewards require `daily-reward`.
+Their durations, and nonempty purchase cooldowns, are integer milliseconds
+from 1000 through 2147483647000. Blockly exposes decimal seconds with exact
+millisecond conversion. No fractional millisecond is rounded into validity.
+The new `npc_daily_reward` block routes 0 to SUCCESS and 1 to FAIL.
+
+Every attachment creates its own native UUID intent. Callback replay does not
+debit/deliver again or extend a committed cooldown. Authors cannot select a
+repeatable intent ID through the typed contract. IDs, item/count domains,
+credit amounts and module-prefixed UTF-8 keys are validated before export.
+
+Paid activation results are 0 = confirmed/replay, 1 = already satisfied without
+debit, -1 = refusal with confirmed refund, -2 = insufficient credits before
+effects, and 2 = pending. Result 2 must lead to an unhooked node with no
+reactions and exactly one explicit choice back to the same action attachment.
+Another hook, an automatic reaction loop or a new attachment cannot stand in
+for confirmation. Canonical input may distinguish results 0 and 1; the existing
+visual paid block intentionally has a shared SUCCESS destination and refuses
+imports it cannot represent losslessly.
+
+Lua import recognizes only exact owned canonical, API or visual bodies with
+matching formals and literal bindings. Metadata comments cannot authorize
+changed effects. Source is never executed during import. Journal confirmation
+is not a global atomic world save: uncertain native effects retain the qualified
+reconciliation barrier. No automatic retry or partial-world-restore guarantee
+is added. This is unqualified development work until the grouped L07 campaign
+passes; the existing published release and preview are unchanged.
+
+Literal persistent parent branches (`npc_check_stock`, `npc_check_rep`,
+`npc_check_cooldown`, `npc_check_flag_db`, `npc_check_world`,
+`npc_quest_require_status`, `npc_quest_require_step`) now use the same typed
+read/predicate compiler as nested conditions. Their owned presentation origin
+retains the exact editable parent form during import. Unsupported origins,
+nonrepresentable defaults and altered body/bindings block conversion. Explicit
+legacy imports retain `conditionProfile: 'legacy-v1'`; they are not silently
+promoted to a typed observation. Dynamic references remain pending L07 work.
 
 ### Typed SQL-only mutations — development branch
 
@@ -856,11 +1179,14 @@ operation. There is no operation journal or automatic retry in these actions,
 and no game effects are placed inside the transaction. Restore the complete
 world coherently; an ambiguous commit/cleanup failure is not proof of no write.
 
-Fresh literal Blockly blocks use this compiler. Memory/world modes distinguish
+Fresh supported Blockly blocks use this compiler. Memory/world modes distinguish
 text, number and raw **literal** scalars; table setters accept a single quoted
 Lua string, number, boolean or `nil`, never an expression. Connected runtime
-variables and explicitly imported `persistenceProfile: 'legacy-v1'` bodies remain
-outside the migrated semantic adapter. Import accepts the owned metadata only
+variables in memory/custom-table setters and increments now use explicit scoped
+references. Other API-only dynamic shapes are refused on editor import rather
+than converted to literal fields. Explicitly imported
+`persistenceProfile: 'legacy-v1'` bodies remain outside the semantic adapter.
+Import accepts the owned metadata only
 when the complete hook source, formals and bindings match, without evaluating
 source. SQL NULL, false, empty text and zero survive editable round trips.
 These development changes are not in the published v2.0.0 or a completed L07.
@@ -976,8 +1302,11 @@ The closed feature set is `memory`, `quests`, `quest-effects`, `reputation`,
 `cooldowns`, `stock`, `stock-purchases`, `paid-activation`, `world-state` and
 `daily-reward`. Quest effects require `quests`; stock purchases require `stock`.
 Selecting helpers does not turn opaque actions into typed persisted contracts.
-The six explicit quest actions below are integrated; remaining persisted economy/state action migration is pending. Unsupported raw
-hooks and dynamic semantic variables still block structural IR adaptation.
+The six quest actions, fourteen SQL-only mutations and three journaled economy
+actions below have explicit contracts. The new economy integration awaits the
+grouped L07 campaign. Unsupported raw
+hooks still block structural IR adaptation. Explicit scoped mutation/default
+references are part of the unqualified development candidate.
 
 Both legacy authoring exporters and canonical IR now use one HSQLDB prefix
 backend. Legacy exports preserve their qualified byte layout and table order,
@@ -1897,3 +2226,148 @@ Accessed via `dialogObject:getEntity()`.
 | Method | Returns | Description |
 |---|---|---|
 | `format(text, ...args)` | `string` | Format dialog text with `%s` substitutions |
+
+## Shared observations and variable scopes — development branch
+
+This candidate is implementation work awaiting the **whole L07 qualification
+campaign**. The previous persistent-state coverage/native reports describe
+their frozen source revision, not these changes. Tests and negative controls
+are prepared alongside the implementation; no current 100% claim is made.
+
+`DialogueDisplay` declares `read`, `transform`, `target`, `text` and `duration`.
+Its reader node must say `Reading value...`, have duration zero, no choices and
+exactly result 0 targeting an unhooked node with matching text/duration. That
+node is either terminal or has one `Continue` choice. No timer-driven successor
+is inferred. Each `create()` owns a separate native message array. Reads run
+again on entry and fail before changing the message if the observation is
+unavailable, malformed or would produce an empty display.
+
+`DialogueValueRead` includes the fifteen persistent reads, six closed native
+player properties and conversation state. Conversation state is **text**, not
+a numeric ID. `identity` preserves an observation; `floor` requires numbers;
+`ceil-seconds` only accepts remaining-cooldown milliseconds. The existing editor
+cooldown display keeps its seconds unit. `%s`, percent escapes and native name
+placeholders are rendered without evaluating authored source. Native numeric
+observations, booleans and text have explicit type guards. `kind: 'observed'`
+conditions share these native reads with type-correlated comparison values.
+Persistent conditions retain their existing `kind: 'persistent'` contract.
+
+`Hooks.display(display)` and `HsqlState.displayHook(display)` prepare the same
+contract. The storage helper selects the read's dependencies without opening
+JDBC. The bounded IR/CLI carries the display declaration and reports body spans
+as `display.body.<index>`. Canonical Lua import verifies the entire function,
+binding ownership and continuation graph. Editor import refuses observations,
+transforms or durations that its fields cannot represent exactly. Explicit
+legacy profiles keep old source distinct from newly authored typed displays.
+
+The IR's optional `variables` array contains `{ name, scope: 'module', value }`
+literal initial values. Values may be null, boolean, finite bounded number or
+text. Declaration order is canonical; duplicate names, engine/compiler names,
+underscore helper namespaces and executable expressions are refused. These are
+module-scope initial values, **not per-player mutable SQL destinations**. Native
+arguments referring to them are captured once when a dialogue is created.
+Trusted custom source can still have effects; declarations do not make it a
+sandbox or prove immutability after execution.
+
+Lua import preserves the full scalar set, including nil, booleans and
+scientific numeric notation. Assignment-shaped text inside long comments or
+quoted text is not a declaration. A valid numeric module value may populate a
+bound action's masked literal editor field, but the connected reference still
+owns the native argument. Invalid numeric hints are never coerced into a count,
+price or coordinate.
+
+`DialogueRuntimeRead` declares a HSQLDB `table`, `column`, destination `variable`
+and a scalar or explicit scoped-reference `defaultValue`. Table/column/player-key declarations are validated
+before export. `Hooks.runtimeRead(read)` or `HsqlState.runtimeReadHook(read)`
+produces an integer entry hook with exactly result 0. The destination belongs
+to one conversation's `__npc_values` context. A read clears earlier initialization
+before JDBC; a failed read cannot expose stale data. SQL NULL/absent rows use the
+declared default. Initialized null and false remain different from an unread
+destination, which raises `UNINITIALIZED_RUNTIME_VARIABLE`.
+
+`Hooks.boundAction(action, bindings)` and IR node `bindings` declare explicit
+`{ property, variable }` references. Supported properties are free-grant `count`,
+equipment/crew/meta-item `cost`, and activation/toggle/movement `x/y/z`. The
+action retains a valid literal template; only the declared parameters are
+overridden. SQL references are resolved on each entry; ordinary arguments,
+including operation identities, retain their once-per-create capture. Integer,
+short, price and dynamic coordinate guards run before the native call, never
+coercing null, false, text, fractions or out-of-range values into valid arguments.
+The compiler rejects undeclared/ambiguous variables and incomplete outcomes.
+Current editor sockets represent count, equipment/crew cost and coordinates;
+meta-item dynamic costs have no matching editor socket and import is refused.
+
+Predicate thresholds, coordinates and comparison values may instead be a
+`DialogueVariableReference`: `{ kind: 'variable', scope: 'conversation' | 'module', name }`.
+Each predicate observes the explicit owner at entry and checks the expected
+number/text/boolean or integer domain without coercion. A conversation reference
+must have a declared SQL destination; a module reference must have a literal
+module declaration. There is no fallback from one scope to the other. Native
+thresholds/coordinates and compatible memory/custom-table comparison sockets
+round-trip as explicit variable references. Other editor shapes are refused
+when their fields cannot preserve the semantic contract exactly.
+
+Conditional greetings now use this same typed predicate compiler at entry.
+The visual conditional root preserves separate THEN/ELSE greeting texts,
+durations (including zero), choices and branch-local menu back-links.
+Hooks.conditionalGreeting(condition, name?) creates the equivalent owned
+presentation for a fluent root: attach both result 0 and result -1 to distinct,
+plain unhooked greeting nodes. Canonical root predicates carry this presentation
+automatically. Lua import checks the complete owned body and signature; it
+refuses competing root choices, missing routes, shared/recursive greeting
+targets and branch effects or metadata without an exact editor representation.
+Raw custom expressions retain the explicit opaque exporter path and are not
+converted into typed predicates. This is immediate entry routing, not a
+polling lifecycle, scheduler or per-player completion receipt.
+Compiler-owned predicate annotations map to the condition declaration, not to
+an executable body statement. Condition body spans start with the actual routing
+code and retain their physical Lua positions, including for owned root profiles.
+
+The core performs no JDBC, native effects or browser access while compiling.
+Exact owned function bodies, formal parameters and argument bindings are required
+for source import; comments alone certify nothing. Dynamic persistent mutations
+and read defaults are implemented in the candidate and await the grouped campaign.
+No publication, deployment, world-save atomicity,
+automatic retry or completed L07 is implied.
+
+Persistent mutation identities (keys, tables, columns, NPC/shop/action IDs and
+block types) stay literal. Only mutable scalar values, amounts, quantities and
+millisecond durations may reference a declared owner. Each value is observed
+once at hook entry and checked against its scalar, boolean, finite-number or
+integer domain before writing. Dynamic increments compare the exact expected
+value with a typed SQL readback inside the transaction; coercion or overflow
+raises and rolls back rather than returning success. A reference never changes
+player ownership, adds a journal or permits retry after an ambiguous error.
+
+Typed numeric/text memory, world and custom-table defaults are eagerly observed
+before the storage read, including when a stored value exists. Invalid defaults
+raise; they do not hide corrupt storage. SQL destination reads clear an earlier
+initialization before evaluating a default or calling JDBC, so a failing read
+cannot expose stale data. A self-referencing SQL default consequently raises
+uninitialized-value error rather than reusing its previous slot. Module initial
+values remain literal, not reference graphs. Existing DEFAULT_VAR sockets on
+memory/custom-table predicates round-trip; SQL destination/default and display
+forms without a matching editor socket refuse import without rewriting source.
+
+### Shared communication and inventory — development candidate
+
+`set-conversation-state` owns literal `state` and routes both `0` (set) and `-1`
+(partner is not an AIPlayer). Conversation state is player/NPC scoped, not an
+HSQLDB quest receipt or a guaranteed world save. `hud-message` owns literal
+`text` and `messageType: 'simple' | 'info' | 'warn' | 'error'`; it preserves native
+format placeholders and receiverPlayerId. Its `0` only acknowledges processing:
+no player means no send, and network delivery is not confirmed. API helpers and
+fresh editor actions use the same bodies. Legacy state exports without a failure
+edge keep an explicit profile rather than acquiring invented behavior on import.
+
+The `inventory` predicate owns positive-short `typeId` and positive-int `count`,
+reads the selected player's native aggregate and raises on unavailable/corrupt
+observations. It is not a reservation. The editor currently represents the
+parent check, not an arbitrary nested inventory expression. `withdraw-blocks`
+and `Hooks.withdrawBlocks(typeId, count)` perform standalone native withdrawal,
+return `-1` before mutation for absent player/inventory or insufficient quantity,
+and return `0` only after exact quantity readback and notification. A readback or
+notification failure may follow a native mutation: no rollback, save confirmation,
+journal or automatic retry is claimed. Quest handover remains a separate journaled
+action. These candidate integrations and their prepared two-player/native
+counter-tests have not yet passed the grouped L07 qualification campaign.

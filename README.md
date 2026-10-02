@@ -9,13 +9,21 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
 ## Hosted development preview
 
+The `Update3.0.0` branch has completed L07 integrated qualification and independent
+review: 1,129 application tests, seven browser tests, seven native examples,
+248 native runtime scenarios and the complete contract gates pass. Required
+line/branch coverage is 100% per file, including first-party Java and Bash gates.
+This receipt supersedes the historical incremental qualification statuses below.
+L08–L16, live acceptance of new features and publication remain open; the hosted
+preview has not been updated. See the [whole-plan qualification report](docs/SHARED_CORE_QUALIFICATION.md).
+
 The development branch also provides a data-only compiler CLI after
 `npm run build-lib`: `node dist/cli/main.js --help`. It validates compilation IR
 and exports Lua/source maps without game libraries or source execution; it is
 not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
 [development CLI contract](docs/API.md#data-only-input-and-first-cli--development-branch).
 
-Its shared IR now covers twelve native, six journaled quest and fourteen SQL-only action contracts, with literal
+Its shared IR now covers fifteen native, six journaled quest, three journaled economy and fourteen SQL-only action contracts, with closed
 bindings owned by each attachment and source maps for shared/opaque hook bodies.
 See the [development registry](docs/API.md#migrated-native-action-registry--development-branch)
 for exact results and limits. The four subsequent families cover guarded native
@@ -28,6 +36,9 @@ old semantics explicitly. Declared custom effects now preserve trusted source,
 literal parameters and explicit effect/result contracts, without sandbox,
 transaction or retry claims. Their API/CLI and visual tooling port are documented
 in the [custom effect contract](docs/API.md#declared-custom-effect-escape-hatch--development-branch).
+Owned Lua imports preserve these declarations and each attachment's literal
+bindings; raw Lua without a declaration remains opaque. This new import support
+is part of the candidate awaiting grouped qualification.
 Explicit world-bound HSQLDB scopes, tables and selected helpers now pass through
 the same persistence prefix backend in both exporters and canonical IR. See the
 [declaration contract](docs/API.md#explicit-hsqldb-declarations--development-branch)
@@ -40,14 +51,85 @@ Fifteen typed persistent observations now share the predicate compiler across
 API, Blockly and CLI, including explicit defaults, scoped identities, remaining
 cooldown milliseconds and guarded corrupt-data failures. These development
 contracts do not extend the published release or complete the shared-core plan.
-Fourteen literal SQL mutations now share the canonical backend across API,
+Fourteen SQL mutation families now share the canonical backend across API,
 Blockly and CLI. They preserve zero, false and SQL NULL, validate declared column
 types, and guard arithmetic inside SQL-only transactions. They do not imply
 whole-world atomicity, journaled game effects or safe automatic retry. See the
 [mutation contract](docs/API.md#typed-sql-only-mutations--development-branch).
-Variable-bound semantic reads and the remaining journaled economy actions
-remain pending; this is not completion of the shared-core plan or a release.
+Stock purchases, daily credit rewards and paid block activation now carry
+shared journaled contracts, exact owned import profiles and attachment-owned
+intent identities. Pending activation requires explicit confirmation on the
+same attachment. The new daily reward block and these integrations await the
+grouped L07 qualification campaign. Literal persistent parent branches now
+share the predicate compiler, and editor diagnostics/source maps retain block
+provenance. Live displays now describe their observations, transforms, targets and
+explicit continuation in the shared IR. Module literal initial values, per-conversation
+SQL destinations and supported native numeric parameter bindings are also represented.
+Predicates now support scoped references for native thresholds/coordinates and
+compatible persistent comparisons, mutation scalars and persistent defaults.
+Communication/state and inventory check/standalone withdrawal contracts now use
+the shared backend as well. Functional checks and import corrections are in
+progress; exhaustive coverage work is deferred to qualification,
+this is not completion of the shared-core plan or a release.
+The current import correction group also preserves nil, boolean and scientific
+module values, declaration order and safely escaped text. Numeric editor hints
+remain presentation-only: connected variable references own the native values.
+On 2026-10-02, the grouped candidate passed the build and all 1,044 functional
+tests via npm test. This is not exhaustive coverage, live release acceptance or
+publication; the per-file line/branch qualification gates remain unchanged.
+The subsequent conditional-greeting migration shares typed root predicates with
+both authoring paths and supports owned Lua imports with two plain greeting
+targets. Its grouped build and all 1,046 functional tests passed on 2026-10-02,
+including native long-credit roots and the reversed-result counter-test.
+This subsequent receipt is still not exhaustive coverage or live release acceptance.
 See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
+
+The next shared-core group exposes explicit custom-effect contracts and literal
+bindings in both Blockly custom hooks and sequences. Result sockets preserve
+connected branches; owned Lua imports restore editable declarations without
+inferring effects from raw source. On 2026-10-02 the build and all 1,050 functional
+tests passed, including real Blockly, LuaJ and native false-contract controls.
+This receipt is not exhaustive coverage or release qualification and does not
+change the qualification gates or the hosted snapshot.
+
+The canonical compiler now lowers semantic IR directly to the shared native
+model, without rebuilding a mutable fluent graph. Validation uses the same
+emitted function identities, including dynamic displays. Owned display imports
+retain their function names and canonical source profile through edits, JSON
+reload and disabling. The grouped build and all 1,062 functional tests passed on
+2026-10-02; eight pre-removal Lua/source-map digest pairs remain identical.
+That receipt describes the preceding candidate, not the pending integrated changes.
+The editor now has a structured observation mode on Say With Value: bounded,
+data-only JSON preserves every shared read, default, transform and millisecond
+duration. The integrated candidate also types advanced quest-offer observations,
+preserves objective markers, validates declared hook source at the common native
+boundary and provides stable block-owned IR identities with separate provenance.
+Detached SQL readers do not create runtime destinations. The integrated build
+and all 1,096 functional tests passed on 2026-10-02, including the unchanged
+pre-removal Lua/source-map controls. Exhaustive coverage and final L07
+qualification remain required. These changes are local, not in the hosted snapshot.
+The integrated work shares entry/dependency checks across IR and native
+authoring, adds separately owned document declaration maps and records actual
+wall-clock action requirements; these changes are included in that grouped receipt.
+It also covers the editor correspondence and runtime requirements below, strict
+checks of nine shared API examples and installed public admission declarations.
+The editor correspondence now covers all 99 registered blocks, including
+composite stages, consumed historical selectors, aliases, native argument sockets
+and exact seconds-to-milliseconds conversions. Runtime admission metadata separates
+declared contracts from builtin dependencies: SQL readbacks, clocks, catalogue
+families, journal identities, native checkpoints and paid target observations.
+These are explicit declarations, not a qualified host receipt. The durable
+project schema, simulator, package admission and full qualification remain open.
+
+The final grouped qualification checkpoint records per-file 100% lines and branches
+on 211 required files, passing build/audit/examples and seven real browser tests.
+Native harness migrations retain actual engine outcomes and effect assertions.
+All seven native examples, 248 runtime scenarios and contract gates pass in the
+complete sequential campaign; Node and original-Java fixture coverage are also
+per-file 100%. Independent L07 review accepted the unused-variable correction
+and its inherited-hook counter-test on the same frozen source. See the
+[whole-plan qualification boundaries](docs/SHARED_CORE_QUALIFICATION.md).
+No durable project format, simulator, release or hosted update is claimed.
 
 Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).
 This is a development snapshot, not the stabilized corrective release. Editing,

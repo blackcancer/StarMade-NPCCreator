@@ -6,12 +6,13 @@ import { getFailedRecovery } from './workspaceImport.js';
 import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier } from '../../src/db/SqlSchema.ts';
 import { runtimeVariableName } from '../../src/emitter/RuntimeVariables.ts';
 import { assertImportConversion } from './importConversion.js';
+import { compileDialogueValueRead } from '../../src/core/DialogueDisplays.ts';
 
 /**
  * Compile a Blockly workspace; invalid graphs throw, never return success text.
  * @param {import('blockly').Workspace} workspace Source workspace.
  * @param {string} scriptName Header name.
- * @returns {{lua:string,state:Object}} Validated Lua and its isolated generation state.
+ * @returns {{lua:string,state:Object,sourceMap:Array,declarationSourceMap:Array}} Validated Lua, isolated state and separate node/document source spans.
  * @throws {Error} If the entry point, references or generated graph are invalid.
  */
 export function compileWorkspace(workspace, scriptName) {
@@ -19,8 +20,8 @@ export function compileWorkspace(workspace, scriptName) {
     throw new Error('WORKSPACE_RECOVERY_REQUIRED: Export the recovery workspace before generating Lua.');
   }
   assertImportConversion(workspace);
-  const generator = createGenerator();
-  const { state, processActionBlock } = generator;
+  let generator = createGenerator();
+  let { state, processActionBlock } = generator;
 
   const allBlocks = workspace.getAllBlocks(false);
 
@@ -34,13 +35,18 @@ export function compileWorkspace(workspace, scriptName) {
   }
 
   const enabledBlocks = allBlocks.filter(b => b.isEnabled() && !b.getInheritedDisabled());
-  for (const b of enabledBlocks) if (b.type === 'npc_sqlite_get') {
-    state.runtimeVariables.add(runtimeVariableName(b.getFieldValue('VAR')));
+  const declarationError = (error, block, property) => {
+    Object.assign(error, { blockId: block.id, property }); throw error;
+  };
+  const rootOf = block => {
+    let root = block;
+    while (root.getParent()) root = root.getParent();
+    return root;
+  };
+  for (const b of enabledBlocks) if (b.type === 'npc_sqlite_get' && rootOf(b) === activeRoots[0]) {
+    try { state.runtimeVariables.add(runtimeVariableName(b.getFieldValue('VAR'))); }
+    catch (error) { declarationError(error, b, 'runtimeRead.variable'); }
   }
-  // Disabled declarations must not satisfy active variable references.
-  const missingVars = getMissingConnectedVariables(enabledBlocks);
-  if (missingVars.length > 0)
-    throw new Error(t('Undefined variable references: {vars}. Add matching Variable block(s).', { vars: missingVars.join(', ') }));
 
   // Enabled standalone declarations are explicit requests, even without consumers.
   const tableNames = new Set();
@@ -48,7 +54,6 @@ export function compileWorkspace(workspace, scriptName) {
     if (b.type === 'npc_lua_var') {
       const name = String(b.getFieldValue('NAME') || '').trim();
       if (!name) continue;
-      if (state.runtimeVariables.has(name)) throw new Error('AMBIGUOUS_RUNTIME_VARIABLE: ' + name);
       state.luaVars.push({
         name,
         mode:  b.getFieldValue('MODE')  || 'raw',
@@ -56,15 +61,31 @@ export function compileWorkspace(workspace, scriptName) {
       });
     }
     if (b.type === 'npc_sqlite_table') {
-      const name = sqlIdentifier(b.getFieldValue('TABLE')).slice(1, -1);
-      if (tableNames.has(name)) throw new Error('DUPLICATE_PERSISTENCE_TABLE: ' + name);
-      if (Object.hasOwn(PERSISTENCE_TABLE_SCHEMAS, name)) throw new Error('RESERVED_PERSISTENCE_TABLE: ' + name);
-      tableNames.add(name);
-      state.dbTables.set(b.getFieldValue('TABLE'), { cols: b.getFieldValue('COLS') });
+      try {
+        const name = sqlIdentifier(b.getFieldValue('TABLE')).slice(1, -1);
+        if (tableNames.has(name)) throw new Error('DUPLICATE_PERSISTENCE_TABLE: ' + name);
+        if (Object.hasOwn(PERSISTENCE_TABLE_SCHEMAS, name)) throw new Error('RESERVED_PERSISTENCE_TABLE: ' + name);
+        tableNames.add(name);
+        state.dbTables.set(b.getFieldValue('TABLE'), { cols: b.getFieldValue('COLS') });
+      } catch (error) { declarationError(error, b, 'persistence.tables'); }
     }
   }
 
   processActionBlock(activeRoots[0], null);
+
+  // An unsupported successor is a draft even when physically connected. If
+  // tentative destinations included such a reader, rebuild with actual dispatch
+  // ownership so earlier bindings cannot accidentally read that draft's slot.
+  const destinations = new Set(enabledBlocks.filter(b => b.type === 'npc_sqlite_get' && state.visitedBlocks.has(b))
+    .map(b => runtimeVariableName(b.getFieldValue('VAR'))));
+  if (state.runtimeVariables.size !== destinations.size || [...state.runtimeVariables].some(name => !destinations.has(name))) {
+    const previous = state;
+    generator = createGenerator(); ({ state, processActionBlock } = generator);
+    state.luaVars = previous.luaVars; state.dbTables = previous.dbTables; state.runtimeVariables = destinations;
+    processActionBlock(activeRoots[0], null);
+  }
+  for (const b of enabledBlocks) if (b.type === 'npc_lua_var' && state.runtimeVariables.has(String(b.getFieldValue('NAME') || '').trim()))
+    declarationError(new Error('AMBIGUOUS_RUNTIME_VARIABLE: ' + b.getFieldValue('NAME')), b, 'variables.name');
 
   // Use actual dispatch: detached blocks and unsupported successor connections
   // are drafts, not runtime dependencies. Blockly inherited disabling also
@@ -74,17 +95,24 @@ export function compileWorkspace(workspace, scriptName) {
     throw new Error('DISABLED_CONDITION: Enable or disconnect a condition used by an active action.');
   }
   const usedBlocks = visited.filter(b => b.isEnabled());
+  const references = enabledBlocks.filter(b => b.type === 'npc_var_ref' && state.visitedBlocks.has(b.getParent()));
+  const missingVars = getMissingConnectedVariables([...usedBlocks, ...references, ...enabledBlocks.filter(b => b.type === 'npc_lua_var')]);
+  if (missingVars.length > 0) {
+    const owner = references.find(b => missingVars.includes(String(b.getFieldValue('NAME') || '').trim()));
+    declarationError(new Error(t('Undefined variable references: {vars}. Add matching Variable block(s).', { vars: missingVars.join(', ') })), owner, 'variable.name');
+  }
   const declaredTables = new Set([...state.dbTables.keys()].map(sqlIdentifier));
   for (const b of usedBlocks) {
     if (['npc_sqlite_get','npc_sqlite_set','npc_sqlite_increment','npc_cond_sqlite_value',
       'npc_cond_sqlite_exists','npc_cond_sqlite_number','npc_cond_sqlite_text'].includes(b.type) &&
       !declaredTables.has(sqlIdentifier(b.getFieldValue('TABLE')))) {
-      throw new Error('UNDECLARED_PERSISTENCE_TABLE: Add an enabled table declaration for ' + b.getFieldValue('TABLE'));
+      declarationError(new Error('UNDECLARED_PERSISTENCE_TABLE: Add an enabled table declaration for ' + b.getFieldValue('TABLE')), b, 'persistence.tables');
     }
   }
   const uses = (...types) => usedBlocks.some(b => types.includes(b.type));
   const rewards = usedBlocks.filter(b => b.type === 'npc_quest_reward');
   state.usesPaidActivations = uses('npc_paid_activate');
+  state.usesDailyRewards = uses('npc_daily_reward');
 
   state.usesHsqlMemory = uses('npc_memory_set','npc_memory_increment','npc_cond_memory_number','npc_cond_memory_text',
     'npc_cond_memory_exists','npc_flag_set','npc_check_flag_db','npc_cond_flag_db') ||
@@ -107,11 +135,53 @@ export function compileWorkspace(workspace, scriptName) {
   state.usesStockPurchases = uses('npc_stock_sell');
 
   state.usesWorldState = uses('npc_world_set','npc_world_get','npc_get_world','npc_check_world','npc_cond_world');
-  const lua = generator.emitLua(scriptName, {
+  // Structured displays own their dependencies; a preset block type cannot
+  // stand in for their read contract. Disabled drafts request no helpers.
+  const displayFlags = { memory: 'usesHsqlMemory', quests: 'usesQuestTable', reputation: 'usesReputation',
+    cooldowns: 'usesCooldowns', stock: 'usesShopStock', 'world-state': 'usesWorldState' };
+  for (const node of state.nodes) if (!node.disabled && node.display) {
+    for (const feature of compileDialogueValueRead(node.display.read).features) state[displayFlags[feature]] = true;
+  }
+  const declarationOrigins = new Map([['persistence', activeRoots[0].id]]);
+  let variableIndex = 0, tableIndex = 0;
+  for (const block of enabledBlocks) {
+    if (block.type === 'npc_lua_var' && String(block.getFieldValue('NAME') || '').trim()) {
+      declarationOrigins.set('variables.' + variableIndex++, block.id);
+    }
+    if (block.type === 'npc_sqlite_table') declarationOrigins.set('persistence.tables.' + tableIndex++, block.id);
+  }
+  const { lua, sourceMap, declarationSourceMap } = generator.emitLuaWithSourceMap(scriptName, {
     projectId: activeRoots[0].getFieldValue('PROJECT_ID'),
     moduleId: activeRoots[0].getFieldValue('MODULE_ID'),
-  });
-  return { lua, state };
+  }, { declarationOrigins });
+  return { lua, state, sourceMap, declarationSourceMap };
+}
+
+/**
+ * Nonthrowing editor boundary with structured block/node/property diagnostics.
+ * No partial Lua, generation state or source map is returned on failure.
+ * Source block IDs are editor provenance, not the durable project schema.
+ * @returns {{lua:string|null,state:Object|null,sourceMap:Array,declarationSourceMap:Array,diagnostics:Array}}
+ */
+export function validateAndCompileWorkspace(workspace, scriptName) {
+  try { return { ...compileWorkspace(workspace, scriptName), diagnostics: [] }; }
+  catch (error) {
+    const nodeId = typeof error?.nodeId === 'string' ? error.nodeId : null;
+    const origin = typeof error?.blockId === 'string' && error.blockId !== '' ? { blockId: error.blockId } : {};
+    const reported = error?.diagnostics ?? error?.cause?.diagnostics;
+    const entries = Array.isArray(reported) && reported.length ? reported : [{
+      code: typeof error?.code === 'string' ? error.code : typeof error?.message === 'string' && /^[A-Z][A-Z0-9_]+(?=:|$)/.test(error.message)
+        ? /^[A-Z][A-Z0-9_]+/.exec(error.message)[0] : 'WORKSPACE_COMPILATION_FAILED',
+      property: typeof error?.property === 'string' ? error.property : '',
+    }];
+    const diagnostics = entries.map(entry => ({ severity: 'error', nodeId: typeof entry?.nodeId === 'string' || entry?.nodeId === null ? entry.nodeId : nodeId,
+      ...(!Object.hasOwn(entry, 'nodeId') || entry.nodeId === nodeId ? origin : {}),
+      ...(typeof entry?.blockId === 'string' && entry.blockId !== '' ? { blockId: entry.blockId } : {}),
+      code: typeof entry?.code === 'string' ? entry.code : 'WORKSPACE_COMPILATION_FAILED',
+      property: typeof entry?.property === 'string' ? entry.property : '',
+    }));
+    return { lua: null, state: null, sourceMap: [], declarationSourceMap: [], diagnostics };
+  }
 }
 
 /** Compatibility string API; every call still allocates its own context. */

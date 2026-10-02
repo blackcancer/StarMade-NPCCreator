@@ -64,6 +64,9 @@ export class DialogNode {
   /** Optional authoring presentation, retained through canonical Lua/import. */
   menuKind?: DialogueMenuKind;
 
+  /** Optional quest-objective authoring marker; never substitutes a predicate. */
+  objectiveQuestId?: string;
+
   constructor(varName: string, text: string, displayMs = 2000) {
     this.varName = varName;
     this.text = text;

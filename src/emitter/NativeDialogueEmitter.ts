@@ -3,9 +3,9 @@
  * No DOM, authoring singleton, Java source or runtime I/O is used here. Prefix
  * fragments are supplied by qualified storage/authoring adapters, never evaluated.
  */
-import type { NativeDialogueProgram, NativeDialogueNode, NativeDialogueHook, NativeDialogueSourceSpan } from '../core/NativeDialogueProgram.js';
+import type { NativeDialogueProgram, NativeDialogueNode, NativeDialogueHook, NativeDialogueSourceSpan, DialogueDeclarationSourceSpan } from '../core/NativeDialogueProgram.js';
 import { JAVA_CLASSES } from '../core/DialogObject.js';
-import { readLiveValueContract } from './LiveValue.js';
+import { readLiveValueContract, LIVE_VALUE_MARKER } from './LiveValue.js';
 import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeValueExpression } from './RuntimeVariables.js';
 import { textExpr, luaStringLiteral } from './LuaText.js';
 import { CUSTOM_HOOK_MARKER, assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from '../core/HookContract.js';
@@ -13,13 +13,33 @@ import { luaLongComment } from './LuaText.js';
 import { validateCreateLocalCount, validateDialogGraph } from '../core/GraphContract.js';
 import { emitResultGuard, RESULT_GUARD_PREFIX } from './HookResultGuard.js';
 import { isDialogueMenuPresentation } from '../core/DialogNode.js';
+import { readDialogueDisplayHook } from '../core/DialogueDisplays.js';
+import { semanticsForHook } from '../core/DialogueHookSemantics.js';
+import type { DialogueDiagnostic } from '../core/DialogueIR.js';
+import { validateDialogueEntry, validateDialogueDependencies, type DialogueSemanticNode } from '../core/DialogueSemanticValidation.js';
+import type { EntrySemantics } from '../core/DialogueHookSemantics.js';
 
 /** Emit native statements and construction spans from an explicit lowering model. */
 export function compileNativeDialogue(program: NativeDialogueProgram): {
-  lua: string; sourceMap: NativeDialogueSourceSpan[];
+  lua: string; sourceMap: NativeDialogueSourceSpan[]; declarationSourceMap: DialogueDeclarationSourceSpan[];
 } {
   if (!['fluent', 'visual'].includes(program.presentation)) throw new Error('UNSUPPORTED_NATIVE_PRESENTATION');
   const fluent = program.presentation === 'fluent';
+  for (const node of program.nodes) {
+    if (!node.disabled && !node.hook && [node.action, node.condition, node.customEffect, node.display, node.runtimeRead, node.bindings]
+      .some(value => value !== undefined)) {
+      const error = new Error('DECLARED_ENTRY_WITHOUT_HOOK');
+      Object.assign(error, { code: 'DECLARED_ENTRY_WITHOUT_HOOK', nodeId: node.varName, property: 'hook',
+        ...(node.blockId === undefined ? {} : { blockId: node.blockId }) }); throw error;
+    }
+    if (node.blockIdAliases !== undefined && (!Array.isArray(node.blockIdAliases)
+        || node.blockIdAliases.length > 10000 || node.blockIdAliases.some(id => typeof id !== 'string' || id === ''))) {
+      throw new Error('INVALID_AUTHORING_BLOCK_ID');
+    }
+    for (const source of [node, ...node.choices]) if (source.blockId !== undefined && (typeof source.blockId !== 'string' || source.blockId === '')) {
+      throw new Error('INVALID_AUTHORING_BLOCK_ID');
+    }
+  }
   for (const node of program.nodes) if (node.menuKind !== undefined && !isDialogueMenuPresentation(node.menuKind,
     node.varName === program.rootVar, Boolean(node.hook), node.choices.map(choice => choice.label))) {
     throw new Error('INVALID_MENU_PRESENTATION');
@@ -39,6 +59,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     if (definition.resultType !== 'integer') throw new Error('INVALID_NATIVE_HOOK_RESULT_TYPE');
     if (!['generated', 'opaque'].includes(definition.sourceKind)) throw new Error('INVALID_NATIVE_HOOK_SOURCE_KIND');
     validateHookDefinition(definition);
+    if (program.moduleVariables?.has(funcName)) throw new Error('CONFLICTING_MODULE_NAME: ' + funcName);
     if (runtimeValues && definition.parameterNames?.includes('__npc_values')) throw new Error('RESERVED_RUNTIME_CONTEXT_PARAMETER');
     if (definition.unsupportedNative) throw new Error(definition.unsupportedNative);
     const previous = definitions.get(funcName);
@@ -50,12 +71,56 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   const liveOwners = new Map(liveNodes.map(node => [node.varName, 0]));
   if (!program.validateLiveValues && program.nodes.some(node => node.liveDisplay !== undefined || node.liveTemplate !== undefined)) throw new Error('LIVE_VALUES_NOT_ENABLED');
   const attachments = new Map<NativeDialogueNode, { name: string; guard: string; binding: string; args: readonly string[] }>();
+  const declaredEntries = new Map<NativeDialogueNode, EntrySemantics>();
+  const rejectSemantics = (diagnostics: DialogueDiagnostic[]) => {
+    const first = diagnostics[0];
+    const owner = program.nodes.find(node => node.varName === first.nodeId);
+    const owned = diagnostics.map(diagnostic => {
+      const blockId = program.nodes.find(node => node.varName === diagnostic.nodeId)?.blockId;
+      return blockId === undefined ? diagnostic : { ...diagnostic, blockId };
+    });
+    const error = new Error('INVALID_DECLARED_ENTRY_DEPENDENCIES: ' + JSON.stringify(owned));
+    Object.assign(error, { code: first.code, nodeId: first.nodeId, property: first.property,
+      ...(owner?.blockId === undefined ? {} : { blockId: owner.blockId }), diagnostics: owned });
+    throw error;
+  };
   for (const node of nodesWithHooks) {
     const definition = definitions.get(node.hook!);
     if (!definition) throw new Error(`UI hook attachment references missing definition ${node.hook}`);
     const args = node.hookArguments === undefined ? [] : node.hookArguments;
     validateHookArguments(definition, args);
-    const contract = program.validateLiveValues ? readLiveValueContract(node.hook!, definition.body.join('\n'), definition.parameterNames?.slice() ?? []) : undefined;
+    if (!node.disabled && [node.action ?? definition.action, node.condition ?? definition.condition,
+      node.customEffect ?? definition.customEffect, node.display ?? definition.display, node.runtimeRead ?? definition.runtimeRead,
+      node.bindings ?? definition.bindings]
+      .some(value => value !== undefined)) {
+      const declaration = { action: node.action ?? definition.action, condition: node.condition ?? definition.condition,
+        customEffect: node.customEffect ?? definition.customEffect, display: node.display ?? definition.display,
+        runtimeRead: node.runtimeRead ?? definition.runtimeRead, bindings: node.bindings ?? definition.bindings };
+      const entryDiagnostics = validateDialogueEntry({ ...declaration, id: node.varName, text: node.text,
+        duration: node.ms, choices: [], reactions: node.reactions.map(reaction => ({ code: reaction.code,
+          target: typeof reaction.target === 'string' ? reaction.target : reaction.target.varName })) }, program.persistence ?? null, 'guarded-native');
+      if (entryDiagnostics.length) rejectSemantics(entryDiagnostics);
+      const diagnostics: DialogueDiagnostic[] = [];
+      const semantics = semanticsForHook({ ...definition, body: [...definition.body], parameterNames: definition.parameterNames?.slice(), params: [...args],
+        action: node.action ?? definition.action, condition: node.condition ?? definition.condition,
+        customEffect: node.customEffect ?? definition.customEffect, display: node.display ?? definition.display,
+        runtimeRead: node.runtimeRead ?? definition.runtimeRead,
+        bindings: (node.bindings ?? definition.bindings)?.slice() }, node.varName, diagnostics);
+      if (diagnostics.length) {
+        const error = new Error('INVALID_DECLARED_ENTRY_SEMANTICS');
+        Object.assign(error, { code: 'INVALID_DECLARED_ENTRY_SEMANTICS', nodeId: node.varName,
+          blockId: node.blockId, property: diagnostics[0].property, diagnostics });
+        throw error;
+      }
+      if (semantics) declaredEntries.set(node, semantics);
+    }
+    // Explicit opaque source cannot acquire a generated display contract from
+    // its authored function name or embedded marker-looking Lua text.
+    const inspectDisplay = program.validateLiveValues && definition.sourceKind !== 'opaque';
+    const spec = inspectDisplay && !definition.body[0].startsWith(LIVE_VALUE_MARKER)
+      ? readDialogueDisplayHook(definition.body.join('\n'), definition.parameterNames ?? []) : null;
+    const contract = spec ? { text: spec.text, ms: spec.duration } : inspectDisplay
+      ? readLiveValueContract(node.hook!, definition.body.join('\n'), definition.parameterNames?.slice() ?? []) : undefined;
     if (contract || node.liveDisplay !== undefined) {
       const display = program.nodes.find(candidate => candidate.varName === node.liveDisplay);
       if (!contract || !display || display.liveTemplate !== contract.text || display.ms !== contract.ms
@@ -81,11 +146,23 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     reactions: node.reactions.map(reaction => ({ code: reaction.code, target: targetId(reaction.target, 'reaction') })),
     choices: node.choices.map(choice => ({ label: choice.label, disabled: choice.disabled, target: targetId(choice.targetVarName, 'choice') })),
   })), program.rootVar);
+  // Native guards fail closed on unmapped builtin results. They do not change
+  // IR's exhaustive routing requirement or declared custom outcome contracts.
+  // Opaque attachments remain hooked graph nodes without inferred effects.
+  const semanticNodes: DialogueSemanticNode[] = program.nodes.filter(node => !node.disabled).map(node => ({
+    ...declaredEntries.get(node), id: node.varName, text: node.text, duration: node.ms, hooked: Boolean(node.hook),
+    reactions: node.reactions.map(reaction => ({ code: reaction.code, target: targetId(reaction.target, 'reaction') })),
+    choices: node.choices.filter(choice => !choice.disabled).map(choice => ({ label: choice.label, target: targetId(choice.targetVarName, 'choice') })),
+  }));
+  const semanticDiagnostics = validateDialogueDependencies(semanticNodes, program.runtimeVariables,
+    program.moduleVariables ?? new Set<string>()).diagnostics;
+  if (semanticDiagnostics.length) rejectSemantics(semanticDiagnostics);
   // Two parameters plus dSys/factory/TextEntry/HookLua; comments allocate no locals.
   validateCreateLocalCount((fluent ? 4 : 6) + program.nodes.filter(node => !node.disabled).length
     + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues));
   const lines: string[] = [];
   const sourceMap: NativeDialogueSourceSpan[] = [];
+  const declarationSourceMap: DialogueDeclarationSourceSpan[] = [];
   const hookOwners = new Map<string, NativeDialogueNode[]>();
   for (const node of nodesWithHooks) {
     const owners = hookOwners.get(node.hook!) ?? [];
@@ -98,9 +175,11 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       nextLine += chunk.split('\n').length;
     }
   };
-  const nodeLine = (node: NativeDialogueNode, properties: readonly string[], line: string, disabled = !!node.disabled) => {
+  const nodeLine = (node: NativeDialogueNode, properties: readonly string[], line: string, disabled = !!node.disabled, blockId = node.blockId) => {
     const parts = line.split('\n');
-    for (const property of properties) sourceMap.push({ nodeId: node.varName, property,
+    const owners = blockId === node.blockId ? [...new Set([blockId, ...(node.blockIdAliases ?? [])])] : [blockId];
+    for (const property of properties) for (const owner of owners) sourceMap.push({ nodeId: node.varName, property,
+      ...(owner === undefined ? {} : { blockId: owner }),
       start: { line: nextLine, column: 1 },
       end: { line: nextLine + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
     append(line);
@@ -112,10 +191,26 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     for (const [index, chunk] of body.entries()) {
       const parts = ('  ' + chunk).split('\n');
       for (const owner of hookOwners.get(fn) ?? []) sourceMap.push({ nodeId: owner.varName, property: 'hook.body.' + index,
+        ...(owner.blockId === undefined ? {} : { blockId: owner.blockId }),
         start: { line, column: 1 }, end: { line: line + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
       line += parts.length;
     }
   };
+  const prefixLines = [nextLine];
+  for (const chunk of program.prefix) prefixLines.push(prefixLines.at(-1)! + chunk.split('\n').length);
+  for (const fragment of program.declarationFragments ?? []) {
+    if (!Number.isSafeInteger(fragment.startChunk) || !Number.isSafeInteger(fragment.endChunk)
+        || fragment.startChunk < 0 || fragment.startChunk >= fragment.endChunk || fragment.endChunk > program.prefix.length
+        || typeof fragment.property !== 'string' || fragment.property === ''
+        || fragment.blockId !== undefined && (typeof fragment.blockId !== 'string' || fragment.blockId === '')) {
+      throw new Error('INVALID_DECLARATION_SOURCE_FRAGMENT');
+    }
+    declarationSourceMap.push({ nodeId: null, property: fragment.property,
+      ...(fragment.blockId === undefined ? {} : { blockId: fragment.blockId }),
+      start: { line: prefixLines[fragment.startChunk], column: 1 },
+      end: { line: prefixLines[fragment.endChunk] - 1, column: program.prefix[fragment.endChunk - 1].split('\n').at(-1)!.length + 1 },
+      disabled: false });
+  }
   append(...program.prefix);
 
   // Hook functions
@@ -279,7 +374,8 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
         const targetNode = graph.get(c.target)!;
         const line = `${n.varName}:add(${c.target}, ${textExpr(c.label)})`;
         const disabled = !!(n.disabled || c.disabled || targetNode.disabled);
-        nodeLine(n, [`choices.${index}.label`, `choices.${index}.target`], disabled ? disabledLine(line) : `  ${line}`, disabled);
+        nodeLine(n, [`choices.${index}.label`, `choices.${index}.target`], disabled ? disabledLine(line) : `  ${line}`, disabled,
+          n.choices[index].blockId ?? n.blockId);
       }
     }
     append('');
@@ -290,5 +386,5 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   append('');
   append('end');
 
-  return { lua: lines.join('\n'), sourceMap };
+  return { lua: lines.join('\n'), sourceMap, declarationSourceMap };
 }

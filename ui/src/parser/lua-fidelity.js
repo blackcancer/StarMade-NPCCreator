@@ -5,6 +5,11 @@ import { extractGlobalFunctions } from './lua-functions.js';
 import { decodeLuaStringContent } from '../../../src/emitter/LuaText.ts';
 import { runtimeValueExpression } from '../../../src/emitter/RuntimeVariables.ts';
 import { readDialogueQuestAuthoringHook, matchesDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
+import { readDialogueJournaledAuthoringHook, matchesDialogueJournaledAuthoringHook } from '../../../src/core/DialogueJournaledAuthoring.ts';
+import { readDialogueCustomEffectHook } from '../../../src/core/DialogueCustomEffects.ts';
+import { readDialogueDisplayHook } from '../../../src/core/DialogueDisplays.ts';
+import { readLiveValueContract, LIVE_VALUE_MARKER } from '../../../src/emitter/LiveValue.ts';
+import { CUSTOM_HOOK_MARKER } from '../../../src/core/HookContract.ts';
 import { dialoguePersistenceFromVisual, decodeDialoguePersistence, emitDialoguePersistence } from '../../../src/db/DialoguePersistence.ts';
 
 export const LUA_FIDELITY_WORK_LIMIT = 8 * 1024 * 1024;
@@ -12,7 +17,9 @@ export const LUA_FIDELITY_WORK_LIMIT = 8 * 1024 * 1024;
 /** Read the parser's own serialized blocks, not arbitrary user-provided objects. */
 function auditWorkspace(state) {
   const adapters = new Map(), all = [], roots = state.blocks.blocks;
-  const pending = roots.map(data => [data, null]);
+  // The LIFO traversal must retain declaration order. Reversing module
+  // assignments changes their preamble, including executable legacy values.
+  const pending = roots.slice().reverse().map(data => [data, null]);
   while (pending.length) {
     const [data, parent] = pending.pop();
     const block = {
@@ -94,18 +101,41 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
   const generatedFunctions = extractGlobalFunctions(expected.lua);
   const definitions = new Map(generatedFunctions.map(fn => [fn.name, fn]));
   const audited = new Set();
-  for (const [block, original] of actions) {
+  const attachments = [...actions].flatMap(([block, original]) => [[block, original],
+    ...(original.additionalAttachments || []).map(attachment => [block, attachment])]);
+  for (const [block, original] of attachments) {
     const id = expected.generated.blockNodes.get(expected.adapters.get(block));
     let node = expected.generated.nodes.find(node => node.varName === id);
     if (original.attachment === 'quest-offer-start') {
       node = expected.generated.nodes.find(entry => entry.varName === node.choices[0].targetVarName);
+    }
+    if (original.attachment === 'advanced-quest-offer-start') {
+      const offer = expected.generated.nodes.find(entry => entry.varName === node.reactions.find(route => route.code === 0).target);
+      node = expected.generated.nodes.find(entry => entry.varName === offer.choices[0].targetVarName);
     }
     const hook = expected.generated.hooks.get(node?.hook);
     audited.add(original.name);
     const quest = readDialogueQuestAuthoringHook(original.body, original.parameters, original.arguments);
     const sameQuest = quest && hook?.action && JSON.stringify(quest) === JSON.stringify(hook.action)
       && matchesDialogueQuestAuthoringHook({ ...hook, funcName: node.hook, params: node.hookArguments }, quest);
-    if (!sameQuest && (!hook || comparable(original.body, budget, original.parameters, original.arguments)
+    const journaled = readDialogueJournaledAuthoringHook(original.body, original.parameters, original.arguments);
+    const journaledAction = node?.action ?? hook?.action;
+    const sameJournaled = journaled && journaledAction && JSON.stringify(journaled) === JSON.stringify(journaledAction)
+      && matchesDialogueJournaledAuthoringHook({ ...hook, funcName: node.hook, params: node.hookArguments }, journaled);
+    const custom = readDialogueCustomEffectHook(original.body, original.name, original.parameters, original.arguments);
+    const sameCustom = custom && node?.customEffect && JSON.stringify(custom) === JSON.stringify(node.customEffect);
+    // Closed display source is reconstructed in full before comparing semantics.
+    // Message-array symbols are compiler-owned, while authored function names
+    // remain subject to the external-reference check below.
+    const opaque = original.body.split(/\r?\n/, 1)[0].trim() === CUSTOM_HOOK_MARKER;
+    const display = opaque || original.body.startsWith(LIVE_VALUE_MARKER) ? null : readDialogueDisplayHook(original.body, original.parameters);
+    const representedDisplay = node?.display ? (({ target, ...value }) => value)(node.display) : null;
+    const sameDisplay = display && representedDisplay && JSON.stringify(display) === JSON.stringify(representedDisplay);
+    const legacy = opaque || display ? null : readLiveValueContract(original.name, original.body, original.parameters);
+    const regeneratedLegacy = legacy && hook ? readLiveValueContract(node.hook, hook.body.join('\n'), hook.parameterNames) : null;
+    const sameLegacy = legacy && regeneratedLegacy
+      && comparable(legacy.body.join('\n'), budget) === comparable(regeneratedLegacy.body.join('\n'), budget);
+    if (!sameQuest && !sameJournaled && !sameCustom && !sameDisplay && !sameLegacy && (!hook || comparable(original.body, budget, original.parameters, original.arguments)
         !== comparable(hook.body.join('\n'), budget, hook.parameterNames || [], node.hookArguments.map(argument =>
           expected.generated.runtimeVariables.has(argument) ? runtimeValueExpression(argument) : argument)))) {
       issue('UNREPRESENTED_HOOK_BODY', original.name + ': ' + original.body);

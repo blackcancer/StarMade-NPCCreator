@@ -19,6 +19,48 @@ function generateWorkspaceLua(workspace, name) {
 
 
 describe('Localization contracts', () => {
+  it('translates structured observation controls without rewriting data-only contracts or dropdown values', () => {
+    const previousStorage = globalThis.localStorage;
+    const keys = ['Standard preset', 'Structured observation', 'Unchanged', 'Round down', 'Round up seconds',
+      'Structured profile ignores the preset selector.',
+      'INVALID_DISPLAY_READ_JSON: Supply a complete bounded JSON observation.',
+      'INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.'];
+    const fields = { READ_MODE: 'declared', READ_CONTRACT: '{"kind":"memory-text","key":"Round down","defaultValue":"Unchanged"}',
+      TRANSFORM: 'identity', TEXT: 'Authored %s', MS: 1001 };
+    try {
+      for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
+        globalThis.localStorage = { getItem: () => locale };
+        for (const key of keys) if (locale !== 'en') {
+          assert.ok(i18n.hasTranslation(key, locale)); assert.notEqual(i18n.t(key), key);
+        }
+        const state = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_say_value', fields }] } };
+        assert.deepEqual(i18n.localizeWorkspaceState(state).blocks.blocks[0].fields, fields);
+      }
+    } finally { globalThis.localStorage = previousStorage; }
+  });
+
+  it('translates declared custom controls and diagnostics without rewriting source, contracts or literals', () => {
+    const previousStorage = globalThis.localStorage;
+    const keys = ['Lua source profile', 'Existing profile', 'Declared contract', 'Effect contract (JSON)',
+      'Literal parameter bindings (JSON)', 'Declarations describe intent, not a sandbox.',
+      'INVALID_CUSTOM_SOURCE_MODE', 'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT',
+      'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS',
+      'CONNECTED_CUSTOM_RESULTS: Disconnect removed result branches before changing the contract.'];
+    const fields = { NAME: 'Declared contract', BODY: 'print("Existing profile")\nreturn 0', SOURCE_MODE: 'declared',
+      EFFECT_CONTRACT: '{"meaning":"Declared contract"}', PARAMETER_BINDINGS: '[{"name":"label","value":"Lua source profile"}]' };
+    try {
+      for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
+        globalThis.localStorage = { getItem: () => locale };
+        for (const key of keys) {
+          if (locale !== 'en') { assert.ok(i18n.hasTranslation(key, locale)); assert.notEqual(i18n.t(key), key); }
+          assert.equal(i18n.localizeDiagnostic(key), i18n.t(key));
+        }
+        const state = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_custom_hook', fields }] } };
+        assert.deepEqual(i18n.localizeWorkspaceState(state).blocks.blocks[0].fields, fields);
+      }
+    } finally { globalThis.localStorage = previousStorage; }
+  });
+
   it('constructs the actual localized toolbox with the paid activation block in every locale', () => {
     const dom = new JSDOM('');
     const previousDocument = globalThis.document;

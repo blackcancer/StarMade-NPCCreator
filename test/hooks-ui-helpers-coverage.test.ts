@@ -40,7 +40,7 @@ describe('UI helper boundaries and isolated generator state', () => {
     assert.deepEqual(left, {
       nodeCounter: 0, hooks: new Map(), nodes: [], rootVar: 'entry', dbTables: new Map(), luaVars: [], visitedBlocks: new Set(), runtimeVariables: new Set(), menuStack: [], blockNodes: new Map(),
       usesHsqlMemory: false, usesQuestTable: false, usesQuestEffects: false, usesReputation: false,
-      usesCooldowns: false, usesShopStock: false, usesStockPurchases: false, usesPaidActivations: false, usesWorldState: false,
+      usesCooldowns: false, usesShopStock: false, usesStockPurchases: false, usesPaidActivations: false, usesDailyRewards: false, usesWorldState: false,
     });
     const previous = helperState;
     previous.nodeCounter = 17;

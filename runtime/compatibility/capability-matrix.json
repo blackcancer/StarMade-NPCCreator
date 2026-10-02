@@ -107,7 +107,7 @@
     { "id": "compiler-local-variable-boundary", "classification": "supported-native", "status": "PASS", "scope": "Only the generated local-variable corpus on this exact JsePlatform profile: last success 200, first failure 201.", "notRun": ["registers", "upvalues", "constants", "function/code size", "nesting", "large graph construction"], "oracle": "LuaJContractFixture performs an exponential search followed by binary search and asserts the printed local-variable boundary.", "fixture": "LuaJContractFixture" }
   ],
   "developmentBuiltinBlocks": {
-    "unverifiedGeneratorManaged": ["npc_cond_cooldown_remaining"]
+    "unverifiedGeneratorManaged": ["npc_cond_cooldown_remaining", "npc_daily_reward"]
   },
   "exposedBuiltinBlocks": {
     "unverifiedGeneratorManaged": ["npc_custom_hook","npc_set_conv_state","npc_if_condition","npc_cooldown_set","npc_cooldown_clear","npc_get_cooldown_remaining","npc_check_cooldown","npc_greeting","npc_say","npc_say_menu","npc_choice","npc_goback","npc_cond_greeting","npc_say_value","npc_confirm","npc_cond_cooldown","npc_auto_sequence","npc_wait_until","npc_delayed_followup"],

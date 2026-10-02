@@ -8,7 +8,7 @@ import type { DialoguePersistenceFeature } from '../db/DialoguePersistence.js';
 /** Explicit literals; invocation identities belong to native attachments, not authors. */
 export type DialogueQuestAction =
   | { readonly kind: 'quest-start' | 'quest-set-step'; readonly questId: string; readonly step: number }
-  | { readonly kind: 'quest-fail'; readonly questId: string }
+  | { readonly kind: 'quest-fail' | 'quest-offer-status'; readonly questId: string }
   | { readonly kind: 'quest-handover'; readonly questId: string; readonly operationId: string;
       readonly typeId: number; readonly count: number; readonly nextStep: number }
   | { readonly kind: 'quest-complete'; readonly questId: string; readonly credits: number;
@@ -23,6 +23,7 @@ const fields = Object.freeze({
   'quest-start': Object.freeze([...baseFields, 'step']),
   'quest-set-step': Object.freeze([...baseFields, 'step']),
   'quest-fail': Object.freeze([...baseFields]),
+  'quest-offer-status': Object.freeze([...baseFields]),
   'quest-handover': Object.freeze([...baseFields, 'operationId', 'typeId', 'count', 'nextStep']),
   'quest-complete': Object.freeze([...baseFields, 'credits', 'typeId', 'count']),
   'quest-reward': Object.freeze([...baseFields, 'operationId', 'credits', 'typeId', 'count',
@@ -34,7 +35,7 @@ export interface DialogueQuestActionContract {
   readonly kind: DialogueQuestAction['kind'];
   readonly capability: string;
   readonly execution: 'qualified-lua-helper';
-  readonly nativeMethod: '_questChange' | '_questTake' | '_questReward';
+  readonly nativeMethod: '_questChange' | '_questTake' | '_questReward' | '_questStatus';
   readonly effect: string;
   readonly scope: 'player';
   readonly completion: 'return-only';
@@ -52,8 +53,8 @@ export interface DialogueQuestActionContract {
 function contract(value: Omit<DialogueQuestActionContract, 'execution' | 'scope' | 'completion' | 'resultType'
   | 'constraints' | 'requiredPersistenceFeatures'>): DialogueQuestActionContract {
   return Object.freeze({ ...value, execution: 'qualified-lua-helper', scope: 'player', completion: 'return-only', resultType: 'integer',
-    constraints: Object.freeze({ requiresWorldBoundHsql: true, journaled: true, worldSaveAtomic: false, automaticRetry: false }),
-    requiredPersistenceFeatures: Object.freeze(['quests', 'quest-effects'] as const),
+    constraints: Object.freeze({ requiresWorldBoundHsql: true, journaled: value.kind !== 'quest-offer-status', worldSaveAtomic: false, automaticRetry: false }),
+    requiredPersistenceFeatures: Object.freeze(value.kind === 'quest-offer-status' ? ['quests'] as const : ['quests', 'quest-effects'] as const),
     results: Object.freeze(value.results), resultMeanings: Object.freeze(value.resultMeanings), failures: Object.freeze(value.failures),
     signature: Object.freeze(value.signature), ui: Object.freeze({ ...value.ui, fields: Object.freeze(value.ui.fields) }) });
 }
@@ -65,6 +66,9 @@ const rewardSignature = Object.freeze({ ...identitySignature, credits: 'nonnegat
 
 /** One explicit registry; thrown reconciliation failures are not successful numeric outcomes. */
 export const DIALOGUE_QUEST_ACTIONS = Object.freeze({
+  'quest-offer-status': contract({ kind: 'quest-offer-status', capability: 'persistence.quest.status', nativeMethod: '_questStatus', effect: 'none',
+    results: [0, 1, 2], resultMeanings: { 0: 'none-or-failed-offer-allowed', 1: 'already-active', 2: 'already-complete' }, failures: [],
+    signature: identitySignature, ui: { block: 'npc_quest_offer_advanced', fields: ['QUEST_ID'] } }),
   'quest-start': contract({ kind: 'quest-start', capability: 'persistence.quest.state', nativeMethod: '_questChange', effect: 'player.quest-state',
     results: [0], resultMeanings: changeMeaning, failures: [], signature: { ...identitySignature, step: 'nonnegative-int' },
     ui: { block: 'npc_quest_start', fields: ['QUEST_ID', 'STEP'] } }),
@@ -132,7 +136,7 @@ export function decodeDialogueQuestAction(value: unknown): {
   switch (data.kind) {
     case 'quest-start': case 'quest-set-step':
       action = { kind: data.kind, questId, step: number('step', 0, 2147483647) }; break;
-    case 'quest-fail': action = { kind: data.kind, questId }; break;
+    case 'quest-fail': case 'quest-offer-status': action = { kind: data.kind, questId }; break;
     case 'quest-handover':
       action = { kind: data.kind, questId, operationId: text('operationId'), typeId: number('typeId', 1, 32767),
         count: number('count', 1, 2147483647), nextStep: number('nextStep', 1, 2147483647) }; break;
@@ -155,7 +159,7 @@ export function decodeDialogueQuestAction(value: unknown): {
 
 /** Required helpers are explicit dependencies, not permission to infer custom effects. */
 export function dialogueQuestActionFeatures(action: DialogueQuestAction): readonly DialoguePersistenceFeature[] {
-  const features: DialoguePersistenceFeature[] = ['quests', 'quest-effects'];
+  const features: DialoguePersistenceFeature[] = action.kind === 'quest-offer-status' ? ['quests'] : ['quests', 'quest-effects'];
   if (action.kind === 'quest-reward') {
     if (action.reputationDelta !== 0) features.push('reputation');
     if (action.flagName !== '') features.push('memory');
@@ -189,6 +193,9 @@ export function createDialogueQuestActionHook(value: DialogueQuestAction): HookD
   const base = { funcName: '_npc_' + action.kind.replaceAll('-', '_'),
     parameterNames: ['invocation', 'questId'], params: [QUEST_INVOCATION_BINDING, identity] };
   switch (action.kind) {
+    case 'quest-offer-status': return { funcName: base.funcName, parameterNames: ['questId'], params: [identity], body: [
+      'local player = _playerKey(dialogObject)', 'local status = _questStatus(player, questId)',
+      'if status == "complete" then return 2 end', 'if status == "active" then return 1 end', 'return 0'] };
     case 'quest-start': case 'quest-set-step':
       return { ...base, parameterNames: [...base.parameterNames, 'step'], params: [...base.params, String(action.step)],
         body: [`return _questChange(dialogObject, invocation, questId, "${action.kind === 'quest-start' ? 'start' : 'step'}", step)`] };

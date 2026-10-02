@@ -14,7 +14,7 @@ import { ScriptDefinition, ScriptOptions } from './ScriptDefinition.js';
 import { HOOK_RESULT, MetaObjectType } from './DialogObject.js';
 import { creditAmount } from './CreditHook.js';
 import { createPositionHook } from './PositionHook.js';
-import { PURCHASE_INTENT_BINDING } from '../db/StockPurchase.js';
+import { createDialogueJournaledAuthoringHook } from './DialogueJournaledAuthoring.js';
 
 // ── Standard reaction nodes (shared) ─────────────────────────────────────────
 
@@ -114,14 +114,11 @@ export class NodeBuilder {
     if (amount < 0) throw new Error('PAID_ACTIVATION_PRICE');
     if (typeof active !== 'boolean') throw new Error('PAID_ACTIVATION_STATE');
     if ([x, y, z].some(value => typeof value !== 'number')) throw new Error('PAID_ACTIVATION_COORDINATES');
-    const position = createPositionHook('activateBlock', [x, y, z], active);
+    createPositionHook('activateBlock', [x, y, z], active);
     this._script.db.enablePaidActivations();
-    const hook = this._script.registerHook({
-      funcName: 'paidActivationApiHook',
-      parameterNames: ['intent', 'price', 'x', 'y', 'z', 'active'],
-      params: [PURCHASE_INTENT_BINDING, String(amount), ...position.params!],
-      body: ['return _paidBlockActivation(dialogObject, intent, price, x, y, z, active)'],
-    });
+    const hook = this._script.registerHook(createDialogueJournaledAuthoringHook({
+      kind: 'paid-block-activation', price: amount, x, y, z, active,
+    }, 'api'));
     const success = makeSuccess(this._script, 'Activation confirmed.');
     const pending = new DialogNode(this._script.nextNodeName('entryPaidPending'),
       'Activation requested. Continue to check whether it has completed.');
@@ -157,10 +154,7 @@ export class NodeBuilder {
 
   /** Dismiss the NPC from the crew. */
   unhire(successText = 'Yes, commander!', failText = 'No, commander!'): this {
-    const hook = this._script.registerHook({
-      funcName: 'unhireHookFunc',
-      body: [`return dialogObject:unhireConverationPartner();`],
-    });
+    const hook = this._script.registerHook(Hooks.unhire());
     const success = makeSuccess(this._script, successText);
     const failed  = new DialogNode(this._script.nextNodeName('entryUnhireFailed'), failText);
 

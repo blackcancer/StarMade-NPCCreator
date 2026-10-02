@@ -1,7 +1,7 @@
-/** @fileoverview Literal SQL mutations use the shared compiler; legacy source remains explicitly separate. */
+/** @fileoverview Closed SQL mutations use the shared compiler; legacy source remains explicitly separate. */
 import { createDialoguePersistentMutationHook, decodeDialoguePersistentMutation, DIALOGUE_PERSISTENT_MUTATIONS } from '../../../src/core/DialoguePersistentMutations.ts';
 import { luaStringLiteral, decodeLuaStringContent } from '../../../src/emitter/LuaText.ts';
-import { readBlockData } from './helpers.js';
+import { readBlockData, attachVarRefInput } from './helpers.js';
 import { persistentNumber } from './persistentConditions.js';
 
 const byBlock = new Map(Object.values(DIALOGUE_PERSISTENT_MUTATIONS).map(row => [row.ui.block, row.kind]));
@@ -18,7 +18,7 @@ export function mutationLiteral(value) {
 }
 
 /** Convert the displayed decimal seconds exactly; never round away sub-millisecond input. */
-function cooldownMilliseconds(value) {
+export function cooldownMilliseconds(value) {
   const seconds = persistentNumber(value);
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return seconds;
   const [mantissa, exponent = '0'] = String(seconds).toLowerCase().split('e');
@@ -28,21 +28,30 @@ function cooldownMilliseconds(value) {
 }
 
 /** Field modes are explicit; connected runtime values are not mistaken for constants. */
-export function readPersistentMutationBlock(block) {
+export function readPersistentMutationBlock(block, state) {
   const kind = byBlock.get(block.type);
-  if (!kind || readBlockData(block).persistenceProfile === 'legacy-v1'
-      || block.getInputTargetBlock('VALUE_VAR') || block.getInputTargetBlock('AMOUNT_VAR')) return null;
+  if (!kind || readBlockData(block).persistenceProfile === 'legacy-v1') return null;
+  const reference = socket => {
+    const child = block.getInputTargetBlock(socket);
+    if (!child) return undefined;
+    if (!state || child.type !== 'npc_var_ref') throw new Error('PERSISTENT_VARIABLE_REFERENCE_REQUIRED');
+    state.visitedBlocks.add(child);
+    const name = String(child.getFieldValue('NAME') ?? '').trim();
+    return { kind: 'variable', name, scope: state.runtimeVariables.has(name) ? 'conversation' : 'module' };
+  };
   const field = name => block.getFieldValue(name), number = name => persistentNumber(field(name));
   let action;
   switch (kind) {
     case 'memory-set': case 'world-set': {
+      const bound = kind === 'memory-set' ? reference('VALUE_VAR') : undefined;
+      if (bound) { action = { kind, key: field('KEY'), value: bound }; break; }
       const mode = field('MODE') ?? 'text';
       if (!['text', 'number', 'raw'].includes(mode)) throw new Error('INVALID_PERSISTENT_VALUE_MODE');
       const value = mode === 'text' ? field('VALUE') : mode === 'number' ? number('VALUE') : mutationLiteral(field('VALUE'));
       if (mode === 'number' && typeof value !== 'number') throw new Error('INVALID_PERSISTENT_MUTATION: EXPECTED_NUMBER');
       action = { kind, key: field('KEY'), value }; break;
     }
-    case 'memory-increment': action = { kind, key: field('KEY'), amount: number('AMOUNT') }; break;
+    case 'memory-increment': action = { kind, key: field('KEY'), amount: reference('AMOUNT_VAR') ?? number('AMOUNT') }; break;
     case 'flag-set': action = { kind, flagName: field('FLAG_NAME'), value: field('VALUE') === 'true' ? true : field('VALUE') === 'false' ? false : field('VALUE') }; break;
     case 'reputation-set': action = { kind, npcId: field('NPC_ID'), value: number('VALUE') }; break;
     case 'reputation-add': action = { kind, npcId: field('NPC_ID'), amount: number('DELTA') }; break;
@@ -50,11 +59,11 @@ export function readPersistentMutationBlock(block) {
     case 'cooldown-set': action = { kind, actionId: field('ACTION_ID'), durationMs: cooldownMilliseconds(field('DURATION_SEC')) }; break;
     case 'cooldown-clear': action = { kind, actionId: field('ACTION_ID') }; break;
     case 'stock-initialize': case 'stock-add': case 'stock-set': action = { kind, shopId: field('SHOP_ID'), typeId: number('ITEM_TYPE'), count: number('QTY') }; break;
-    case 'table-set': action = { kind, table: field('TABLE'), column: field('COL'), value: mutationLiteral(field('VALUE')) }; break;
-    case 'table-increment': action = { kind, table: field('TABLE'), column: field('COL'), amount: number('AMOUNT') }; break;
+    case 'table-set': action = { kind, table: field('TABLE'), column: field('COL'), value: reference('VALUE_VAR') ?? mutationLiteral(field('VALUE')) }; break;
+    case 'table-increment': action = { kind, table: field('TABLE'), column: field('COL'), amount: reference('AMOUNT_VAR') ?? number('AMOUNT') }; break;
   }
   const decoded = decodeDialoguePersistentMutation(action);
-  if (!decoded.action) throw new Error('INVALID_PERSISTENT_MUTATION: ' + JSON.stringify(decoded.diagnostics));
+  if (!decoded.action) throw new Error('INVALID_PERSISTENT_MUTATION: ' + JSON.stringify(decoded.diagnostics), { cause: { diagnostics: decoded.diagnostics } });
   return decoded.action;
 }
 
@@ -63,6 +72,13 @@ export function persistentMutationBlock(action) {
   const decoded = decodeDialoguePersistentMutation(action);
   if (!decoded.action) throw new Error('INVALID_PERSISTENT_MUTATION');
   action = decoded.action;
+  const property = 'value' in action ? 'value' : 'amount' in action ? 'amount' : 'count' in action ? 'count' : 'durationMs' in action ? 'durationMs' : null;
+  if (property && action[property] !== null && typeof action[property] === 'object') {
+    const socket = { 'memory-set': 'VALUE_VAR', 'memory-increment': 'AMOUNT_VAR', 'table-set': 'VALUE_VAR', 'table-increment': 'AMOUNT_VAR' }[action.kind];
+    if (!socket) throw new Error('UNSUPPORTED_EDITOR_MUTATION_REFERENCE');
+    const reference = action[property];
+    return attachVarRefInput(persistentMutationBlock({ ...action, [property]: 0 }), socket, reference.name);
+  }
   const literal = value => value === null ? 'nil' : typeof value === 'string' ? luaStringLiteral(value) : String(value);
   let fields;
   switch (action.kind) {
@@ -95,7 +111,7 @@ const captions = {
 export function genPersistentMutation(block, ctx) {
   // Disabled drafts retain the original commented rendering, without semantic execution.
   if (ctx.disabled) return undefined;
-  const action = readPersistentMutationBlock(block);
+  const action = readPersistentMutationBlock(block, ctx.state);
   if (!action) return undefined;
   const hook = createDialoguePersistentMutationHook(action);
   const flags = { memory: 'usesHsqlMemory', reputation: 'usesReputation', cooldowns: 'usesCooldowns', stock: 'usesShopStock', 'world-state': 'usesWorldState' };

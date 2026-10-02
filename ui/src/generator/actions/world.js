@@ -14,6 +14,7 @@ import { readBlockData } from '../helpers.js';
 import { explicitResultReactions } from '../../resultRoutes.js';
 import { creditAmount } from '../../../../src/core/CreditHook.ts';
 import { PURCHASE_INTENT_BINDING } from '../../../../src/db/StockPurchase.ts';
+import { createDialogueJournaledAuthoringHook } from '../../../../src/core/DialogueJournaledAuthoring.ts';
 import { t } from '../../i18n.js';
 
 // =============================================================================
@@ -60,14 +61,15 @@ export function genWorldAction(block, ctx) {
       const state = block.getFieldValue('STATE');
       if (!['true', 'false'].includes(state)) throw new Error('PAID_ACTIVATION_STATE');
       const coordinates = ['X', 'Y', 'Z'].map(axis => positionCoordinate(block.getFieldValue(axis), ''));
-      const position = createPositionHook('activateBlock', coordinates, state === 'true');
+      createPositionHook('activateBlock', coordinates, state === 'true');
       generatorState.usesPaidActivations = true;
-      const hook = registerStorageHook('paidActivationHook', [
-        'return _paidBlockActivation(dialogObject, (...), ' + price + ', ' + position.params.join(', ') + ')',
-      ]);
+      const definition = createDialogueJournaledAuthoringHook({ kind: 'paid-block-activation', price,
+        x: coordinates[0], y: coordinates[1], z: coordinates[2], active: state === 'true' }, 'visual');
+      const hook = registerStorageHook('paidActivationHook', definition.body, { action: definition.action });
       const wait = worldNode(t('Processing...')), node = getNode(wait);
       node.hook = hook;
       node.hookArguments = [PURCHASE_INTENT_BINDING];
+      node.action = definition.action;
       const pending = makeNode(block.getFieldValue('PENDING_TEXT'), metadata.pendingMs ?? 2000);
       getNode(pending).choices.push({ label: block.getFieldValue('CONFIRM_LABEL'), targetVarName: wait });
       getNode(pending).comment = metadata.pendingComment;

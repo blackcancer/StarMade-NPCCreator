@@ -3827,6 +3827,134 @@ Object.assign(JA, {
   'LEGACY TUTORIAL\nStarMade 0.304.7 no longer runs legacy tutorials. Active export is blocked; disabled blocks remain editable.': '旧チュートリアル\nStarMade 0.304.7では旧チュートリアルを実行できません。有効なブロックの出力は拒否され、無効なブロックは編集できます。',
 });
 
+Object.assign(FR, {
+  '🎁 Daily Reward': '🎁 Récompense quotidienne', 'daily_bonus': 'daily_bonus',
+  '✅ Reward →': '✅ Récompense →', '❌ On cooldown →': '❌ Délai actif →',
+  'DAILY REWARD\nJournal one credit reward and its rolling cooldown per player and module.\nReplay of the same intent does not pay again or extend the cooldown.\nResults: 0 = confirmed/replay, 1 = refused before delivery.\nSQL and player saves are not one atomic transaction; uncertain effects require reconciliation.': 'RÉCOMPENSE QUOTIDIENNE\nJournaliser une récompense en crédits et son délai par joueur et module.\nRejouer la même opération ne paie pas à nouveau et ne prolonge pas le délai.\nRésultats : 0 = confirmé/rejoué, 1 = refusé avant livraison.\nLes sauvegardes SQL et joueur ne forment pas une transaction atomique ; les effets incertains exigent une réconciliation.',
+});
+Object.assign(DE, {
+  '🎁 Daily Reward': '🎁 Tägliche Belohnung', 'daily_bonus': 'daily_bonus',
+  '✅ Reward →': '✅ Belohnung →', '❌ On cooldown →': '❌ Wartezeit aktiv →',
+  'DAILY REWARD\nJournal one credit reward and its rolling cooldown per player and module.\nReplay of the same intent does not pay again or extend the cooldown.\nResults: 0 = confirmed/replay, 1 = refused before delivery.\nSQL and player saves are not one atomic transaction; uncertain effects require reconciliation.': 'TÄGLICHE BELOHNUNG\nEine Credit-Belohnung und ihre laufende Wartezeit pro Spieler und Modul protokollieren.\nDieselbe Operation zahlt nicht erneut und verlängert die Wartezeit nicht.\nErgebnisse: 0 = bestätigt/wiederholt, 1 = vor Auszahlung abgelehnt.\nSQL- und Spielerspeicherung sind keine atomare Transaktion; unklare Effekte erfordern einen Abgleich.',
+});
+Object.assign(ES, {
+  '🎁 Daily Reward': '🎁 Recompensa diaria', 'daily_bonus': 'daily_bonus',
+  '✅ Reward →': '✅ Recompensa →', '❌ On cooldown →': '❌ Espera activa →',
+  'DAILY REWARD\nJournal one credit reward and its rolling cooldown per player and module.\nReplay of the same intent does not pay again or extend the cooldown.\nResults: 0 = confirmed/replay, 1 = refused before delivery.\nSQL and player saves are not one atomic transaction; uncertain effects require reconciliation.': 'RECOMPENSA DIARIA\nRegistrar una recompensa en créditos y su espera móvil por jugador y módulo.\nRepetir la misma operación no vuelve a pagar ni prolonga la espera.\nResultados: 0 = confirmado/repetido, 1 = rechazado antes del pago.\nLos guardados SQL y del jugador no son una transacción atómica; los efectos inciertos requieren conciliación.',
+});
+Object.assign(RU, {
+  '🎁 Daily Reward': '🎁 Ежедневная награда', 'daily_bonus': 'daily_bonus',
+  '✅ Reward →': '✅ Награда →', '❌ On cooldown →': '❌ Ожидание активно →',
+  'DAILY REWARD\nJournal one credit reward and its rolling cooldown per player and module.\nReplay of the same intent does not pay again or extend the cooldown.\nResults: 0 = confirmed/replay, 1 = refused before delivery.\nSQL and player saves are not one atomic transaction; uncertain effects require reconciliation.': 'ЕЖЕДНЕВНАЯ НАГРАДА\nЗаписать награду в кредитах и скользящий срок ожидания для игрока и модуля.\nПовтор той же операции не платит снова и не продлевает срок.\nРезультаты: 0 = подтверждено/повтор, 1 = отказ до выдачи.\nСохранения SQL и игрока не атомарны; неопределённые эффекты требуют сверки.',
+});
+Object.assign(JA, {
+  '🎁 Daily Reward': '🎁 デイリー報酬', 'daily_bonus': 'daily_bonus',
+  '✅ Reward →': '✅ 報酬 →', '❌ On cooldown →': '❌ クールダウン中 →',
+  'DAILY REWARD\nJournal one credit reward and its rolling cooldown per player and module.\nReplay of the same intent does not pay again or extend the cooldown.\nResults: 0 = confirmed/replay, 1 = refused before delivery.\nSQL and player saves are not one atomic transaction; uncertain effects require reconciliation.': 'デイリー報酬\nプレイヤーとモジュールごとにクレジット報酬と経過式クールダウンを記録します。\n同じ操作の再実行では再支払いも期間延長もしません。\n結果：0 = 確認済み／再実行、1 = 支払い前に拒否。\nSQLとプレイヤーの保存は単一のアトミックな処理ではありません。不確かな効果は照合が必要です。',
+});
+
+Object.assign(FR, {
+  'Lua source profile': 'Profil de la source Lua', 'Existing profile': 'Profil existant',
+  'CONNECTED_CUSTOM_RESULTS: Disconnect removed result branches before changing the contract.': 'CONNECTED_CUSTOM_RESULTS: Déconnectez les branches de résultat supprimées avant de modifier le contrat.',
+  'Declared contract': 'Contrat déclaré', 'Effect contract (JSON)': 'Contrat des effets (JSON)',
+  'Literal parameter bindings (JSON)': 'Valeurs littérales des paramètres (JSON)',
+  'Declarations describe intent, not a sandbox.': 'Les déclarations décrivent une intention, pas un bac à sable.',
+  'INVALID_CUSTOM_SOURCE_MODE': 'INVALID_CUSTOM_SOURCE_MODE: Choisissez un profil existant ou un contrat déclaré.',
+  'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT': 'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT doit être un JSON complet et borné.',
+  'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS': 'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS doit être un JSON complet et borné.',
+});
+Object.assign(DE, {
+  'Lua source profile': 'Lua-Quellprofil', 'Existing profile': 'Vorhandenes Profil',
+  'CONNECTED_CUSTOM_RESULTS: Disconnect removed result branches before changing the contract.': 'CONNECTED_CUSTOM_RESULTS: Zu entfernende Ergebniszweige vor der Vertragsänderung trennen.',
+  'Declared contract': 'Deklarierter Vertrag', 'Effect contract (JSON)': 'Effektvertrag (JSON)',
+  'Literal parameter bindings (JSON)': 'Literale Parameterwerte (JSON)',
+  'Declarations describe intent, not a sandbox.': 'Deklarationen beschreiben Absichten, keine Sandbox.',
+  'INVALID_CUSTOM_SOURCE_MODE': 'INVALID_CUSTOM_SOURCE_MODE: Vorhandenes Profil oder deklarierten Vertrag wählen.',
+  'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT': 'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT muss vollständiges JSON innerhalb der Grenzen sein.',
+  'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS': 'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS muss vollständiges JSON innerhalb der Grenzen sein.',
+});
+Object.assign(ES, {
+  'Lua source profile': 'Perfil de código Lua', 'Existing profile': 'Perfil existente',
+  'CONNECTED_CUSTOM_RESULTS: Disconnect removed result branches before changing the contract.': 'CONNECTED_CUSTOM_RESULTS: Desconecta las ramas de resultado que se eliminarán antes de cambiar el contrato.',
+  'Declared contract': 'Contrato declarado', 'Effect contract (JSON)': 'Contrato de efectos (JSON)',
+  'Literal parameter bindings (JSON)': 'Valores literales de parámetros (JSON)',
+  'Declarations describe intent, not a sandbox.': 'Las declaraciones describen intención, no un entorno aislado.',
+  'INVALID_CUSTOM_SOURCE_MODE': 'INVALID_CUSTOM_SOURCE_MODE: Elige un perfil existente o un contrato declarado.',
+  'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT': 'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT debe ser JSON completo dentro de los límites.',
+  'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS': 'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS debe ser JSON completo dentro de los límites.',
+});
+Object.assign(RU, {
+  'Lua source profile': 'Профиль исходного кода Lua', 'Existing profile': 'Существующий профиль',
+  'CONNECTED_CUSTOM_RESULTS: Disconnect removed result branches before changing the contract.': 'CONNECTED_CUSTOM_RESULTS: Отсоедините удаляемые ветви результатов перед изменением контракта.',
+  'Declared contract': 'Объявленный контракт', 'Effect contract (JSON)': 'Контракт эффектов (JSON)',
+  'Literal parameter bindings (JSON)': 'Литеральные значения параметров (JSON)',
+  'Declarations describe intent, not a sandbox.': 'Объявления описывают намерение, а не изолированную среду.',
+  'INVALID_CUSTOM_SOURCE_MODE': 'INVALID_CUSTOM_SOURCE_MODE: Выберите существующий профиль или объявленный контракт.',
+  'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT': 'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT должен быть полным JSON в установленных пределах.',
+  'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS': 'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS должен быть полным JSON в установленных пределах.',
+});
+Object.assign(JA, {
+  'Lua source profile': 'Luaソースのプロファイル', 'Existing profile': '既存のプロファイル',
+  'CONNECTED_CUSTOM_RESULTS: Disconnect removed result branches before changing the contract.': 'CONNECTED_CUSTOM_RESULTS: 契約を変更する前に、削除される結果の分岐を切り離してください。',
+  'Declared contract': '宣言された契約', 'Effect contract (JSON)': '効果の契約（JSON）',
+  'Literal parameter bindings (JSON)': 'パラメーターのリテラル値（JSON）',
+  'Declarations describe intent, not a sandbox.': '宣言は意図を記述するもので、サンドボックスではありません。',
+  'INVALID_CUSTOM_SOURCE_MODE': 'INVALID_CUSTOM_SOURCE_MODE: 既存のプロファイルまたは宣言された契約を選択してください。',
+  'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACT': 'INVALID_CUSTOM_DECLARATION_JSON: EFFECT_CONTRACTは制限内の完全なJSONである必要があります。',
+  'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGS': 'INVALID_CUSTOM_DECLARATION_JSON: PARAMETER_BINDINGSは制限内の完全なJSONである必要があります。',
+});
+
+Object.assign(FR, {
+  'Observation profile': 'Profil d’observation', 'Standard preset': 'Préréglage standard',
+  'Structured observation': 'Observation structurée', 'Read contract (JSON)': 'Contrat de lecture (JSON)',
+  'Transform': 'Transformation', 'Unchanged': 'Sans transformation', 'Round down': 'Arrondir vers le bas',
+  'Round up seconds': 'Arrondir les secondes vers le haut',
+  'Structured profile ignores the preset selector.': 'Le profil structuré ignore le sélecteur de préréglage.',
+  'INVALID_DISPLAY_READ_JSON: Supply a complete bounded JSON observation.': 'INVALID_DISPLAY_READ_JSON: Fournissez une observation JSON complète dans les limites autorisées.',
+  'INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.': 'INVALID_DISPLAY_READ_MODE: Choisissez une observation standard ou déclarée.',
+  'SAY WITH VALUE\nObserve a live player or HSQLDB value using a standard preset or an explicit JSON read contract.\nStructured observations preserve defaults, transform and milliseconds; JSON is data, not Lua.\n%s inserts the value. A following action requires Continue.\nPlaceholders {name} {partner} etc. also work.': 'DIRE AVEC VALEUR\nObservez une valeur du joueur ou de HSQLDB avec un préréglage standard ou un contrat JSON explicite.\nLes observations structurées conservent les valeurs par défaut, la transformation et les millisecondes ; le JSON est une donnée, pas du Lua.\n%s insère la valeur. Une action suivante nécessite Continuer.\nLes paramètres {name} {partner}, etc. fonctionnent également.',
+});
+Object.assign(DE, {
+  'Observation profile': 'Beobachtungsprofil', 'Standard preset': 'Standardvorgabe',
+  'Structured observation': 'Strukturierte Beobachtung', 'Read contract (JSON)': 'Lesevertrag (JSON)',
+  'Transform': 'Transformation', 'Unchanged': 'Unverändert', 'Round down': 'Abrunden',
+  'Round up seconds': 'Sekunden aufrunden',
+  'Structured profile ignores the preset selector.': 'Das strukturierte Profil ignoriert die Vorgabenauswahl.',
+  'INVALID_DISPLAY_READ_JSON: Supply a complete bounded JSON observation.': 'INVALID_DISPLAY_READ_JSON: Eine vollständige JSON-Beobachtung innerhalb der Grenzen angeben.',
+  'INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.': 'INVALID_DISPLAY_READ_MODE: Standardbeobachtung oder deklarierte Beobachtung wählen.',
+  'SAY WITH VALUE\nObserve a live player or HSQLDB value using a standard preset or an explicit JSON read contract.\nStructured observations preserve defaults, transform and milliseconds; JSON is data, not Lua.\n%s inserts the value. A following action requires Continue.\nPlaceholders {name} {partner} etc. also work.': 'SAGEN MIT WERT\nEinen aktuellen Spieler- oder HSQLDB-Wert mit einer Standardvorgabe oder einem expliziten JSON-Lesevertrag beobachten.\nStrukturierte Beobachtungen erhalten Standardwerte, Transformation und Millisekunden; JSON sind Daten, kein Lua.\n%s fügt den Wert ein. Eine folgende Aktion erfordert Weiter.\nPlatzhalter {name} {partner} usw. funktionieren ebenfalls.',
+});
+Object.assign(ES, {
+  'Observation profile': 'Perfil de observación', 'Standard preset': 'Preajuste estándar',
+  'Structured observation': 'Observación estructurada', 'Read contract (JSON)': 'Contrato de lectura (JSON)',
+  'Transform': 'Transformación', 'Unchanged': 'Sin transformación', 'Round down': 'Redondear hacia abajo',
+  'Round up seconds': 'Redondear segundos hacia arriba',
+  'Structured profile ignores the preset selector.': 'El perfil estructurado ignora el selector de preajustes.',
+  'INVALID_DISPLAY_READ_JSON: Supply a complete bounded JSON observation.': 'INVALID_DISPLAY_READ_JSON: Proporciona una observación JSON completa dentro de los límites.',
+  'INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.': 'INVALID_DISPLAY_READ_MODE: Elige una observación estándar o declarada.',
+  'SAY WITH VALUE\nObserve a live player or HSQLDB value using a standard preset or an explicit JSON read contract.\nStructured observations preserve defaults, transform and milliseconds; JSON is data, not Lua.\n%s inserts the value. A following action requires Continue.\nPlaceholders {name} {partner} etc. also work.': 'DECIR CON VALOR\nObserva un valor actual del jugador o de HSQLDB con un preajuste estándar o un contrato JSON explícito.\nLas observaciones estructuradas conservan valores predeterminados, transformación y milisegundos; JSON son datos, no Lua.\n%s inserta el valor. Una acción posterior requiere Continuar.\nLos marcadores {name} {partner}, etc. también funcionan.',
+});
+Object.assign(RU, {
+  'Observation profile': 'Профиль наблюдения', 'Standard preset': 'Стандартный шаблон',
+  'Structured observation': 'Структурированное наблюдение', 'Read contract (JSON)': 'Контракт чтения (JSON)',
+  'Transform': 'Преобразование', 'Unchanged': 'Без преобразования', 'Round down': 'Округлить вниз',
+  'Round up seconds': 'Округлить секунды вверх',
+  'Structured profile ignores the preset selector.': 'Структурированный профиль игнорирует выбор шаблона.',
+  'INVALID_DISPLAY_READ_JSON: Supply a complete bounded JSON observation.': 'INVALID_DISPLAY_READ_JSON: Укажите полное наблюдение JSON в допустимых пределах.',
+  'INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.': 'INVALID_DISPLAY_READ_MODE: Выберите стандартное или объявленное наблюдение.',
+  'SAY WITH VALUE\nObserve a live player or HSQLDB value using a standard preset or an explicit JSON read contract.\nStructured observations preserve defaults, transform and milliseconds; JSON is data, not Lua.\n%s inserts the value. A following action requires Continue.\nPlaceholders {name} {partner} etc. also work.': 'РЕПЛИКА СО ЗНАЧЕНИЕМ\nНаблюдение текущего значения игрока или HSQLDB через стандартный шаблон или явный контракт JSON.\nСтруктурированные наблюдения сохраняют значения по умолчанию, преобразование и миллисекунды; JSON — данные, а не Lua.\n%s вставляет значение. Следующее действие требует Продолжить.\nМаркеры {name} {partner} и другие также работают.',
+});
+Object.assign(JA, {
+  'Observation profile': '観測プロファイル', 'Standard preset': '標準プリセット',
+  'Structured observation': '構造化された観測', 'Read contract (JSON)': '読み取り契約（JSON）',
+  'Transform': '変換', 'Unchanged': '変換なし', 'Round down': '切り下げ',
+  'Round up seconds': '秒単位で切り上げ',
+  'Structured profile ignores the preset selector.': '構造化プロファイルではプリセット選択は使用されません。',
+  'INVALID_DISPLAY_READ_JSON: Supply a complete bounded JSON observation.': 'INVALID_DISPLAY_READ_JSON: 制限内の完全なJSON観測を指定してください。',
+  'INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.': 'INVALID_DISPLAY_READ_MODE: 標準または宣言された観測を選択してください。',
+  'SAY WITH VALUE\nObserve a live player or HSQLDB value using a standard preset or an explicit JSON read contract.\nStructured observations preserve defaults, transform and milliseconds; JSON is data, not Lua.\n%s inserts the value. A following action requires Continue.\nPlaceholders {name} {partner} etc. also work.': '値付きの発言\n標準プリセットまたは明示的なJSON契約で、プレイヤーやHSQLDBの現在の値を観測します。\n構造化された観測は既定値、変換、ミリ秒を保持します。JSONはデータであり、Luaではありません。\n%sに値が挿入されます。次の操作には続行が必要です。\n{name} {partner}などのプレースホルダーも使用できます。',
+});
+
 const PARAMETERIZED_DIAGNOSTICS = [
   ['AMBIGUOUS_RUNTIME_VARIABLE: ', 'AMBIGUOUS_RUNTIME_VARIABLE: Choose a unique variable name: {name}.'],
   ['DUPLICATE_PERSISTENCE_TABLE: ', 'DUPLICATE_PERSISTENCE_TABLE: Keep one declaration for table {name}.'],

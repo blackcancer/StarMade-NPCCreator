@@ -51,9 +51,9 @@ describe('Quest and linear node metadata fidelity', () => {
         : { type, fields: { QUEST_ID } };
       const workspace = workspaceFor(action);
       try {
-        if (QUEST_ID === '' && predicate) {
+        if (QUEST_ID === '' && (predicate || type.startsWith('npc_quest_require_'))) {
           assert.throws(() => generateWorkspaceLua(workspace, 'empty-typed-read'), /INVALID_PERSISTENT_ARGUMENT/);
-          const branch = workspace.getBlocksByType('npc_if_condition', false)[0];
+          const branch = workspace.getBlocksByType(predicate ? 'npc_if_condition' : type, false)[0];
           branch.data = JSON.stringify({ conditionProfile: 'legacy-v1' });
         }
         if (QUEST_ID === '' && !predicate && !type.startsWith('npc_quest_require_')) {

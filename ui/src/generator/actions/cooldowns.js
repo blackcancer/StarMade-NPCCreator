@@ -7,6 +7,12 @@
  * @version 1.0.0
  */
 
+import { createDialogueJournaledAuthoringHook } from '../../../../src/core/DialogueJournaledAuthoring.ts';
+import { cooldownMilliseconds } from '../persistentMutations.js';
+import { persistentNumber } from '../persistentConditions.js';
+import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
+import { t } from '../../i18n.js';
+
 // =============================================================================
 // ACTION GENERATOR
 // =============================================================================
@@ -35,6 +41,20 @@ export function genCooldownAction(block, ctx) {
   } = ctx;
 
   switch (block.type) {
+    case 'npc_daily_reward': {
+      const definition = createDialogueJournaledAuthoringHook({ kind: 'daily-reward',
+        actionId: block.getFieldValue('ACTION_ID'), credits: persistentNumber(block.getFieldValue('CREDITS')),
+        durationMs: cooldownMilliseconds(block.getFieldValue('DURATION_SEC')) }, 'visual');
+      ctx.state.usesDailyRewards = true;
+      const hook = registerStorageHook('dailyRewardHook', definition.body, { action: definition.action });
+      const wait = makeResultNode(block, t('Processing...'), makeNode), node = getNode(wait);
+      node.hook = hook; node.hookArguments = definition.params; node.action = definition.action;
+      node.reactions = explicitResultReactions(block, wait, processActions) ?? [
+        { code: 0, target: processActions(block, 'SUCCESS', wait) || makeNode(t('Reward received!')) },
+        { code: 1, target: processActions(block, 'FAIL', wait) || makeNode(t('On cooldown.')) },
+      ];
+      return wait;
+    }
     case 'npc_cooldown_set': {
 
       const actionId = block.getFieldValue('ACTION_ID');

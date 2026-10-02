@@ -13,8 +13,11 @@ import { DialogNode } from './DialogNode.js';
 import { HookDefinition } from './Hook.js';
 import { HsqlState } from '../db/HsqlState.js';
 import { assertCompatibleHookDefinitions, validateHookDefinition } from './HookContract.js';
+import { decodeDialogueModuleVariables, type DialogueModuleVariable } from './DialogueVariables.js';
 
 export interface ScriptOptions {
+  /** Literal module initial values; arbitrary trusted source still belongs to preamble/custom effects. */
+  variables?: readonly DialogueModuleVariable[];
   /**
    * The script name (used as file name without extension).
    * Must match the name in npcConfig.xml.
@@ -40,6 +43,7 @@ export interface ScriptOptions {
  * Use DialogBuilder to construct one, then call toLua() to emit the script.
  */
 export class ScriptDefinition {
+  readonly variables: readonly DialogueModuleVariable[];
   readonly name: string;
   readonly description: string;
   readonly db: HsqlState | null;
@@ -58,6 +62,9 @@ export class ScriptDefinition {
   }
 
   constructor(options: ScriptOptions) {
+    const decoded = decodeDialogueModuleVariables(options.variables ?? []);
+    if (!decoded.variables) throw new Error('INVALID_MODULE_VARIABLES: ' + JSON.stringify(decoded.diagnostics), { cause: { diagnostics: decoded.diagnostics } });
+    this.variables = decoded.variables;
     this.name = options.name;
     this.description = options.description ?? `NPC dialog script: ${options.name}`;
     this.db = options.db ?? null;

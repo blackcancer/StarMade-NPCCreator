@@ -1,7 +1,8 @@
 /** Native hook entry/JDBC proof; grant delivery is an explicit Lua boundary double. */
 import Blockly from 'blockly';
+import assert from 'node:assert/strict';
 import { registerAllBlocks } from '../../ui/src/blocks/index.js';
-import { generateWorkspaceLua } from '../../ui/src/compileWorkspace.js';
+import { compileWorkspace } from '../../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../../ui/src/parser/lua-to-blocks.js';
 import { sqlReadContract } from '../../src/emitter/RuntimeVariables.js';
 
@@ -17,6 +18,7 @@ export function runtimeVariablesScript(roundtrip: boolean): string {
     } },
   } };
   let source: string;
+  let grantHook: string;
   try {
     Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [
       { type: 'npc_sqlite_table', fields: { TABLE: 'custom', COLS: 'player VARCHAR(255) PRIMARY KEY, quantity INTEGER' } },
@@ -24,12 +26,19 @@ export function runtimeVariablesScript(roundtrip: boolean): string {
         block: { type: 'npc_choice', fields: { LABEL: 'Read' }, inputs: { ACTIONS: { block: getter } } },
       } } },
     ] } }, workspace);
-    source = generateWorkspaceLua(workspace, 'runtime-variables');
+    let compiled = compileWorkspace(workspace, 'runtime-variables');
+    source = compiled.lua;
     if (roundtrip) {
       const imported = parseLuaToBlocklyState(source);
       workspace.clear(); Blockly.serialization.workspaces.load(imported, workspace);
-      source = generateWorkspaceLua(workspace, 'runtime-variables-restored');
+      compiled = compileWorkspace(workspace, 'runtime-variables-restored');
+      source = compiled.lua;
     }
+    const grants = compiled.state.nodes.filter(node => node.action?.kind === 'grant-blocks');
+    assert.equal(grants.length, 1);
+    assert.deepEqual(grants[0].action, { kind: 'grant-blocks', typeId: 12, count: 1 });
+    assert.deepEqual(grants[0].bindings, [{ property: 'count', variable: 'quantity' }]);
+    grantHook = grants[0].hook;
   } finally { workspace.dispose(); }
   source = source.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")', '{WORLD={getCurrentState=function() return "fixture" end}}')
     .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:runtime_variables"');
@@ -40,6 +49,17 @@ native:getEntity():setName("Alice")
 native:getEntity():setCredits(17)
 nativeOther:getEntity():setName("Bob")
 nativeOther:getEntity():setCredits(23)
+local delivered
+-- Observe the compiled late-bound call, without replacing its scalar guards.
+do local original=${grantHook}
+${grantHook}=function(dialogObject,...)
+  local boundary={giveType=function(self,typeId,count)
+    assert(typeId==12)
+    delivered=count
+    return 0
+  end}
+  return original(boundary,...)
+end end
 local bindings = luajava.newInstance("javax.script.SimpleBindings")
 for key,value in pairs(_G) do if type(value)=="function" then bindings:put(key,value) end end
 local a = _playerKey(native)
@@ -61,13 +81,6 @@ local first = step(enter(alice),native)
 _dbUpsert("custom","player",a,"quantity",6)
 local second = step(enter(aliceAgain),native)
 local third = step(enter(bob),nativeOther)
-local delivered
--- This double observes late-bound scalar arguments; no real inventory claim.
-giveTypeHookFunc = function(dialogObject, context, typeId, count)
-  assert(typeId == 12)
-  delivered = count
-  return 0
-end
 local cases = {}
 local function finish(state,ai,player,expected,credits)
   local grant = step(state,ai)

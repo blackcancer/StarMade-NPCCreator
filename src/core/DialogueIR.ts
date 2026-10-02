@@ -4,22 +4,25 @@
  * explicitly declared opaque effects. It is not the project file schema or an
  * effect simulator. Unknown node kinds are rejected, never treated as no-ops.
  */
-import { DialogNode, isDialogueMenuPresentation, type DialogueMenuKind } from './DialogNode.js';
-import { ScriptDefinition } from './ScriptDefinition.js';
-import { QUALIFIED_LUA_LOCAL_LIMIT, validateDialogGraph } from './GraphContract.js';
-import { formatArgs } from '../emitter/LuaText.js';
-import { createDialogueActionHook, dialogueActionContract, type DialogueAction, type DialogueNativeActionContract } from './DialogueActions.js';
-import { decodeDialogueAction } from './DialogueActionInput.js';
-import { createDialogueConditionHook, decodeDialogueCondition, validateDialogueConditionPersistence, DIALOGUE_CONDITION_ROUTING, type DialogueCondition } from './DialogueConditions.js';
-import type { NativeDialogueSourceSpan } from './NativeDialogueProgram.js';
-import { createDialogueCustomEffectHook, decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
+import { isDialogueMenuPresentation, type DialogueMenuKind } from './DialogNode.js';
+import { QUALIFIED_LUA_LOCAL_LIMIT, checkDialogGraph, DialogueGraphError } from './GraphContract.js';
+import { formatArgs, luaLongComment } from '../emitter/LuaText.js';
+import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
+import { createDialogueConditionHook, DIALOGUE_CONDITION_AUTHORING_MARKER, type DialogueCondition } from './DialogueConditions.js';
+import type { NativeDialogueProgram, NativeDialogueSourceSpan, DialogueDeclarationSourceSpan } from './NativeDialogueProgram.js';
+import { createDialogueCustomEffectHook, DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions } from './HookContract.js';
 import type { HookDefinition } from './Hook.js';
-import { decodeDialoguePersistence, emitDialoguePersistence, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
-import { lowerScriptDefinition } from '../emitter/ScriptDefinitionLowering.js';
+import { dialogueDiagnosticOrigin, dialogueDeclarationOrigin, type DialogueCompilationContext } from './DialogueAuthoringContext.js';
+import { createDialogueConditionAuthoringHook } from './DialogueConditionAuthoring.js';
+import { decodeDialoguePersistence, emitDialoguePersistenceWithSourceMap, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
+import { DialoguePrefix } from '../emitter/DialoguePrefix.js';
+import { sqlIdentifier } from '../db/SqlSchema.js';
 import { compileNativeDialogue } from '../emitter/NativeDialogueEmitter.js';
-import { isDialogueQuestActionKind, decodeDialogueQuestAction, dialogueQuestActionFeatures, validateDialogueQuestActionScope } from './DialogueQuestActions.js';
-import { isDialoguePersistentMutationKind, decodeDialoguePersistentMutation, validateDialoguePersistentMutationPersistence } from './DialoguePersistentMutations.js';
+import { createDialogueDisplayHook, type DialogueDisplay } from './DialogueDisplays.js';
+import { createDialogueRuntimeReadHook, createDialogueBoundActionHook, decodeDialogueModuleVariables,
+  emitDialogueModuleVariables, type DialogueRuntimeRead, type DialogueActionBinding, type DialogueModuleVariable } from './DialogueVariables.js';
+import { validateDialogueEntry, validateDialogueDependencies } from './DialogueSemanticValidation.js';
 
 /** Stable business IDs are independent of emitted Lua variable names. */
 export interface DialogueIR {
@@ -28,6 +31,7 @@ export interface DialogueIR {
   readonly root: string;
   readonly nodes: readonly DialogueIRNode[];
   readonly persistence?: DialoguePersistence;
+  readonly variables?: readonly DialogueModuleVariable[];
 }
 
 /** Player choices preserve authored order; declaration order has no meaning. */
@@ -40,14 +44,21 @@ export interface DialogueIRNode {
   readonly action?: DialogueAction;
   readonly condition?: DialogueCondition;
   readonly customEffect?: DialogueCustomEffect;
+  readonly display?: DialogueDisplay;
+  readonly runtimeRead?: DialogueRuntimeRead;
+  readonly bindings?: readonly DialogueActionBinding[];
   readonly reactions?: readonly { readonly code: number; readonly target: string }[];
   readonly marking?: string;
   /** Lossless authoring marker for a non-root, non-effectful menu. */
   readonly menuKind?: DialogueMenuKind;
+  /** Lossless objective presentation; actual checks belong to typed conditions. */
+  readonly objectiveQuestId?: string;
 }
 
 /** A property path is relative to the identified node, or to the whole IR. */
 export interface DialogueDiagnostic {
+  /** Optional adapter-owned provenance, separate from the semantic node identity. */
+  readonly blockId?: string;
   readonly severity: 'error';
   readonly code: string;
   readonly nodeId: string | null;
@@ -58,6 +69,28 @@ export interface DialogueDiagnostic {
 export interface DialogueSourceSpan extends NativeDialogueSourceSpan {
   /** Compatibility shorthand for start.line. */
   readonly line: number;
+}
+
+/** One symbol plan serves validation and lowering; authored function identities are never rewritten. */
+function nativeIds(nodes: readonly DialogueIRNode[]): Map<string, string> {
+  // Both callers pass canonical declarations; do not allocate and sort them twice.
+  return new Map(nodes.map((node, index) => [node.id, `entry_${index}`]));
+}
+
+/** Select the same closed hook factory and exact emitted name on both compiler passes. */
+function nativeHook(node: DialogueIRNode, root: string, ids: ReadonlyMap<string, string>): HookDefinition | null {
+  const variable = ids.get(node.id)!;
+  if (node.runtimeRead) return createDialogueRuntimeReadHook(node.runtimeRead);
+  if (node.action) return node.bindings ? createDialogueBoundActionHook(node.action, node.bindings) : createDialogueActionHook(node.action);
+  if (node.customEffect) return createDialogueCustomEffectHook(node.customEffect);
+  if (node.condition) return node.id === root
+    ? createDialogueConditionAuthoringHook(node.condition, 'greeting', 'condition_' + variable)
+    : createDialogueConditionHook(node.condition, 'condition_' + variable);
+  if (node.display) {
+    const target = ids.get(node.display.target)!;
+    return createDialogueDisplayHook({ ...node.display, target }, target, 'liveValueHook_' + variable);
+  }
+  return null;
 }
 
 /**
@@ -77,7 +110,9 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   const checkFields = (value: object, allowed: readonly string[], nodeId: string | null, prefix: string) => {
     for (const key of Object.keys(value)) if (!allowed.includes(key)) report('UNSUPPORTED_PROPERTY', nodeId, prefix + key);
   };
-  checkFields(ir, ['version', 'name', 'root', 'nodes', 'persistence'], null, '');
+  checkFields(ir, ['version', 'name', 'root', 'nodes', 'persistence', 'variables'], null, '');
+  const moduleVariables = decodeDialogueModuleVariables(ir.variables ?? []);
+  for (const diagnostic of moduleVariables.diagnostics) report(diagnostic.code, null, 'variables' + (diagnostic.property ? '.' + diagnostic.property : ''));
   let persistence: DialoguePersistence | null = null;
   if (ir.persistence !== undefined) {
     const decoded = decodeDialoguePersistence(ir.persistence);
@@ -88,17 +123,18 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   if (ir.version !== 1) report('UNSUPPORTED_IR_VERSION', null, 'version');
   if (typeof ir.name !== 'string' || ir.name.length === 0) report('INVALID_SCRIPT_NAME', null, 'name');
   const nodes = new Map<string, DialogueIRNode>();
+  const displayTargets = new Set(ir.nodes.filter(node => node.display).map(node => node.display!.target));
   for (const node of ir.nodes) {
-    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'reactions', 'marking', 'menuKind'], node.id, '');
+    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'reactions', 'marking', 'menuKind', 'objectiveQuestId'], node.id, '');
     if (typeof node.id !== 'string' || node.id.length === 0) report('INVALID_NODE_ID', null, 'id');
     if (nodes.has(node.id)) report('DUPLICATE_NODE', node.id, 'id');
     nodes.set(node.id, node);
     if (node.kind !== 'text') report('UNSUPPORTED_NODE_KIND', node.id, 'kind');
     if (typeof node.text !== 'string') report('INVALID_TEXT', node.id, 'text');
-    else checkFormat(node.text, node.id, 'text');
+    else if (!displayTargets.has(node.id)) checkFormat(node.text, node.id, 'text');
     if (!Number.isSafeInteger(node.duration) || node.duration < 0) report('INVALID_DURATION', node.id, 'duration');
     if (node.menuKind !== undefined && !isDialogueMenuPresentation(node.menuKind, node.id === ir.root,
-      Boolean(node.action || node.condition || node.customEffect), node.choices.map(choice => choice.label))) {
+      Boolean(node.action || node.condition || node.customEffect || node.display || node.runtimeRead), node.choices.map(choice => choice.label))) {
       report('INVALID_MENU_PRESENTATION', node.id, 'menuKind');
     }
     node.choices.forEach((choice, i) => {
@@ -107,57 +143,10 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
       else checkFormat(choice.label, node.id, `choices.${i}.label`);
     });
     if (node.marking !== undefined && typeof node.marking !== 'string') report('INVALID_MARKING', node.id, 'marking');
-    if (node.action && node.condition !== undefined) report('CONFLICTING_ENTRY_SEMANTICS', node.id, 'condition');
-    if (node.customEffect !== undefined) {
-      if (node.action || node.condition !== undefined) report('CONFLICTING_ENTRY_SEMANTICS', node.id, 'customEffect');
-      const decoded = decodeDialogueCustomEffect(node.customEffect);
-      for (const diagnostic of decoded.diagnostics) report(diagnostic.code, node.id,
-        'customEffect' + (diagnostic.property ? '.' + diagnostic.property : ''));
-      if (decoded.effect) {
-        const expected = decoded.effect.contract.results.map(result => result.code);
-        const codes = (node.reactions ?? []).map(reaction => reaction.code);
-        if (expected.some(code => !codes.includes(code)) || codes.some(code => !expected.includes(code))) report('INCOMPLETE_CUSTOM_RESULTS', node.id, 'reactions');
-      }
-    }
-    if (node.condition !== undefined) {
-      const decoded = decodeDialogueCondition(node.condition);
-      for (const diagnostic of decoded.diagnostics) report(diagnostic.code, node.id,
-        'condition' + (diagnostic.property ? '.' + diagnostic.property : ''));
-      if (decoded.condition !== null) for (const diagnostic of validateDialogueConditionPersistence(decoded.condition, persistence)) {
-        report(diagnostic.code, node.id, diagnostic.property.startsWith('persistence') ? diagnostic.property : 'condition.' + diagnostic.property);
-      }
-      const codes = (node.reactions ?? []).map(reaction => reaction.code);
-      if (DIALOGUE_CONDITION_ROUTING.results.some(code => !codes.includes(code))
-          || codes.some(code => !DIALOGUE_CONDITION_ROUTING.results.includes(code))) report('INCOMPLETE_CONDITION_RESULTS', node.id, 'reactions');
-    }
-    if (node.action) {
-      const decoded = decodeDialogueAction(node.action, Number.MAX_SAFE_INTEGER);
-      for (const diagnostic of decoded.diagnostics) report(diagnostic.code.startsWith('EXPECTED_')
-        ? 'INVALID_ACTION_ARGUMENT' : diagnostic.code, node.id, 'action.' + diagnostic.property);
-      if (decoded.action && isDialogueQuestActionKind(decoded.action.kind)) {
-        const quest = decodeDialogueQuestAction(decoded.action).action!;
-        if (!persistence) report('PERSISTENCE_REQUIRED', node.id, 'persistence');
-        else {
-          for (const feature of dialogueQuestActionFeatures(quest)) if (!persistence.features.includes(feature)) {
-            report('PERSISTENCE_FEATURE_REQUIRED', node.id, 'persistence.features');
-          }
-          for (const diagnostic of validateDialogueQuestActionScope(quest, persistence.scope)) report(diagnostic.code, node.id, 'action.' + diagnostic.property);
-        }
-      }
-      if (decoded.action && isDialoguePersistentMutationKind(decoded.action.kind)) {
-        const mutation = decodeDialoguePersistentMutation(decoded.action).action!;
-        for (const diagnostic of validateDialoguePersistentMutationPersistence(mutation, persistence)) {
-          report(diagnostic.code, node.id, diagnostic.property.startsWith('persistence') ? diagnostic.property : 'action.' + diagnostic.property);
-        }
-      }
-      try {
-        const contract: DialogueNativeActionContract = dialogueActionContract(node.action.kind);
-        const codes = (node.reactions ?? []).map(reaction => reaction.code);
-        if (contract.results.some(code => !codes.includes(code)) || codes.some(code => !contract.results.includes(code))) {
-          report('INCOMPLETE_ACTION_RESULTS', node.id, 'reactions');
-        }
-      } catch { /* the data-only decoder already reports unsupported action kinds */ }
-    } else if (!node.condition && !node.customEffect && node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
+    if (node.objectiveQuestId !== undefined && (typeof node.objectiveQuestId !== 'string' || node.objectiveQuestId.length > 512))
+      report('INVALID_OBJECTIVE_PRESENTATION', node.id, 'objectiveQuestId');
+    diagnostics.push(...validateDialogueEntry(node, persistence));
+    if (!node.action && !node.condition && !node.customEffect && !node.display && !node.runtimeRead && node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
     node.reactions?.forEach((reaction, i) => checkFields(reaction, ['code', 'target'], node.id, `reactions.${i}.`));
   }
   if (!nodes.has(ir.root)) report('UNKNOWN_ROOT', null, 'root');
@@ -167,36 +156,45 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   for (const node of ir.nodes) node.reactions?.forEach((reaction, i) => {
     if (!nodes.has(reaction.target)) report('UNKNOWN_TARGET', node.id, `reactions.${i}.target`);
   });
-  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.customEffect).length > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
+  const variables = new Set(ir.nodes.filter(node => node.runtimeRead).map(node => node.runtimeRead!.variable));
+  const moduleNames = new Set((moduleVariables.variables ?? []).map(variable => variable.name));
+  const dependencies = validateDialogueDependencies(ir.nodes, variables, moduleNames);
+  diagnostics.push(...dependencies.diagnostics);
+  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.customEffect || node.display || node.runtimeRead).length + dependencies.displayOwnerCount + Number(variables.size > 0) > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
   if (diagnostics.length) return diagnostics;
   // Custom source can refer to authored global function names; never silently
   // rename it. Check cross-family collisions before the native emitter runs.
   const definitions = new Map<string, HookDefinition>();
   const declarations = [...ir.nodes].sort((a, b) => a.id < b.id ? -1 : 1);
-  for (const [index, node] of declarations.entries()) {
-    const hook = node.customEffect ? createDialogueCustomEffectHook(node.customEffect)
-      : node.action ? createDialogueActionHook(node.action)
-      : node.condition ? createDialogueConditionHook(node.condition, `condition_entry_${index}`) : null;
+  const symbols = nativeIds(declarations);
+  for (const node of declarations) {
+    const hook = nativeHook(node, ir.root, symbols);
     if (hook) {
+      if (moduleNames.has(hook.funcName)) report('CONFLICTING_MODULE_NAME', node.id, 'variables');
       const previous = definitions.get(hook.funcName);
       if (previous) {
         try { assertCompatibleHookDefinitions(previous, hook); }
         catch { report('CONFLICTING_HOOK_DEFINITION', node.id,
-          node.customEffect ? 'customEffect.name' : node.condition ? 'condition' : 'action'); }
+          node.customEffect ? 'customEffect.name' : node.condition ? 'condition' : node.display ? 'display' : node.runtimeRead ? 'runtimeRead' : 'action'); }
       }
       definitions.set(hook.funcName, hook);
     }
   }
   if (diagnostics.length) return diagnostics;
   // Reuse the qualified integer/cycle/marking checks with compiler-owned names.
-  const ids = new Map(ir.nodes.map((node, i) => [node.id, `entry_${i}`]));
-  try {
-    validateDialogGraph(ir.nodes.map(node => ({ id: ids.get(node.id)!, text: node.text, duration: node.duration,
-      marking: node.marking, hook: node.action?.kind ?? node.condition?.kind ?? node.customEffect?.name,
+  const ids = symbols;
+  const graph = checkDialogGraph(ir.nodes.map(node => ({ id: ids.get(node.id)!, text: node.text, duration: node.duration,
+      marking: node.marking, hook: node.action?.kind ?? node.condition?.kind ?? node.customEffect?.name ?? (node.display ? 'live-display' : node.runtimeRead ? 'runtime-read' : undefined),
       choices: node.choices.map(choice => ({ ...choice, target: ids.get(choice.target)! })),
       reactions: (node.reactions ?? []).map(reaction => ({ ...reaction, target: ids.get(reaction.target)! })),
     })), ids.get(ir.root)!);
-  } catch { report('INVALID_REACTION_GRAPH', null, 'nodes'); return diagnostics; }
+  if (graph instanceof DialogueGraphError) {
+    // Root, IDs and targets were checked above. Every closed graph failure
+    // therefore owns one of these compiler symbols, never an arbitrary node.
+    const businessIds = new Map([...ids].map(([businessId, nativeId]) => [nativeId, businessId]));
+    report(graph.code, businessIds.get(graph.nodeId!)!, graph.property);
+    return diagnostics;
+  }
   const visited = new Set<string>();
   const pending = [ir.root];
   while (pending.length) {
@@ -211,50 +209,113 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
 }
 
 /**
- * Compile supported IR through the existing qualified API Lua backend.
- * No duplicate Lua generator or shared mutable compilation context is created.
+ * Compile validated IR directly to the shared native lowering model.
+ * No fluent authoring objects, duplicate Lua renderer or shared mutable context.
  * @returns Lua or blocking diagnostics, with stable-ID construction source spans.
  * @example compileDialogue({ version: 1, name: 'hello', root: 'greeting', nodes:
  * [{ id: 'greeting', kind: 'text', text: 'Hello', duration: 0, choices: [] }] });
  */
-export function compileDialogue(ir: DialogueIR): {
+export function compileDialogue(ir: DialogueIR, context: DialogueCompilationContext = {}): {
   lua: string | null;
   diagnostics: DialogueDiagnostic[];
   sourceMap: DialogueSourceSpan[];
+  declarationSourceMap: DialogueDeclarationSourceSpan[];
 } {
-  const diagnostics = validateDialogue(ir);
-  if (diagnostics.length) return { lua: null, diagnostics, sourceMap: [] };
+  const diagnostics = validateDialogue(ir).map(diagnostic => dialogueDiagnosticOrigin(diagnostic, context));
+  if (diagnostics.length) return { lua: null, diagnostics, sourceMap: [], declarationSourceMap: [] };
   const sorted = [...ir.nodes].sort((a, b) => a.id < b.id ? -1 : 1);
-  const nodes = new Map(sorted.map((node, i) => [node.id, new DialogNode(`entry_${i}`, node.text, node.duration)]));
-  for (const node of sorted) for (const choice of node.choices) {
-    nodes.get(node.id)!.addChoice(choice.label, nodes.get(choice.target)!);
+  const ids = nativeIds(sorted);
+  const entries = new Map(sorted.map(node => [node.id, node]));
+  const hooks = new Map(sorted.map(node => [node.id, nativeHook(node, ir.root, ids)]));
+  // Preserve the established root-first traversal and authored choice/result
+  // ordering. Symbol allocation alone follows stable business IDs.
+  const ordered: DialogueIRNode[] = [], visited = new Set<string>(), pending = [ir.root];
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const node = entries.get(id)!; ordered.push(node);
+    for (let i = (node.reactions?.length ?? 0) - 1; i >= 0; i--) pending.push(node.reactions![i].target);
+    for (let i = node.choices.length - 1; i >= 0; i--) pending.push(node.choices[i].target);
   }
-  for (const node of sorted) {
-    const lowered = nodes.get(node.id)!;
-    if (node.action) lowered.setHook(createDialogueActionHook(node.action));
-    if (node.condition) lowered.setHook(createDialogueConditionHook(node.condition, 'condition_' + lowered.varName));
-    if (node.customEffect) lowered.setHook(createDialogueCustomEffectHook(node.customEffect));
-    if (node.marking !== undefined) lowered.setMarking(node.marking);
-    if (node.menuKind !== undefined) lowered.setMenuKind(node.menuKind);
-    for (const reaction of node.reactions ?? []) lowered.addReaction(reaction.code, nodes.get(reaction.target)!);
+  const declarations = new DialoguePrefix([luaLongComment(`  NPC dialog script: ${ir.name}\n  Generated by StarMade-NPCCreator\n  Script name: ${ir.name}`), '']);
+  if (ir.variables?.length) {
+    declarations.append(['-- User variables']);
+    const variables = decodeDialogueModuleVariables(ir.variables).variables!;
+    emitDialogueModuleVariables(variables).forEach((line, index) => {
+      const sourceIndex = ir.variables!.findIndex(variable => variable.name === variables[index].name);
+      const path = 'variables.' + index;
+      declarations.append([line], [path + '.name', path + '.scope', path + '.value'],
+        dialogueDeclarationOrigin('variables.' + sourceIndex, context.declarationOrigins));
+    });
+    declarations.append(['']);
   }
-  const script = new ScriptDefinition({ name: ir.name });
-  script.root = nodes.get(ir.root)!;
-  const program = lowerScriptDefinition(script, ir.persistence);
-  const { lua, sourceMap: nativeSpans } = compileNativeDialogue(ir.persistence
-    ? { ...program, prefix: [...program.prefix, ...emitDialoguePersistence(ir.persistence), ''] } : program);
-  const businessIds = new Map(sorted.map(node => [nodes.get(node.id)!.varName, node.id]));
+  if (ir.persistence) {
+    const storage = emitDialoguePersistenceWithSourceMap(ir.persistence);
+    const canonical = decodeDialoguePersistence(ir.persistence).persistence!;
+    const origins = new Map([...(context.declarationOrigins ?? [])].filter(([path]) =>
+      !/^persistence\.(tables|features)\.\d+(?:\.|$)/.test(path)));
+    // Canonical map paths remain stable under declaration reordering; source
+    // block owners still resolve against the caller's original input positions.
+    canonical.tables.forEach((table, index) => {
+      const sourceIndex = ir.persistence!.tables.findIndex(raw => sqlIdentifier(raw.name).slice(1, -1) === table.name);
+      for (const field of ['name', 'columns']) {
+        const owner = dialogueDeclarationOrigin('persistence.tables.' + sourceIndex + '.' + field, context.declarationOrigins);
+        if (owner !== undefined) origins.set('persistence.tables.' + index + '.' + field, owner);
+      }
+    });
+    canonical.features.forEach((feature, index) => {
+      const owner = dialogueDeclarationOrigin('persistence.features.' + ir.persistence!.features.indexOf(feature), context.declarationOrigins);
+      if (owner !== undefined) origins.set('persistence.features.' + index, owner);
+    });
+    declarations.compose(storage.lines, storage.fragments, origins);
+    declarations.append(['']);
+  }
+  const liveTargets = new Set(sorted.filter(node => node.display).map(node => node.display!.target));
+  const program: NativeDialogueProgram = { presentation: 'fluent', ...declarations, rootVar: ids.get(ir.root)!,
+    runtimeVariables: new Set(sorted.filter(node => node.runtimeRead).map(node => node.runtimeRead!.variable)),
+    persistence: ir.persistence, moduleVariables: new Set((ir.variables ?? []).map(variable => variable.name)),
+    validateLiveValues: liveTargets.size > 0,
+    hooks: ordered.flatMap(node => {
+      const hook = hooks.get(node.id);
+      return hook ? [{ ...hook, resultType: 'integer' as const, sourceKind: hook.opaque ? 'opaque' as const : 'generated' as const }] : [];
+    }),
+    nodes: ordered.map(node => {
+      const hook = hooks.get(node.id);
+      const origin = context.origins?.get(node.id);
+      return { varName: ids.get(node.id)!, text: node.text, ms: node.duration, marking: node.marking ?? null,
+        action: hook?.action, condition: hook?.condition, customEffect: hook?.customEffect,
+        display: hook?.display, runtimeRead: hook?.runtimeRead, bindings: hook?.bindings,
+        ...(origin ? { blockId: origin.blockId, blockIdAliases: origin.aliases } : {}),
+        hook: hook?.funcName, hookArguments: hook?.params,
+        ...(node.menuKind === undefined ? {} : { menuKind: node.menuKind }),
+        ...(node.objectiveQuestId === undefined ? {} : { objectiveQuestId: node.objectiveQuestId }),
+        ...(liveTargets.has(node.id) ? { liveTemplate: node.text } : {}),
+        ...(hook?.display === undefined ? {} : { liveDisplay: hook.display.target }),
+        reactions: (node.reactions ?? []).map(reaction => ({ code: reaction.code, target: ids.get(reaction.target)! })),
+        choices: node.choices.map((choice, index) => ({ label: choice.label, targetVarName: ids.get(choice.target)!,
+          ...(origin?.choices?.[index] ? { blockId: origin.choices[index] } : {}) })),
+      };
+    }),
+  };
+  const { lua, sourceMap: nativeSpans, declarationSourceMap } = compileNativeDialogue(program);
+  const businessIds = new Map(sorted.map(node => [ids.get(node.id)!, node.id]));
   // Positions are recorded during emission, never recovered by parsing authored
   // comments or hook bodies. Only compiler-owned symbols become business IDs.
-  const conditionIds = new Set(sorted.filter(node => node.condition).map(node => nodes.get(node.id)!.varName));
-  const customIds = new Set(sorted.filter(node => node.customEffect).map(node => nodes.get(node.id)!.varName));
+  const conditionIds = new Set(sorted.filter(node => node.condition).map(node => ids.get(node.id)!));
+  const conditionBodyOffsets = new Map(sorted.filter(node => node.condition).map(node => {
+    return [ids.get(node.id)!, hooks.get(node.id)!.body[0].startsWith(DIALOGUE_CONDITION_AUTHORING_MARKER) ? 1 : 0] as const;
+  }));
+  const customIds = new Set(sorted.filter(node => node.customEffect).map(node => ids.get(node.id)!));
+  const displayIds = new Set(sorted.filter(node => node.display).map(node => ids.get(node.id)!));
+  const runtimeReadIds = new Set(sorted.filter(node => node.runtimeRead).map(node => ids.get(node.id)!));
   const sourceMap = nativeSpans.map(span => {
-    const entry = conditionIds.has(span.nodeId) ? 'condition' : customIds.has(span.nodeId) ? 'customEffect' : 'action';
+    const entry = conditionIds.has(span.nodeId) ? 'condition' : customIds.has(span.nodeId) ? 'customEffect' : displayIds.has(span.nodeId) ? 'display' : runtimeReadIds.has(span.nodeId) ? 'runtimeRead' : 'action';
+    const body = span.property.startsWith('hook.body.') ? Number(span.property.slice('hook.body.'.length)) : null;
+    const offset = customIds.has(span.nodeId) ? DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET : conditionBodyOffsets.get(span.nodeId) ?? 0;
     return { ...span, nodeId: businessIds.get(span.nodeId)!,
-      property: span.property === 'hook' ? entry : span.property.startsWith('hook.body.')
-        ? customIds.has(span.nodeId) ? Number(span.property.slice('hook.body.'.length)) === 0 ? 'customEffect'
-          : 'customEffect.body.' + (Number(span.property.slice('hook.body.'.length)) - 1)
-          : span.property.replace('hook.body.', entry + '.body.') : span.property, line: span.start.line };
+      property: span.property === 'hook' ? entry : body !== null ? body < offset ? entry
+        : entry + '.body.' + (body - offset) : span.property, line: span.start.line };
   });
-  return { lua, diagnostics, sourceMap };
+  return { lua, diagnostics, sourceMap, declarationSourceMap };
 }

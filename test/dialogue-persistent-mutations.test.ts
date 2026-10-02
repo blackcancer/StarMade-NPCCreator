@@ -14,6 +14,8 @@ import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { compileWorkspace } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import { persistentMutationBlock, readPersistentMutationBlock, mutationLiteral } from '../ui/src/generator/persistentMutations.js';
+import { dialoguePersistentMutationReferences } from '../src/core/DialoguePersistentMutations.js';
+import { createState } from '../ui/src/generator/state.js';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,6 +50,57 @@ function project(action: DialoguePersistentMutation): DialogueIR {
 }
 
 describe('Closed persistent mutations', () => {
+  it('resolves every mutable scalar reference without admitting variable ownership keys or arbitrary source', () => {
+    const reference = { kind: 'variable', scope: 'module', name: 'dynamicValue' } as const;
+    const dynamic: DialoguePersistentMutation[] = mutations.flatMap<DialoguePersistentMutation>(action => {
+      if ('value' in action) return [{ ...action, value: reference }];
+      if ('amount' in action) return [{ ...action, amount: reference }];
+      if ('count' in action) return [{ ...action, count: reference }];
+      if ('durationMs' in action) return [{ ...action, durationMs: reference }];
+      return [];
+    });
+    assert.equal(dynamic.length, 12);
+    for (const action of dynamic) {
+      const decoded = decodeDialoguePersistentMutation(action); assert.deepEqual(decoded.diagnostics, []);
+      assert.deepEqual(dialoguePersistentMutationReferences(action).map(item => item.reference), [reference]);
+      const hook = createDialoguePersistentMutationHook(action);
+      assert.deepEqual(readDialoguePersistentMutationHook(hook.body.join('\n'), [], []), decoded.action);
+      assert.equal(dialoguePersistentMutationReferences(action)[0].reference === reference, false);
+      assert.match(hook.body.join('\n'), /local __npc_mutation_/);
+      assert.match(hook.body.join('\n'), /local value = dynamicValue;/);
+      const input = { ...project(action), variables: [{ name: 'dynamicValue', scope: 'module' as const, value: 2 }] };
+      assert.deepEqual(compileDialogue(input).diagnostics, []);
+      const missing = compileDialogue(project(action)); assert.equal(missing.lua, null);
+      assert.ok(missing.diagnostics.some(d => d.code === 'UNDECLARED_VARIABLE_REFERENCE' && d.nodeId === 'write' && d.property.startsWith('action.')));
+      const wrongScope = { ...reference, scope: 'conversation' as const };
+      const property = dialoguePersistentMutationReferences(action)[0].property;
+      const mixed = decodeDialoguePersistentMutation({ ...action, [property]: wrongScope }).action!;
+      assert.ok(compileDialogue({ ...input, nodes: project(mixed).nodes }).diagnostics.some(d => d.code === 'UNDECLARED_VARIABLE_REFERENCE'));
+      for (const value of [{ ...reference, name: '' }, { ...reference, scope: 'world' }, { ...reference, extra: 'execute()' }]) {
+        assert.equal(decodeDialoguePersistentMutation({ ...action, [property]: value }).action, null);
+      }
+    }
+    assert.deepEqual(dialoguePersistentMutationReferences(mutations[0]), []);
+    assert.deepEqual(dialoguePersistentMutationReferences(Object.assign({}, mutations[0], { key: '' })), []);
+    assert.equal(decodeDialoguePersistentMutation({ ...mutations[8], typeId: reference }).action, null);
+    assert.equal(decodeDialoguePersistentMutation({ ...mutations[12], table: reference }).action, null);
+    assert.equal(decodeDialoguePersistentMutation({ ...mutations[0], key: reference }).action, null);
+    const state = createState(); state.runtimeVariables.add('dynamicValue');
+    for (const action of dynamic) {
+      if (!['memory-set', 'memory-increment', 'table-set', 'table-increment'].includes(action.kind)) {
+        assert.throws(() => persistentMutationBlock(action), /UNSUPPORTED_EDITOR_MUTATION_REFERENCE/); continue;
+      }
+      const serialized = persistentMutationBlock(action);
+      const fake = { type: serialized.type, getFieldValue: name => serialized.fields[name],
+        getInputTargetBlock: name => serialized.inputs?.[name] ? { type: 'npc_var_ref', getFieldValue: () => 'dynamicValue' } : null };
+      assert.equal(fake.getInputTargetBlock('UNDECLARED_SOCKET'), null, 'fixture must not fabricate connections');
+      const parsed = readPersistentMutationBlock(fake, state)!;
+      assert.deepEqual(dialoguePersistentMutationReferences(parsed).map(item => item.reference), [{ ...reference, scope: 'conversation' }]);
+      const global = readPersistentMutationBlock(fake, createState())!;
+      assert.deepEqual(dialoguePersistentMutationReferences(global).map(item => item.reference), [reference]);
+    }
+  });
+
   it('owns all mutation signatures/scopes and never turns a SQL return into a save receipt or automatic retry', () => {
     assert.deepEqual(Object.keys(api.DIALOGUE_PERSISTENT_MUTATIONS), mutations.map(m => m.kind));
     assert.equal(Object.isFrozen(api.DIALOGUE_PERSISTENT_MUTATIONS), true);
@@ -79,7 +132,11 @@ describe('Closed persistent mutations', () => {
     refuses({ ...mutations[0], lua: 'execute()' }, 'UNSUPPORTED_PROPERTY', 'lua');
     for (const key of ['', '漢'.repeat(86)]) refuses({ ...mutations[0], key }, 'INVALID_ACTION_ARGUMENT', 'key');
     for (const key of [null, 0, {}, false]) refuses({ ...mutations[0], key }, 'EXPECTED_STRING', 'key');
-    for (const value of [null, undefined, {}, []]) refuses({ ...mutations[0], value }, 'EXPECTED_LITERAL_SCALAR', 'value');
+    for (const value of [null, undefined]) refuses({ ...mutations[0], value }, 'EXPECTED_LITERAL_SCALAR', 'value');
+    for (const value of [{}, []]) {
+      const decoded = decodeDialoguePersistentMutation({ ...mutations[0], value });
+      assert.equal(decoded.action, null); assert.ok(decoded.diagnostics.some(d => d.property.startsWith('value')));
+    }
     let calls = 0;
     const untrustedFunction = () => { calls++; return 0; };
     refuses({ ...mutations[0], value: untrustedFunction }, 'EXPECTED_LITERAL_SCALAR', 'value');
@@ -262,7 +319,9 @@ DIALOGUE_PERSISTENT_MUTATIONS['memory-set'].constraints.automaticRetry=true;
       getFieldValue: (name: string) => fields[name], getInputTargetBlock: (name: string) => inputs[name] ?? null });
     assert.equal(readPersistentMutationBlock(block('unknown', {})), null);
     assert.equal(readPersistentMutationBlock(block('npc_memory_set', {}, '{"persistenceProfile":"legacy-v1"}')), null);
-    for (const name of ['VALUE_VAR', 'AMOUNT_VAR']) assert.equal(readPersistentMutationBlock(block('npc_memory_set', {}, '', { [name]: {} })), null);
+    for (const [type, socket] of [['npc_memory_set', 'VALUE_VAR'], ['npc_memory_increment', 'AMOUNT_VAR']]) {
+      assert.throws(() => readPersistentMutationBlock(block(type, {}, '', { [socket]: {} })), /PERSISTENT_VARIABLE_REFERENCE_REQUIRED/);
+    }
     for (const value of ['nil', 'true', 'false', '0', '0.5', '1e2', '"quote\\010line"', "'text'"]) assert.notEqual(mutationLiteral(value), undefined);
     for (const value of ['execute()', '0 or execute()', '"text"; execute()', {}, null]) assert.throws(() => mutationLiteral(value), /PERSISTENT_LITERAL_REQUIRED/);
     assert.throws(() => mutationLiteral('"\\q"'), /Unsupported Lua string escape/);
@@ -298,8 +357,24 @@ DIALOGUE_PERSISTENT_MUTATIONS['memory-set'].constraints.automaticRetry=true;
         { kind: 'stock-set', shopId: 'trader', typeId: 488, count: 2147483647 },
         { kind: 'cooldown-set', actionId: 'millisecond', durationMs: 1001 },
       ];
-      const actions: readonly DialoguePersistentMutation[] = [...mutations, ...extra], hooks = actions.map(createDialogueActionHook);
-      const ir: DialogueIR = { version: 1, name: 'mutations', root: 'root', persistence, nodes: [
+      const reference = { kind: 'variable', scope: 'module', name: 'dynamicValue' } as const;
+      const dynamic: DialoguePersistentMutation[] = [
+        { kind: 'memory-set', key: 'dynamic', value: reference },
+        { kind: 'memory-increment', key: 'dynamic', amount: reference },
+        { kind: 'flag-set', flagName: 'dynamic', value: reference },
+        { kind: 'reputation-set', npcId: 'dynamic', value: reference },
+        { kind: 'reputation-add', npcId: 'dynamic', amount: reference },
+        { kind: 'cooldown-set', actionId: 'dynamic', durationMs: reference },
+        { kind: 'stock-initialize', shopId: 'dynamic', typeId: 424, count: reference },
+        { kind: 'stock-add', shopId: 'dynamic', typeId: 424, count: reference },
+        { kind: 'stock-set', shopId: 'dynamic', typeId: 424, count: reference },
+        { kind: 'world-set', key: 'dynamic', value: reference },
+        { kind: 'table-set', table: 'visits', column: 'count', value: reference },
+        { kind: 'table-increment', table: 'visits', column: 'count', amount: reference },
+      ];
+      const actions: readonly DialoguePersistentMutation[] = [...mutations, ...extra, ...dynamic], hooks = actions.map(createDialogueActionHook);
+      const ir: DialogueIR = { version: 1, name: 'mutations', root: 'root', persistence,
+        variables: [{ name: 'dynamicValue', scope: 'module', value: 1 }], nodes: [
         { id: 'root', kind: 'text', text: 'Root', duration: 0, choices: actions.map((_, i) => ({ label: String(i), target: 'write_' + i })) },
         ...actions.map((action, i) => ({ id: 'write_' + i, kind: 'text' as const, text: 'Writing...', duration: 0, choices: [], action, reactions: [{ code: 0, target: 'done' }] })),
         { id: 'done', kind: 'text', text: 'Done', duration: 0, choices: [] },
@@ -377,6 +452,57 @@ for _,badClock in ipairs({-1,0.5,"bad",9007199254740991,0/0}) do
 end
 luajava.bindClass=originalBind
 assert(_cooldownRemaining(alice,"daily")==0)
+dynamicValue=2
+assert(${call(20)}==0); assert(_memGetNumber(alice,"dynamic",-1)==2)
+assert(${call(21)}==0); assert(_memGetNumber(alice,"dynamic",-1)==4)
+assert(${call(21, 'nativeOther')}==0); assert(_memGetNumber(bob,"dynamic",-1)==2)
+assert(_memGetNumber(alice,"dynamic",-1)==4,"dynamic player identity leaked")
+dynamicValue=false
+assert(${call(22)}==0); assert(_memGetText(alice,"flag:dynamic","")=="0")
+dynamicValue="false"
+refuses(function() return ${call(22)} end)
+assert(_memGetText(alice,"flag:dynamic","")=="0")
+dynamicValue=-3
+assert(${call(23)}==0); assert(_repGet(alice,"dynamic")==-3)
+dynamicValue=2
+assert(${call(24)}==0); assert(_repGet(alice,"dynamic")==-1)
+dynamicValue=0.5
+refuses(function() return ${call(23)} end)
+assert(_repGet(alice,"dynamic")==-1)
+dynamicValue=1001
+assert(${call(25)}==0); assert(_cooldownRemaining(alice,"dynamic")<=1001)
+dynamicValue=-1
+refuses(function() return ${call(25)} end)
+dynamicValue=3
+assert(${call(26)}==0); assert(_stockGet("dynamic",424)==3)
+dynamicValue=2
+assert(${call(26, 'nativeOther')}==0); assert(_stockGet("dynamic",424)==3)
+assert(${call(27)}==0); assert(_stockGet("dynamic",424)==5)
+dynamicValue=0
+assert(${call(28)}==0); assert(_stockGet("dynamic",424)==0)
+dynamicValue=-1
+refuses(function() return ${call(28)} end)
+assert(_stockGet("dynamic",424)==0)
+dynamicValue="ready"
+assert(${call(29)}==0); assert(_worldGet("dynamic","")=="ready")
+dynamicValue={}
+refuses(function() return ${call(29)} end)
+assert(_worldGet("dynamic","")=="ready")
+dynamicValue=0
+assert(${call(30)}==0); assert(_dbGetPlayerValue("VISITS","COUNT",alice,nil)==0)
+dynamicValue=0.5
+assert(${call(31)}==0); assert(_dbGetPlayerValue("VISITS","COUNT",alice,nil)==0.5)
+dynamicValue="bad"
+refuses(function() return ${call(30)} end)
+assert(_dbGetPlayerValue("VISITS","COUNT",alice,nil)==0.5)
+dynamicValue=0
+assert(${call(30)}==0)
+_dbExec("ALTER TABLE VISITS ALTER COLUMN COUNT INTEGER")
+dynamicValue=0.5
+refuses(function() return ${call(31)} end)
+assert(_dbGetPlayerValue("VISITS","COUNT",alice,nil)==0,"dynamic integer coercion was not rolled back")
+dynamicValue=0
+assert(${call(31)}==0); assert(_dbGetPlayerValue("VISITS","COUNT",alice,nil)==0)
 _dbExec("DROP TABLE VISITS")
 refuses(function() return ${call(13)} end)
 _dbExec("SHUTDOWN")
@@ -384,12 +510,14 @@ return "ECONOMY_ASSERTIONS_COMPLETE"
 `;
       const wrongScope = program.replace('_memSet(player, "visits", 0)', '_memSet(player, "wrong", 0)');
       assert.notEqual(wrongScope, program);
-      for (const [source, status] of [[program, 0], [wrongScope, 1]] as const) {
+      const wrongDynamicReadback = program.replaceAll('if after ~= expected then error("PERSISTENT_WRITE_MISMATCH",0) end', '');
+      assert.notEqual(wrongDynamicReadback, program);
+      for (const [source, status] of [[program, 0], [wrongScope, 1], [wrongDynamicReadback, 1]] as const) {
         const path = join(scratch, 'mutations.lua'); writeFileSync(path, source);
         const result = spawnSync('java', ['-ea', '-cp', scratch + ':' + installed, 'NativeEconomyFixture', path], { cwd: scratch, encoding: 'utf8', timeout: 15000 });
         assert.equal(result.error, undefined); assert.equal(result.status, status, result.stderr);
         assert.equal(result.stdout.includes('NATIVE_ECONOMY_FIXTURE_COMPLETE'), status === 0);
-        if (status !== 0) assert.match(result.stderr, /native memory write mismatch/);
+        if (status !== 0) assert.match(result.stderr, /native memory write mismatch|failed SQL mutation became success/);
       }
     } finally { rmSync(scratch, { recursive: true, force: true }); }
   });

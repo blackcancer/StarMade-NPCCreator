@@ -126,6 +126,13 @@ Blockly.Blocks['npc_say_value'] = {
         ['Sector ID', 'sectorId'],
         ['Conv State','convState'],
       ]), 'VALUE_TYPE');
+    this.appendDummyInput().appendField('Observation profile')
+      .appendField(new Blockly.FieldDropdown([['Standard preset', 'standard'], ['Structured observation', 'declared']]), 'READ_MODE');
+    this.appendDummyInput().appendField('Read contract (JSON)')
+      .appendField(new Blockly.FieldTextInput('{"kind":"player-value","property":"credits"}'), 'READ_CONTRACT');
+    this.appendDummyInput().appendField('Transform')
+      .appendField(new Blockly.FieldDropdown([['Unchanged', 'identity'], ['Round down', 'floor'], ['Round up seconds', 'ceil-seconds']]), 'TRANSFORM');
+    this.appendDummyInput().appendField('Structured profile ignores the preset selector.');
     this.appendDummyInput()
       .appendField('Text (%s = value)')
       .appendField(new Blockly.FieldTextInput('You have %s credits.'), 'TEXT');
@@ -136,9 +143,9 @@ Blockly.Blocks['npc_say_value'] = {
     this.setNextStatement(true, null);
     this.setColour('#1565c0');
     this.setTooltip(
-      'SAY WITH VALUE\nShow a text that includes a live player value.\n\n' +
-      '%s is replaced by the actual value at runtime.\n' +
-      'A following action requires the player to select Continue.\n' +
+      'SAY WITH VALUE\nObserve a live player or HSQLDB value using a standard preset or an explicit JSON read contract.\n' +
+      'Structured observations preserve defaults, transform and milliseconds; JSON is data, not Lua.\n' +
+      '%s inserts the value. A following action requires Continue.\n' +
       'Placeholders {name} {partner} etc. also work.'
     );
   }

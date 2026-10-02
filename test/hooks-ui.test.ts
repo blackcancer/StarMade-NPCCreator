@@ -148,7 +148,7 @@ describe('UI hook definitions and independent attachments', () => {
 
   it('restores disabled traversal state after rejecting an invalid hook', () => {
     const end = () => null;
-    const invalid = { type: 'npc_custom_hook', getFieldValue: () => 'invalid-name' };
+    const invalid = { type: 'npc_custom_hook', getFieldValue: key => key === 'NAME' || key === 'BODY' ? 'invalid-name' : undefined };
     const choice = { type: 'npc_choice', isEnabled: () => false, getFieldValue: () => 'Disabled', getInputTargetBlock: () => invalid, getNextBlock: end };
     assert.throws(() => generationContext.processChoices({ getInputTargetBlock: () => choice }, 'CHOICES', 'root'), /Invalid Lua identifier/);
     resetState();

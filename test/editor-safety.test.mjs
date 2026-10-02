@@ -167,6 +167,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const ref = workspace.newBlock("npc_var_ref");
     ref.setFieldValue("missing", "NAME");
     buy.getInput("PRICE_VAR").connection.connect(ref.outputConnection);
+    connectAction(root, buy);
     assert.throws(() => compile("missing"), /Undefined variable references: missing/);
     ref.setFieldValue("price", "NAME");
     const types = ["npc_sqlite_table", "npc_memory_set", "npc_quest_start", "npc_rep_set", "npc_cooldown_set", "npc_stock_init", "npc_world_set", "npc_flag_set"];

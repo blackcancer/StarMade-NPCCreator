@@ -7,22 +7,31 @@ import { blockGrantField } from '../../../src/core/BlockGrantHook.ts';
 import { createMetaItemHook, itemNumberField } from '../../../src/core/NativeItemHook.ts';
 import { decodeStringExpression, extractDialogText, readCallArguments } from './lua-text.js';
 import { validatePersistenceScope } from '../../../src/db/PersistenceScope.ts';
-import { PURCHASE_INTENT_BINDING, stockPurchaseFields, stockPurchaseCooldown } from '../../../src/db/StockPurchase.ts';
+import { PURCHASE_INTENT_BINDING, stockPurchaseFields } from '../../../src/db/StockPurchase.ts';
 import { QUEST_INVOCATION_BINDING, questIdentity, questInteger, questRewardAmounts } from '../../../src/db/QuestEffects.ts';
 import { importCustomTables } from './lua-schema.js';
 import { readLiveValueContract } from '../../../src/emitter/LiveValue.ts';
+import { readDialogueDisplayHook, DIALOGUE_DISPLAY_MARKER } from '../../../src/core/DialogueDisplays.ts';
+import { dialogueDisplayBlock } from '../generator/displays.js';
 import { buildRuntimeCondition } from './runtime-values.js';
 import { RUNTIME_VALUE_CONTEXT, RUNTIME_VALUE_HELPER, runtimeReference, readSqlReadContract } from '../../../src/emitter/RuntimeVariables.ts';
 import { CUSTOM_HOOK_MARKER, SEQUENCE_HOOK_MARKER, BINARY_RESULT_TYPES, EXACT_RESULT_TYPES, nativeResultCodes, resultInput, validateResultCodes } from '../resultRoutes.js';
 import { readBlockData } from '../generator/helpers.js';
+import { readDialogueCustomEffectHook } from '../../../src/core/DialogueCustomEffects.ts';
 import { extractGlobalFunctions } from './lua-functions.js';
 import { isCompleteLuaCall, isImportScaffolding, maskLuaLongComments, luaTokens } from './lua-tokens.js';
 import { auditLuaFidelity } from './lua-fidelity.js';
 import { readDialogueConditionAuthoringHook, DIALOGUE_CONDITION_AUTHORING_MARKER, assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
 import { typedConditionBlock } from '../generator/typedConditions.js';
 import { readDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
+import { readDialogueJournaledAuthoringHook } from '../../../src/core/DialogueJournaledAuthoring.ts';
+import { decodeDialogueJournaledAction } from '../../../src/core/DialogueJournaledActions.ts';
+import { persistentBranchBlock, PERSISTENT_BRANCH_BLOCKS } from '../generator/persistentConditions.js';
 import { readDialoguePersistentMutationHook, PERSISTENT_MUTATION_MARKER } from '../../../src/core/DialoguePersistentMutations.ts';
 import { PERSISTENT_MUTATION_BLOCKS, persistentMutationBlock } from '../generator/persistentMutations.js';
+import { DIALOGUE_WITHDRAWAL_MARKER, readDialogueWithdrawalHook } from '../../../src/core/DialogueInventory.ts';
+import { readDialogueVariableHook, DIALOGUE_BOUND_ACTION_MARKER } from '../../../src/core/DialogueVariables.ts';
+import { boundActionBlock } from '../generator/variables.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -76,15 +85,18 @@ function parseLuaToBlocklyState(lua) {
   }
   beforeCreateNoFns += lua.slice(previousEnd, create.start);
 
-  const constRe = /^\s*(?:local\s+)?(\w+)\s*=\s*(-?\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*")\s*;?\s*$/gm;
+  // Match complete scalar assignments only, never an expression or source in
+  // a long comment. All emitted module scalar spellings remain editable.
+  beforeCreateNoFns = maskLuaLongComments(beforeCreateNoFns);
+  const literalPattern = /(?:nil|true|false|-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"(?:[^"\\]|\\.)*")/.source;
+  const scalar = raw => /^"/.test(raw) ? decodeLuaStringContent(raw.slice(1, -1))
+    : raw === 'nil' ? null : raw === 'true' || raw === 'false' ? raw === 'true' : Number(raw);
+  const constRe = new RegExp('^\\s*(?:local\\s+)?(\\w+)\\s*=\\s*(' + literalPattern + ')\\s*;?\\s*$', 'gm');
   let cm;
   while ((cm = constRe.exec(beforeCreateNoFns)) !== null) {
-    let val = cm[2];
-    if (/^"/.test(val)) val = decodeLuaStringContent(val.slice(1, -1));
-    else val = Number(val);
-    constVals[cm[1]] = val;
+    constVals[cm[1]] = scalar(cm[2]);
   }
-  const globalVarRe = /^\s*(\w+)\s*=\s*(-?\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*")\s*;?\s*$/gm;
+  const globalVarRe = new RegExp('^\\s*(\\w+)\\s*=\\s*(' + literalPattern + ')\\s*;?\\s*$', 'gm');
   let gv;
   while ((gv = globalVarRe.exec(beforeCreateNoFns)) !== null) {
     const rawVal = gv[2];
@@ -94,10 +106,10 @@ function parseLuaToBlocklyState(lua) {
       y: 40 + (globalVars.length * 88),
       fields: {
         NAME: gv[1],
-        MODE: /^"/.test(rawVal) ? 'text' : 'number',
+        MODE: /^"/.test(rawVal) ? 'text' : /^(?:nil|true|false)$/.test(rawVal) ? 'raw' : 'number',
         VALUE: /^"/.test(rawVal)
           ? decodeLuaStringContent(rawVal.slice(1, -1))
-          : String(Number(rawVal)),
+          : String(rawVal),
       }
     });
   }
@@ -466,7 +478,8 @@ function parseLuaToBlocklyState(lua) {
   const bindingOwners = new Map([...liveBindings.keys()].map(name => [name, 0]));
   for (const hook of Object.values(hookInsts)) {
     if (hook.liveBindingName !== undefined) bindingOwners.set(hook.liveBindingName, bindingOwners.get(hook.liveBindingName) + 1);
-    if (hook.funcName.startsWith('liveValueHook_') && hook.liveBindingName === undefined) throw new Error('IMPORTED_LIVE_VALUE_REQUIRES_CLOSURE');
+    if (hook.funcName.startsWith('liveValueHook_') && !isCustomSourceProfile(hookBodies[hook.funcName])
+        && hook.liveBindingName === undefined) throw new Error('IMPORTED_LIVE_VALUE_REQUIRES_CLOSURE');
     if (contextualHooks.has(hook.funcName) !== !!liveBindings.get(hook.liveBindingName)?.contextual) throw new Error('IMPORTED_CONTEXT_REQUIRES_CLOSURE');
   }
   for (const count of bindingOwners.values()) if (count !== 1) throw new Error('SHARED_OR_UNUSED_IMPORTED_LIVE_BINDING');
@@ -487,12 +500,44 @@ function parseLuaToBlocklyState(lua) {
   }
 
   // ── Step 5: Build Blockly state ───────────────────────────────────────────
-  if (hookOf[rootVar]) throw new Error('UNSUPPORTED_ROOT_HOOK: A greeting cannot preserve this root action; keep the original Lua.');
   const rootNode = nodes[rootVar];
-  const greetingBlock = {
+  let greetingBlock = {
     type: 'npc_greeting', x: 30, y: 40 + (globalVars.length * 88) + (globalVars.length ? 40 : 0),
     fields: { TEXT: rootNode.text, MS: rootNode.ms }
   };
+  if (hookOf[rootVar]) {
+    const instance = hookInsts[hookOf[rootVar]];
+    const source = hookBodies[instance.funcName], parameters = hookArgDefs[instance.funcName];
+    const typed = readDialogueConditionAuthoringHook(source);
+    if (!typed || typed.origin !== 'greeting' || parameters.length || instance.params.length
+        || choiceMap[rootVar]?.length || rootNode.messageArray !== undefined) {
+      throw new Error('UNSUPPORTED_ROOT_HOOK: A greeting cannot preserve this root action; keep the original Lua.');
+    }
+    const routes = reactionMap[rootVar] || [];
+    assertDialogueConditionResults(routes.map(route => route.code));
+    const thenVar = routes.find(route => route.code === 0).targetVar;
+    const elseVar = routes.find(route => route.code === -1).targetVar;
+    const branches = [thenVar, elseVar];
+    if (thenVar === elseVar || branches.includes(rootVar) || branches.some(id => hookOf[id]
+        || nodes[id].messageArray !== undefined || nodes[id].menuKind
+        || nodes[id].objectiveQuestId !== undefined || nodes[id].comment || nodes[id].disabled)) {
+      throw new Error('UNSUPPORTED_CONDITIONAL_GREETING_SHAPE: preserve the original Lua.');
+    }
+    greetingBlock = enrichSerializedBlock({ ...greetingBlock, type: 'npc_cond_greeting', fields: {
+      TEXT_THEN: nodes[thenVar].text, MS_THEN: nodes[thenVar].ms,
+      TEXT_ELSE: nodes[elseVar].text, MS_ELSE: nodes[elseVar].ms,
+    }, inputs: { COND: { block: typedConditionBlock(typed.condition) } } }, {
+      waitText: rootNode.text, waitMs: rootNode.ms,
+    });
+    const budget = { choices: 0, actions: 0, menus: [], importedActions };
+    for (const [index, id] of branches.entries()) {
+      const choices = choiceMap[id] || [];
+      if (choices.length) greetingBlock.inputs[index === 0 ? 'CHOICES_THEN' : 'CHOICES_ELSE'] = { block:
+        buildChoiceChain(choices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap,
+          new Set([rootVar, id]), constVals, budget) };
+    }
+    importedActions.set(greetingBlock, { name: instance.funcName, body: source, parameters, arguments: instance.params });
+  }
   applyNodeMetadata(greetingBlock, rootNode);
   const scopes = [...beforeCreate.matchAll(/^-- NPCC_PERSISTENCE_SCOPE_V1 ([^\r\n]*)$/gm)];
   if (scopes.length > 1) throw new Error('AMBIGUOUS_PERSISTENCE_SCOPE');
@@ -962,18 +1007,49 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     if ([...seen].filter(ancestor => hookOf[ancestor]).length >= LUA_IMPORT_LIMITS.graphDepth) throw new Error('Lua import exceeds the action chain limit');
     if (++budget.actions > LUA_IMPORT_LIMITS.graphNodes) throw new Error('Lua import exceeds the rendered action limit');
     seen.add(targetVar);
-    const live = readLiveValueContract(funcName, body, argDefs);
-    const action = live ? { type: live.spec.type, fields: live.spec.fields }
+    const shared = body.startsWith(DIALOGUE_DISPLAY_MARKER) || body.split('\n')[0] === DIALOGUE_DISPLAY_MARKER.trimEnd()
+      ? readDialogueDisplayHook(body, argDefs) : null;
+    // The explicit custom-source profile owns its body even when the author's
+    // function name resembles a generated live reader. Full declaration checks
+    // still run in decodeActionBlock; no marker becomes an effect certificate.
+    const legacy = shared || isCustomSourceProfile(body) ? null : readLiveValueContract(funcName, body, argDefs);
+    const live = shared ? { text: shared.text, ms: shared.duration } : legacy;
+    const action = shared ? dialogueDisplayBlock(shared) : legacy ? { type: legacy.spec.type, fields: legacy.spec.fields }
       : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation);
-    if (!live) budget.importedActions.set(action, { name: funcName, body, parameters: argDefs, arguments: boundParams });
+    if (live) enrichSerializedBlock(action, { ...readBlockData(action), displayHookName: funcName,
+      ...(shared ? { displayProfile: 'canonical-v1' } : {}) });
+    if (legacy && !body.split('\n')[1]?.trim().startsWith('-- NPCC_DISPLAY_V1')) {
+      enrichSerializedBlock(action, { ...readBlockData(action), displayProfile: 'legacy-v1' });
+    }
+    if (action.type === 'npc_set_conv_state' && !reactions.some(reaction => reaction.code === -1)) {
+      enrichSerializedBlock(action, { ...readBlockData(action), communicationProfile: 'legacy-v1' });
+    }
+    if (action.type === 'npc_take_item' && !action.fields?.QUEST_ID && !body.startsWith(DIALOGUE_WITHDRAWAL_MARKER)) {
+      enrichSerializedBlock(action, { ...readBlockData(action), inventoryProfile: 'legacy-v1' });
+    }
+    if (!body.startsWith(DIALOGUE_BOUND_ACTION_MARKER)
+        && boundParams.some(value => runtimeReference(value) || Object.hasOwn(constVals, value))) {
+      enrichSerializedBlock(action, { ...readBlockData(action), runtimeProfile: 'legacy-v1' });
+    }
+    const additionalAttachments = [];
+    if (action.type === 'npc_quest_offer_advanced') {
+      const offerVar = reactions.find(route => route.code === 0).targetVar;
+      const acceptedVar = choiceMap[offerVar][0].targetVar;
+      const start = hookInsts[hookOf[acceptedVar]];
+      additionalAttachments.push({ name: start.funcName, body: hookBodies[start.funcName],
+        parameters: hookArgDefs[start.funcName], arguments: start.params, attachment: 'advanced-quest-offer-start' });
+    }
+    budget.importedActions.set(action, { name: funcName, body, parameters: argDefs, arguments: boundParams, additionalAttachments });
     if (PERSISTENT_MUTATION_BLOCKS.has(action.type) && !body.startsWith(PERSISTENT_MUTATION_MARKER)) {
       enrichSerializedBlock(action, { ...readBlockData(action), persistenceProfile: 'legacy-v1' });
     }
-    if (['npc_check_credits', 'npc_check_player_value', 'npc_check_flag', 'npc_is_at_block', 'npc_if_condition'].includes(action.type)
+    if ((['npc_check_credits', 'npc_check_player_value', 'npc_check_flag', 'npc_is_at_block', 'npc_if_condition', 'npc_check_inventory'].includes(action.type)
+        || PERSISTENT_BRANCH_BLOCKS.has(action.type))
         && !body.startsWith(DIALOGUE_CONDITION_AUTHORING_MARKER)) {
       enrichSerializedBlock(action, { ...readBlockData(action), conditionProfile: 'legacy-v1' });
     }
-    if (EXACT_RESULT_TYPES.has(action.type)) {
+    if (EXACT_RESULT_TYPES.has(action.type)
+        && !(action.type === 'npc_set_conv_state' && reactions.length === 1 && reactions[0].code === 0)) {
       if (BINARY_RESULT_TYPES.has(action.type)) {
         delete action.fields.SUCCESS; delete action.fields.FAIL;
       }
@@ -991,6 +1067,9 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     applyNodeMetadata(action, nodes[targetVar]);
     if (previous) previous.next = { block: action };
     else head = action;
+    // Exact result sockets already own their complete continuations. They are
+    // not a second linear next-chain, even if their block also has a legacy form.
+    if (action.extraState?.resultCodes !== undefined) return head;
     if (live) {
       if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('INVALID_IMPORTED_LIVE_VALUE_ROUTING');
       const displayVar = reactions[0].targetVar, display = nodes[displayVar];
@@ -1023,8 +1102,39 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 }
 
 // ── Map hook body + bound params to a Blockly action block ───────────────────
+/** Exact source-profile marker, not a capability or declaration-body certificate. */
+function isCustomSourceProfile(body) {
+  return typeof body === 'string' && body.split(/\r?\n/, 1)[0].trim() === CUSTOM_HOOK_MARKER;
+}
+
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
+  const declared = readDialogueCustomEffectHook(body, funcName, argDefs, boundParams);
+  if (declared) return enrichSerializedBlock({ type: declared.presentation === 'sequence' ? 'npc_auto_sequence' : 'npc_custom_hook', fields: {
+    NAME: declared.name, BODY: declared.body.join('\n'), SOURCE_MODE: 'declared',
+    EFFECT_CONTRACT: JSON.stringify(declared.contract), PARAMETER_BINDINGS: JSON.stringify(declared.parameters),
+  } },
+    { customEffect: declared, parameterNames: declared.parameters.map(parameter => parameter.name) });
   if (body.split(/\r?\n/)[0] === CUSTOM_HOOK_MARKER) return customHookBlock(funcName, body.slice(CUSTOM_HOOK_MARKER.length).trimStart(), boundParams, argDefs);
+  const withdrawal = readDialogueWithdrawalHook(body, argDefs, boundParams);
+  if (withdrawal) return { type: 'npc_take_item', fields: { ITEM_TYPE: withdrawal.typeId, COUNT: withdrawal.count, QUEST_ID: '' } };
+  const variable = readDialogueVariableHook(body, argDefs, boundParams);
+  if (variable) {
+    if ('runtimeRead' in variable) {
+      const read = variable.runtimeRead;
+      if (read.defaultValue !== null && typeof read.defaultValue === 'object') throw new Error('UNSUPPORTED_EDITOR_RUNTIME_DEFAULT');
+      return { type: 'npc_sqlite_get', fields: { TABLE: read.table, COL: read.column, VAR: read.variable,
+        DEFAULT: read.defaultValue === null ? 'nil' : typeof read.defaultValue === 'string' ? JSON.stringify(read.defaultValue) : String(read.defaultValue) } };
+    }
+    return boundActionBlock(variable.action, variable.bindings, constVals);
+  }
+  const journaled = readDialogueJournaledAuthoringHook(body, argDefs, boundParams);
+  if (journaled?.kind === 'stock-purchase') return { type: 'npc_stock_sell', fields: {
+    SHOP_ID: journaled.shopId, ITEM_TYPE: journaled.typeId, COUNT: journaled.count, PRICE: journaled.price,
+    COOLDOWN_ID: journaled.cooldownId, COOLDOWN_SEC: journaled.cooldownMs === 0 ? 86400 : journaled.cooldownMs / 1000,
+  } };
+  if (journaled?.kind === 'daily-reward') return { type: 'npc_daily_reward', fields: {
+    ACTION_ID: journaled.actionId, CREDITS: journaled.credits, DURATION_SEC: journaled.durationMs / 1000,
+  } };
   const mutation = readDialoguePersistentMutationHook(body, argDefs, boundParams);
   if (mutation) return persistentMutationBlock(mutation);
   const typed = readDialogueConditionAuthoringHook(body);
@@ -1032,13 +1142,22 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     if (boundParams.length || argDefs.length) throw new Error('INVALID_TYPED_CONDITION_BINDINGS');
     assertDialogueConditionResults(reactions.map(reaction => reaction.code));
     const condition = typed.condition;
-    const block = { type: 'npc_if_condition', fields: {}, inputs: {} };
+    let block = { type: 'npc_if_condition', fields: {}, inputs: {} };
     switch (typed.origin) {
-      case 'credits': block.type = 'npc_check_credits'; block.fields = { AMOUNT: condition.amount }; break;
-      case 'player-value': block.type = 'npc_check_player_value'; block.fields = { VALUE_TYPE: 'credits', OP: condition.operator, VALUE: condition.amount }; break;
-      case 'membership': block.type = 'npc_check_flag'; block.fields = { FLAG: 'inTeam', EXPECT: String(condition.expected) }; break;
-      case 'position': block.type = 'npc_is_at_block'; block.fields = { X: condition.x, Y: condition.y, Z: condition.z }; break;
-      case 'if': block.inputs.COND = { block: typedConditionBlock(condition) }; break;
+      case 'credits':
+        block = { type: 'npc_check_credits', fields: { AMOUNT: typeof condition.amount === 'object' ? 0 : condition.amount } };
+        if (typeof condition.amount === 'object') attachVarRefInput(block, 'AMOUNT_VAR', condition.amount.name);
+        break;
+      case 'player-value': {
+        block = { ...typedConditionBlock(condition), type: 'npc_check_player_value' };
+        break;
+      }
+      case 'membership': block = condition.kind === 'in-team' ? { type: 'npc_check_flag', fields: { FLAG: 'inTeam', EXPECT: String(condition.expected) } }
+        : { ...typedConditionBlock(condition), type: 'npc_check_flag' }; break;
+      case 'position': block = { ...typedConditionBlock(condition), type: 'npc_is_at_block' }; break;
+      case 'inventory': block = { type: 'npc_check_inventory', fields: { ITEM_TYPE: condition.typeId, COUNT: condition.count } }; break;
+      case 'greeting': case 'if': block.inputs.COND = { block: typedConditionBlock(condition) }; break;
+      default: block = persistentBranchBlock(condition, typed.origin); break;
     }
     attachStatementInput(block, 'THEN', buildContinuation(reactions.find(r => Number(r.code) === 0)?.targetVar));
     attachStatementInput(block, 'ELSE', buildContinuation(reactions.find(r => Number(r.code) === -1)?.targetVar));
@@ -1052,7 +1171,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     return block;
   }
   const sqlRead = readSqlReadContract(body);
-  if (sqlRead) return { type: 'npc_sqlite_get', fields: sqlRead.fields };
+  if (sqlRead) return enrichSerializedBlock({ type: 'npc_sqlite_get', fields: sqlRead.fields }, { runtimeProfile: 'legacy-v1' });
   const questAction = readDialogueQuestAuthoringHook(body, argDefs, boundParams);
   if (questAction) {
     const fields = { QUEST_ID: questAction.questId };
@@ -1114,8 +1233,10 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
 
   const paidCall = /_paidBlockActivation\s*\(/.exec(body);
   if (paidCall) {
-    questInvocation(boundParams);
-    const args = readCallArguments(body.slice(paidCall.index + paidCall[0].length - 1));
+    if (!journaled) questInvocation(boundParams);
+    const args = journaled?.kind === 'paid-block-activation'
+      ? ['dialogObject', '(...)', String(journaled.price), String(journaled.x), String(journaled.y), String(journaled.z), String(journaled.active)]
+      : readCallArguments(body.slice(paidCall.index + paidCall[0].length - 1));
     if (args.length !== 7 || args[0] !== 'dialogObject' || args[1] !== '(...)' || !['true', 'false'].includes(args[6])) throw new Error('UNSUPPORTED_PAID_ACTIVATION');
     const fields = {
       PRICE: questInteger(args[2], 0, Number.MAX_SAFE_INTEGER),
@@ -1141,16 +1262,17 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
 
   // ── Advanced quest offer ──────────────────────────────────────────────────
   const advOfferM = body.match(/local\s+status\s*=\s*_questStatus\(player,\s*"((?:[^"\\]|\\.)*)"\)[\s\S]*?status\s*==\s*"complete"\s+then\s+return\s+2\s+end[\s\S]*?status\s*==\s*"active"\s+then\s+return\s+1\s+end[\s\S]*?return\s+0/);
-  if (advOfferM) {
+  if (advOfferM || questAction?.kind === 'quest-offer-status') {
+    const observedQuestId = questAction?.kind === 'quest-offer-status' ? questAction.questId : decodeLuaStringContent(advOfferM[1]);
     const offerVar    = reactions.find(r => Number(r.code) === 0)?.targetVar;
     const activeVar   = reactions.find(r => Number(r.code) === 1)?.targetVar;
     const completeVar = reactions.find(r => Number(r.code) === 2)?.targetVar;
     const offer = readQuestOffer(choiceMap[offerVar] || [], hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
-    if (!offer || !activeVar || !completeVar || reactions.length !== 3 || offer.questId !== decodeLuaStringContent(advOfferM[1])) throw new Error('Incomplete imported advanced quest offer');
+    if (!offer || !activeVar || !completeVar || reactions.length !== 3 || offer.questId !== observedQuestId) throw new Error('Incomplete imported advanced quest offer');
     const block = {
       type: 'npc_quest_offer_advanced',
       fields: {
-        QUEST_ID: decodeLuaStringContent(advOfferM[1]),
+        QUEST_ID: observedQuestId,
         OFFER_TEXT: nodeText(offerVar, nodes, 'Will you take this mission?'),
         ACCEPT_LABEL: offer.accept.label,
         REFUSE_LABEL: offer.refuse.label,
@@ -1580,10 +1702,14 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     const purchase = stockPurchaseFields(decodeLuaStringContent(purchaseM[1]), purchaseM[2], purchaseM[3], purchaseM[4]);
     const policy = {};
     if (purchaseM[5] !== undefined) {
-      const cooldown = stockPurchaseCooldown(decodeLuaStringContent(purchaseM[5]), Number(purchaseM[6]) / 1000);
-      if (!cooldown) throw new Error('INVALID_PURCHASE_COOLDOWN');
-      policy.COOLDOWN_ID = cooldown.actionId;
-      policy.COOLDOWN_SEC = cooldown.durationMs / 1000;
+      // The Lua call owns integer milliseconds, not the legacy API's integer seconds.
+      // Decode before displaying seconds: otherwise a valid 1001 ms receipt is rejected.
+      const cooldownId = decodeLuaStringContent(purchaseM[5]);
+      const decoded = decodeDialogueJournaledAction({ kind: 'stock-purchase', ...purchase,
+        cooldownId, cooldownMs: Number(purchaseM[6]) });
+      if (cooldownId === '' || !decoded.action) throw new Error('INVALID_PURCHASE_COOLDOWN');
+      policy.COOLDOWN_ID = decoded.action.cooldownId;
+      policy.COOLDOWN_SEC = decoded.action.cooldownMs / 1000;
     }
     return enrichSerializedBlock({ type: 'npc_stock_sell', fields: { SHOP_ID: purchase.shopId, ITEM_TYPE: purchase.typeId,
       COUNT: purchase.count, PRICE: purchase.price, ...policy } }, reactionMeta);

@@ -96,7 +96,7 @@ return results`;
 }
 
 /** Lua expression/error boundaries use explicit player doubles, native formatting. */
-export function liveValueBoundaryScript(): string {
+export function liveValueBoundaryScript(profile: 'legacy-v1' | 'shared-v1' = 'legacy-v1'): string {
   const checks = [
     ['npc_get_info', { INFO_TYPE: 'credits' }, '-7'],
     ['npc_get_info', { INFO_TYPE: 'health' }, '12'],
@@ -121,9 +121,10 @@ getOwnName=function() return "Self" end}
 local function _playerKey() return "player" end
 local function _cooldownRemaining() return 1001 end
 local function _worldGet(key, default) return default end
-local function _repGet() error("READ_FAILED",0) end`];
+local function _repGet() error("READ_FAILED",0) end
+local function _dbGet() error("READ_FAILED",0) end`];
   for (const [type, fields, expected] of checks) {
-    lines.push('do', 'local function read(dialogObject, _message)', ...liveValueContract(type, fields).body, 'end',
+    lines.push('do', 'local function read(dialogObject, _message)', ...liveValueContract(type, fields, profile).body, 'end',
       'local message = native:format("Before")', 'assert(read(dialog, message) == 0)',
       'results[#results+1] = {message, ' + luaStringLiteral(expected) + '}', 'end');
   }
@@ -132,7 +133,7 @@ local function _repGet() error("READ_FAILED",0) end`];
     ['npc_get_world', 'dialog', 'EMPTY_LIVE_VALUE_MESSAGE'],
     ['npc_get_rep', 'dialog', 'READ_FAILED'],
   ]) {
-    lines.push('do', 'local function read(dialogObject, _message)', ...liveValueContract(type, { TEXT: '%s' }).body, 'end',
+    lines.push('do', 'local function read(dialogObject, _message)', ...liveValueContract(type, { TEXT: '%s' }, profile).body, 'end',
       'local message = native:format("Unchanged")',
       'local ok, failure = pcall(read, ' + receiver + ', message)',
       'assert(not ok and tostring(failure):find(' + luaStringLiteral(diagnostic) + ',1,true), "live error was swallowed")',

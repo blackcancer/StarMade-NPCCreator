@@ -61,7 +61,8 @@ describe('Exact native and custom result import', () => {
         const originalNode = generationContext.state.nodes.find(node => node.varName === generationContext.state.nodes.find(node => node.varName === generationContext.state.rootVar).choices[0].targetVarName);
         const expected = BINARY_RESULT_TYPES.has(type) ? [0, -1]
           : ({ npc_give_type: [0, -1], npc_give_meta_item: [0, -1, -2], npc_sell_item: [0, -1, -2], npc_hire: [0, -2, -3],
-            npc_unhire: [0, -1], npc_spawn_crew: [0, -1, -2], npc_stock_sell: [0, 1], npc_give_credits: [0, -1] })[type];
+            npc_unhire: [0, -1], npc_spawn_crew: [0, -1, -2], npc_stock_sell: [0, 1], npc_daily_reward: [0, 1],
+            npc_set_conv_state: [0, -1], npc_give_credits: [0, -1] })[type];
         assert.deepEqual(originalNode.reactions.map(reaction => reaction.code), expected, type);
         for (let mask = 1; mask < 2 ** expected.length; mask++) {
           const retained = expected.filter((code, index) => mask & (1 << index));
@@ -74,7 +75,13 @@ describe('Exact native and custom result import', () => {
           let state = parseLuaToBlocklyState(source);
           for (let pass = 0; pass < 2; pass++) {
             assert.equal(importedAction(state).type, type, type);
-            assert.deepEqual(importedAction(state).extraState.resultCodes, retained, type);
+            if (type === 'npc_set_conv_state' && retained.length === 1 && retained[0] === 0) {
+              // The historical success-only setter owns its continuation via
+              // linear next, not an invented explicit-result socket.
+              assert.equal(importedAction(state).extraState, undefined);
+              assert.equal(JSON.parse(importedAction(state).data).communicationProfile, 'legacy-v1');
+              assert.equal(importedAction(state).next.block.fields.TEXT, 'State set.');
+            } else assert.deepEqual(importedAction(state).extraState.resultCodes, retained, type);
             workspace.clear(); Blockly.serialization.workspaces.load(state, workspace);
             const recompiled = generateWorkspaceLua(workspace, 'subset');
             const root = generationContext.state.nodes.find(node => node.varName === generationContext.state.rootVar);
@@ -117,7 +124,12 @@ describe('Exact native and custom result import', () => {
     for (const [type, definition, codes] of cases) {
       const state = parseLuaToBlocklyState(LuaEmitter.emit(fixture(definition, [codes[0]]).script));
       assert.deepEqual(importedAction(state).extraState.resultCodes, [codes[0]]);
-      if (type !== 'npc_custom_hook') assert.throws(() => parseLuaToBlocklyState(LuaEmitter.emit(fixture(definition, [17]).script)), /UNSUPPORTED_NATIVE_RESULT/);
+      if (type !== 'npc_custom_hook') {
+        if ('action' in definition) assert.throws(() => LuaEmitter.emit(fixture(definition, [17]).script),
+          (error: Error & { diagnostics: { code: string; property: string }[] }) =>
+            error.diagnostics.some(diagnostic => diagnostic.code === 'INCOMPLETE_ACTION_RESULTS' && diagnostic.property === 'reactions'));
+        else assert.throws(() => parseLuaToBlocklyState(LuaEmitter.emit(fixture(definition, [17]).script)), /UNSUPPORTED_NATIVE_RESULT/);
+      }
     }
   });
 

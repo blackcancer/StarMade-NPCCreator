@@ -1,4 +1,5 @@
 // blocks/sequences.js — Blockly block definitions
+import { appendCustomEffectFields } from './customEffect.js';
 
 export function registerSequencesBlocks(Blockly) {
 
@@ -12,6 +13,7 @@ Blockly.Blocks['npc_auto_sequence'] = {
     this.appendDummyInput()
       .appendField('Lua body (return 0)')
       .appendField(new Blockly.FieldTextInput('return 0'), 'BODY');
+    appendCustomEffectFields(this, Blockly);
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#546e7a');

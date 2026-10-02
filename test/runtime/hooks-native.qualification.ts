@@ -219,6 +219,16 @@ function resultGuardScript(adapter: string): string {
 }
 
 /** Real factory edges and hook dispatch; game effects are STUBBED. */
+/** Instrument emitted entry points only after canonical body validation. */
+function stubHookEntries(source: string, hooks: readonly string[], capture: readonly string[]): string {
+  return source + '\n' + hooks.map(name => `do local original = ${name}
+${name} = function(dialogObject, ...)
+  local x, y, z = ...
+${capture.join('\n')}
+  return original(dialogObject, ...)
+end end`).join('\n');
+}
+
 function worldRoutingScript(adapter: string, method: string): string {
   const capture = ['-- STUBBED game effect, independent native result routing',
     `dialogObject = { ${method} = function() probe_calls = probe_calls + 1; return probe_result end }`];
@@ -240,8 +250,7 @@ function worldRoutingScript(adapter: string, method: string): string {
       else node[aliases[method] ?? method](...args[method]);
     }).build();
     script.root = script.root!.choices[0].target;
-    script.root.hook!.body = [...capture, ...script.root.hook!.body];
-    return LuaEmitter.emit(script);
+    return stubHookEntries(LuaEmitter.emit(script), [script.root.hook!.funcName], capture);
   }
   resetState();
   const types = { activateBlock: 'npc_activate_block', activateBlockSwitch: 'npc_activate_block', moveTo: 'npc_move_to',
@@ -258,9 +267,8 @@ function worldRoutingScript(adapter: string, method: string): string {
     resetState();
   }
   generationContext.state.rootVar = generationContext.processActionBlock({ type: item ? 'npc_sell_item' : types[method], getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => null, getNextBlock: () => null }, 'root');
-  const definition = generationContext.state.hooks.get(generationContext.getNode(generationContext.state.rootVar).hook);
-  definition.body = [...capture, ...definition.body];
-  return generationContext.emitLua('world-routing');
+  const hook = generationContext.getNode(generationContext.state.rootVar).hook;
+  return stubHookEntries(generationContext.emitLua('world-routing'), [hook], capture);
 }
 
 /** Real LuaJ execution and Java enum lookup; inventory/crew mutations remain STUBBED. */
@@ -346,14 +354,19 @@ function positionBindingScript(adapter: string, method: PositionMethod, mutation
     '}',
   ];
   let source: string;
+  const hooks: string[] = [];
   if (adapter === 'typescript') {
     const script = new ScriptDefinition({ name: 'native-position-bindings' });
     script.root = new DialogNode('root', 'probe root', 1);
     for (const [name, x] of [['first', -11], ['second', -22]] as const) {
       const definition = method === 'activateBlock' ? Hooks.activateBlock(x, -2147483648, 2147483647, x === -22) : Hooks[method](x, -2147483648, 2147483647);
-      definition.body = [...capture, ...definition.body];
       const action = new DialogNode(name, 'probe ' + name, 1).setHook(script.registerHook(definition));
-      action.addReaction(0, new DialogNode(name + '_yes', 'probe ' + name + '_yes', 1));
+      hooks.push(definition.funcName);
+      if (method !== 'moveTo') {
+        const yes = new DialogNode(name + '_yes', 'probe ' + name + '_yes', 1);
+        action.addReaction(0, yes);
+        if (method === 'activateBlock') action.addReaction(1, yes);
+      }
       action.addReaction(-1, new DialogNode(name + '_no', 'probe ' + name + '_no', 1));
       script.root.addChoice(name, action);
     }
@@ -370,17 +383,49 @@ function positionBindingScript(adapter: string, method: PositionMethod, mutation
         data: JSON.stringify({ conditionProfile: 'legacy-v1' }),
         getFieldValue: (key: string) => fields[key], getInputTargetBlock: () => null, getNextBlock: () => null }, generationContext.state.rootVar));
       action.text = 'probe ' + name;
+      hooks.push(action.hook);
+      if (method === 'moveTo') {
+        assert.deepEqual(action.reactions.map(reaction => reaction.code), [-1]);
+        generationContext.getNode(action.reactions[0].target).text = 'probe ' + name + '_no';
+        generationContext.getNode(generationContext.state.rootVar).choices.push({ label: name, targetVarName: action.varName });
+        continue;
+      }
       generationContext.getNode(action.reactions[0].target).text = 'probe ' + name + '_yes';
       const failure = action.reactions.find(reaction => reaction.code === -1 && reaction.target !== action.reactions[0].target);
-      const failureTarget = failure ? failure.target : generationContext.makeNode('probe ' + name + '_no', 1);
+      assert.ok(failure, 'native position contract must own its distinct refusal target');
+      const failureTarget = failure.target;
       generationContext.getNode(failureTarget).text = 'probe ' + name + '_no';
       // Binding-only recipe: normalize its explicitly STUBBED result destinations.
       action.reactions = [{ code: 0, target: action.reactions[0].target }, { code: -1, target: failureTarget }];
+      if (method === 'activateBlock') action.reactions.push({ code: 1, target: action.reactions[0].target });
       generationContext.getNode(generationContext.state.rootVar).choices.push({ label: name, targetVarName: action.varName });
     }
-    for (const definition of generationContext.state.hooks.values()) definition.body = [...capture, ...definition.body];
     source = generationContext.emitLua('native-position-bindings');
   }
+  source = stubHookEntries(source, [...new Set(hooks)], capture);
+  if (method === 'moveTo') source += `
+-- Movement has only the native -1 result; do not fabricate a success edge.
+local bindings = luajava.newInstance("javax.script.SimpleBindings")
+for key,value in pairs(_G) do if type(value)=="function" then bindings:put(key,value) end end
+local graph = create(native,bindings)
+local Transition = luajava.bindClass("org.schema.schine.ai.stateMachines.Transition")
+local Probe = luajava.bindClass("GeneratedLuaTextFixture")
+local greeting = graph:getFromState():getStateData():getOutput(Transition.NEXT,0)
+local choices = greeting:getStateData():getOutput(Transition.NEXT,0)
+Probe:assertIndependentHooks(choices:getStateData():getOutput(Transition.DIALOG_AWNSER,0),
+  choices:getStateData():getOutput(Transition.DIALOG_AWNSER,1))
+local results = {}
+for index,expected in ipairs({11,22}) do
+  local action = choices:getStateData():getOutput(Transition.DIALOG_AWNSER,index-1)
+  probe_result=-1
+  Probe:enterAndAssert(action,native,-1)
+  assert(probe_seen==expected,"movement coordinate attachment changed")
+  local success,reason=pcall(function() return action:getStateData():getOutput(Transition.DIALOG_HOOK,0) end)
+  assert(not success and tostring(reason):find("FSMException",1,true),"movement must not invent a success edge")
+  local target=action:getStateData():getOutput(Transition.DIALOG_HOOK,-1)
+  results[#results+1]={target:getMessage(), "probe " .. (index==1 and "first" or "second") .. "_no"}
+end
+return results`;
   if (mutation === 'coordinate') {
     const changed = source.replace('{-11, -2147483648, 2147483647', '{-11, -2147483647, 2147483647');
     assert.notEqual(changed, source); source = changed;
@@ -822,7 +867,7 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
   }
   it('detects inverted branch semantics in the native continuation corpus', () => {
     const source = branchScript(true);
-    const changed = source.replace('>= 5 then', '< 5 then');
+    const changed = source.replace('>= 5) then', '< 5) then');
     assert.notEqual(changed, source);
     const path = join(reports, 'nested-branches-mutant.lua');
     writeFileSync(path, changed);
@@ -886,7 +931,10 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
   for (const [name, mutate, diagnostic] of [
     ['shared', (source: string) => source.replace('function create(dialogObject, bindings)', 'local __npc_shared_values = {values={},initialized={}}\nfunction create(dialogObject, bindings)')
       .replace(RUNTIME_VALUE_CONTEXT, 'local __npc_values = __npc_shared_values'), /runtime context leaked/],
-    ['argument', (source: string) => source.replace(/(_contextDialog, __npc_values, __npc_values\.bound_\d+\[1\], )__npc_value\(__npc_values, "quantity"\)/, '$10'), /native scalar argument was captured too early/],
+    // A valid fixed quantity must reach the recording boundary; zero would only
+    // prove the earlier item-count guard instead of the late-binding invariant.
+    ['argument', (source: string) => source.replace(/(_contextDialog, __npc_values, __npc_values\.bound_\d+\[1\], )__npc_value\(__npc_values, "quantity"\)/,
+      (_match: string, prefix: string) => prefix + '1'), /native scalar argument was captured too early/],
     ['stale', (source: string) => source.replace('__npc_values.initialized["flag"] = nil', ''), /failed read exposed stale value/],
   ] as const) {
     it('detects runtime SQL variable ' + name + ' mutations', () => {
@@ -929,6 +977,25 @@ return {{state:getMessage(), ""}}`);
     const path = join(reports, 'live-value-boundaries.lua');
     writeFileSync(path, liveValueBoundaryScript());
     javaCase('live-value-boundaries', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  it('checks the shared typed native display profile, conversation strings and exact cooldown seconds against native formatting', () => {
+    const path = join(reports, 'shared-live-value-boundaries.lua');
+    writeFileSync(path, liveValueBoundaryScript('shared-v1'));
+    javaCase('shared-live-value-boundaries', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+  });
+  for (const [name, before, after] of [
+    ['health', 'ps:getHealth()', 'ps:getMaxHealth()'],
+    ['conversation', 'dialogObject:getConversationState()', 'dialogObject:getEntity():getCredits()'],
+  ]) it('rejects a wrong shared live display native read: ' + name, () => {
+    const source = liveValueBoundaryScript('shared-v1'), changed = source.replace(before, after);
+    assert.notEqual(changed, source);
+    const path = join(reports, 'shared-live-value-mutant-' + name + '.lua');
+    writeFileSync(path, changed);
+    const diagnostic = name === 'health'
+      ? /ComparisonFailure: conversation case 2 expected:<1\[2\]> but was:<1\[00\]>/
+      : /INVALID_NATIVE_OBSERVATION/;
+    javaCase('shared-live-value-mutant-' + name, [path], 1, diagnostic,
+      'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
   it('detects native live-display mutations that discard text or share it between players', () => {
     const source = liveValueScript(false);
@@ -1161,7 +1228,9 @@ return {{native:format("bootstrap"), "bootstrap"}}`);
         const name = adapter + '-position-' + method;
         const path = join(reports, name + '.lua');
         writeFileSync(path, positionBindingScript(adapter, method));
-        javaCase(name, [path], 0, /GENERATED_HOOK_GRAPH_ASSERTIONS_COMPLETE nodes=7 reactions=4 arguments=11,22 results=0,-1/);
+        if (method === 'moveTo') javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/,
+          'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+        else javaCase(name, [path], 0, /GENERATED_HOOK_GRAPH_ASSERTIONS_COMPLETE nodes=7 reactions=4 arguments=11,22 results=0,-1/);
       });
     }
     for (const mutation of ['coordinate', 'boolean']) {

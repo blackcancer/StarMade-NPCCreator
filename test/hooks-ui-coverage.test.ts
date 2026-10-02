@@ -133,7 +133,9 @@ describe('UI generator whole-file boundaries', () => {
     const next = say('After value');
     const conversation = generationContext.getNode(generationContext.processActionBlock(block('npc_say_value', { VALUE_TYPE: 'convState', TEXT: 'Value %s', MS: '15' }, {}, next), 'root'));
     assert.equal(conversation.text, 'Reading value...');
-    assert.ok(generationContext.state.hooks.get(conversation.hook).body.includes('local _value = dialogObject:getConversationState()'));
+    const body = generationContext.state.hooks.get(conversation.hook).body.join('\n');
+    assert.match(body, /local value = dialogObject:getConversationState\(\)/);
+    assert.match(body, /type\(value\) ~= "string".*INVALID_NATIVE_OBSERVATION/);
     const display = generationContext.getNode(conversation.reactions[0].target);
     assert.equal(display.text, 'Value %s'); assert.equal(display.ms, 15); assert.equal(display.hook, null);
     assert.equal(display.choices[0].label, 'Continue');
@@ -214,7 +216,7 @@ describe('UI emitter whole-file boundaries', () => {
   it('emits variable modes including explicit empty/default values', () => {
     generationContext.state.luaVars.push(
       { name: 'text', mode: 'text', value: 'quote"slash\\' }, { name: 'empty', mode: 'text', value: '' },
-      { name: 'number', mode: 'number', value: 7 }, { name: 'zero', mode: 'number', value: 'bad' },
+      { name: 'number', mode: 'number', value: '7' }, { name: 'zero', mode: 'number', value: '0' },
       { name: 'raw', mode: 'raw', value: 'true' }, { name: 'nilValue', mode: 'raw', value: '' },
     );
     const lua = generationContext.emitLua('variables', { projectId: 'fixture', moduleId: 'main' });

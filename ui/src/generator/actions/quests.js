@@ -48,20 +48,14 @@ export function genQuestAction(block, ctx) {
     case 'npc_quest_offer_advanced': {
       generatorState.usesQuestTable = true;
 
-      const questId     = block.getFieldValue('QUEST_ID');
+      const questId     = questIdentity(block.getFieldValue('QUEST_ID'));
       const offerText   = block.getFieldValue('OFFER_TEXT')   ?? 'Will you take this mission?';
       const acceptLabel = block.getFieldValue('ACCEPT_LABEL') ?? 'Yes, I will do it!';
       const refuseLabel = block.getFieldValue('REFUSE_LABEL') ?? 'Not now.';
       const step        = block.getFieldValue('STEP') ?? 1;
       let checkHookFn = 'questOfferCheckHook_' + sanitizeIdentPart(questId);
       let startHookFn = 'questOfferStartHook_' + sanitizeIdentPart(questId);
-      checkHookFn = registerStorageHook(checkHookFn, [
-        'local player = _playerKey(dialogObject)',
-        'local status = _questStatus(player, ' + luaStringLiteral(questId) + ')',
-        'if status == "complete" then return 2 end',
-        'if status == "active" then return 1 end',
-        'return 0',
-      ]);
+      checkHookFn = registerQuestAction(checkHookFn, { kind: 'quest-offer-status', questId });
       startHookFn = registerChange(startHookFn, questId, 'start', step);
       const checkVn   = makeNode('Checking quest...');
       const checkNode = getNode(checkVn);

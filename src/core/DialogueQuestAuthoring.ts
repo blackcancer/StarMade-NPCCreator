@@ -14,6 +14,7 @@ export function createDialogueQuestAuthoringHook(value: DialogueQuestAction, pre
   if (presentation === 'api') {
     const canonical = createDialogueQuestActionHook(action);
     switch (action.kind) {
+      case 'quest-offer-status': return { ...canonical, funcName: 'apiQuestOfferStatus', action };
       case 'quest-start': return { ...canonical, funcName: 'apiQuestStart', action };
       case 'quest-set-step': return { ...canonical, funcName: 'apiQuestSetStep', action };
       case 'quest-fail': return { ...canonical, funcName: 'apiQuestFail', action };
@@ -29,6 +30,9 @@ export function createDialogueQuestAuthoringHook(value: DialogueQuestAction, pre
   const questId = luaStringLiteral(action.questId);
   const base = { funcName: '_npc_' + action.kind.replaceAll('-', '_'), params: [QUEST_INVOCATION_BINDING], action };
   switch (action.kind) {
+    case 'quest-offer-status': return { ...base, params: [], body: [
+      'local player = _playerKey(dialogObject)', 'local status = _questStatus(player, ' + questId + ')',
+      'if status == "complete" then return 2 end', 'if status == "active" then return 1 end', 'return 0'] };
     case 'quest-start': case 'quest-set-step':
       return { ...base, body: [`return _questChange(dialogObject, (...), ${questId}, "${action.kind === 'quest-start' ? 'start' : 'step'}", ${action.step})`] };
     case 'quest-fail': return { ...base, body: [`return _questChange(dialogObject, (...), ${questId}, "fail", 0)`] };
@@ -57,6 +61,7 @@ export function matchesDialogueQuestAuthoringHook(hook: HookDefinition, action: 
 }
 
 const importSeeds: readonly DialogueQuestAction[] = [
+  { kind: 'quest-offer-status', questId: 'q' },
   { kind: 'quest-start', questId: 'q', step: 0 },
   { kind: 'quest-set-step', questId: 'q', step: 0 },
   { kind: 'quest-fail', questId: 'q' },
@@ -75,17 +80,20 @@ const importSeeds: readonly DialogueQuestAction[] = [
 export function readDialogueQuestAuthoringHook(body: string, parameterNames: readonly string[], params: readonly string[]): DialogueQuestAction | null {
   for (const seed of importSeeds) {
     for (const template of [createDialogueQuestActionHook(seed), createDialogueQuestAuthoringHook(seed, 'api')]) {
-      if (body !== template.body.join('\n') || JSON.stringify(parameterNames) !== JSON.stringify(template.parameterNames)
-          || params.length !== parameterNames.length || params[0] !== QUEST_INVOCATION_BINDING) continue;
+      const invocation = seed.kind !== 'quest-offer-status';
+      const expectedBody = template.body.join('\n');
+      const renderedBody = template.body.map((line, index) => index ? '  ' + line : line).join('\n');
+      if ((body !== expectedBody && body !== renderedBody) || JSON.stringify(parameterNames) !== JSON.stringify(template.parameterNames)
+          || params.length !== parameterNames.length || (invocation && params[0] !== QUEST_INVOCATION_BINDING)) continue;
       const data: Record<string, unknown> = { kind: seed.kind };
-      for (let index = 1; index < params.length; index++) {
+      for (let index = invocation ? 1 : 0; index < params.length; index++) {
         const token = params[index];
         const name = parameterNames[index] === 'item' ? 'typeId' : parameterNames[index];
         data[name] = /^"(?:[^"\\]|\\.)*"$/.test(token) ? decodeLuaStringContent(token.slice(1, -1))
           : token === 'true' ? true : token === 'false' ? false : /^-?(?:0|[1-9]\d*)$/.test(token) ? Number(token) : undefined;
       }
       const decoded = decodeDialogueQuestAction(data);
-      if (decoded.action && matchesDialogueQuestAuthoringHook({ funcName: template.funcName, body: [body],
+      if (decoded.action && matchesDialogueQuestAuthoringHook({ funcName: template.funcName, body: [expectedBody],
         parameterNames: [...parameterNames], params: [...params] }, decoded.action)) return decoded.action;
     }
   }

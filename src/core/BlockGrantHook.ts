@@ -10,6 +10,7 @@ function integer(value: unknown, kind: 'TYPE' | 'COUNT'): number {
   }
   return value;
 }
+export { integer as blockGrantInteger };
 
 /** Normalize a Blockly integer field without accepting executable expressions. */
 export function blockGrantField(value: unknown, kind: 'TYPE' | 'COUNT'): number {

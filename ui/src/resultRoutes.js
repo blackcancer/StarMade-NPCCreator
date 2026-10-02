@@ -22,7 +22,9 @@ const MAPPED_RESULT_INPUTS = {
   npc_unhire: { 0: 'SUCCESS', '-1': 'FAIL' },
   npc_spawn_crew: { 0: 'SUCCESS', '-1': 'NO_CREDITS', '-2': 'CREW_FULL' },
   npc_stock_sell: { 0: 'SOLD', 1: 'FAIL' },
+  npc_daily_reward: { 0: 'SUCCESS', 1: 'FAIL' },
   npc_give_credits: { 0: 'SUCCESS', '-1': 'FAIL' },
+  npc_set_conv_state: { 0: 'SUCCESS', '-1': 'FAIL' },
 };
 export const EXACT_RESULT_TYPES = new Set([...WORLD_RESULT_TYPES, ...Object.keys(MAPPED_RESULT_INPUTS), 'npc_custom_hook']);
 
@@ -113,10 +115,24 @@ export function explicitResultReactions(block, parent, processActions) {
   validateResultCodes(codes);
   if (block.getNextBlock()) throw new Error('AMBIGUOUS_RESULT_CONTINUATION');
   const allowed = nativeResultCodes(block.type, block.getFieldValue('STATE'));
+  const imported = readBlockData(block).reactions;
+  const shared = new Map();
   return codes.map(code => {
     if (allowed && !allowed.includes(code)) throw new Error('UNSUPPORTED_NATIVE_RESULT: ' + block.type + '/' + code);
-    const target = processActions(block, resultInput(block.type, code), parent);
+    const input = resultInput(block.type, code), child = block.getInputTargetBlock?.(input);
+    const origin = Array.isArray(imported) ? imported.find(reaction => reaction.code === code)?.targetVar : undefined;
+    // Repeated imported terminal destinations must remain one native node.
+    // Edited text/duration/metadata splits them again; effectful subtrees never
+    // acquire inferred identity or deduplication from similar source/text.
+    const terminal = typeof origin === 'string' && child?.type === 'npc_say' && !child.getNextBlock()
+      && typeof processActions.reuseTerminalTarget === 'function';
+    const signature = terminal ? JSON.stringify([child.getFieldValue('TEXT'), child.getFieldValue('MS'),
+      child.data, child.isEnabled?.(), child.getInheritedDisabled?.(), child.getCommentText?.()]) : null;
+    const previous = terminal ? shared.get(origin) : null;
+    const target = previous && previous.signature === signature
+      ? processActions.reuseTerminalTarget(previous.target, child) : processActions(block, input, parent);
     if (!target) throw new Error('MISSING_RESULT_ACTION: ' + code);
+    if (terminal) shared.set(origin, { target, signature });
     return { code, target };
   });
 }

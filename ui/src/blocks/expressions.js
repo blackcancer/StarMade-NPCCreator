@@ -230,7 +230,7 @@ Blockly.Blocks['npc_cond_stock'] = {
     this.appendDummyInput()
       .appendField('📦')
       .appendField(new Blockly.FieldTextInput('guild_shop'), 'SHOP_ID')
-      .appendField('item').appendField(new Blockly.FieldNumber(0, 0), 'ITEM_TYPE')
+      .appendField('item').appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE')
       .appendField(new Blockly.FieldDropdown([['≥','>='],['>',' >'],['=','=='],['≤','<='],['<','<']]), 'OP')
       .appendField(new Blockly.FieldNumber(1), 'VALUE');
     this.setOutput(true, 'npc_condition');

@@ -31,7 +31,7 @@ const actions: DialogueQuestAction[] = [
 describe('Literal quest contracts', () => {
   it('publishes owned helper descriptors rather than assuming universal native result meanings', () => {
     assert.equal(Object.hasOwn(questContracts, 'DIALOGUE_QUEST_ACTIONS'), true);
-    assert.deepEqual(Object.keys(DIALOGUE_QUEST_ACTIONS), actions.map(action => action.kind));
+    assert.deepEqual(Object.keys(DIALOGUE_QUEST_ACTIONS), ['quest-offer-status', ...actions.map(action => action.kind)]);
     assert.equal(Object.isFrozen(DIALOGUE_QUEST_ACTIONS), true);
     for (const action of actions) {
       const contract = dialogueQuestActionContract(action.kind);

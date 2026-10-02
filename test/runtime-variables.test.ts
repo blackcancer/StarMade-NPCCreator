@@ -206,7 +206,9 @@ describe('Runtime SQL variables', () => {
       try {
         const parsed = parseLuaToBlocklyState(generateWorkspaceLua(workspace, 'before'));
         const restored = parsed.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.next.block.inputs.COND.block;
-        assert.equal(restored.type, type);
+        // The historical untyped SQL-value alias imports as the canonical
+        // typed number predicate; all explicit variable sockets stay owned.
+        assert.equal(restored.type, type === 'npc_cond_sqlite_value' ? 'npc_cond_sqlite_number' : type);
         for (const name of names) assert.equal(restored.inputs[name].block.fields.NAME, 'readValue');
         workspace.clear(); Blockly.serialization.workspaces.load(parsed, workspace);
         assert.match(generateWorkspaceLua(workspace, 'after'), /__npc_value\(__npc_values, "readValue"\)/);
@@ -232,7 +234,9 @@ describe('Runtime SQL variables', () => {
       assert.match(lua, /function create\(dialogObject, bindings\)[\s\S]*local __npc_values =/);
       assert.match(lua, /if _value == nil then _value = false end/);
       assert.match(lua, /__npc_values\.values\["readValue"\] = _value/);
-      assert.match(lua, /_memSet\(player, "copied", __npc_value\(__npc_values, "readValue"\)\)/);
+      assert.match(lua, /local __npc_mutation_value = .*__npc_value\(__npc_values, "readValue"\)/);
+      assert.match(lua, /_memSet\(player, "copied", __npc_mutation_value\)/);
+      assert.match(lua, /INVALID_CONDITION_REFERENCE/);
       assert.match(lua, /bindings:put\("__npc_context_instance_/);
       assert.doesNotMatch(lua, /local readValue =|or false/);
     } finally { workspace.dispose(); }

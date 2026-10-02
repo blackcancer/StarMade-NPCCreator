@@ -3,6 +3,25 @@ import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerCooldownsBlocks(Blockly) {
 
+Blockly.Blocks['npc_daily_reward'] = {
+  ...resultInputsMixin,
+  init() {
+    this.appendDummyInput()
+      .appendField('🎁 Daily Reward')
+      .appendField(new Blockly.FieldTextInput('daily_bonus'), 'ACTION_ID');
+    this.appendDummyInput()
+      .appendField('credits')
+      .appendField(new Blockly.FieldNumber(100, 0, Number.MAX_SAFE_INTEGER, 1), 'CREDITS')
+      .appendField('seconds')
+      .appendField(new Blockly.FieldNumber(86400, 1, 2147483647, 0.001), 'DURATION_SEC');
+    this.appendStatementInput('SUCCESS').setCheck(null).appendField('✅ Reward →');
+    this.appendStatementInput('FAIL').setCheck(null).appendField('❌ On cooldown →');
+    this.setPreviousStatement(true, null);
+    this.setColour('#004d40');
+    this.setTooltip('DAILY REWARD\nJournal one credit reward and its rolling cooldown per player and module.\nReplay of the same intent does not pay again or extend the cooldown.\nResults: 0 = confirmed/replay, 1 = refused before delivery.\nSQL and player saves are not one atomic transaction; uncertain effects require reconciliation.');
+  }
+};
+
 // ── COOLDOWNS ──────────────────────────────────────────────────────────────────
 
 Blockly.Blocks['npc_cooldown_set'] = {

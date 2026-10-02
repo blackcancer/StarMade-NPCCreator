@@ -14,6 +14,7 @@ import org.luaj.vm2.lib.jse.JsePlatform;
 import org.schema.common.util.StringTools;
 import org.schema.game.common.data.player.dialog.PlayerConversation;
 import org.schema.game.common.data.player.dialog.AICreatureDialogAI;
+import org.schema.game.common.data.player.dialog.DialogTextState;
 import org.schema.schine.ai.stateMachines.State;
 import org.schema.schine.ai.stateMachines.Transition;
 
@@ -45,6 +46,16 @@ public final class GeneratedLuaTextFixture {
     Assert.assertTrue(entry.onEnter());
     Assert.assertEquals("missing native transition", Transition.DIALOG_HOOK, transition.get(recorder));
     Assert.assertEquals("wrong native branch result", expected, subId.getInt(recorder));
+  }
+
+  /** Assert native descriptor identity without relying on Lua userdata equality. */
+  public static void assertIndependentHooks(State first, State second) throws Exception {
+    Field field = DialogTextState.class.getDeclaredField("hook");
+    field.setAccessible(true);
+    Object firstHook = field.get(first), secondHook = field.get(second);
+    Assert.assertNotNull("first native hook", firstHook);
+    Assert.assertNotNull("second native hook", secondHook);
+    Assert.assertNotSame("attachments must own independent native descriptors", firstHook, secondHook);
   }
 
   private void verify(String path) throws Exception {

@@ -32,25 +32,54 @@ export { decodeDialogueInput, DIALOGUE_INPUT_LIMITS, DialogueInputError } from '
 export type { DialogueInputResult } from './core/DialogueInput.js';
 export { dialogueFromScript, dialogueFromGenerator } from './core/DialogueAdapters.js';
 export type { DialogueAdapterResult, DialogueGeneratorInput } from './core/DialogueAdapters.js';
+export { dialogueFromVisualAuthoring } from './core/DialogueAuthoringContext.js';
+export type { DialogueCompilationContext, DialogueNodeOrigin } from './core/DialogueAuthoringContext.js';
+export type { DialogueDeclarationSourceSpan } from './core/NativeDialogueProgram.js';
+export { DIALOGUE_REGISTRY, dialogueRegistryBindings, dialogueRequiredCapabilities } from './core/DialogueRegistry.js';
+export { DIALOGUE_EDITOR_CONTRACTS, dialogueEditorContract } from './core/DialogueEditorContracts.js';
+export type { DialogueEditorContract, DialogueEditorContractReference, DialogueEditorStage, DialogueEditorStageRole,
+  DialogueEditorVariant, DialogueEditorProfile, DialogueEditorArgumentBinding, DialogueEditorUnitConversion } from './core/DialogueEditorContracts.js';
+export type { DialogueRegistryBinding } from './core/DialogueRegistry.js';
+export { dialogueRuntimeRequirements, DIALOGUE_RUNTIME_SERVICES } from './core/DialogueRuntimeRequirements.js';
+export type { DialogueRuntimeRequirements, DialogueRuntimeService, DialogueRuntimeServiceId,
+  DialogueNodeRuntimeRequirements, DialogueCustomRuntimeBoundary } from './core/DialogueRuntimeRequirements.js';
 export { dialogueActionContract, DIALOGUE_ACTIONS } from './core/DialogueActions.js';
 export type { DialogueAction, DialogueNativeActionContract } from './core/DialogueActions.js';
 export { DIALOGUE_QUEST_ACTIONS, dialogueQuestActionContract, decodeDialogueQuestAction } from './core/DialogueQuestActions.js';
 export type { DialogueQuestAction, DialogueQuestActionContract, DialogueQuestDiagnostic } from './core/DialogueQuestActions.js';
 export type { NativeEquipmentKind, NativeMetaItemType } from './core/NativeItemHook.js';
-export { decodeDialogueCustomEffect, DIALOGUE_CUSTOM_EFFECT_LIMITS } from './core/DialogueCustomEffects.js';
+export { decodeDialogueCustomEffect, createDialogueCustomEffectHook, readDialogueCustomEffectHook,
+  DIALOGUE_CUSTOM_EFFECT_LIMITS, DIALOGUE_CUSTOM_EFFECT_MARKER } from './core/DialogueCustomEffects.js';
 export type { DialogueCustomEffect, DialogueCustomEffectDiagnostic } from './core/DialogueCustomEffects.js';
-export { decodeDialoguePersistence, DIALOGUE_PERSISTENCE_FEATURES, DIALOGUE_PERSISTENCE_LIMITS } from './db/DialoguePersistence.js';
+export { decodeDialoguePersistence, emitDialoguePersistenceWithSourceMap, DIALOGUE_PERSISTENCE_FEATURES, DIALOGUE_PERSISTENCE_LIMITS } from './db/DialoguePersistence.js';
 export type { DialoguePersistence, DialoguePersistenceFeature, DialoguePersistenceDiagnostic } from './db/DialoguePersistence.js';
 export { compileDialogueCondition, decodeDialogueCondition, DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_LIMITS,
   DIALOGUE_CONDITION_ROUTING } from './core/DialogueConditions.js';
 export type { DialogueCondition, DialogueComparison, DialogueConditionDiagnostic, DialogueConditionInputResult } from './core/DialogueConditions.js';
 export type { DialoguePersistentCondition } from './core/DialogueConditions.js';
 export { DIALOGUE_PERSISTENT_READS, decodeDialoguePersistentRead, compileDialoguePersistentRead,
-  validateDialoguePersistentReadPersistence } from './core/DialoguePersistentReads.js';
+  validateDialoguePersistentReadPersistence, dialoguePersistentReadReferences } from './core/DialoguePersistentReads.js';
 export type { DialoguePersistentRead, DialoguePersistentReadDiagnostic } from './core/DialoguePersistentReads.js';
 export { DIALOGUE_PERSISTENT_MUTATIONS, decodeDialoguePersistentMutation,
-  validateDialoguePersistentMutationPersistence } from './core/DialoguePersistentMutations.js';
+  validateDialoguePersistentMutationPersistence, dialoguePersistentMutationReferences } from './core/DialoguePersistentMutations.js';
 export type { DialoguePersistentMutation, DialogueMutationScalar, DialoguePersistentMutationDiagnostic } from './core/DialoguePersistentMutations.js';
+export { DIALOGUE_JOURNALED_ACTIONS, decodeDialogueJournaledAction, validateDialogueJournaledActionPersistence } from './core/DialogueJournaledActions.js';
+export type { DialogueJournaledAction, DialogueJournaledActionDiagnostic } from './core/DialogueJournaledActions.js';
+export { DIALOGUE_PLAYER_READS, decodeDialogueValueRead, compileDialogueValueRead, decodeDialogueDisplay,
+  validateDialogueDisplayPersistence, validateDialogueDisplayGraph, createDialogueDisplayHook, dialogueDisplayReferences } from './core/DialogueDisplays.js';
+export type { DialogueValueRead, DialogueDisplay, DialogueDisplayTransform, DialogueDisplayDiagnostic, DialogueDisplayNode } from './core/DialogueDisplays.js';
+export type { DialogueNativeCondition } from './core/DialogueConditions.js';
+export { DIALOGUE_BINDABLE_PARAMETERS, decodeDialogueRuntimeRead, decodeDialogueActionBindings,
+  createDialogueRuntimeReadHook, createDialogueBoundActionHook, validateDialogueRuntimeReadPersistence, dialogueRuntimeReadReferences } from './core/DialogueVariables.js';
+export { decodeDialogueModuleVariables, emitDialogueModuleVariables, dialogueModuleVariableFromVisual } from './core/DialogueVariables.js';
+export type { DialogueRuntimeRead, DialogueActionBinding, DialogueVariableDiagnostic, DialogueModuleVariable } from './core/DialogueVariables.js';
+export { decodeDialogueVariableReference, compileDialogueVariableReference, validateDialogueVariableReferences } from './core/DialogueVariables.js';
+export type { DialogueVariableReference } from './core/DialogueVariables.js';
+export { createDialogueCommunicationHook, DIALOGUE_MESSAGE_TYPES } from './core/DialogueCommunication.js';
+export type { DialogueCommunicationAction } from './core/DialogueCommunication.js';
+export { compileDialogueInventoryQuantity, createDialogueWithdrawalHook, readDialogueWithdrawalHook, DIALOGUE_WITHDRAWAL_MARKER } from './core/DialogueInventory.js';
+export type { DialogueWithdrawalAction } from './core/DialogueInventory.js';
+export { dialogueConditionReferences, validateDialogueConditionVariables } from './core/DialogueConditions.js';
 export type {
   DialogueActorContext, DialoguePortRead, DialogueMutationObservation, DialogueOperation,
   DialogueClockPort, DialogueIdentityPort, DialogueInventoryPort, DialogueCreditsPort,

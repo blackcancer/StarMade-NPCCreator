@@ -5,7 +5,7 @@ import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
 
 
 
-import { validateDialogGraph, type GraphNodeShape } from '../src/core/GraphContract.js';
+import { validateDialogGraph, DialogueGraphError, type GraphNodeShape } from '../src/core/GraphContract.js';
 import { createGenerator } from "../ui/src/generator/core.js";
 let generationContext = createGenerator();
 function resetState() { generationContext = createGenerator(); }
@@ -14,6 +14,31 @@ function resetState() { generationContext = createGenerator(); }
 const hook = { funcName: 'action', body: ['return 0'] };
 
 describe('Export graph invariants', () => {
+  it('preserves exact graph failure node/property provenance for API and editor diagnostics', () => {
+    const node: GraphNodeShape = { id: 'root', text: 'Root', duration: 0, reactions: [], choices: [] };
+    const cases: { change: Partial<GraphNodeShape>; code: string; property: string }[] = [
+      { change: { id: 'end' }, code: 'INVALID_NODE_IDENTIFIER', property: 'id' },
+      { change: { id: 'factory' }, code: 'RESERVED_NODE_IDENTIFIER', property: 'id' },
+      { change: { duration: -1 }, code: 'INVALID_DURATION', property: 'duration' },
+      { change: { hook: 'effect' }, code: 'HOOK_WITHOUT_REACTIONS', property: 'reactions' },
+      { change: { choices: [{ label: 'Missing', target: 'absent' }] }, code: 'UNKNOWN_TARGET', property: 'choices.0.target' },
+      { change: { hook: 'effect', reactions: [{ code: 0, target: 'absent' }] }, code: 'UNKNOWN_TARGET', property: 'reactions.0.target' },
+      { change: { hook: 'effect', reactions: [{ code: 0.5, target: 'root' }] }, code: 'INVALID_REACTION_CODE', property: 'reactions.0.code' },
+    ];
+    for (const entry of cases) {
+      const changed = { ...node, ...entry.change };
+      assert.throws(() => validateDialogGraph([changed], changed.id), (error: unknown) => {
+        assert.ok(error instanceof DialogueGraphError);
+        assert.equal(error.nodeId, changed.id); assert.equal(error.code, entry.code); assert.equal(error.property, entry.property);
+        return true;
+      });
+    }
+    assert.throws(() => validateDialogGraph([node, { ...node, id: 'loop', hook: 'effect', reactions: [{ code: 0, target: 'loop' }] }], 'root'),
+      (error: unknown) => {
+        assert.ok(error instanceof DialogueGraphError); assert.equal(error.nodeId, 'loop');
+        assert.equal(error.code, 'UNQUALIFIED_REACTION_CYCLE'); assert.equal(error.property, 'reactions'); return true;
+      });
+  });
   it('rejects API nodes with duplicate identifiers without silently replacing either node', () => {
     const script = new ScriptDefinition({ name: 'duplicates' });
     script.root = new DialogNode('root', 'Root');

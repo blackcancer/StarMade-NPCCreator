@@ -8,7 +8,9 @@
  */
 
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
-import { PURCHASE_INTENT_BINDING, stockPurchaseFields, stockPurchaseCooldown } from '../../../../src/db/StockPurchase.ts';
+import { PURCHASE_INTENT_BINDING, stockPurchaseFields } from '../../../../src/db/StockPurchase.ts';
+import { createDialogueJournaledAuthoringHook } from '../../../../src/core/DialogueJournaledAuthoring.ts';
+import { cooldownMilliseconds } from '../persistentMutations.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -62,16 +64,17 @@ export function genStockAction(block, ctx) {
         block.getFieldValue('COUNT'), block.getFieldValue('PRICE'));
       generatorState.usesStockPurchases = true;
       generatorState.usesShopStock = true;
-      const cooldown = stockPurchaseCooldown(block.getFieldValue('COOLDOWN_ID') ?? '', block.getFieldValue('COOLDOWN_SEC'));
-      if (cooldown) generatorState.usesCooldowns = true;
-      const policy = cooldown ? ', ' + luaStringLiteral(cooldown.actionId) + ', ' + cooldown.durationMs : '';
+      const cooldownId = block.getFieldValue('COOLDOWN_ID') ?? '';
+      const cooldownMs = cooldownId === '' ? 0 : cooldownMilliseconds(block.getFieldValue('COOLDOWN_SEC'));
+      const definition = createDialogueJournaledAuthoringHook({ kind: 'stock-purchase', shopId, typeId: itemType,
+        count, price, cooldownId, cooldownMs }, 'visual');
+      if (definition.action.cooldownId !== '') generatorState.usesCooldowns = true;
       let hookFn   = 'stockSellHook_' + sanitizeIdentPart(shopId) + '_' + itemType;
-      hookFn = registerStorageHook(hookFn, [
-        'return _stockPurchase(dialogObject, (...), ' + luaStringLiteral(shopId) + ', ' + itemType + ', ' + count + ', ' + price + policy + ')',
-      ]);
+      hookFn = registerStorageHook(hookFn, definition.body, { action: definition.action });
       const waitVn = makeResultNode(block, 'Processing...', makeNode);
       const n = getNode(waitVn); n.hook = hookFn;
       n.hookArguments = [PURCHASE_INTENT_BINDING];
+      n.action = definition.action;
       n.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code: 0, target: processActions(block, 'SOLD', waitVn) || makeNode('Here is your item.') },
         { code: 1, target: processActions(block, 'FAIL', waitVn) || makeNode('Purchase refused: check credits, stock, inventory space and cooldown.') },

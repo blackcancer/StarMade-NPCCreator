@@ -198,8 +198,14 @@ describe('Journaled quest authoring and import', () => {
         generateWorkspaceLua(workspace, 'bad routing');
         const node = generationContext.state.nodes.find(node => node.hook?.startsWith('questCompleteHook_'))!;
         node.reactions = codes.map(code => ({ code, target: node.reactions[0].target }));
-        const changed = generationContext.emitLua('bad routing', { projectId: 'quest_test', moduleId: 'main' });
-        assert.throws(() => parseLuaToBlocklyState(changed), /UNSUPPORTED_QUEST_RESULTS/);
+        if (codes.includes(2)) {
+          assert.throws(() => generationContext.emitLua('bad routing', { projectId: 'quest_test', moduleId: 'main' }),
+            (error: Error & { diagnostics: { code: string; property: string }[] }) =>
+              error.diagnostics.some(diagnostic => diagnostic.code === 'INCOMPLETE_ACTION_RESULTS' && diagnostic.property === 'reactions'));
+        } else {
+          const changed = generationContext.emitLua('bad routing', { projectId: 'quest_test', moduleId: 'main' });
+          assert.throws(() => parseLuaToBlocklyState(changed), /UNSUPPORTED_QUEST_RESULTS/);
+        }
       }
     } finally { workspace.dispose(); }
     const start = workspaceFor('npc_quest_start', { QUEST_ID: 'delivery', STEP: 0 });

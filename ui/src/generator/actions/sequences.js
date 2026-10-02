@@ -11,6 +11,7 @@
 
 import { SEQUENCE_HOOK_MARKER } from '../../resultRoutes.js';
 import { readBlockData } from '../helpers.js';
+import { declaredCustomEffectFromBlock } from '../customEffects.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -37,16 +38,20 @@ export function genSequenceAction(block, ctx) {
 
   switch (block.type) {
     case 'npc_auto_sequence': {
-      const name = sanitizeIdentPart(block.getFieldValue('NAME'));
+      const authoredName = block.getFieldValue('NAME');
+      const name = sanitizeIdentPart(authoredName);
       const raw = String(block.getFieldValue('BODY') ?? '');
+      const declared = declaredCustomEffectFromBlock(block, authoredName, raw, true);
       const body = /^[\s;]*$/.test(raw) ? 'return 0' : raw;
-      const hookFn = `sequenceHook_${name}`;
+      const hookFn = declared ? declared.funcName : `sequenceHook_${name}`;
       const metadata = readBlockData(block);
-      registerHook(hookFn, [SEQUENCE_HOOK_MARKER, body], { parameterNames: metadata.parameterNames });
+      registerHook(hookFn, declared ? declared.body : [SEQUENCE_HOOK_MARKER, body],
+        { parameterNames: declared ? declared.parameterNames : metadata.parameterNames });
       const waitVn = makeNode('...');
       const node = getNode(waitVn);
       node.hook = hookFn;
-      node.hookArguments = metadata.hookArguments ?? [];
+      node.hookArguments = declared ? declared.params : metadata.hookArguments ?? [];
+      if (declared) node.customEffect = declared.customEffect;
       node.reactions = [{ code: 0, target: processActionBlock(block.getNextBlock(), waitVn) || makeNode('Done!') }];
       return waitVn;
     }

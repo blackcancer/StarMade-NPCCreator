@@ -10,6 +10,10 @@
  */
 import { sqlReadContract } from '../../../../src/emitter/RuntimeVariables.ts';
 import { sqlIdentifier } from '../../../../src/db/SqlSchema.ts';
+import { createDialogueRuntimeReadHook } from '../../../../src/core/DialogueVariables.ts';
+import { runtimeDefault } from '../../../../src/emitter/RuntimeVariables.ts';
+import { mutationLiteral } from '../persistentMutations.js';
+import { readBlockData } from '../helpers.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -38,11 +42,16 @@ export function genPersistenceAction(block, ctx) {
       const contract = sqlReadContract(Object.fromEntries(['TABLE', 'COL', 'DEFAULT', 'VAR'].map(name => [name, block.getFieldValue(name)])));
       const { TABLE: table, COL: col, VAR: varN } = contract.fields;
       generatorState.runtimeVariables.add(varN);
-      const hookFn = registerStorageHook(`sqliteGetHook_${table}_${col}`, contract.body);
+      const typed = ctx.disabled || readBlockData(block).runtimeProfile === 'legacy-v1' ? null
+        : createDialogueRuntimeReadHook({ table, column: col, variable: varN,
+          defaultValue: mutationLiteral(runtimeDefault(contract.fields.DEFAULT)) });
+      const hookFn = registerStorageHook(`sqliteGetHook_${table}_${col}`, typed ? typed.body : contract.body,
+        { parameterNames: typed ? [] : undefined });
       const waitVn = makeNode('...');
       const successVn = continueAction(block, waitVn, `Read: ${varN}`);
       const waitNode = getNode(waitVn);
       waitNode.hook = hookFn;
+      if (typed) waitNode.runtimeRead = typed.runtimeRead;
       waitNode.reactions = [{ code: 0, target: successVn }];
       return waitVn;
     }

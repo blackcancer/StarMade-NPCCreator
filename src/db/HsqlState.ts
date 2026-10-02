@@ -6,11 +6,15 @@ import { validatePersistenceScope, type PersistenceScope } from './PersistenceSc
 import { QUEST_INVOCATION_BINDING,
   questIdentity, questInteger, questRewardAmounts } from './QuestEffects.js';
 import type { HookDefinition } from '../core/Hook.js';
-import { emitDialoguePersistence, type DialoguePersistence, type DialoguePersistenceFeature } from './DialoguePersistence.js';
+import { emitDialoguePersistence, emitDialoguePersistenceWithSourceMap, type DialoguePersistence, type DialoguePersistenceFeature } from './DialoguePersistence.js';
 import { createDialogueConditionHook, compileDialogueCondition, type DialogueCondition } from '../core/DialogueConditions.js';
 import { createDialogueQuestAuthoringHook } from '../core/DialogueQuestAuthoring.js';
 import { dialogueQuestActionFeatures, type DialogueQuestAction } from '../core/DialogueQuestActions.js';
 import { createDialoguePersistentMutationHook, DIALOGUE_PERSISTENT_MUTATIONS, type DialoguePersistentMutation } from '../core/DialoguePersistentMutations.js';
+import { createDialogueJournaledActionHook, dialogueJournaledActionFeatures, type DialogueJournaledAction } from '../core/DialogueJournaledActions.js';
+import { createDialogueJournaledAuthoringHook } from '../core/DialogueJournaledAuthoring.js';
+import { createDialogueDisplayHook, compileDialogueValueRead, type DialogueDisplay } from '../core/DialogueDisplays.js';
+import { createDialogueRuntimeReadHook, type DialogueRuntimeRead } from '../core/DialogueVariables.js';
 
 export interface TableSchema { [column: string]: string; }
 export interface HsqlStateOptions extends PersistenceScope { }
@@ -27,6 +31,10 @@ export interface HsqlStateOptions extends PersistenceScope { }
  * db.linesIncrement('visits', 'count', db.playerKey());
  */
 export class HsqlState {
+  /** Prepare an explicit SQL destination, validated against this world's schema at compilation. */
+  runtimeReadHook(read: DialogueRuntimeRead): HookDefinition {
+    return createDialogueRuntimeReadHook(read);
+  }
   private readonly scope: PersistenceScope;
   private readonly tables = new Map<string, { columns: Map<string, string>; sql: string }>();
   private paidActivations = false;
@@ -35,6 +43,27 @@ export class HsqlState {
   private questMemory = false;
   private questReputation = false;
   private readonly conditionFeatures = new Set<DialoguePersistenceFeature>();
+
+  /** Select a live read's helpers without executing it; result 0 must lead to the declared unhooked message node. */
+  displayHook(display: DialogueDisplay): HookDefinition {
+    const hook = createDialogueDisplayHook(display);
+    for (const feature of compileDialogueValueRead(hook.display.read).features) this.conditionFeatures.add(feature);
+    return hook;
+  }
+
+  /**
+   * Prepare a typed journaled economy action without executing effects or opening JDBC.
+   * @param action Complete literal purchase, daily credit reward or paid activation.
+   * @returns Owned hook metadata and one intent expression per native attachment.
+   * @throws For invalid arguments; full compilation also validates the declared scope.
+   * Ambiguous effects retain reconciliation barriers, never automatic retry.
+   * @example db.journaledActionHook({ kind: 'daily-reward', actionId: 'bonus', credits: 100, durationMs: 86400000 });
+   */
+  journaledActionHook(action: DialogueJournaledAction): HookDefinition {
+    const hook = createDialogueJournaledActionHook(action);
+    for (const feature of dialogueJournaledActionFeatures(hook.action)) this.conditionFeatures.add(feature);
+    return hook;
+  }
 
   /** Prepare a literal SQL-only mutation and select its helpers; schema validation occurs at compilation. */
   mutationHook(action: DialoguePersistentMutation): HookDefinition {
@@ -52,13 +81,11 @@ export class HsqlState {
 
   /** Journal a credit bonus and rolling cooldown; repeated bound intents do not pay again. */
   dailyRewardHook(actionId: string, credits: number, seconds = 86400): HookDefinition {
-    const id = luaStringLiteral(questIdentity(actionId));
+    const id = questIdentity(actionId);
     const amount = questInteger(credits, 0, Number.MAX_SAFE_INTEGER);
     const duration = questInteger(seconds, 1, 2147483647) * 1000;
     this.dailyRewards = true;
-    return { funcName: 'apiDailyReward', parameterNames: ['intent', 'actionId', 'credits', 'duration'],
-      params: [QUEST_INVOCATION_BINDING, id, String(amount), String(duration)],
-      body: ['return _dailyReward(dialogObject, intent, actionId, credits, duration)'] };
+    return createDialogueJournaledAuthoringHook({ kind: 'daily-reward', actionId: id, credits: amount, durationMs: duration }, 'api');
   }
 
   /**
@@ -73,8 +100,9 @@ export class HsqlState {
    */
   questActionHook(action: DialogueQuestAction): HookDefinition {
     const hook = createDialogueQuestAuthoringHook(action, 'api');
-    this.questEffects = true;
+    if (action.kind !== 'quest-offer-status') this.questEffects = true;
     const features = dialogueQuestActionFeatures(hook.action);
+    if (features.includes('quests')) this.conditionFeatures.add('quests');
     if (features.includes('memory')) this.questMemory = true;
     if (features.includes('reputation')) this.questReputation = true;
     return hook;
@@ -181,6 +209,11 @@ export class HsqlState {
   /** Emit the shared identity/schema preflight, scoped JDBC, declarations and SQL helpers. */
   emitInit(): string {
     return emitDialoguePersistence(this.declarationInput(), 'api').join('\n');
+  }
+
+  /** Declaration-owned chunks in authored table order; does not open a database. */
+  emitInitWithSourceMap() {
+    return emitDialoguePersistenceWithSourceMap(this.declarationInput(), 'api');
   }
 
   /** Snapshot validated configuration without opening JDBC or exposing mutable state. */

@@ -12,7 +12,7 @@ import matrix from './capability-matrix.json' with { type: 'json' };
 const SOURCE_FILES = {
   advanced: ['npc_custom_hook', 'npc_get_info', 'npc_set_conv_state', 'npc_cond_conv_state'],
   branches: ['npc_if_condition', 'npc_check_credits', 'npc_check_player_value', 'npc_check_custom_condition', 'npc_is_at_block'],
-  cooldowns: ['npc_cooldown_set', 'npc_cooldown_clear', 'npc_get_cooldown_remaining', 'npc_check_cooldown'],
+  cooldowns: ['npc_cooldown_set', 'npc_cooldown_clear', 'npc_get_cooldown_remaining', 'npc_check_cooldown', 'npc_daily_reward'],
   crew: ['npc_hire', 'npc_unhire', 'npc_spawn_crew'],
   dialog: ['npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_cond_greeting', 'npc_say_value', 'npc_confirm'],
   expressions: ['npc_cond_player_value', 'npc_cond_flag', 'npc_cond_is_at_block', 'npc_cond_custom', 'npc_cond_sqlite_value', 'npc_cond_sqlite_exists', 'npc_cond_sqlite_number', 'npc_cond_sqlite_text', 'npc_cond_memory_number', 'npc_cond_memory_text', 'npc_cond_memory_exists', 'npc_cond_quest_status', 'npc_cond_quest_step', 'npc_cond_rep', 'npc_cond_cooldown', 'npc_cond_cooldown_remaining', 'npc_cond_stock', 'npc_cond_flag_db', 'npc_cond_world', 'npc_cond_and', 'npc_cond_or', 'npc_cond_not'],
@@ -31,6 +31,9 @@ const sourceById = new Map(Object.entries(SOURCE_FILES).flatMap(([file, ids]) =>
 const classificationById = new Map([...Object.entries(matrix.exposedBuiltinBlocks), ...Object.entries(matrix.developmentBuiltinBlocks)]
   .flatMap(([classification, ids]) => ids.map((id) => [id, classification])));
 const exact = {
+  npc_daily_reward: ['helper:daily-reward-provider', 'PlayerState.setCredits | HSQLDB JDBC', 'player/project/module',
+    'ACTION_ID UTF-8 identity; CREDITS nonnegative safe integer; duration 1000..2147483647000 ms',
+    'journaled credit reward and rolling cooldown; no world-save atomicity', '0 confirmed/replay | 1 refused before delivery', ['L07']],
   npc_cond_cooldown_remaining: ['helper:cooldown-provider', 'java.lang.System.currentTimeMillis | HSQLDB JDBC',
     'native player identity, project schema and module/action key', 'ACTION_ID identity, literal safe numeric VALUE, closed comparison OP',
     'read remaining milliseconds without writes; malformed observations raise', 'boolean observation; enclosing entry routing 0|-1; no delayed completion', ['L07', 'L10']],
@@ -39,9 +42,10 @@ const exact = {
   npc_check_flag: ['native:player.flags', 'PlayerState.isCreativeModeEnabled | AICreatureDialogAI.isConverationPartnerInTeam', 'PlayerState / dialog AI', 'creative|inTeam and boolean expectation', 'read predicate', 'generated 0|-1 only', ['L02', 'L03']],
   npc_check_credits: ['native:player.credits', 'PlayerState.getCredits', 'PlayerState', 'AMOUNT; long range unverified', 'read credits', 'generated 0|-1 only', ['L03', 'L04']],
   npc_give_credits: ['native:player.credits', 'PlayerState.getCredits | PlayerState.setCredits', 'PlayerState', 'AMOUNT; long range/overflow unverified', 'read-modify-write credits', 'generated 0|-1 only; atomicity unverified', ['L03', 'L04']],
-  npc_check_inventory: ['native:player.inventory.inspection', 'Inventory.getActiveSlotsMax | getType | getCount', 'Player inventory', 'ITEM_TYPE, COUNT; coercion unverified', 'iterate slots', 'generated 0|-1 only; sync unverified', ['L04']],
-  npc_take_item: ['native:player.inventory.removal', 'Inventory.decrementOrUpdateSlot | getType | getCount', 'Player inventory', 'ITEM_TYPE, COUNT; coercion unverified', 'iterate then decrement slots', 'generated 0|-1 only; partial failure/sync unverified', ['L04']],
-  npc_send_message: ['native:player.server-message', 'ServerMessage constructor | PlayerState.sendServerMessage', 'PlayerState', 'formatted text, type 0|1|2|3, player id', 'construct/send message', 'generated 0 only; delivery unverified', ['L04', 'L15']],
+  npc_check_inventory: ['native:player.inventory.inspection', 'Inventory.getOverallQuantity', 'Player inventory', 'ITEM_TYPE positive short; COUNT positive int; guarded aggregate observation', 'read native quantity; legacy slot-loop profile explicit', 'generated 0|-1; corrupt/unavailable observations raise; candidate qualification NOT_RUN', ['L04', 'L07']],
+  npc_take_item: ['native:player.inventory.removal', 'Inventory.decreaseBatch | getOverallQuantity | sendInventoryModification', 'Player inventory', 'ITEM_TYPE positive short; COUNT positive int', 'standalone decrease/readback/notification; optional journaled quest handover is separate', '0 confirmed quantity decrease|-1 refused before mutation; post-mutation failures never retry; candidate qualification NOT_RUN', ['L04', 'L07']],
+  npc_send_message: ['native:player.server-message', 'ServerMessage constructor | PlayerState.sendServerMessage', 'PlayerState', 'formatted text, type 0|1|2|3, receiverPlayerId', 'shared construct/send body; absent player skips send', 'generated 0 processing only; delivery unverified; candidate qualification NOT_RUN', ['L04', 'L07', 'L15']],
+  npc_set_conv_state: ['native:identity.conversation', 'AICreatureDialogAI.setConversationState', 'Player/NPC conversation', 'literal string state; native AIPlayer partner required', 'set player-scoped conversation state, not HSQL quest eligibility', '0 state set|-1 partner not AIPlayer; legacy single-edge profile explicit; candidate qualification NOT_RUN', ['L02', 'L03', 'L07']],
   npc_cooldown_set: ['helper:cooldown-provider', 'No qualified native cooldown method', 'generated npc_cooldowns rows; player/action_id scope unverified', 'ACTION_ID; DURATION_SEC converted to milliseconds; range/coercion unverified', 'generated _cooldownSet: insert/update expiry using java.lang.System.currentTimeMillis', 'generated integer 0 only; persistence and clock failures unqualified', ['L02', 'L03', 'L04']],
   npc_cooldown_clear: ['helper:cooldown-provider', 'No qualified native cooldown method', 'generated npc_cooldowns rows; player/action_id scope unverified', 'ACTION_ID; current generator uses getOwnName as player key', 'generated _dbExec: DELETE matching player/action_id rows', 'generated integer 0 only; persistence failures unqualified', ['L02', 'L03', 'L04']],
   npc_get_cooldown_remaining: ['helper:cooldown-provider', 'No qualified native cooldown method', 'generated npc_cooldowns rows; player/action_id scope unverified', 'ACTION_ID and TEXT; current generator uses getOwnName as player key', 'generated _cooldownRemaining: read expiry, subtract clock, round remaining seconds up', 'generated integer 0 only; computed remaining value is not inserted into displayed text', ['L02', 'L03', 'L04']],
@@ -76,7 +80,7 @@ export function inferred(id, classification) {
   return ['native:none', 'No qualified native symbol', 'unqualified', 'Blockly schema only', 'generator-managed or unqualified', 'unverified', ['L02', 'L04']];
 }
 export const blockContracts = Object.freeze([...sourceById.keys()].sort().map((id) => {
-  const development = id === 'npc_cond_cooldown_remaining';
+  const development = ['npc_cond_cooldown_remaining', 'npc_daily_reward'].includes(id);
   const classification = classificationById.get(id);
   const [primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, consumerLots] = inferred(id, classification);
   return Object.freeze({ id, consumerLots, definitionSource: sourceById.get(id), generatorSource: 'ui/src/generator (anchor verified by source ledger)', primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, sourceStatus: 'SOURCE_ONLY', runtimeStatus: 'NOT_RUN', evidence: development ? 'L07 explicit development addition; test/dialogue-persistent-reads.test.ts and test/dialogue-persistent-conditions.test.ts; index is not runtime proof' : 'L01 source ledger and fixture slot; no native export proof', fixtureSlot: `${id}: target-specific native adapter fixture`, classification, exportBlocked: true, diagnosticId: `${development ? 'L07' : 'L01'}-BLOCK-${id.toUpperCase().replaceAll('_', '-')}` });

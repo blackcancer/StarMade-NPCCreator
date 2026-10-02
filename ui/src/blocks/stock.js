@@ -11,7 +11,7 @@ Blockly.Blocks['npc_stock_init'] = {
       .appendField('📦 Stock Init')
       .appendField(new Blockly.FieldTextInput('guild_shop'), 'SHOP_ID')
       .appendField('item')
-      .appendField(new Blockly.FieldNumber(0, 0), 'ITEM_TYPE')
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE')
       .appendField('qty')
       .appendField(new Blockly.FieldNumber(10, 0), 'QTY');
     this.setPreviousStatement(true, null);
@@ -38,7 +38,7 @@ Blockly.Blocks['npc_stock_sell'] = {
       .appendField('Purchase cooldown (optional)')
       .appendField(new Blockly.FieldTextInput(''), 'COOLDOWN_ID')
       .appendField('seconds')
-      .appendField(new Blockly.FieldNumber(86400, 1, 2147483647, 1), 'COOLDOWN_SEC');
+      .appendField(new Blockly.FieldNumber(86400, 1, 2147483647, 0.001), 'COOLDOWN_SEC');
     this.appendStatementInput('SOLD').setCheck(null).appendField('✅ Sold →');
     this.appendStatementInput('FAIL').setCheck(null).appendField('❌ No credits / no stock / inventory full →');
     this.setPreviousStatement(true, null);
@@ -53,7 +53,7 @@ Blockly.Blocks['npc_stock_add'] = {
       .appendField('📦 Restock')
       .appendField(new Blockly.FieldTextInput('guild_shop'), 'SHOP_ID')
       .appendField('item')
-      .appendField(new Blockly.FieldNumber(0, 0), 'ITEM_TYPE')
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE')
       .appendField('+')
       .appendField(new Blockly.FieldNumber(1, 1), 'QTY');
     this.setPreviousStatement(true, null);
@@ -69,7 +69,7 @@ Blockly.Blocks['npc_stock_reset'] = {
       .appendField('📦 Stock Reset')
       .appendField(new Blockly.FieldTextInput('guild_shop'), 'SHOP_ID')
       .appendField('item')
-      .appendField(new Blockly.FieldNumber(0, 0), 'ITEM_TYPE')
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE')
       .appendField('qty')
       .appendField(new Blockly.FieldNumber(10, 0), 'QTY');
     this.setPreviousStatement(true, null);
@@ -85,7 +85,7 @@ Blockly.Blocks['npc_get_stock'] = {
       .appendField('📦 Show Stock')
       .appendField(new Blockly.FieldTextInput('guild_shop'), 'SHOP_ID')
       .appendField('item')
-      .appendField(new Blockly.FieldNumber(0, 0), 'ITEM_TYPE');
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE');
     this.appendDummyInput()
       .appendField('Text (%s = qty)')
       .appendField(new Blockly.FieldTextInput('Available: %s'), 'TEXT');
@@ -103,7 +103,7 @@ Blockly.Blocks['npc_check_stock'] = {
       .appendField('📦 Check Stock')
       .appendField(new Blockly.FieldTextInput('guild_shop'), 'SHOP_ID')
       .appendField('item')
-      .appendField(new Blockly.FieldNumber(0, 0), 'ITEM_TYPE')
+      .appendField(new Blockly.FieldNumber(424, 1, 32767, 1), 'ITEM_TYPE')
       .appendField(new Blockly.FieldDropdown([
         ['≥','>='], ['>','>'], ['=','=='], ['≤','<='], ['<','<'],
       ]), 'OP')

@@ -53,6 +53,29 @@ function mount(workspace: Blockly.Workspace, action: unknown) {
 }
 
 describe('Integrated world-bound quest actions', () => {
+  it('models the advanced offer status as a read-only three-result observation and preserves owned Lua import', () => {
+    registerAllBlocks(Blockly); const workspace = new Blockly.Workspace(), restored = new Blockly.Workspace();
+    try {
+      mount(workspace, { type: 'npc_quest_offer_advanced', fields: { QUEST_ID: 'delivery', STEP: 1 } });
+      const visual = compileWorkspace(workspace, 'offer');
+      const adapted = dialogueFromGenerator(visual.state, 'offer', scope); assert.deepEqual(adapted.diagnostics, []);
+      const check = adapted.ir!.nodes.find(node => node.action?.kind === 'quest-offer-status')!;
+      assert.deepEqual(check.action, { kind: 'quest-offer-status', questId: 'delivery' });
+      assert.deepEqual(check.reactions!.map(route => route.code), [0, 1, 2]);
+      assert.equal(DIALOGUE_QUEST_ACTIONS['quest-offer-status'].effect, 'none');
+      assert.equal(DIALOGUE_QUEST_ACTIONS['quest-offer-status'].constraints.journaled, false);
+      assert.deepEqual(dialogueQuestActionFeatures(check.action as DialogueQuestAction), ['quests']);
+      const compiled = compileDialogue(adapted.ir!); assert.deepEqual(compiled.diagnostics, []);
+      const imported = parseLuaToBlocklyState(compiled.lua!); assert.deepEqual(imported.npcImport.issues, []);
+      Blockly.serialization.workspaces.load(imported, restored);
+      assert.equal(restored.getBlocksByType('npc_quest_offer_advanced', false)[0].getFieldValue('QUEST_ID'), 'delivery');
+      assert.deepEqual(dialogueFromGenerator(compileWorkspace(restored, 'offer').state, 'offer', scope).diagnostics, []);
+      const db = new HsqlState(scope); const hook = db.questActionHook({ kind: 'quest-offer-status', questId: 'delivery' });
+      assert.deepEqual(db.declaration().features, ['quests']);
+      assert.deepEqual(readDialogueQuestAuthoringHook(hook.body.join('\n'), hook.parameterNames!, hook.params!), check.action);
+      hook.body.push('return 9'); assert.equal(readDialogueQuestAuthoringHook(hook.body.join('\n'), hook.parameterNames!, hook.params!), null);
+    } finally { restored.dispose(); workspace.dispose(); }
+  });
   it('accepts all six typed helper contracts in bounded input and compiles through the canonical backend', () => {
     for (const action of actions) {
       const decoded = decodeDialogueInput(raw(action));

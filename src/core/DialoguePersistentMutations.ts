@@ -5,22 +5,23 @@ import { decodeDialoguePersistence, type DialoguePersistenceFeature } from '../d
 import { compileDialoguePersistentRead, validateDialoguePersistentReadPersistence, type DialoguePersistentRead } from './DialoguePersistentReads.js';
 import type { HookDefinition } from './Hook.js';
 import type { DialogueNativeActionContract } from './DialogueActions.js';
+import { decodeDialogueVariableReference, compileDialogueVariableReference, type DialogueVariableReference } from './DialogueVariables.js';
 
 export type DialogueMutationScalar = string | number | boolean;
-/** Literal values only; native player/world identities are never authored parameters. */
+/** Native player/world identities stay fixed; mutable scalar arguments may use an explicitly scoped reference. */
 export type DialoguePersistentMutation =
-  | { readonly kind: 'memory-set'; readonly key: string; readonly value: DialogueMutationScalar }
-  | { readonly kind: 'memory-increment'; readonly key: string; readonly amount: number }
-  | { readonly kind: 'flag-set'; readonly flagName: string; readonly value: boolean }
-  | { readonly kind: 'reputation-set'; readonly npcId: string; readonly value: number }
-  | { readonly kind: 'reputation-add'; readonly npcId: string; readonly amount: number }
+  | { readonly kind: 'memory-set'; readonly key: string; readonly value: DialogueMutationScalar | DialogueVariableReference }
+  | { readonly kind: 'memory-increment'; readonly key: string; readonly amount: number | DialogueVariableReference }
+  | { readonly kind: 'flag-set'; readonly flagName: string; readonly value: boolean | DialogueVariableReference }
+  | { readonly kind: 'reputation-set'; readonly npcId: string; readonly value: number | DialogueVariableReference }
+  | { readonly kind: 'reputation-add'; readonly npcId: string; readonly amount: number | DialogueVariableReference }
   | { readonly kind: 'reputation-reset'; readonly npcId: string }
-  | { readonly kind: 'cooldown-set'; readonly actionId: string; readonly durationMs: number }
+  | { readonly kind: 'cooldown-set'; readonly actionId: string; readonly durationMs: number | DialogueVariableReference }
   | { readonly kind: 'cooldown-clear'; readonly actionId: string }
-  | { readonly kind: 'stock-initialize' | 'stock-add' | 'stock-set'; readonly shopId: string; readonly typeId: number; readonly count: number }
-  | { readonly kind: 'world-set'; readonly key: string; readonly value: DialogueMutationScalar }
-  | { readonly kind: 'table-set'; readonly table: string; readonly column: string; readonly value: DialogueMutationScalar | null }
-  | { readonly kind: 'table-increment'; readonly table: string; readonly column: string; readonly amount: number };
+  | { readonly kind: 'stock-initialize' | 'stock-add' | 'stock-set'; readonly shopId: string; readonly typeId: number; readonly count: number | DialogueVariableReference }
+  | { readonly kind: 'world-set'; readonly key: string; readonly value: DialogueMutationScalar | DialogueVariableReference }
+  | { readonly kind: 'table-set'; readonly table: string; readonly column: string; readonly value: DialogueMutationScalar | null | DialogueVariableReference }
+  | { readonly kind: 'table-increment'; readonly table: string; readonly column: string; readonly amount: number | DialogueVariableReference };
 export interface DialoguePersistentMutationDiagnostic { readonly code: string; readonly property: string }
 export const PERSISTENT_MUTATION_MARKER = '-- NPCC_PERSISTENT_ACTION_V1 ';
 type Signature = DialogueNativeActionContract['signature'];
@@ -37,20 +38,20 @@ function descriptor(kind: DialoguePersistentMutation['kind'], scope: 'player' | 
 }
 /** SQL effects are not game effects, journaled intents, automatic retries or whole-world receipts. */
 export const DIALOGUE_PERSISTENT_MUTATIONS = Object.freeze({
-  'memory-set': descriptor('memory-set', 'player', '_memSet', { key: 'utf8-identity', value: 'literal-scalar' }, 'npc_memory_set', false, 'memory'),
-  'memory-increment': descriptor('memory-increment', 'player', '_memIncrement', { key: 'utf8-identity', amount: 'finite-number' }, 'npc_memory_increment', true, 'memory'),
-  'flag-set': descriptor('flag-set', 'player', '_flagSet', { flagName: 'utf8-identity', value: 'boolean' }, 'npc_flag_set', false, 'memory'),
-  'reputation-set': descriptor('reputation-set', 'player', '_repSet', { npcId: 'utf8-identity', value: 'int32' }, 'npc_rep_set', false, 'reputation'),
-  'reputation-add': descriptor('reputation-add', 'player', '_repAdd', { npcId: 'utf8-identity', amount: 'int32' }, 'npc_rep_add', true, 'reputation'),
+  'memory-set': descriptor('memory-set', 'player', '_memSet', { key: 'utf8-identity', value: 'scalar-or-reference' }, 'npc_memory_set', false, 'memory'),
+  'memory-increment': descriptor('memory-increment', 'player', '_memIncrement', { key: 'utf8-identity', amount: 'number-or-reference' }, 'npc_memory_increment', true, 'memory'),
+  'flag-set': descriptor('flag-set', 'player', '_flagSet', { flagName: 'utf8-identity', value: 'boolean-or-reference' }, 'npc_flag_set', false, 'memory'),
+  'reputation-set': descriptor('reputation-set', 'player', '_repSet', { npcId: 'utf8-identity', value: 'int32-or-reference' }, 'npc_rep_set', false, 'reputation'),
+  'reputation-add': descriptor('reputation-add', 'player', '_repAdd', { npcId: 'utf8-identity', amount: 'int32-or-reference' }, 'npc_rep_add', true, 'reputation'),
   'reputation-reset': descriptor('reputation-reset', 'player', '_repSet', { npcId: 'utf8-identity' }, 'npc_rep_reset', false, 'reputation'),
-  'cooldown-set': descriptor('cooldown-set', 'player', '_dbExec (cooldown upsert)', { actionId: 'utf8-identity', durationMs: 'duration-ms' }, 'npc_cooldown_set', true, 'cooldowns'),
+  'cooldown-set': descriptor('cooldown-set', 'player', '_dbExec (cooldown upsert)', { actionId: 'utf8-identity', durationMs: 'duration-ms-or-reference' }, 'npc_cooldown_set', true, 'cooldowns'),
   'cooldown-clear': descriptor('cooldown-clear', 'player', '_cooldownClear', { actionId: 'utf8-identity' }, 'npc_cooldown_clear', false, 'cooldowns'),
-  'stock-initialize': descriptor('stock-initialize', 'world', '_stockInit', { shopId: 'utf8-identity', typeId: 'positive-short', count: 'nonnegative-int' }, 'npc_stock_init', false, 'stock'),
-  'stock-add': descriptor('stock-add', 'world', '_stockAdd', { shopId: 'utf8-identity', typeId: 'positive-short', count: 'nonnegative-int' }, 'npc_stock_add', true, 'stock'),
-  'stock-set': descriptor('stock-set', 'world', '_stockSet', { shopId: 'utf8-identity', typeId: 'positive-short', count: 'nonnegative-int' }, 'npc_stock_reset', false, 'stock'),
-  'world-set': descriptor('world-set', 'world', '_worldSet', { key: 'utf8-identity', value: 'literal-scalar' }, 'npc_world_set', false, 'world-state'),
-  'table-set': descriptor('table-set', 'player', '_dbUpsert', { table: 'sql-identifier', column: 'sql-identifier', value: 'nullable-scalar' }, 'npc_sqlite_set'),
-  'table-increment': descriptor('table-increment', 'player', '_dbIncrement', { table: 'sql-identifier', column: 'sql-identifier', amount: 'finite-number' }, 'npc_sqlite_increment', true),
+  'stock-initialize': descriptor('stock-initialize', 'world', '_stockInit', { shopId: 'utf8-identity', typeId: 'positive-short', count: 'nonnegative-int-or-reference' }, 'npc_stock_init', false, 'stock'),
+  'stock-add': descriptor('stock-add', 'world', '_stockAdd', { shopId: 'utf8-identity', typeId: 'positive-short', count: 'nonnegative-int-or-reference' }, 'npc_stock_add', true, 'stock'),
+  'stock-set': descriptor('stock-set', 'world', '_stockSet', { shopId: 'utf8-identity', typeId: 'positive-short', count: 'nonnegative-int-or-reference' }, 'npc_stock_reset', false, 'stock'),
+  'world-set': descriptor('world-set', 'world', '_worldSet', { key: 'utf8-identity', value: 'scalar-or-reference' }, 'npc_world_set', false, 'world-state'),
+  'table-set': descriptor('table-set', 'player', '_dbUpsert', { table: 'sql-identifier', column: 'sql-identifier', value: 'nullable-scalar-or-reference' }, 'npc_sqlite_set'),
+  'table-increment': descriptor('table-increment', 'player', '_dbIncrement', { table: 'sql-identifier', column: 'sql-identifier', amount: 'number-or-reference' }, 'npc_sqlite_increment', true),
 });
 export function isDialoguePersistentMutationKind(value: unknown): value is DialoguePersistentMutation['kind'] {
   return typeof value === 'string' && Object.hasOwn(DIALOGUE_PERSISTENT_MUTATIONS, value);
@@ -71,17 +72,24 @@ export function decodeDialoguePersistentMutation(value: unknown): { action: Dial
     if (!v || new TextEncoder().encode(v).length > 255) report('INVALID_ACTION_ARGUMENT', key);
     return v;
   };
-  const number = (key: string, minimum = -Number.MAX_SAFE_INTEGER, maximum = Number.MAX_SAFE_INTEGER, integer = false) => {
+  const reference = (key: string): DialogueVariableReference => {
+    const decoded = decodeDialogueVariableReference(data[key]);
+    for (const diagnostic of decoded.diagnostics) report(diagnostic.code, key + (diagnostic.property ? '.' + diagnostic.property : ''));
+    return decoded.reference ?? { kind: 'variable', scope: 'module', name: 'invalid' };
+  };
+  const number = (key: string, minimum = -Number.MAX_SAFE_INTEGER, maximum = Number.MAX_SAFE_INTEGER, integer = false): number | DialogueVariableReference => {
     const v = data[key];
+    if (key !== 'typeId' && v !== null && typeof v === 'object') return reference(key);
     if (typeof v !== 'number') { report('EXPECTED_NUMBER', key); return 0; }
     if (!Number.isFinite(v) || v < minimum || v > maximum || integer && !Number.isInteger(v)) report('INVALID_ACTION_ARGUMENT', key);
     return v;
   };
-  function scalar(key: string, nullable: true): DialogueMutationScalar | null;
-  function scalar(key: string, nullable?: false): DialogueMutationScalar;
-  function scalar(key: string, nullable = false): DialogueMutationScalar | null {
+  function scalar(key: string, nullable: true): DialogueMutationScalar | null | DialogueVariableReference;
+  function scalar(key: string, nullable?: false): DialogueMutationScalar | DialogueVariableReference;
+  function scalar(key: string, nullable = false): DialogueMutationScalar | null | DialogueVariableReference {
     const v = data[key];
     if (v === null && nullable) return null;
+    if (v !== null && typeof v === 'object') return reference(key);
     if (typeof v === 'number') return number(key);
     if (typeof v === 'boolean') return v;
     if (typeof v === 'string') { if (v.length > 65536) report('PERSISTENT_TEXT_LIMIT', key); return v; }
@@ -96,14 +104,18 @@ export function decodeDialoguePersistentMutation(value: unknown): { action: Dial
     case 'memory-set': case 'world-set': action = { kind: data.kind, key: identity('key'), value: scalar('value') }; break;
     case 'memory-increment': action = { kind: data.kind, key: identity('key'), amount: number('amount') }; break;
     case 'flag-set':
-      if (typeof data.value !== 'boolean') report('EXPECTED_BOOLEAN', 'value');
-      action = { kind: data.kind, flagName: identity('flagName'), value: data.value === true }; break;
+      if (data.value !== null && typeof data.value === 'object') action = { kind: data.kind, flagName: identity('flagName'), value: reference('value') };
+      else {
+        if (typeof data.value !== 'boolean') report('EXPECTED_BOOLEAN', 'value');
+        action = { kind: data.kind, flagName: identity('flagName'), value: data.value === true };
+      }
+      break;
     case 'reputation-set': action = { kind: data.kind, npcId: identity('npcId'), value: number('value', -2147483648, 2147483647, true) }; break;
     case 'reputation-add': action = { kind: data.kind, npcId: identity('npcId'), amount: number('amount', -2147483648, 2147483647, true) }; break;
     case 'reputation-reset': action = { kind: data.kind, npcId: identity('npcId') }; break;
     case 'cooldown-set': action = { kind: data.kind, actionId: identity('actionId'), durationMs: number('durationMs', 0, 2147483647000, true) }; break;
     case 'cooldown-clear': action = { kind: data.kind, actionId: identity('actionId') }; break;
-    case 'stock-initialize': case 'stock-add': case 'stock-set': action = { kind: data.kind, shopId: identity('shopId'), typeId: number('typeId', 1, 32767, true), count: number('count', 0, 2147483647, true) }; break;
+    case 'stock-initialize': case 'stock-add': case 'stock-set': action = { kind: data.kind, shopId: identity('shopId'), typeId: number('typeId', 1, 32767, true) as number, count: number('count', 0, 2147483647, true) }; break;
     case 'table-set': action = { kind: data.kind, table: identifier('table'), column: identifier('column'), value: scalar('value', true) }; break;
     case 'table-increment': action = { kind: data.kind, table: identifier('table'), column: identifier('column'), amount: number('amount') }; break;
   }
@@ -135,6 +147,7 @@ export function validateDialoguePersistentMutationPersistence(value: DialoguePer
   if (action.column === 'PLAYER') return [{ code: 'PERSISTENT_OWNER_MUTATION_FORBIDDEN', property: 'column' }];
   const type = column[1].toUpperCase();
   const scalar = action.kind === 'table-set' ? action.value : action.amount;
+  if (scalar !== null && typeof scalar === 'object') return diagnostics; // Runtime guards/readback protect the dynamic domain inside its transaction.
   const bounds: Readonly<Record<string, readonly [number, number]>> = { TINYINT: [-128, 127], SMALLINT: [-32768, 32767], INTEGER: [-2147483648, 2147483647], BIGINT: [-Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER] };
   let valid: boolean;
   if (scalar === null) valid = action.kind === 'table-set';
@@ -149,41 +162,78 @@ export function validateDialoguePersistentMutationPersistence(value: DialoguePer
 /** Emit one compiler-owned hook; guard arithmetic/readback inside a SQL-only transaction. */
 export function createDialoguePersistentMutationHook(value: DialoguePersistentMutation): HookDefinition & { action: DialoguePersistentMutation } {
   const decoded = decodeDialoguePersistentMutation(value);
-  if (!decoded.action) throw new Error(decoded.diagnostics[0].code + ': ' + decoded.diagnostics[0].property);
+  if (!decoded.action) throw new Error(decoded.diagnostics[0].code + ': ' + decoded.diagnostics[0].property, { cause: { diagnostics: decoded.diagnostics } });
   const action = decoded.action, literal = luaStringLiteral, player = 'player';
-  const scalar = (value: DialogueMutationScalar | null) => value === null ? 'nil' : typeof value === 'string' ? literal(value) : String(value);
+  const references: string[] = [];
+  const argument = (value: DialogueMutationScalar | null | DialogueVariableReference, property: string,
+    domain: Parameters<typeof compileDialogueVariableReference>[1]): string => {
+    if (value !== null && typeof value === 'object') {
+      const name = '__npc_mutation_' + property;
+      references.push('local ' + name + ' = ' + compileDialogueVariableReference(value, domain));
+      return name;
+    }
+    return value === null ? 'nil' : typeof value === 'string' ? literal(value) : String(value);
+  };
   const read = compileDialoguePersistentRead(observation(action)).lua!;
-  const guarded = (call: string) => ['_dbTransaction(function()', '  local before = ' + read, '  ' + call, '  local after = ' + read, 'end)'];
+  const guarded = (call: string, dynamicDelta?: string) => ['_dbTransaction(function()', '  local before = ' + read,
+    ...(dynamicDelta ? ['  local expected = before + ' + dynamicDelta,
+      '  if expected ~= expected or math.abs(expected) > 9007199254740991 then error("PERSISTENT_ARITHMETIC_RANGE",0) end'] : []),
+    '  ' + call, '  local after = ' + read,
+    ...(dynamicDelta ? ['  if after ~= expected then error("PERSISTENT_WRITE_MISMATCH",0) end'] : []), 'end)'];
   let body: string[];
   switch (action.kind) {
-    case 'memory-set': body = [`_memSet(${player}, ${literal(action.key)}, ${scalar(action.value)})`]; break;
-    case 'memory-increment': body = guarded(`_memIncrement(${player}, ${literal(action.key)}, ${action.amount})`); break;
-    case 'flag-set': body = [`_flagSet(${player}, ${literal(action.flagName)}, ${action.value})`]; break;
-    case 'reputation-set': body = [`_repSet(${player}, ${literal(action.npcId)}, ${action.value})`]; break;
-    case 'reputation-add': body = guarded(`_repAdd(${player}, ${literal(action.npcId)}, ${action.amount})`); break;
+    case 'memory-set': body = [`_memSet(${player}, ${literal(action.key)}, ${argument(action.value, 'value', 'scalar')})`]; break;
+    case 'memory-increment': {
+      const delta = argument(action.amount, 'amount', 'number');
+      body = guarded(`_memIncrement(${player}, ${literal(action.key)}, ${delta})`, typeof action.amount === 'object' ? delta : undefined); break;
+    }
+    case 'flag-set': body = [`_flagSet(${player}, ${literal(action.flagName)}, ${argument(action.value, 'value', 'boolean')})`]; break;
+    case 'reputation-set': body = [`_repSet(${player}, ${literal(action.npcId)}, ${argument(action.value, 'value', 'int32')})`]; break;
+    case 'reputation-add': {
+      const delta = argument(action.amount, 'amount', 'int32');
+      body = guarded(`_repAdd(${player}, ${literal(action.npcId)}, ${delta})`, typeof action.amount === 'object' ? delta : undefined); break;
+    }
     case 'reputation-reset': body = [`_repSet(${player}, ${literal(action.npcId)}, 0)`]; break;
-    case 'cooldown-set': body = ['local now = luajava.bindClass("java.lang.System"):currentTimeMillis()',
-      `if type(now) ~= "number" or now % 1 ~= 0 or now < 0 or now > ${Number.MAX_SAFE_INTEGER - action.durationMs} then error("PERSISTENT_CLOCK_REQUIRED", 0) end`,
+    case 'cooldown-set': {
+      const duration = argument(action.durationMs, 'durationMs', 'duration-ms');
+      const maximum = typeof action.durationMs === 'object' ? '(9007199254740991 - ' + duration + ')' : String(Number.MAX_SAFE_INTEGER - action.durationMs);
+      body = ['local now = luajava.bindClass("java.lang.System"):currentTimeMillis()',
+      `if type(now) ~= "number" or now % 1 ~= 0 or now < 0 or now > ${maximum} then error("PERSISTENT_CLOCK_REQUIRED", 0) end`,
       // Use the same observed clock for validation and binding; never read it twice.
-      `_dbExec("MERGE INTO npc_cooldowns AS c USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS BIGINT))) AS v(p,id,n) ON c.player=v.p AND c.action_id=v.id WHEN MATCHED THEN UPDATE SET expires_at=v.n WHEN NOT MATCHED THEN INSERT(player,action_id,expires_at) VALUES(v.p,v.id,v.n)", ${player}, _moduleKey(${literal(action.actionId)}), now + ${action.durationMs})`]; break;
+      `_dbExec("MERGE INTO npc_cooldowns AS c USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS BIGINT))) AS v(p,id,n) ON c.player=v.p AND c.action_id=v.id WHEN MATCHED THEN UPDATE SET expires_at=v.n WHEN NOT MATCHED THEN INSERT(player,action_id,expires_at) VALUES(v.p,v.id,v.n)", ${player}, _moduleKey(${literal(action.actionId)}), now + ${duration})`]; break;
+    }
     case 'cooldown-clear': body = [`_cooldownClear(${player}, ${literal(action.actionId)})`]; break;
-    case 'stock-initialize': body = guarded(`_stockInit(${literal(action.shopId)}, ${action.typeId}, ${action.count})`); break;
-    case 'stock-add': body = guarded(`_stockAdd(${literal(action.shopId)}, ${action.typeId}, ${action.count})`); break;
-    case 'stock-set': body = [`_stockSet(${literal(action.shopId)}, ${action.typeId}, ${action.count})`]; break;
-    case 'world-set': body = [`_worldSet(${literal(action.key)}, ${scalar(action.value)})`]; break;
+    case 'stock-initialize': body = guarded(`_stockInit(${literal(action.shopId)}, ${action.typeId}, ${argument(action.count, 'count', 'nonnegative-int')})`); break;
+    case 'stock-add': {
+      const delta = argument(action.count, 'count', 'nonnegative-int');
+      body = guarded(`_stockAdd(${literal(action.shopId)}, ${action.typeId}, ${delta})`, typeof action.count === 'object' ? delta : undefined); break;
+    }
+    case 'stock-set': body = [`_stockSet(${literal(action.shopId)}, ${action.typeId}, ${argument(action.count, 'count', 'nonnegative-int')})`]; break;
+    case 'world-set': body = [`_worldSet(${literal(action.key)}, ${argument(action.value, 'value', 'scalar')})`]; break;
     case 'table-set': {
-      const expected = scalar(action.value);
+      const expected = argument(action.value, 'value', 'nullable-scalar');
       body = ['_dbTransaction(function()', `_dbUpsert(${literal(action.table)}, "PLAYER", ${player}, ${literal(action.column)}, ${expected})`,
         `local observed = _dbGetPlayerValue(${literal(action.table)}, ${literal(action.column)}, ${player}, nil)`,
         `if observed ~= ${expected} then error("PERSISTENT_WRITE_MISMATCH", 0) end`, 'end)']; break;
     }
-    case 'table-increment': body = guarded(`_dbIncrement(${literal(action.table)}, "PLAYER", ${player}, ${literal(action.column)}, ${action.amount})`); break;
+    case 'table-increment': {
+      const delta = argument(action.amount, 'amount', 'number');
+      body = guarded(`_dbIncrement(${literal(action.table)}, "PLAYER", ${player}, ${literal(action.column)}, ${delta})`, typeof action.amount === 'object' ? delta : undefined); break;
+    }
   }
   body = [PERSISTENT_MUTATION_MARKER + JSON.stringify(action),
-    ...(DIALOGUE_PERSISTENT_MUTATIONS[action.kind].scope === 'player' ? ['local player = _playerKey(dialogObject)'] : []), ...body, 'return 0'];
+    ...(DIALOGUE_PERSISTENT_MUTATIONS[action.kind].scope === 'player' ? ['local player = _playerKey(dialogObject)'] : []), ...references, ...body, 'return 0'];
   let hash = 0;
   for (const character of body.join('\n')) hash = ((hash << 5) - hash + character.charCodeAt(0)) | 0;
   return { funcName: '_npc_store_' + action.kind.replaceAll('-', '_') + '_' + Math.abs(hash), parameterNames: [], body, action };
+}
+
+/** Enumerate dynamic scalars without changing ownership keys, tables or native identities. */
+export function dialoguePersistentMutationReferences(value: unknown): { reference: DialogueVariableReference; property: string }[] {
+  const decoded = decodeDialoguePersistentMutation(value);
+  if (!decoded.action) return [];
+  return Object.entries(decoded.action).flatMap(([property, value]) => value !== null && typeof value === 'object'
+    ? [{ reference: value as DialogueVariableReference, property }] : []);
 }
 
 /** Recognize explicit metadata only when complete source/formals/bindings match; never execute imported source. */

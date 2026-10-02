@@ -6,6 +6,9 @@ import { decodeDialogueCondition, type DialogueCondition } from './DialogueCondi
 import { decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { decodeDialoguePersistence, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
 import { isDialogueMenuKind, type DialogueMenuKind } from './DialogNode.js';
+import { decodeDialogueDisplay, type DialogueDisplay } from './DialogueDisplays.js';
+import { decodeDialogueRuntimeRead, decodeDialogueActionBindings, decodeDialogueModuleVariables,
+  type DialogueRuntimeRead, type DialogueActionBinding, type DialogueModuleVariable } from './DialogueVariables.js';
 
 /** Input limits, separate from the qualified native create-function local limit. */
 export const DIALOGUE_INPUT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, nodes: 5000, edgesPerNode: 5000, totalEdges: 20000,
@@ -57,7 +60,13 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
     return true;
   };
   if (!record(value)) { report('EXPECTED_OBJECT', null, ''); return { ir: null, diagnostics }; }
-  fields(value, ['version', 'name', 'root', 'nodes', 'persistence'], null, '');
+  fields(value, ['version', 'name', 'root', 'nodes', 'persistence', 'variables'], null, '');
+  let variables: DialogueModuleVariable[] | undefined;
+  if (value.variables !== undefined) {
+    const decoded = decodeDialogueModuleVariables(value.variables);
+    for (const diagnostic of decoded.diagnostics) report(diagnostic.code, null, 'variables' + (diagnostic.property ? '.' + diagnostic.property : ''));
+    if (decoded.variables) variables = decoded.variables;
+  }
   let persistence: DialoguePersistence | undefined;
   if (value.persistence !== undefined) {
     const decoded = decodeDialoguePersistence(value.persistence);
@@ -73,7 +82,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
     for (const [index, candidate] of value.nodes.entries()) {
       if (!record(candidate)) { report('EXPECTED_OBJECT', null, `nodes.${index}`); continue; }
       const nodeId = typeof candidate.id === 'string' ? candidate.id : null;
-      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'reactions', 'marking', 'menuKind'], nodeId, '');
+      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'reactions', 'marking', 'menuKind', 'objectiveQuestId'], nodeId, '');
       const validId = string(candidate.id, DIALOGUE_INPUT_LIMITS.identifier, nodeId, 'id');
       if (candidate.kind !== 'text') report('UNSUPPORTED_NODE_KIND', nodeId, 'kind');
       const validText = string(candidate.text, DIALOGUE_INPUT_LIMITS.text, nodeId, 'text');
@@ -108,6 +117,32 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
         if (decoded.action !== null) action = decoded.action;
       }
       let marking: string | undefined;
+      let objectiveQuestId: string | undefined;
+      if (candidate.objectiveQuestId !== undefined) {
+        const decoded = string(candidate.objectiveQuestId, DIALOGUE_INPUT_LIMITS.identifier, nodeId, 'objectiveQuestId');
+        if (decoded !== null) objectiveQuestId = decoded;
+      }
+      let runtimeRead: DialogueRuntimeRead | undefined;
+      if (candidate.runtimeRead !== undefined) {
+        const decoded = decodeDialogueRuntimeRead(candidate.runtimeRead);
+        for (const diagnostic of decoded.diagnostics) report(diagnostic.code, nodeId, 'runtimeRead' + (diagnostic.property ? '.' + diagnostic.property : ''));
+        if (decoded.read) runtimeRead = decoded.read;
+      }
+      let bindings: DialogueActionBinding[] | undefined;
+      if (candidate.bindings !== undefined) {
+        if (!action) report('ACTION_BINDINGS_REQUIRE_ACTION', nodeId, 'bindings');
+        else {
+          const decoded = decodeDialogueActionBindings(action, candidate.bindings);
+          for (const diagnostic of decoded.diagnostics) report(diagnostic.code, nodeId, 'bindings' + (diagnostic.property ? '.' + diagnostic.property : ''));
+          if (decoded.bindings) bindings = decoded.bindings;
+        }
+      }
+      let display: DialogueDisplay | undefined;
+      if (candidate.display !== undefined) {
+        const decoded = decodeDialogueDisplay(candidate.display);
+        for (const diagnostic of decoded.diagnostics) report(diagnostic.code, nodeId, 'display' + (diagnostic.property ? '.' + diagnostic.property : ''));
+        if (decoded.display) display = decoded.display;
+      }
       let menuKind: DialogueMenuKind | undefined;
       if (candidate.menuKind !== undefined) {
         if (isDialogueMenuKind(candidate.menuKind)) menuKind = candidate.menuKind;
@@ -136,7 +171,10 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
           choices, ...(candidate.reactions === undefined ? {} : { reactions }),
           ...(action === undefined ? {} : { action }), ...(condition === undefined ? {} : { condition }),
           ...(customEffect === undefined ? {} : { customEffect }),
+          ...(display === undefined ? {} : { display }),
+          ...(runtimeRead === undefined ? {} : { runtimeRead }), ...(bindings === undefined ? {} : { bindings }),
           ...(menuKind === undefined ? {} : { menuKind }),
+          ...(objectiveQuestId === undefined ? {} : { objectiveQuestId }),
           ...(marking === undefined ? {} : { marking }) });
       }
     }
@@ -145,6 +183,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
   // strings remain available for semantic name/ID validation.
   if (validName === null || validRoot === null || diagnostics.length) return { ir: null, diagnostics };
   const ir: DialogueIR = { version: 1, name: validName, root: validRoot, nodes,
+    ...(variables === undefined ? {} : { variables }),
     ...(persistence === undefined ? {} : { persistence }) };
   const semantic = validateDialogue(ir);
   return { ir: semantic.length ? null : ir, diagnostics: semantic };

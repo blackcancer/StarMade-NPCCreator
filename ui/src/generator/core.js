@@ -11,11 +11,15 @@
  */
 
 import { createState } from './state.js';
-import { emitLua } from './emitter.js';
+import { emitLua, emitLuaWithSourceMap } from './emitter.js';
 import { explicitResultReactions, makeResultNode } from '../resultRoutes.js';
-import { assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
+import { assertDialogueConditionResults, createDialogueConditionAuthoringHook } from '../../../src/core/DialogueConditionAuthoring.ts';
+import { readPersistentBranchBlock } from './persistentConditions.js';
+import { readTypedCondition } from './typedConditions.js';
 import { compileDialogueCondition } from '../../../src/core/DialogueConditions.ts';
-import { LIVE_VALUE_DEFAULTS, liveValueContract } from '../../../src/emitter/LiveValue.ts';
+import { LIVE_VALUE_DEFAULTS, liveValueContract, liveValueDisplay } from '../../../src/emitter/LiveValue.ts';
+import { compileDialogueValueRead, createDialogueDisplayHook } from '../../../src/core/DialogueDisplays.ts';
+import { declaredDisplayFromBlock } from './displays.js';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 import { createDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
 import { dialogueQuestActionFeatures } from '../../../src/core/DialogueQuestActions.ts';
@@ -57,6 +61,7 @@ import { genWorldStateAction } from './actions/worldstate.js';
 import { genAdvancedAction } from './actions/advanced.js';
 import { genDialogAction } from './actions/dialog.js';
 import { genPersistentMutation } from './persistentMutations.js';
+import { boundActionFromBlock } from './variables.js';
 
 /** Own nodes, hooks, metadata and expression dispatch for one compilation. */
 export function createGenerator(state = createState()) {
@@ -75,6 +80,7 @@ export function createGenerator(state = createState()) {
    * comments/disabled state attach to the primary generated TextEntry.
    */
   let _pendingBlockMeta = { comment: null, disabled: false };
+  let _activeBlock = null;
 
   /**
    * Subtree-level disabled context.
@@ -115,6 +121,7 @@ export function createGenerator(state = createState()) {
     _pendingBlockMeta = { comment: null, disabled: false };
     state.nodes.push({
       varName: vn,
+      ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}),
       text,
       ms,
       hook: null,
@@ -169,17 +176,34 @@ export function createGenerator(state = createState()) {
 
   /** Read first, display without a hook, and wait for explicit player continuation. */
   function makeLiveValueAction(block) {
-    const fields = Object.fromEntries(Object.keys(LIVE_VALUE_DEFAULTS[block.type]).map(key => [key, block.getFieldValue(key)]));
-    const contract = liveValueContract(block.type, fields);
+    const mode = block.type === 'npc_say_value' ? block.getFieldValue('READ_MODE') : undefined;
+    if (mode !== undefined && mode !== null && mode !== '' && mode !== 'standard' && mode !== 'declared') {
+      const error = new Error('INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.');
+      error.property = 'display.read'; throw error;
+    }
+    const declared = mode === 'declared';
+    const fields = declared ? null : Object.fromEntries(Object.keys(LIVE_VALUE_DEFAULTS[block.type]).map(key => [key, block.getFieldValue(key)]));
+    const metadata = readBlockData(block), canonical = declared || metadata.displayProfile === 'canonical-v1';
+    const descriptor = declared ? declaredDisplayFromBlock(block, 'display_target') : null;
+    const contract = declared ? { text: descriptor.text, ms: descriptor.duration } : liveValueContract(block.type, fields,
+      metadata.displayProfile === 'legacy-v1' || (_pendingBlockMeta.disabled && !canonical) ? 'legacy-v1' : 'shared-v1');
     const waitVn = makeNode('Reading value...', 0);
     const wait = getNode(waitVn);
     const displayVn = makeNode(contract.text, contract.ms, { disabled: wait.disabled });
     const display = getNode(displayVn);
     display.liveTemplate = contract.text;
-    const hook = 'liveValueHook_' + waitVn;
-    registerHook(hook, contract.body, { parameterNames: contract.parameterNames, disabled: wait.disabled });
+    const hook = metadata.displayHookName === undefined ? 'liveValueHook_' + waitVn : metadata.displayHookName;
+    const semantics = declared ? { ...descriptor, target: displayVn } : liveValueDisplay(contract, displayVn);
+    const definition = canonical ? createDialogueDisplayHook(semantics, displayVn, hook) : contract;
+    registerHook(hook, definition.body, { parameterNames: definition.parameterNames, disabled: wait.disabled });
     wait.hook = hook; wait.hookArguments = ['__npc_text_' + displayVn];
     wait.liveDisplay = displayVn;
+    if (semantics) {
+      wait.display = semantics;
+      const flags = { memory: 'usesHsqlMemory', quests: 'usesQuestTable', reputation: 'usesReputation',
+        cooldowns: 'usesCooldowns', stock: 'usesShopStock', 'world-state': 'usesWorldState' };
+      if (!wait.disabled) for (const feature of compileDialogueValueRead(semantics.read).features) state[flags[feature]] = true;
+    }
     wait.reactions = [{ code: 0, target: displayVn }];
     const next = block.getNextBlock();
     if (next) {
@@ -288,12 +312,14 @@ export function createGenerator(state = createState()) {
           } finally {
             _subtreeDisabled = prevSubtree;
           }
-          choices.push({ label, targetVarName: action || makeNode(label), disabled: choiceDisabled });
+          choices.push({ label, targetVarName: action || makeNode(label), disabled: choiceDisabled,
+            ...(typeof child.id === 'string' && child.id !== '' ? { blockId: child.id } : {}) });
         } else if (child.type === 'npc_goback') {
           const label = child.getFieldValue('LABEL');
           const depth = readBlockData(child).menuBackDepth ?? Math.min(1, state.menuStack.length - 1);
           if (!Number.isInteger(depth) || depth < 0 || depth >= state.menuStack.length) throw new Error('INVALID_MENU_BACK_DEPTH');
-          choices.push({ label, targetVarName: '__BACK__' + state.menuStack.at(-1 - depth), disabled: choiceDisabled });
+          choices.push({ label, targetVarName: '__BACK__' + state.menuStack.at(-1 - depth), disabled: choiceDisabled,
+            ...(typeof child.id === 'string' && child.id !== '' ? { blockId: child.id } : {}) });
         }
         child = child.getNextBlock();
       }
@@ -322,6 +348,7 @@ export function createGenerator(state = createState()) {
           label: c.label,
           targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
           disabled: c.disabled,
+          ...(c.blockId === undefined ? {} : { blockId: c.blockId }),
         });
       }
       return vn;
@@ -329,6 +356,17 @@ export function createGenerator(state = createState()) {
 
     return processActionBlock(child, parentVarName);
   }
+
+  /** Preserve an imported shared terminal and every editable source owner. */
+  processActions.reuseTerminalTarget = (target, block) => {
+    const node = getNode(target);
+    if (node.hook || node.choices.length || node.reactions.length) throw new Error('INVALID_SHARED_TERMINAL');
+    state.visitedBlocks.add(block); state.blockNodes.set(block, target);
+    if (typeof block.id === 'string' && block.id !== node.blockId) {
+      node.blockIdAliases = [...new Set([...(node.blockIdAliases ?? []), block.id])];
+    }
+    return target;
+  };
 
   // =============================================================================
   // ACTION DISPATCH
@@ -341,6 +379,19 @@ export function createGenerator(state = createState()) {
    * cases are legacy groups that will be extracted progressively.
    */
   function processActionBlock(block, parentVarName) {
+    const previous = _activeBlock;
+    _activeBlock = block;
+    let failure;
+    try { return processActionBlockInner(block, parentVarName); }
+    catch (error) {
+      if (error instanceof Error && error.blockId === undefined && typeof block?.id === 'string' && block.id !== '') error.blockId = block.id;
+      failure = error;
+    } finally { _activeBlock = previous; }
+    // Restore the caller's context before propagating any producer failure.
+    throw failure;
+  }
+
+  function processActionBlockInner(block, parentVarName) {
     if (!block) return null;
     state.visitedBlocks.add(block);
     const blockComment  = (typeof block.getCommentText === 'function' ? block.getCommentText() : null) || null;
@@ -353,6 +404,16 @@ export function createGenerator(state = createState()) {
     const finish = result => {
       const node = getNode(result);
       state.blockNodes.set(block, result);
+      if (!node.disabled) {
+        const bound = boundActionFromBlock(block, state);
+        if (bound) {
+          const previousHook = node.hook;
+          registerHook(bound.funcName, bound.body, { parameterNames: bound.parameterNames });
+          node.hook = bound.funcName; node.hookArguments = bound.params;
+          node.action = bound.action; node.bindings = bound.bindings;
+          if (!state.nodes.some(other => other.hook === previousHook)) state.hooks.delete(previousHook);
+        }
+      }
       // Plain Say owns editable TEXT/MS fields; imported wait data must not mask edits.
       if (node.hook && block.type !== 'npc_say') {
         node.text = meta.waitText ?? node.text;
@@ -390,6 +451,15 @@ export function createGenerator(state = createState()) {
       luaStringLiteral,
     };
 
+    const persistentBranch = !blockDisabled && meta.conditionProfile !== 'legacy-v1'
+      ? readPersistentBranchBlock(block) : null;
+    if (persistentBranch) {
+      const definition = createDialogueConditionAuthoringHook(persistentBranch.condition, persistentBranch.origin);
+      const name = storageHookName('persistentBranchHook_' + block.type, definition.body);
+      return finish(makeBranchAction(name, definition.body, block, 'Checking...', {
+        condition: definition.condition, parameterNames: definition.parameterNames,
+      }));
+    }
     const mutationResult = genPersistentMutation(block, actionCtx);
     if (mutationResult !== undefined) return finish(mutationResult);
     const crewResult = genCrewAction(block, actionCtx);
@@ -436,15 +506,16 @@ export function createGenerator(state = createState()) {
     const ms   = Number(block.getFieldValue('MS') ?? 2000);
     const vn   = block.type === 'npc_greeting' ? 'entry' : nextVar();
     if (vn === 'entry') state.rootVar = 'entry';
-    state.nodes.push({ varName: vn, text, ms, hook: null, reactions: [], choices: [], comment: _pendingBlockMeta.comment });
+    state.nodes.push({ varName: vn, text, ms, hook: null, reactions: [], choices: [], comment: _pendingBlockMeta.comment,
+      ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
     _pendingBlockMeta = { comment: null, disabled: false };
     const choices = processChoices(block, 'CHOICES', vn);
     const node = state.nodes.find(n => n.varName === vn);
     for (const c of choices) {
       if (c.targetVarName && c.targetVarName.startsWith('__BACK__')) {
-        node.choices.push({ label: c.label, targetVarName: c.targetVarName.slice(8), disabled: c.disabled });
+        node.choices.push({ ...c, targetVarName: c.targetVarName.slice(8) });
       } else {
-        node.choices.push({ label: c.label, targetVarName: c.targetVarName, disabled: c.disabled });
+        node.choices.push({ ...c });
       }
     }
     return vn;
@@ -458,25 +529,33 @@ export function createGenerator(state = createState()) {
    */
   function processCondGreeting(block) {
     const condBlock  = block.getInputTargetBlock('COND');
-    const expr       = buildConditionExpression(condBlock);
-    const hookFn     = `condGreetingHook_${Math.abs(hashCode(expr))}`;
-    registerHook(hookFn, [
+    const condition = readBlockData(block).conditionProfile === 'legacy-v1' ? null : readTypedCondition(condBlock, state);
+    const expr = condition === null ? buildConditionExpression(condBlock) : compileDialogueCondition(condition).lua;
+    const hookFn = `condGreetingHook_${Math.abs(hashCode(expr))}`;
+    const definition = condition === null ? null : createDialogueConditionAuthoringHook(condition, 'greeting', hookFn);
+    registerHook(hookFn, definition ? definition.body : [
       `local _c = ${expr}`,
       `if _c then return 0 end`,
       `return -1`,
-    ]);
+    ], { parameterNames: definition?.parameterNames });
 
     // Root wait node (very short — just evaluates the condition)
     const rootVn   = 'entry';
     state.rootVar = 'entry';
-    state.nodes.push({ varName: rootVn, text: '...', ms: 100, hook: hookFn, reactions: [], choices: [] });
+    state.nodes.push({ varName: rootVn, text: '...', ms: 100, hook: hookFn, reactions: [], choices: [],
+      ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
     const rootNode = state.nodes.find(n => n.varName === rootVn);
+    if (definition) {
+      rootNode.condition = definition.condition;
+      rootNode.hookArguments = [];
+    }
 
     // THEN branch — new greeting node
     const thenText = block.getFieldValue('TEXT_THEN') ?? '...';
     const thenMs   = Number(block.getFieldValue('MS_THEN') ?? 2000);
     const thenVn   = nextVar('then');
-    state.nodes.push({ varName: thenVn, text: thenText, ms: thenMs, hook: null, reactions: [], choices: [] });
+    state.nodes.push({ varName: thenVn, text: thenText, ms: thenMs, hook: null, reactions: [], choices: [],
+      ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
     const thenNode = state.nodes.find(n => n.varName === thenVn);
     const thenChoices = processChoices(block, 'CHOICES_THEN', thenVn);
     for (const c of thenChoices) {
@@ -484,6 +563,7 @@ export function createGenerator(state = createState()) {
         label: c.label,
         targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
         disabled: c.disabled,
+        ...(c.blockId === undefined ? {} : { blockId: c.blockId }),
       });
     }
 
@@ -491,7 +571,8 @@ export function createGenerator(state = createState()) {
     const elseText = block.getFieldValue('TEXT_ELSE') ?? '...';
     const elseMs   = Number(block.getFieldValue('MS_ELSE') ?? 2000);
     const elseVn   = nextVar('else');
-    state.nodes.push({ varName: elseVn, text: elseText, ms: elseMs, hook: null, reactions: [], choices: [] });
+    state.nodes.push({ varName: elseVn, text: elseText, ms: elseMs, hook: null, reactions: [], choices: [],
+      ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
     const elseNode = state.nodes.find(n => n.varName === elseVn);
     const elseChoices = processChoices(block, 'CHOICES_ELSE', elseVn);
     for (const c of elseChoices) {
@@ -499,6 +580,7 @@ export function createGenerator(state = createState()) {
         label: c.label,
         targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
         disabled: c.disabled,
+        ...(c.blockId === undefined ? {} : { blockId: c.blockId }),
       });
     }
 
@@ -554,7 +636,8 @@ export function createGenerator(state = createState()) {
   // =============================================================================
 
   return { state, helpers, processGreeting, processCondGreeting, processActionBlock, processActions, processChoices, buildConditionExpression, makeBranchAction, makeNode, getNode, registerHook, nextVar,
-    emitLua: (name, scope) => emitLua(state, name, scope) };
+    emitLua: (name, scope) => emitLua(state, name, scope),
+    emitLuaWithSourceMap: (name, scope, context) => emitLuaWithSourceMap(state, name, scope, context) };
 }
 
 export { hashCode, luaStringLiteral, sanitizeIdentPart, textExpr, getOptionalVarName, enrichSerializedBlock, reactionText, attachVarRefInput, serializedVarRef, collectDeclaredVariablesFromBlocks, getMissingConnectedVariables, luaVarLiteral, escapeRegExp, resolveLuaNumeric, syncVariableDisplays, updateVariableReferenceWarnings, VAR_SYNC_BINDINGS };

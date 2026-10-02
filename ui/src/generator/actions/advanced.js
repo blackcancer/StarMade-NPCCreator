@@ -8,7 +8,8 @@
  */
 import { readBlockData } from '../helpers.js';
 import { CUSTOM_HOOK_MARKER, explicitResultReactions } from '../../resultRoutes.js';
-import { createDialogueCustomEffectHook } from '../../../../src/core/DialogueCustomEffects.ts';
+import { declaredCustomEffectFromBlock } from '../customEffects.js';
+import { createDialogueCommunicationHook } from '../../../../src/core/DialogueCommunication.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -46,14 +47,7 @@ export function genAdvancedAction(block, ctx) {
       const name = block.getFieldValue('NAME');
       const body = block.getFieldValue('BODY');
       const metadata = readBlockData(block);
-      // Opt-in declarations are supplied by an owned project/tooling adapter.
-      // Existing raw hooks acquire no inferred effect metadata on import.
-      const declared = metadata.customEffect === undefined ? null : createDialogueCustomEffectHook(metadata.customEffect);
-      if (declared && (name !== declared.funcName || body !== declared.customEffect.body.join('\n')
-          || (metadata.parameterNames !== undefined && JSON.stringify(metadata.parameterNames) !== JSON.stringify(declared.parameterNames))
-          || (metadata.hookArguments !== undefined && JSON.stringify(metadata.hookArguments) !== JSON.stringify(declared.params)))) {
-        throw new Error('INVALID_DECLARED_CUSTOM_EFFECT_SOURCE');
-      }
+      const declared = declaredCustomEffectFromBlock(block, name, body);
       registerHook(name, declared ? declared.body : [CUSTOM_HOOK_MARKER, body],
         { parameterNames: declared ? declared.parameterNames : metadata.parameterNames });
       const waitVn = makeNode(metadata.waitText ?? 'Please wait...', metadata.waitMs ?? 2000);
@@ -75,15 +69,23 @@ export function genAdvancedAction(block, ctx) {
     case 'npc_set_conv_state': {
       const state  = block.getFieldValue('STATE');
       const hookFn = `setConvStateHook_${sanitizeIdentPart(state)}`;
-      registerHook(hookFn, [
+      const legacy = readBlockData(block).communicationProfile === 'legacy-v1';
+      const definition = legacy ? null : createDialogueCommunicationHook({ kind: 'set-conversation-state', state });
+      registerHook(hookFn, definition ? definition.body : [
         `return dialogObject:setConversationState(${luaStringLiteral(state)});`,
       ]);
       const waitVn   = makeNode('...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      if (definition) waitNode.action = definition.action;
       const nextBlock = block.getNextBlock();
       const nextVn    = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
-      waitNode.reactions = [{ code: 0, target: nextVn || makeNode('State set.') }];
+      const exact = explicitResultReactions(block, waitVn, processActions);
+      if (exact) waitNode.reactions = exact;
+      else {
+        waitNode.reactions = [{ code: 0, target: nextVn || makeNode('State set.') }];
+        if (!legacy) waitNode.reactions.push({ code: -1, target: makeNode('Could not set state.') });
+      }
       return waitVn;
     }
     default:

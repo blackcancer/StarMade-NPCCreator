@@ -72,7 +72,10 @@ describe('Custom hook import preservation', () => {
     const info = generationContext.getNode(generationContext.processActionBlock(adapter({ type: 'npc_get_info', fields: { INFO_TYPE: 'credits' } }), 'root'));
     assert.equal(info.text, 'Reading value...');
     assert.equal(generationContext.getNode(info.reactions[0].target).hook, null);
-    assert.match(generationContext.state.hooks.get(info.hook).body.join('\n'), /local _value = ps:getCredits\(\)/);
+    const body = generationContext.state.hooks.get(info.hook).body.join('\n');
+    assert.match(body, /local value = ps:getCredits\(\)/);
+    assert.match(body, /INVALID_NATIVE_OBSERVATION/);
+    assert.match(body, /LIVE_VALUE_PLAYER_UNAVAILABLE/);
     assert.throws(() => generationContext.processActionBlock(adapter({ type: 'npc_get_info', fields: { INFO_TYPE: 'invented' } }), 'root'), /Unsupported player information type/);
   });
 });

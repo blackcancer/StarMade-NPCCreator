@@ -694,20 +694,32 @@ return "ECONOMY_ASSERTIONS_COMPLETE"
     workspace.clear();
     Blockly.serialization.workspaces.load(dailyTrader, workspace);
     const daily = generateWorkspaceLua(workspace, 'native-daily');
+    const originalDailyHooks = [...generationContext.state.hooks.entries()];
+    const originalDailyNodes = generationContext.state.nodes;
     workspace.clear();
     Blockly.serialization.workspaces.load(parseLuaToBlocklyState(daily), workspace);
     const dailyRestored = generateWorkspaceLua(workspace, 'native-daily-restored');
+    const restoredDailyHooks = [...generationContext.state.hooks.entries()];
+    const restoredDailyNodes = generationContext.state.nodes;
     const dailyInitializers = [...generationContext.state.hooks.entries()].filter(([, hook]) => hook.action?.kind === 'stock-initialize');
     assert.equal(dailyInitializers.length, 1);
     assert.deepEqual(dailyInitializers[0][1].action, { kind: 'stock-initialize', shopId: 'daily_trader_stock', typeId: 488, count: 10 });
-    for (const script of [daily, dailyRestored]) {
-      const [check, buy] = ['checkCooldownHook_daily_deal_expired', 'stockSellHook_daily_trader_stock_488'].map(prefix => {
-        const match = script.match(new RegExp('function (' + prefix + '_[0-9]+)\\('));
-        assert.ok(match, prefix);
-        return match[1];
-      });
-      const hooks = [check, dailyInitializers[0][0], buy];
-      assert.ok(script.includes('function ' + hooks[1] + '('), 'initializer must be declared in each exported presentation');
+    for (const [script, declarations, nodes] of [[daily, originalDailyHooks, originalDailyNodes],
+      [dailyRestored, restoredDailyHooks, restoredDailyNodes]]) {
+      // Select owned semantic entries, not obsolete pre-unification function prefixes.
+      // The native assertions below remain independent and unchanged for both presentations.
+      const checks = nodes.filter(node => node.condition?.kind === 'persistent');
+      const purchases = declarations.filter(([, hook]) => hook.action?.kind === 'stock-purchase');
+      const initializations = declarations.filter(([, hook]) => hook.action?.kind === 'stock-initialize');
+      assert.equal(checks.length, 1); assert.equal(purchases.length, 1); assert.equal(initializations.length, 1);
+      assert.deepEqual(checks[0].condition, { kind: 'persistent', read: { kind: 'cooldown-active', actionId: 'daily_deal' },
+        operator: '==', value: false });
+      assert.deepEqual(declarations.find(([name]) => name === checks[0].hook)[1].parameterNames, []);
+      assert.deepEqual(purchases[0][1].action, { kind: 'stock-purchase', shopId: 'daily_trader_stock', typeId: 488,
+        count: 1, price: 500, cooldownId: 'daily_deal', cooldownMs: 86400000 });
+      assert.deepEqual(initializations[0][1].action, { kind: 'stock-initialize', shopId: 'daily_trader_stock', typeId: 488, count: 10 });
+      const hooks = [checks[0].hook, initializations[0][0], purchases[0][0]];
+      for (const hook of hooks) assert.ok(script.includes('function ' + hook + '('), 'owned hook must be declared in each presentation');
       const isolated = script.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")',
         '{WORLD={getCurrentState=function() return "daily_fixture" end}}')
         .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:daily_fixture"');

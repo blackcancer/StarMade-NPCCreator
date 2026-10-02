@@ -85,7 +85,7 @@ describe('Shared compiler CLI protocol', () => {
   it('never publishes a compiler refusal, including JSON mode, and distinguishes compiler faults', async () => {
     for (const argv of [['compile', 'input'], ['compile', 'input', '--json', '--out', 'new.json']]) {
       const memory = memoryIO();
-      assert.equal(await runDialogueCli(argv, memory.io, () => ({ lua: null, sourceMap: [], diagnostics: [
+      assert.equal(await runDialogueCli(argv, memory.io, () => ({ lua: null, sourceMap: [], declarationSourceMap: [], diagnostics: [
         { severity: 'error', code: 'UNAVAILABLE_CAPABILITY', nodeId: 'action', property: 'action' },
       ] })), 1);
       assert.ok(memory.err.join('').includes('UNAVAILABLE_CAPABILITY'));

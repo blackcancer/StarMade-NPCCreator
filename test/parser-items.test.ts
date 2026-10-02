@@ -114,7 +114,8 @@ describe('Item and notification definitions', () => {
     resetState();
     const root = generationContext.getNode(generationContext.processActionBlock(block('npc_say', { TEXT: 'Root' }), 'root'));
     generationContext.state.rootVar = root.varName;
-    const action = generationContext.getNode(generationContext.processActionBlock(block('npc_take_item', { ITEM_TYPE: 488, COUNT: 3 }), root.varName));
+    const legacy = { ...block('npc_take_item', { ITEM_TYPE: 488, COUNT: 3 }), data: '{"inventoryProfile":"legacy-v1"}' };
+    const action = generationContext.getNode(generationContext.processActionBlock(legacy, root.varName));
     root.choices.push({ label: 'Hand over', targetVarName: action.varName });
     const source = generationContext.emitLua('withdrawal');
     for (const type of [0, -1, 32768]) {
@@ -130,7 +131,9 @@ describe('Item and notification definitions', () => {
     assert.throws(() => generationContext.processActionBlock(block('npc_take_item'), 'root'), /INVALID_ITEM_TYPE/);
     for (const type of ['npc_check_inventory']) {
       resetState();
-      const action = generationContext.getNode(generationContext.processActionBlock(block(type), 'root'));
+      assert.throws(() => generationContext.processActionBlock(block(type), 'root'), /INVALID_TYPED_CONDITION/);
+      const action = generationContext.getNode(generationContext.processActionBlock(
+        { ...block(type), data: '{"conditionProfile":"legacy-v1"}' }, 'root'));
       const body = generationContext.state.hooks.get(action.hook).body.join('\n');
       assert.match(body, /getType\(i\) == 0|getOverallQuantity\(0\)/);
       assert.match(body, /total < 1|total >= 1/);

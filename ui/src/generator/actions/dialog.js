@@ -67,6 +67,7 @@ export function genDialogAction(block, ctx) {
           label: c.label,
           targetVarName: c.targetVarName?.startsWith('__BACK__') ? c.targetVarName.slice(8) : c.targetVarName,
           disabled: c.disabled,
+          ...(c.blockId === undefined ? {} : { blockId: c.blockId }),
         });
       }
       return vn;

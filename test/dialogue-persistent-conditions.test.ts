@@ -1,5 +1,6 @@
 /** Persistent observations share one bounded predicate compiler, including API and CLI input. */
 import assert from 'node:assert/strict';
+import { createDialogueConditionHook } from '../src/core/DialogueConditions.js';
 import { compileDialogue, decodeDialogueInput, dialogueFromScript, dialogueFromGenerator, DialogNode, HsqlState, Hooks,
   ScriptDefinition, LuaEmitter, type DialogueCondition, type DialogueIR, type DialoguePersistence } from '../src/index.js';
 import { compileDialogueCondition, decodeDialogueCondition, validateDialogueConditionPersistence } from '../src/core/DialogueConditions.js';
@@ -10,7 +11,10 @@ import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { compileWorkspace } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
 import { typedConditionBlock, readTypedCondition } from '../ui/src/generator/typedConditions.js';
-import { persistentConditionBlock, readPersistentConditionBlock, persistentNumber } from '../ui/src/generator/persistentConditions.js';
+import { persistentConditionBlock, readPersistentConditionBlock, persistentNumber,
+  readPersistentBranchBlock, persistentBranchBlock } from '../ui/src/generator/persistentConditions.js';
+import { createDialogueConditionAuthoringHook, readDialogueConditionAuthoringHook,
+  type DialogueConditionOrigin } from '../src/core/DialogueConditionAuthoring.js';
 import { createState } from '../ui/src/generator/state.js';
 import { createGenerator } from '../ui/src/generator/core.js';
 
@@ -44,6 +48,66 @@ function project(condition: DialogueCondition): DialogueIR {
 }
 
 describe('Integrated persistent predicates', () => {
+  it('shares all persistent parent branches with the typed expression compiler and preserves exact editable imports', () => {
+    registerAllBlocks(Blockly);
+    const cases = [
+      { type: 'npc_check_stock', origin: 'stock', fields: { SHOP_ID: 'trader', ITEM_TYPE: 488, OP: '>', VALUE: 0 } },
+      { type: 'npc_check_rep', origin: 'reputation', fields: { NPC_ID: 'guild', OP: '>=', VALUE: -1 } },
+      { type: 'npc_check_cooldown', origin: 'cooldown', fields: { ACTION_ID: 'daily', STATE: 'expired' } },
+      { type: 'npc_check_flag_db', origin: 'flag-db', fields: { FLAG_NAME: 'done', VALUE: 'false' } },
+      { type: 'npc_check_world', origin: 'world', fields: { KEY: 'event', OP: '~= text', VALUE: 'storm' } },
+      { type: 'npc_check_world', origin: 'world', fields: { KEY: 'weather', OP: '> num', VALUE: '0' } },
+      { type: 'npc_quest_require_status', origin: 'quest-status', fields: { QUEST_ID: 'delivery', STATUS: 'active' } },
+      { type: 'npc_quest_require_step', origin: 'quest-step', fields: { QUEST_ID: 'delivery', OP: '>=', STEP: 2 } },
+    ] satisfies { type: string; origin: DialogueConditionOrigin; fields: Record<string, string | number> }[];
+    for (const entry of cases) {
+      const workspace = new Blockly.Workspace(), restored = new Blockly.Workspace();
+      try {
+        const root = workspace.newBlock('npc_greeting'), choice = workspace.newBlock('npc_choice'), branch = workspace.newBlock(entry.type);
+        root.setFieldValue('guild', 'PROJECT_ID'); root.setFieldValue('npc', 'MODULE_ID');
+        root.getInput('CHOICES')!.connection!.connect(choice.previousConnection!);
+        choice.getInput('ACTIONS')!.connection!.connect(branch.previousConnection!);
+        for (const [name, value] of Object.entries(entry.fields)) branch.setFieldValue(String(value), name);
+        const parsed = readPersistentBranchBlock(branch)!;
+        assert.equal(parsed.origin, entry.origin);
+        const decoded = decodeDialogueCondition(parsed.condition); assert.deepEqual(decoded.diagnostics, []);
+        const definition = createDialogueConditionAuthoringHook(decoded.condition!, entry.origin);
+        assert.deepEqual(readDialogueConditionAuthoringHook(definition.body.join('\n')), { origin: entry.origin, condition: decoded.condition });
+        const generator = compileWorkspace(workspace, 'parent parity');
+        const visual = dialogueFromGenerator(generator.state, 'parent parity', persistence.scope);
+        assert.deepEqual(visual.diagnostics, []);
+        assert.deepEqual(visual.ir!.nodes.find(node => node.condition)!.condition, decoded.condition);
+        const db = new HsqlState(persistence.scope); db.conditionHook(decoded.condition!);
+        const script = new ScriptDefinition({ name: 'parent parity', db });
+        const nativeNodes = new Map(visual.ir!.nodes.map(node => [node.id, new DialogNode(node.id, node.text, node.duration)]));
+        for (const node of visual.ir!.nodes) {
+          const native = nativeNodes.get(node.id)!;
+          if (node.condition) native.setHook(createDialogueConditionAuthoringHook(node.condition, entry.origin));
+          for (const route of node.reactions ?? []) native.addReaction(route.code, nativeNodes.get(route.target)!);
+          for (const choice of node.choices) native.addChoice(choice.label, nativeNodes.get(choice.target)!);
+        }
+        script.root = nativeNodes.get(visual.ir!.root)!;
+        const api = dialogueFromScript(script); assert.deepEqual(api, visual);
+        assert.deepEqual(compileDialogue(api.ir!), compileDialogue(visual.ir!));
+        Blockly.serialization.workspaces.load(parseLuaToBlocklyState(generator.lua), restored);
+        const imported = restored.getAllBlocks(false).find(block => block.type === entry.type)!;
+        assert.ok(imported); assert.deepEqual(readPersistentBranchBlock(imported), parsed);
+        assert.deepEqual(dialogueFromGenerator(compileWorkspace(restored, 'parent parity').state, 'parent parity', persistence.scope), visual);
+        const serialized = persistentBranchBlock(decoded.condition!, entry.origin);
+        assert.equal(serialized.type, entry.type);
+      } finally { restored.dispose(); workspace.dispose(); }
+    }
+    const adapter = (type: string, fields: Record<string, unknown>, connected = false) => ({ type,
+      getFieldValue: (name: string) => fields[name], getInputTargetBlock: () => connected ? {} : null });
+    assert.equal(readPersistentBranchBlock(adapter('future', {})), null);
+    assert.equal(readPersistentBranchBlock(adapter('npc_check_stock', cases[0].fields, true)), null);
+    assert.throws(() => persistentBranchBlock(predicate(reads[0]), 'future'), /UNSUPPORTED_PERSISTENT_BRANCH_ORIGIN/);
+    assert.throws(() => persistentBranchBlock(predicate(reads[0]), 'stock'), /UNSUPPORTED_PERSISTENT_BRANCH_SHAPE/);
+    assert.throws(() => createDialogueConditionAuthoringHook({ kind: 'constant', value: true }, 'stock'), /INCOMPATIBLE_TYPED_CONDITION_ORIGIN/);
+    assert.throws(() => createDialogueConditionAuthoringHook(predicate(reads[0]), 'stock'), /INCOMPATIBLE_TYPED_CONDITION_ORIGIN/);
+    assert.throws(() => createDialogueConditionAuthoringHook({ kind: 'persistent', read: { kind: 'world-number', key: 'event', defaultValue: 1 }, operator: '==', value: 0 }, 'world'), /INCOMPATIBLE_TYPED_CONDITION_ORIGIN/);
+    assert.throws(() => readPersistentBranchBlock(adapter('npc_check_world', { KEY: 'event', OP: null, VALUE: 0 })), /INVALID_PERSISTENT_WORLD_OPERATOR/);
+  });
   it('decodes and compiles every observed value type through bounded JSON and the canonical backend', () => {
     for (const read of reads) {
       const condition = predicate(read), input = project(condition);
@@ -231,6 +295,9 @@ describe('Integrated persistent predicates', () => {
     generator.state.dbTables.set('visits', { cols: 'player VARCHAR(30) PRIMARY KEY, count INTEGER' });
     assert.throws(() => generator.emitLua('bad-owner', persistence.scope), /PERSISTENT_PLAYER_KEY_REQUIRED/);
     node.condition = predicate(reads[2]); generator.state.dbTables.clear();
+    const repaired = createDialogueConditionHook(node.condition);
+    const definition = generator.state.hooks.get(node.hook);
+    definition.body = repaired.body; definition.parameterNames = repaired.parameterNames;
     assert.match(generator.emitLua('valid', persistence.scope), /_memHas/);
   });
 });

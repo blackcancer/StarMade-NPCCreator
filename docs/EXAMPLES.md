@@ -184,9 +184,12 @@ const start = db.questStartHook(quest);
 // Also check inside the start callback: an old open menu must not restart a
 // completed one-time mission.
 start.body = [`if ${status} == "complete" then return 1 end`, ...start.body];
+// Guarded source is an explicit opaque legacy hook, not the unchanged typed action.
+delete start.action; start.opaque = true;
 const handover = db.questHandoverHook(quest, 'ore_handover', 488, 5, 2);
 const complete = db.questCompleteHook(quest, 10000);
 complete.body = [`if ${db.questStepExpr(quest)} < 2 then return 2 end`, ...complete.body];
+delete complete.action; complete.opaque = true;
 
 const reward = new DialogNode('rewarding', 'Confirming the reward...').setHook(complete);
 reward.addReaction(0, new DialogNode('rewardSaved', 'Mission complete. Reward saved.'))
@@ -319,14 +322,18 @@ const start = db.questStartHook(quest);
 // Also check inside the start callback: an old open menu must not restart a
 // completed one-time mission.
 start.body = [`if ${status} == "complete" then return 1 end`, ...start.body];
+// Preserve the qualified guarded legacy callback without lying about its typed action.
+delete start.action; start.opaque = true;
 const handover = db.questHandoverHook(quest, 'ore_handover', 488, 3, 2);
 handover.body = [
   'local sector = dialogObject:getEntity():getCurrentSector()',
   'if sector == nil or sector.x ~= 1 or sector.y ~= 2 or sector.z ~= 3 then return -2 end',
   ...handover.body,
 ];
+delete handover.action; handover.opaque = true;
 const complete = db.questCompleteHook(quest, 25000);
 complete.body = [`if ${db.questStepExpr(quest)} < 2 then return 2 end`, ...complete.body];
+delete complete.action; complete.opaque = true;
 
 const reward = new DialogNode('rewarding', 'Confirming the reward...').setHook(complete);
 reward.addReaction(0, new DialogNode('rewardSaved', 'Mission complete. Reward saved.'))
@@ -442,14 +449,18 @@ const quest = 'guild_ore_delivery';
 const status = db.questStatusExpr(quest);
 const start = db.questStartHook(quest);
 start.body = [`if ${status} == "complete" then return 1 end`, ...start.body];
+// Additional guards change the contract; these callbacks retain their explicit legacy boundary.
+delete start.action; start.opaque = true;
 const handover = db.questHandoverHook(quest, 'ore_handover', 488, 3, 2);
 handover.body = [
   'local sector = dialogObject:getEntity():getCurrentSector()',
   'if sector == nil or sector.x ~= 1 or sector.y ~= 2 or sector.z ~= 4 then return -2 end',
   ...handover.body,
 ];
+delete handover.action; handover.opaque = true;
 const complete = db.questCompleteHook(quest, 15000);
 complete.body = [`if ${db.questStepExpr(quest)} < 2 then return 2 end`, ...complete.body];
+delete complete.action; complete.opaque = true;
 const accepted = new DialogNode('entryQuestAccepted', 'Updating conversation...')
   .setHook(Hooks.setConversationState('on_ore_delivery'));
 accepted.addReaction(0, new DialogNode('entryQuestInstructions',

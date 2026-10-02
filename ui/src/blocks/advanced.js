@@ -1,5 +1,6 @@
 // blocks/advanced.js — Blockly block definitions
 import { resultInputsMixin } from '../resultRoutes.js';
+import { appendCustomEffectFields } from './customEffect.js';
 
 export function registerAdvancedBlocks(Blockly) {
 
@@ -14,6 +15,7 @@ Blockly.Blocks['npc_custom_hook'] = {
     this.appendDummyInput()
       .appendField('Lua body (must return int)')
       .appendField(new Blockly.FieldTextInput('return 0'), 'BODY');
+    appendCustomEffectFields(this, Blockly);
     this.appendStatementInput('SUCCESS').setCheck(null).appendField('✅ Return 0 →');
     this.appendStatementInput('FAIL')   .setCheck(null).appendField('❌ Return -1 →');
     this.setPreviousStatement(true, null);
@@ -41,9 +43,10 @@ Blockly.Blocks['npc_get_info'] = {
 };
 
 // ── CONVERSATION STATE ───────────────────────────────────────────────────────────────────
-// Native NPC-side state storage (no DB needed, stored on the NPC entity)
+// Native player/NPC conversation state (no DB or save acknowledgement implied).
 
 Blockly.Blocks['npc_set_conv_state'] = {
+  ...resultInputsMixin,
   init() {
     this.appendDummyInput()
       .appendField('📌 Set Conv State')

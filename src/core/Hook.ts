@@ -8,13 +8,17 @@
  * @version 1.0.0
  */
 
-import { luaStringLiteral, textExpr } from '../emitter/LuaText.js';
+import { luaStringLiteral } from '../emitter/LuaText.js';
 import { createPositionHook } from './PositionHook.js';
 import { createBlockGrantHook } from './BlockGrantHook.js';
 import { createPricedHook, createMetaItemHook } from './NativeItemHook.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
 import { createDialogueConditionHook, type DialogueCondition } from './DialogueConditions.js';
+import { createDialogueConditionAuthoringHook } from './DialogueConditionAuthoring.js';
 import { createDialogueCustomEffectHook, type DialogueCustomEffect } from './DialogueCustomEffects.js';
+import { createDialogueDisplayHook, type DialogueDisplay } from './DialogueDisplays.js';
+import { createDialogueRuntimeReadHook, createDialogueBoundActionHook, type DialogueRuntimeRead, type DialogueActionBinding } from './DialogueVariables.js';
+import { createDialogueCommunicationHook, DIALOGUE_MESSAGE_TYPES } from './DialogueCommunication.js';
 
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
@@ -68,10 +72,28 @@ export interface HookDefinition {
   condition?: DialogueCondition;
   /** Explicit trusted custom source and declared effects; never inferred or sandboxed. */
   customEffect?: DialogueCustomEffect;
+  /** Entry-time read with an isolated unhooked display target and explicit continuation. */
+  display?: DialogueDisplay;
+  /** Explicit per-conversation SQL destination; native consumers validate observed scalars. */
+  runtimeRead?: DialogueRuntimeRead;
+  /** Entry-time references overriding only supported parameters of action. */
+  bindings?: DialogueActionBinding[];
 }
 
 /** Built-in hooks for common dialogObject actions. */
 export const Hooks = {
+  /** Read a declared HSQLDB column at hook entry; unread, initialized null and false stay distinct. */
+  runtimeRead(read: DialogueRuntimeRead): HookDefinition {
+    return createDialogueRuntimeReadHook(read);
+  },
+  /** Capture normal action arguments once, but resolve explicit SQL references on each entry. */
+  boundAction(action: DialogueAction, bindings: readonly DialogueActionBinding[]): HookDefinition {
+    return createDialogueBoundActionHook(action, bindings);
+  },
+  /** Prepare one live message binding. Connect result 0 to display.target; subsequent work requires Continue. */
+  display(display: DialogueDisplay): HookDefinition {
+    return createDialogueDisplayHook(display);
+  },
   /** Preserve declared custom Lua, with literal bindings and no retry guarantee. */
   customEffect(effect: DialogueCustomEffect): HookDefinition {
     return createDialogueCustomEffectHook(effect);
@@ -79,6 +101,10 @@ export const Hooks = {
   /** Immediate typed predicate routing; not a delayed-condition scheduler. */
   condition(condition: DialogueCondition, name?: string): HookDefinition {
     return createDialogueConditionHook(condition, name);
+  },
+  /** Typed root predicate with owned greeting presentation; wire both 0/-1 plain greeting targets. */
+  conditionalGreeting(condition: DialogueCondition, name?: string): HookDefinition {
+    return createDialogueConditionAuthoringHook(condition, 'greeting', name);
   },
   /**
    * Adjust a native balance by an exact signed integer, refusing overdraft.
@@ -147,6 +173,10 @@ export const Hooks = {
   giveType(typeId: number, count: number): HookDefinition {
     return createBlockGrantHook(typeId, count);
   },
+  /** Standalone withdrawal; a failed post-mutation notification must never trigger automatic retry. */
+  withdrawBlocks(typeId: number, count: number): HookDefinition {
+    return createDialogueActionHook({ kind: 'withdraw-blocks', typeId, count });
+  },
 
   /**
    * Activate a block using independently bound int32 coordinates and a boolean.
@@ -184,12 +214,9 @@ export const Hooks = {
     };
   },
 
-  /** Jump to a named conversation state. */
+  /** Store the player's named state on the NPC; the caller routes both native 0/-1 outcomes. */
   setConversationState(stateName: string): HookDefinition {
-    return {
-      funcName: `setStateHookFunc_${stateName.replace(/\W/g, '_')}`,
-      body: [`return dialogObject:setConversationState(${luaStringLiteral(stateName)});`],
-    };
+    return createDialogueCommunicationHook({ kind: 'set-conversation-state', state: stateName });
   },
 
   /**
@@ -259,21 +286,10 @@ export const Hooks = {
     text: string,
     type: 'simple' | 'info' | 'warn' | 'error' = 'info',
   ): HookDefinition {
-    const typeMap = { simple: 0, info: 1, warn: 2, error: 3 };
-    const typeCode = typeMap[type] ?? 1;
-    const smClass  = 'org.schema.schine.network.server.ServerMessage';
-    return {
-      funcName: `sendMsgHook_${type}_${Math.abs(text.split('').reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 0))}`,
-      body: [
-        `local ps = dialogObject:getEntity()`,
-        `if ps ~= nil then`,
-        `  local message = luajava.newInstance("${smClass}", ${textExpr(text)}, ${typeCode})`,
-        `  message.receiverPlayerId = ps:getId()`,
-        `  ps:sendServerMessage(message)`,
-        `end`,
-        `return 0`,
-      ],
-    };
+    // Preserve the legacy API's unknown-type fallback without admitting it to typed IR.
+    const hook = createDialogueCommunicationHook({ kind: 'hud-message', text,
+      messageType: Object.hasOwn(DIALOGUE_MESSAGE_TYPES, type) ? type : 'info' });
+    return { ...hook, funcName: hook.funcName.replace(/^sendMsgHook_[a-z]+_/, 'sendMsgHook_' + type + '_') };
   },
 
   /**

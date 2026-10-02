@@ -3,6 +3,8 @@ import { dialogueActionContract, isDialogueActionKind, type DialogueAction } fro
 import { ITEM_METHODS, META_TYPES, type NativeEquipmentKind } from './NativeItemHook.js';
 import { isDialogueQuestActionKind, decodeDialogueQuestAction } from './DialogueQuestActions.js';
 import { isDialoguePersistentMutationKind, decodeDialoguePersistentMutation } from './DialoguePersistentMutations.js';
+import { isDialogueJournaledActionKind, decodeDialogueJournaledAction } from './DialogueJournaledActions.js';
+import { DIALOGUE_MESSAGE_TYPES } from './DialogueCommunication.js';
 
 export interface DialogueActionDiagnostic { readonly code: string; readonly property: string }
 
@@ -27,8 +29,9 @@ export function decodeDialogueAction(value: unknown, stringLimit: number): {
   if (!isDialogueActionKind(data.kind)) {
     report('UNSUPPORTED_ACTION', 'kind'); return { action: null, diagnostics };
   }
-  if (isDialogueQuestActionKind(data.kind) || isDialoguePersistentMutationKind(data.kind)) {
-    const decoded = isDialogueQuestActionKind(data.kind) ? decodeDialogueQuestAction(data) : decodeDialoguePersistentMutation(data);
+  if (isDialogueQuestActionKind(data.kind) || isDialoguePersistentMutationKind(data.kind) || isDialogueJournaledActionKind(data.kind)) {
+    const decoded = isDialogueQuestActionKind(data.kind) ? decodeDialogueQuestAction(data)
+      : isDialoguePersistentMutationKind(data.kind) ? decodeDialoguePersistentMutation(data) : decodeDialogueJournaledAction(data);
     for (const name of Object.keys(dialogueActionContract(data.kind).signature)) {
       if (typeof data[name] === 'string' && data[name].length > stringLimit) decoded.diagnostics.push({ code: 'INPUT_STRING_LIMIT', property: name });
     }
@@ -55,15 +58,28 @@ export function decodeDialogueAction(value: unknown, stringLimit: number): {
   };
   let action: DialogueAction | null = null;
   switch (data.kind) {
+    case 'set-conversation-state': case 'hud-message': {
+      const field = data.kind === 'set-conversation-state' ? 'state' : 'text';
+      const value = data[field];
+      if (typeof value !== 'string') report('EXPECTED_STRING', field);
+      else if (value.length > stringLimit) report('INPUT_STRING_LIMIT', field);
+      if (data.kind === 'set-conversation-state') {
+        if (typeof value === 'string') action = { kind: data.kind, state: value };
+      } else {
+        const type = enumeration('messageType', Object.keys(DIALOGUE_MESSAGE_TYPES) as (keyof typeof DIALOGUE_MESSAGE_TYPES)[]);
+        if (typeof value === 'string' && type !== null) action = { kind: data.kind, text: value, messageType: type };
+      }
+      break;
+    }
     case 'hire': case 'dismiss': action = { kind: data.kind }; break;
     case 'gravity': {
       const active = boolean('active');
       if (active !== null) action = { kind: 'gravity', active };
       break;
     }
-    case 'grant-blocks': {
+    case 'grant-blocks': case 'withdraw-blocks': {
       const typeId = number('typeId', 1, 32767), count = number('count', 1, 2147483647);
-      if (typeId !== null && count !== null) action = { kind: 'grant-blocks', typeId, count };
+      if (typeId !== null && count !== null) action = { kind: data.kind, typeId, count };
       break;
     }
     case 'activate-block': case 'toggle-block': case 'move-to': {

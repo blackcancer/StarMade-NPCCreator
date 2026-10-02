@@ -95,6 +95,7 @@ export const TOOLBOX_XML = String.raw`
 
   <!-- ── COOLDOWNS ────────────────────────────────────────────────────────── -->
   <category name="⏱ Cooldowns" colour="#004d40">
+    <block type="npc_daily_reward"></block>
     <block type="npc_cooldown_set"></block>
     <block type="npc_cooldown_clear"></block>
     <block type="npc_get_cooldown_remaining"></block>

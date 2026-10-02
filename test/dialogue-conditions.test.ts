@@ -35,6 +35,68 @@ function visualFor(condition: DialogueCondition) {
 }
 
 describe('Typed boolean conditions in the shared IR', () => {
+  it('keeps inventory predicates closed and preserves native observation errors rather than false branches', () => {
+    const condition: DialogueCondition = { kind: 'inventory', typeId: 424, count: 3 };
+    assert.deepEqual(decodeDialogueCondition(condition).condition, condition);
+    assert.deepEqual(compileDialogue(graph(condition)).diagnostics, []);
+    assert.deepEqual(dialogueFromScript(scriptFor(condition)), dialogueFromGenerator(visualFor(condition), 'condition'));
+    const expression = compileDialogueCondition(condition);
+    assert.deepEqual(expression.capabilities, ['native.inventory.quantity.read']);
+    for (const value of [null, '424', 0, 32768, 0.5, { kind: 'variable', scope: 'module', name: 'id' }]) {
+      assert.equal(decodeDialogueCondition({ ...condition, typeId: value }).condition, null);
+    }
+    for (const value of [null, '3', 0, 2147483648, 0.5, { kind: 'variable', scope: 'module', name: 'quantity' }]) {
+      assert.equal(decodeDialogueCondition({ ...condition, count: value }).condition, null);
+    }
+    assert.equal(decodeDialogueCondition({ ...condition, extra: true }).condition, null);
+    assert.equal(compileDialogueCondition(Object.assign({}, condition, { typeId: 0 })).lua, null);
+  });
+
+  it('uses shared native observations with correlated number, boolean and conversation-text values', () => {
+    const cases: DialogueCondition[] = [
+      { kind: 'observed', read: { kind: 'player-value', property: 'health' }, operator: '==', value: 12.5 },
+      { kind: 'observed', read: { kind: 'player-value', property: 'max-health' }, operator: '<', value: 100 },
+      { kind: 'observed', read: { kind: 'player-value', property: 'faction-id' }, operator: '==', value: -3 },
+      { kind: 'observed', read: { kind: 'player-value', property: 'sector-id' }, operator: '==', value: 0 },
+      { kind: 'observed', read: { kind: 'player-value', property: 'creative' }, operator: '==', value: false },
+      { kind: 'observed', read: { kind: 'conversation-state' }, operator: '==', value: 'ready %s' },
+    ];
+    for (const condition of cases) {
+      assert.deepEqual(decodeDialogueCondition(condition).condition, condition);
+      assert.deepEqual(dialogueFromScript(scriptFor(condition)), dialogueFromGenerator(visualFor(condition), 'condition'));
+      assert.deepEqual(decodeDialogueInput(graph(condition)).diagnostics, []);
+      assert.match(compileDialogue(graph(condition)).lua!, /NPCC_TYPED_CONDITION_V1/);
+    }
+    const good = cases[0];
+    for (const input of [{ ...good, read: null }, { ...good, read: { kind: 'memory-number', key: 'key', defaultValue: 0 } },
+      { ...good, value: '12' }, { ...good, value: Infinity }, { ...good, value: Number.MAX_SAFE_INTEGER + 1 },
+      { ...cases[4], value: 0 }, { ...cases[4], operator: '<' }, { ...cases[5], value: 0 },
+      { ...cases[5], value: 'a'.repeat(65537) }, { ...good, operator: 'execute()' }]) {
+      assert.equal(decodeDialogueCondition(input).condition, null);
+    }
+    const expressions = cases.map(condition => compileDialogueCondition(condition).lua!);
+    const source = `local player = {getHealth=function() return 12.5 end, getMaxHealth=function() return 99 end,
+      getFactionId=function() return -3 end, getCurrentSectorId=function() return 0 end,
+      isCreativeModeEnabled=function() return false end}
+      local dialogObject = {getEntity=function() return player end, getConversationState=function() return "ready %s" end}
+      ${expressions.map(expression => 'assert(' + expression + ')').join('\n')}
+      local ok,failure=pcall(function() player=nil; return ${expressions[0]} end)
+      assert(not ok and tostring(failure):find("LIVE_VALUE_PLAYER_UNAVAILABLE",1,true))
+      player={getHealth=function() return "12.5" end}
+      ok,failure=pcall(function() return ${expressions[0]} end)
+      assert(not ok and tostring(failure):find("INVALID_NATIVE_OBSERVATION",1,true))
+      dialogObject.getConversationState=function() return 0 end
+      ok,failure=pcall(function() return ${expressions[5]} end)
+      assert(not ok and tostring(failure):find("INVALID_NATIVE_OBSERVATION",1,true))
+      print("LUAJ_SHARED_NATIVE_READS_COMPLETE")`;
+    const result = spawnSync('java', ['-cp', '/srv/StarMade/lib/luaj-jse-3.0.jar', 'lua', '-'], { input: source, encoding: 'utf8', timeout: 15000 });
+    assert.equal(result.error, undefined); assert.equal(result.status, 0); assert.equal(result.stderr, '');
+    assert.match(result.stdout, /LUAJ_SHARED_NATIVE_READS_COMPLETE/);
+    const wrong = source.replace('getHealth()', 'getMaxHealth()');
+    const rejected = spawnSync('java', ['-cp', '/srv/StarMade/lib/luaj-jse-3.0.jar', 'lua', '-'], { input: wrong, encoding: 'utf8', timeout: 15000 });
+    assert.ok(rejected.status !== 0 || rejected.stderr.includes('assertion failed'), 'The incorrect health read must not pass the independent value oracle');
+    assert.doesNotMatch(rejected.stdout, /LUAJ_SHARED_NATIVE_READS_COMPLETE/);
+  });
   it('lowers a boolean condition through an explicit integer true/false routing bridge', () => {
     const input = { version: 1, name: 'condition', root: 'check', nodes: [
       { id: 'check', kind: 'text', text: 'Checking', duration: 0, choices: [], condition: { kind: 'constant', value: true },
@@ -57,7 +119,7 @@ describe('Typed boolean conditions in the shared IR', () => {
   });
 
   it('freezes registry contracts and keeps boolean observations separate from integer routing', () => {
-    assert.deepEqual(Object.keys(DIALOGUE_CONDITIONS).sort(), ['all', 'any', 'at-block', 'constant', 'credits', 'in-team', 'not', 'persistent']);
+    assert.deepEqual(Object.keys(DIALOGUE_CONDITIONS).sort(), ['all', 'any', 'at-block', 'constant', 'credits', 'in-team', 'inventory', 'not', 'observed', 'persistent']);
     for (const object of [DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_LIMITS, DIALOGUE_CONDITION_ROUTING,
       DIALOGUE_CONDITION_ROUTING.results, DIALOGUE_CONDITION_ROUTING.resultMeanings]) assert.equal(Object.isFrozen(object), true);
     for (const [kind, contract] of Object.entries(DIALOGUE_CONDITIONS)) {

@@ -15,6 +15,9 @@ import { ITEM_METHODS, createPricedHook, createMetaItemHook, itemNumberField } f
 
 import { explicitResultReactions, makeResultNode } from '../../resultRoutes.js';
 import { QUEST_INVOCATION_BINDING, questIdentity, questInteger } from '../../../../src/db/QuestEffects.ts';
+import { createDialogueCommunicationHook } from '../../../../src/core/DialogueCommunication.ts';
+import { readBlockData } from '../helpers.js';
+import { createDialogueWithdrawalHook } from '../../../../src/core/DialogueInventory.ts';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -143,6 +146,8 @@ export function genItemAction(block, ctx) {
       const itemType = blockGrantField(block.getFieldValue('ITEM_TYPE'), 'TYPE');
       const count = blockGrantField(block.getFieldValue('COUNT'), 'COUNT');
       const questId = block.getFieldValue('QUEST_ID') ?? '';
+      const standalone = questId === '' && readBlockData(block).inventoryProfile !== 'legacy-v1'
+        ? createDialogueWithdrawalHook({ kind: 'withdraw-blocks', typeId: itemType, count }) : null;
       let hookFn = `takeItemHook_${itemType}_${count}`;
       if (questId !== '') {
         generatorState.usesQuestTable = true;
@@ -151,7 +156,7 @@ export function genItemAction(block, ctx) {
           kind: 'quest-handover', questId, operationId: questIdentity(block.getFieldValue('OPERATION_ID')),
           typeId: itemType, count, nextStep: questInteger(block.getFieldValue('STEP'), 1, 2147483647),
         });
-      } else registerHook(hookFn, [
+      } else registerHook(hookFn, standalone ? standalone.body : [
         `local inv = dialogObject:getEntity():getInventory()`,
         `if inv == nil then return -1 end`,
         `local total = inv:getOverallQuantity(${itemType})`,
@@ -161,11 +166,12 @@ export function genItemAction(block, ctx) {
         `if inv:getOverallQuantity(${itemType}) ~= total - ${count} then error("ITEM_WITHDRAWAL_UNCONFIRMED", 0) end`,
         `inv:sendInventoryModification(changed)`,
         `return 0`,
-      ]);
+      ], { parameterNames: standalone?.parameterNames });
       const waitVn    = makeResultNode(block, 'Collecting item...', makeNode);
       const waitNode  = getNode(waitVn);
       waitNode.hook = hookFn;
       if (questId !== '') waitNode.hookArguments = [QUEST_INVOCATION_BINDING];
+      if (standalone) waitNode.action = standalone.action;
       waitNode.reactions = explicitResultReactions(block, waitVn, processActions) ?? [
         { code:  0, target: processActions(block, 'THEN', waitVn) || makeNode('Done.') },
         { code: -1, target: processActions(block, 'ELSE', waitVn) || makeNode('Not found.') },
@@ -179,7 +185,9 @@ export function genItemAction(block, ctx) {
       const typeMap = { simple: 0, info: 1, warn: 2, error: 3 };
       if (!Object.hasOwn(typeMap, msgType)) throw new Error('Unsupported server message type: ' + msgType);
       const typeCode = typeMap[msgType];
-      registerHook(hookFn, [
+      const legacy = readBlockData(block).communicationProfile === 'legacy-v1';
+      const definition = legacy ? null : createDialogueCommunicationHook({ kind: 'hud-message', text, messageType: msgType });
+      registerHook(hookFn, definition ? definition.body : [
         `local ps = dialogObject:getEntity()`,
         `if ps ~= nil then`,
         `  local message = luajava.newInstance("org.schema.schine.network.server.ServerMessage",`,
@@ -192,10 +200,11 @@ export function genItemAction(block, ctx) {
       const waitVn   = makeNode('Sending message...');
       const waitNode = getNode(waitVn);
       waitNode.hook  = hookFn;
+      if (definition) waitNode.action = definition.action;
       const nextBlock = block.getNextBlock();
       const nextVn = nextBlock ? processActionBlock(nextBlock, waitVn) : null;
       if (nextBlock && !nextVn) throw new Error('Unsupported notification continuation');
-      waitNode.reactions = [{ code: 0, target: nextVn || makeNode('Message processed.') }];
+      waitNode.reactions = explicitResultReactions(block, waitVn, processActions) ?? [{ code: 0, target: nextVn || makeNode('Message processed.') }];
       return waitVn;
     }
     default:

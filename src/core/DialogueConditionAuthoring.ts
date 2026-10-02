@@ -3,14 +3,30 @@ import { createDialogueConditionHook, decodeDialogueCondition, DIALOGUE_CONDITIO
 import type { HookDefinition } from './Hook.js';
 
 export { DIALOGUE_CONDITION_AUTHORING_MARKER } from './DialogueConditions.js';
-export type DialogueConditionOrigin = 'if' | 'credits' | 'player-value' | 'membership' | 'position';
+export type DialogueConditionOrigin = 'if' | 'greeting' | 'credits' | 'player-value' | 'membership' | 'position' | 'inventory'
+  | 'stock' | 'reputation' | 'cooldown' | 'flag-db' | 'world' | 'quest-status' | 'quest-step';
 export interface DialogueConditionAuthoring {
   readonly origin: DialogueConditionOrigin;
   readonly condition: DialogueCondition;
 }
 
 function origin(value: unknown): value is DialogueConditionOrigin {
-  return value === 'if' || value === 'credits' || value === 'player-value' || value === 'membership' || value === 'position';
+  return typeof value === 'string' && ['if', 'greeting', 'credits', 'player-value', 'membership', 'position',
+    'inventory', 'stock', 'reputation', 'cooldown', 'flag-db', 'world', 'quest-status', 'quest-step'].includes(value);
+}
+
+/** Parent presentations have narrower editable shapes than generic persistent predicates. */
+function persistentOrigin(condition: DialogueCondition, presentation: DialogueConditionOrigin): boolean {
+  const kinds: Partial<Record<DialogueConditionOrigin, readonly string[]>> = {
+    stock: ['stock'], reputation: ['reputation'], cooldown: ['cooldown-active'], 'flag-db': ['flag'],
+    world: ['world-number', 'world-text'], 'quest-status': ['quest-status'], 'quest-step': ['quest-step'],
+  };
+  const allowed = kinds[presentation];
+  if (!allowed) return true;
+  if (condition.kind !== 'persistent' || !allowed.includes(condition.read.kind)) return false;
+  if (typeof condition.value === 'object') return false;
+  const read = condition.read;
+  return !('defaultValue' in read) || read.defaultValue === (read.kind === 'world-text' ? '' : 0);
 }
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -29,9 +45,13 @@ export function createDialogueConditionAuthoringHook(condition: DialogueConditio
   const hook = createDialogueConditionHook(condition, name);
   const owned = hook.condition!;
   if ((presentation === 'credits' && (owned.kind !== 'credits' || owned.operator !== '>='))
-      || (presentation === 'player-value' && owned.kind !== 'credits')
-      || (presentation === 'membership' && owned.kind !== 'in-team')
-      || (presentation === 'position' && owned.kind !== 'at-block')) throw new Error('INCOMPATIBLE_TYPED_CONDITION_ORIGIN');
+      || (presentation === 'player-value' && owned.kind !== 'credits'
+        && !(owned.kind === 'observed' && owned.read.kind === 'player-value' && owned.read.property !== 'creative'))
+      || (presentation === 'membership' && owned.kind !== 'in-team'
+        && !(owned.kind === 'observed' && owned.read.kind === 'player-value' && owned.read.property === 'creative' && owned.operator === '==' && typeof owned.value === 'boolean'))
+      || (presentation === 'position' && owned.kind !== 'at-block')
+      || (presentation === 'inventory' && owned.kind !== 'inventory')
+      || !persistentOrigin(owned, presentation)) throw new Error('INCOMPATIBLE_TYPED_CONDITION_ORIGIN');
   const body = hook.body[0].startsWith(DIALOGUE_CONDITION_AUTHORING_MARKER) ? hook.body.slice(1) : hook.body;
   return { ...hook, body: [DIALOGUE_CONDITION_AUTHORING_MARKER + JSON.stringify({ origin: presentation, condition: owned }), ...body] };
 }

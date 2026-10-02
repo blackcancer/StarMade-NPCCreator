@@ -24,6 +24,7 @@ export function createState() {
     usesShopStock:  false,
     usesStockPurchases: false,
     usesPaidActivations: false,
+    usesDailyRewards: false,
     usesWorldState: false,
   };
 }

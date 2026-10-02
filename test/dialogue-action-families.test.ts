@@ -9,6 +9,12 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import Blockly from 'blockly';
+import { registerAllBlocks } from '../ui/src/blocks/index.js';
+import { compileWorkspace } from '../ui/src/compileWorkspace.js';
+import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
+import { createDialogueCommunicationHook } from '../src/core/DialogueCommunication.js';
+import { compileDialogueInventoryQuantity, createDialogueWithdrawalHook, readDialogueWithdrawalHook, DIALOGUE_WITHDRAWAL_MARKER } from '../src/core/DialogueInventory.js';
 
 const families: readonly { action: DialogueAction; hook: () => ReturnType<typeof Hooks.hire>;
   block: string; fields: Record<string, string>; codes: number[] }[] = [
@@ -19,6 +25,9 @@ const families: readonly { action: DialogueAction; hook: () => ReturnType<typeof
   { action: { kind: 'toggle-block', x: -1, y: 0, z: 3 }, hook: () => Hooks.activateBlockSwitch(-1, 0, 3), block: 'npc_activate_block', fields: { X: '-1', Y: '0', Z: '3', STATE: 'toggle' }, codes: [0, -1] },
   { action: { kind: 'move-to', x: -1, y: 0, z: 3 }, hook: () => Hooks.moveTo(-1, 0, 3), block: 'npc_move_to', fields: { X: '-1', Y: '0', Z: '3' }, codes: [-1] },
   { action: { kind: 'destroy-prefix', uidPrefix: 'ENTITY_SHIP_test' }, hook: () => Hooks.destroyShip('ENTITY_SHIP_test'), block: 'npc_destroy_ship', fields: { UID: 'ENTITY_SHIP_test' }, codes: [1, -1] },
+  { action: { kind: 'set-conversation-state', state: 'ready' }, hook: () => Hooks.setConversationState('ready'), block: 'npc_set_conv_state', fields: { STATE: 'ready' }, codes: [0, -1] },
+  { action: { kind: 'hud-message', text: '100% {self}', messageType: 'warn' }, hook: () => Hooks.sendMessage('100% {self}', 'warn'), block: 'npc_send_message', fields: { TYPE: 'warn', TEXT: '100% {self}' }, codes: [0] },
+  { action: { kind: 'withdraw-blocks', typeId: 424, count: 3 }, hook: () => Hooks.withdrawBlocks(424, 3), block: 'npc_take_item', fields: { ITEM_TYPE: '424', COUNT: '3', QUEST_ID: '' }, codes: [0, -1] },
 ];
 
 describe('Migrated native action families', () => {
@@ -68,7 +77,8 @@ describe('Migrated native action families', () => {
       'adjust-credits', 'spawn-crew', 'grant-equipment', 'grant-meta-item',
       'memory-set', 'memory-increment', 'flag-set', 'reputation-set', 'reputation-add', 'reputation-reset',
       'cooldown-set', 'cooldown-clear', 'stock-initialize', 'stock-add', 'stock-set', 'world-set', 'table-set', 'table-increment',
-      'quest-start', 'quest-set-step', 'quest-fail', 'quest-handover', 'quest-complete', 'quest-reward'].sort());
+      'stock-purchase', 'daily-reward', 'paid-block-activation',
+      'quest-start', 'quest-set-step', 'quest-fail', 'quest-handover', 'quest-complete', 'quest-reward', 'quest-offer-status'].sort());
     for (const contract of Object.values(DIALOGUE_ACTIONS)) {
       for (const layer of [contract, contract.results, contract.failures, contract.resultMeanings, contract.constraints, contract.signature, contract.ui]) {
         assert.equal(Object.isFrozen(layer), true);
@@ -78,7 +88,7 @@ describe('Migrated native action families', () => {
       assert.ok(contract.results.every(code => Number.isInteger(code)));
     }
     for (const kind of ['grant-blocks', 'activate-block', 'toggle-block', 'move-to', 'destroy-prefix',
-      'adjust-credits', 'spawn-crew', 'grant-equipment', 'grant-meta-item'] as const) {
+      'adjust-credits', 'spawn-crew', 'grant-equipment', 'grant-meta-item', 'set-conversation-state', 'hud-message', 'withdraw-blocks'] as const) {
       assert.equal(Object.isFrozen(dialogueActionContract(kind).ui.fields), true);
     }
     assert.deepEqual(dialogueActionContract('move-to').failures, []);
@@ -86,6 +96,9 @@ describe('Migrated native action families', () => {
     assert.equal(dialogueActionContract('destroy-prefix').constraints.exactEntityIdentity, false);
     assert.equal(dialogueActionContract('activate-block').completion, 'request-only');
     assert.equal(dialogueActionContract('hire').constraints.free, true);
+    assert.equal(dialogueActionContract('hud-message').constraints.networkDeliveryConfirmed, false);
+    assert.equal(dialogueActionContract('withdraw-blocks').constraints.automaticRetry, false);
+    assert.equal(dialogueActionContract('withdraw-blocks').constraints.nativeSaveConfirmed, false);
   });
 
   it('rejects unknown kinds, fields, expressions, narrowing and invalid scalar arguments without partial models', () => {
@@ -115,6 +128,17 @@ describe('Migrated native action families', () => {
       for (const value of [NaN, Infinity, -Infinity, 1.5]) rejects({ ...base, [field]: value }, 'INVALID_ACTION_ARGUMENT', field);
     }
     rejects({ kind: 'gravity', active: 'false' }, 'EXPECTED_BOOLEAN', 'active');
+    for (const [kind, field] of [['set-conversation-state', 'state'], ['hud-message', 'text']] as const) {
+      const base = kind === 'set-conversation-state' ? { kind, state: '' } : { kind, text: '', messageType: 'info' };
+      rejects({ ...base, [field]: 0 }, 'EXPECTED_STRING', field);
+      rejects({ ...base, [field]: 'x'.repeat(513) }, 'INPUT_STRING_LIMIT', field);
+    }
+    rejects({ kind: 'hud-message', text: '', messageType: 'execute()' }, 'INVALID_ACTION_ARGUMENT', 'messageType');
+    rejects({ kind: 'hud-message', text: '', messageType: null }, 'EXPECTED_STRING', 'messageType');
+    assert.throws(() => createDialogueCommunicationHook(Object.assign({ kind: 'set-conversation-state' as const, state: '' }, { state: 0 })), /INVALID_CONVERSATION_STATE/);
+    assert.throws(() => createDialogueCommunicationHook(Object.assign({ kind: 'hud-message' as const, text: '', messageType: 'info' as const }, { text: 0 })), /INVALID_HUD_MESSAGE/);
+    assert.throws(() => createDialogueCommunicationHook(Object.assign({ kind: 'hud-message' as const, text: '', messageType: 'info' as const }, { messageType: 'unknown' })), /INVALID_HUD_MESSAGE/);
+    assert.match(createDialogueCommunicationHook({ kind: 'hud-message', text: '', messageType: 'simple' }).funcName, /_0$/);
     rejects({ ...families[3].action, active: null }, 'EXPECTED_BOOLEAN', 'active');
     for (const field of ['typeId', 'count']) rejects({ ...families[2].action, [field]: 0 }, 'INVALID_ACTION_ARGUMENT', field);
     rejects({ ...families[2].action, typeId: 32768 }, 'INVALID_ACTION_ARGUMENT', 'typeId');
@@ -128,6 +152,99 @@ describe('Migrated native action families', () => {
     assert.deepEqual(decodeDialogueAction({ kind: 'grant-blocks', typeId: 32767, count: 2147483647 }, 512).diagnostics, []);
     assert.deepEqual(decodeDialogueAction({ kind: 'activate-block', x: -2147483648, y: 2147483647, z: 0, active: true }, 512).diagnostics, []);
     assert.throws(() => createDialogueActionHook({ kind: 'destroy-prefix', uidPrefix: '' }), /nonempty UID/);
+  });
+
+  it('round trips shared communication and withdrawal actions with exact branches through actual Blockly', () => {
+    registerAllBlocks(Blockly);
+    const workspace = new Blockly.Workspace(), restored = new Blockly.Workspace();
+    try {
+      for (const family of families.slice(7)) {
+        Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [
+          { type: 'npc_greeting', fields: { TEXT: 'Root' }, inputs: { CHOICES: { block: {
+            type: 'npc_choice', fields: { LABEL: 'Action' }, inputs: { ACTIONS: { block: { type: family.block, fields: family.fields } } },
+          } } } },
+        ] } }, workspace);
+        const visual = compileWorkspace(workspace, 'communication');
+        const adapted = dialogueFromGenerator(visual.state, 'communication'); assert.deepEqual(adapted.diagnostics, []);
+        assert.deepEqual(adapted.ir!.nodes.find(node => node.action)!.action, family.action);
+        for (const source of [visual.lua, compileDialogue(adapted.ir!).lua!]) {
+          Blockly.serialization.workspaces.load(parseLuaToBlocklyState(source), restored);
+          assert.deepEqual(dialogueFromGenerator(compileWorkspace(restored, 'communication').state, 'communication'), adapted);
+          restored.clear();
+        }
+        workspace.clear();
+      }
+      const original = Hooks.withdrawBlocks(424, 3);
+      assert.deepEqual(readDialogueWithdrawalHook(original.body.join('\n'), [], []), families[9].action);
+      assert.equal(readDialogueWithdrawalHook('return 0', [], []), null);
+      for (const metadata of ['', '{', 'null', '[]', '{}', '{"kind":"withdraw-blocks","typeId":0,"count":1}',
+        '{"kind":"withdraw-blocks","typeId":424,"count":3,"extra":true}']) {
+        assert.throws(() => readDialogueWithdrawalHook(DIALOGUE_WITHDRAWAL_MARKER + metadata, [], []), /INVALID_WITHDRAWAL_METADATA/);
+      }
+      for (const [body, names, args] of [[original.body.join('\n') + '\nexternalEffect()', [], []],
+        ['return 0\n' + original.body.join('\n'), [], []], [original.body.join('\n'), ['typeId'], []],
+        [original.body.join('\n'), [], ['424']]] as const) {
+        assert.throws(() => readDialogueWithdrawalHook(body, names, args), /ALTERED_WITHDRAWAL_BODY/);
+      }
+      assert.throws(() => createDialogueWithdrawalHook({ kind: 'withdraw-blocks', typeId: 0, count: 1 }), /INVALID_ITEM_TYPE/);
+      assert.throws(() => createDialogueWithdrawalHook({ kind: 'withdraw-blocks', typeId: 424, count: 0 }), /INVALID_ITEM_COUNT/);
+    } finally { restored.dispose(); workspace.dispose(); }
+  });
+
+  it('checks native inventory quantities and independent two-player withdrawal effects without automatic retry', function () {
+    this.timeout(60000);
+    const scratch = mkdtempSync(join(tmpdir(), 'npcc-shared-withdrawal-'));
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const installed = '/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar:/srv/StarMade/lib/junit-4.10.jar';
+    try {
+      const compiled = spawnSync('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', installed, '-d', scratch,
+        ...['test/contracts/java/NativeHookFixture.java', 'test/runtime/java/NativePlayerSaveFixture.java', 'test/runtime/java/NativeEconomyFixture.java'].map(path => join(root, path))],
+        { encoding: 'utf8', timeout: 20000 });
+      assert.equal(compiled.error, undefined); assert.equal(compiled.status, 0, compiled.stderr);
+      const hook = createDialogueWithdrawalHook({ kind: 'withdraw-blocks', typeId: 424, count: 3 });
+      const quantity = compileDialogueInventoryQuantity(424);
+      const source = `local function withdraw(dialogObject) ${hook.body.join('\n')} end
+local function quantity(dialogObject) return ${quantity} end
+assert(native:giveType(424,5)==0); assert(nativeOther:giveType(424,4)==0)
+assert(quantity(native)==5 and quantity(nativeOther)==4)
+assert(withdraw(native)==0)
+assert(quantity(native)==2,"native withdrawal quantity mismatch")
+assert(quantity(nativeOther)==4,"native withdrawal changed the other player")
+assert(withdraw(native)==-1); assert(quantity(native)==2)
+assert(withdraw({getEntity=function() return nil end})==-1)
+assert(withdraw({getEntity=function() return {getInventory=function() return nil end} end})==-1)
+local function refuses(fn) local ok,err=pcall(fn); assert(not ok and err~=nil) end
+local player,inventory
+local fake={getEntity=function() return player end}
+refuses(function() return quantity(fake) end)
+player={getInventory=function() return inventory end}
+refuses(function() return quantity(fake) end)
+for _,bad in ipairs({false,"5",-1,0.5,9007199254740992,0/0}) do
+  inventory={getOverallQuantity=function() return bad end}
+  refuses(function() return quantity(fake) end)
+  refuses(function() return withdraw(fake) end)
+end
+inventory={getOverallQuantity=function() return nil end}
+refuses(function() return quantity(fake) end)
+refuses(function() return withdraw(fake) end)
+inventory={getOverallQuantity=function() return 4 end,decreaseBatch=function() end}
+refuses(function() return withdraw(fake) end)
+nativeOther.boundary.failNotification=true
+refuses(function() return withdraw(nativeOther) end)
+assert(quantity(nativeOther)==1,"notification failure repeated or reverted the native effect")
+assert(quantity(native)==2)
+return "ECONOMY_ASSERTIONS_COMPLETE"`;
+      const wrong = source.replace('inv:decreaseBatch(424, 3, changed)', 'inv:decreaseBatch(424, 2, changed)')
+        .replace('if inv:getOverallQuantity(424) ~= total - 3 then error("ITEM_WITHDRAWAL_UNCONFIRMED", 0) end', '');
+      assert.notEqual(wrong, source);
+      for (const [program, status] of [[source, 0], [wrong, 1]] as const) {
+        const path = join(scratch, 'withdrawal.lua'); writeFileSync(path, program);
+        const result = spawnSync('java', ['-ea', '-cp', scratch + ':' + installed, 'NativeEconomyFixture', path], { cwd: scratch, encoding: 'utf8', timeout: 15000 });
+        assert.equal(result.error, undefined); assert.equal(result.status, status, result.stderr);
+        assert.equal(result.stdout.includes('NATIVE_ECONOMY_FIXTURE_COMPLETE'), status === 0);
+        if (status !== 0) assert.match(result.stderr, /native withdrawal quantity mismatch/);
+      }
+    } finally { rmSync(scratch, { recursive: true, force: true }); }
   });
 
   it('keeps literal arguments on each visual attachment when a function is shared, and refuses tampered bindings', () => {
@@ -180,7 +297,7 @@ describe('Migrated native action families', () => {
     assert.ok(dialogueFromGenerator(duplicate.state, 'invalid-attachment').diagnostics.some(d => d.property === 'hook.action'));
   });
 
-  it('executes each family on native factories and detects deliberate deletion of a source-declared outcome', function () {
+  it('executes seven native integer-method families on factories and detects deliberate deletion of a source-declared outcome', function () {
     this.timeout(60000);
     const scratch = mkdtempSync(join(tmpdir(), 'npcc-action-families-native-'));
     const root = fileURLToPath(new URL('..', import.meta.url));
@@ -192,7 +309,7 @@ describe('Migrated native action families', () => {
         join(root, 'test/contracts/java/NativeHookFixture.java'), join(root, 'test/runtime/java/WorldResultRoutingFixture.java')],
         { encoding: 'utf8', timeout: 15000 });
       assert.equal(compiled.error, undefined); assert.equal(compiled.status, 0, compiled.stderr);
-      for (const [i, family] of families.entries()) {
+      for (const [i, family] of families.slice(0, methods.length).entries()) {
         const data = { version: 1, name: family.action.kind, root: 'action', nodes: [
           { id: 'action', kind: 'text', text: 'Action', duration: 0, choices: [], action: family.action,
             reactions: family.codes.map(code => ({ code, target: 'done' })) },
@@ -238,7 +355,7 @@ describe('Migrated native action families', () => {
     const root = fileURLToPath(new URL('..', import.meta.url));
     try {
       const path = join(scratch, 'actions.mts');
-      writeFileSync(path, `import { DIALOGUE_ACTIONS, dialogueActionContract, compileDialogue,
+      writeFileSync(path, `import { Hooks, DIALOGUE_ACTIONS, dialogueActionContract, compileDialogue,
         type DialogueAction, type DialogueIR } from ${JSON.stringify(join(root, 'src/index.js'))};
         const hire: DialogueAction = {kind:'hire'};
         const dismiss: DialogueAction = {kind:'dismiss'};
@@ -262,6 +379,16 @@ describe('Migrated native action families', () => {
         const wrongBlock: DialogueAction = {kind:'grant-blocks',typeId:true,count:1};
         // @ts-expect-error a count variable is not a migrated literal binding
         const dynamicCount: DialogueAction = {kind:'grant-blocks',typeId:5,count:{variable:'quantity'}};
+        const state: DialogueAction = {kind:'set-conversation-state',state:'ready'};
+        const message: DialogueAction = {kind:'hud-message',text:'100% {self}',messageType:'warn'};
+        const withdrawal: DialogueAction = {kind:'withdraw-blocks',typeId:424,count:3};
+        Hooks.withdrawBlocks(424,3);
+        // @ts-expect-error named conversation state is not executable source or a numeric code
+        const invalidState: DialogueAction = {kind:'set-conversation-state',state:1};
+        // @ts-expect-error native message types are a closed enum
+        const invalidMessage: DialogueAction = {kind:'hud-message',text:'ready',messageType:'success'};
+        // @ts-expect-error native withdrawals never accept source as quantity
+        const invalidWithdrawal: DialogueAction = {kind:'withdraw-blocks',typeId:424,count:'execute()'};
         // @ts-expect-error prefix deletion is not an exact-UID capability
         const exactDeletion: DialogueAction = {kind:'destroy-prefix',uid:'ship'};
         // @ts-expect-error integer outcomes cannot become boolean conditions
