@@ -5,9 +5,23 @@
  */
 import type { HookDefinition } from './Hook.js';
 import { validateLuaIdentifier } from './HookContract.js';
+import { compileDialoguePersistentRead, decodeDialoguePersistentRead, validateDialoguePersistentReadPersistence,
+  type DialoguePersistentRead } from './DialoguePersistentReads.js';
+import { luaStringLiteral } from '../emitter/LuaText.js';
+import type { DialoguePersistenceFeature } from '../db/DialoguePersistence.js';
+
+type NumberRead = Extract<DialoguePersistentRead, { kind: 'memory-number' | 'quest-step' | 'reputation' | 'cooldown-remaining' | 'stock' | 'world-number' | 'table-number' }>;
+type TextRead = Extract<DialoguePersistentRead, { kind: 'memory-text' | 'quest-status' | 'world-text' | 'table-text' }>;
+type BooleanRead = Extract<DialoguePersistentRead, { kind: 'memory-exists' | 'flag' | 'cooldown-active' | 'table-exists' }>;
+/** Comparison values are literal and type-correlated with their observed read. */
+export type DialoguePersistentCondition =
+  | { readonly kind: 'persistent'; readonly read: NumberRead; readonly operator: DialogueComparison; readonly value: number }
+  | { readonly kind: 'persistent'; readonly read: TextRead; readonly operator: DialogueComparison; readonly value: string }
+  | { readonly kind: 'persistent'; readonly read: BooleanRead; readonly operator: '==' | '~='; readonly value: boolean };
 
 export type DialogueComparison = '==' | '~=' | '<' | '<=' | '>' | '>=';
 export type DialogueCondition =
+  | DialoguePersistentCondition
   | { readonly kind: 'constant'; readonly value: boolean }
   | { readonly kind: 'credits'; readonly operator: DialogueComparison; readonly amount: number }
   | { readonly kind: 'in-team'; readonly expected: boolean }
@@ -17,6 +31,8 @@ export type DialogueCondition =
 
 /** These are tree budgets, not native graph-size or scheduler qualification. */
 export const DIALOGUE_CONDITION_LIMITS = Object.freeze({ depth: 32, nodes: 4096, operands: 256 });
+/** Owned literal metadata must still match the entire generated body on import. */
+export const DIALOGUE_CONDITION_AUTHORING_MARKER = '-- NPCC_TYPED_CONDITION_V1 ';
 const comparisons = Object.freeze(['==', '~=', '<', '<=', '>', '>=']);
 
 function descriptor<T extends { kind: DialogueCondition['kind']; capability: string | null;
@@ -35,6 +51,8 @@ export const DIALOGUE_CONDITIONS = Object.freeze({
     signature: { expected: 'boolean' }, uiBlock: 'npc_cond_flag' }),
   'at-block': descriptor({ kind: 'at-block', capability: 'native.npc.block-position.read', nativeMethod: 'isAtBlock',
     signature: { x: 'int32', y: 'int32', z: 'int32' }, uiBlock: 'npc_cond_is_at_block' }),
+  persistent: descriptor({ kind: 'persistent', capability: null, nativeMethod: null,
+    signature: { read: 'persistent-read', operator: 'typed-comparison', value: 'typed-literal' }, uiBlock: null }),
   not: descriptor({ kind: 'not', capability: null, nativeMethod: null, signature: { operand: 'condition' }, uiBlock: 'npc_cond_not' }),
   all: descriptor({ kind: 'all', capability: null, nativeMethod: null, signature: { operands: 'conditions' }, uiBlock: 'npc_cond_and' }),
   any: descriptor({ kind: 'any', capability: null, nativeMethod: null, signature: { operands: 'conditions' }, uiBlock: 'npc_cond_or' }),
@@ -103,6 +121,30 @@ export function decodeDialogueCondition(value: unknown): DialogueConditionInputR
         const x = integer(input.x, -2147483648, 2147483647, path + 'x'), y = integer(input.y, -2147483648, 2147483647, path + 'y'), z = integer(input.z, -2147483648, 2147483647, path + 'z');
         return x === null || y === null || z === null ? null : { kind: 'at-block', x, y, z };
       }
+      case 'persistent': {
+        const decoded = decodeDialoguePersistentRead(input.read);
+        for (const diagnostic of decoded.diagnostics) report(diagnostic.code, path + 'read' + (diagnostic.property ? '.' + diagnostic.property : ''));
+        if (!comparison(input.operator)) { report('INVALID_CONDITION_OPERATOR', path + 'operator'); return null; }
+        const read = decoded.read;
+        if (read === null) return null;
+        const value = input.value;
+        // Exhaustive leaf narrowing constructs a correlated union without any-casts.
+        switch (read.kind) {
+          case 'memory-number': case 'quest-step': case 'reputation': case 'cooldown-remaining': case 'stock': case 'world-number': case 'table-number':
+            if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= Number.MAX_SAFE_INTEGER) {
+              return { kind: 'persistent', read, operator: input.operator, value };
+            }
+            break;
+          case 'memory-text': case 'quest-status': case 'world-text': case 'table-text':
+            if (typeof value === 'string' && value.length <= 65536) return { kind: 'persistent', read, operator: input.operator, value };
+            break;
+          case 'memory-exists': case 'flag': case 'cooldown-active': case 'table-exists':
+            if (input.operator !== '==' && input.operator !== '~=') { report('INVALID_CONDITION_OPERATOR', path + 'operator'); return null; }
+            if (typeof value === 'boolean') return { kind: 'persistent', read, operator: input.operator, value };
+            break;
+        }
+        report('INVALID_PERSISTENT_COMPARISON_VALUE', path + 'value'); return null;
+      }
       case 'not': {
         const operand = visit(input.operand, path + 'operand.', depth + 1);
         return operand === null ? null : { kind: 'not', operand };
@@ -128,10 +170,12 @@ export function decodeDialogueCondition(value: unknown): DialogueConditionInputR
 /** Compile validated predicates to boolean Lua; all runtime failures propagate. */
 export function compileDialogueCondition(input: DialogueCondition): {
   lua: string | null; diagnostics: readonly DialogueConditionDiagnostic[]; capabilities: readonly string[];
+  features: readonly DialoguePersistenceFeature[];
 } {
   const decoded = decodeDialogueCondition(input);
-  if (decoded.condition === null) return { lua: null, diagnostics: decoded.diagnostics, capabilities: [] };
+  if (decoded.condition === null) return { lua: null, diagnostics: decoded.diagnostics, capabilities: [], features: [] };
   const capabilities = new Set<string>();
+  const features = new Set<DialoguePersistenceFeature>();
   const booleanRead = (call: string) => 'local observed = ' + call + '; '
     + 'if type(observed) ~= "boolean" then error("CONDITION_BOOLEAN_REQUIRED", 0) end; ';
   const emit = (condition: DialogueCondition): string => {
@@ -139,6 +183,13 @@ export function compileDialogueCondition(input: DialogueCondition): {
     if (capability !== null) capabilities.add(capability);
     switch (condition.kind) {
       case 'constant': return String(condition.value);
+      case 'persistent': {
+        const compiled = compileDialoguePersistentRead(condition.read);
+        for (const capability of compiled.capabilities) capabilities.add(capability);
+        for (const feature of compiled.features) features.add(feature);
+        return '(' + compiled.lua! + ' ' + condition.operator + ' '
+          + (typeof condition.value === 'string' ? luaStringLiteral(condition.value) : String(condition.value)) + ')';
+      }
       case 'credits': return '(function() local player = dialogObject:getEntity(); '
         + 'if player == nil then error("CONDITION_PLAYER_UNAVAILABLE", 0) end; local observed = player:getCredits(); '
         + 'if type(observed) ~= "number" or observed % 1 ~= 0 or observed < 0 or observed > 9007199254740991 then error("CONDITION_CREDITS_REQUIRED", 0) end; '
@@ -155,7 +206,24 @@ export function compileDialogueCondition(input: DialogueCondition): {
     }
   };
   const lua = emit(decoded.condition);
-  return { lua, diagnostics: [], capabilities: [...capabilities].sort() };
+  return { lua, diagnostics: [], capabilities: [...capabilities].sort(), features: [...features].sort() };
+}
+
+/** Require every nested persistent dependency before lowering; native-only trees need no storage. */
+export function validateDialogueConditionPersistence(input: DialogueCondition, persistence: unknown): DialogueConditionDiagnostic[] {
+  const decoded = decodeDialogueCondition(input);
+  if (decoded.condition === null) return [...decoded.diagnostics];
+  const diagnostics: DialogueConditionDiagnostic[] = [];
+  const visit = (condition: DialogueCondition, path: string) => {
+    if (condition.kind === 'persistent') {
+      for (const diagnostic of validateDialoguePersistentReadPersistence(condition.read, persistence)) {
+        diagnostics.push({ code: diagnostic.code, property: diagnostic.property.startsWith('persistence') ? diagnostic.property
+          : path + 'read.' + diagnostic.property });
+      }
+    } else if (condition.kind === 'not') visit(condition.operand, path + 'operand.');
+    else if (condition.kind === 'all' || condition.kind === 'any') condition.operands.forEach((child, i) => visit(child, path + 'operands.' + i + '.'));
+  };
+  visit(decoded.condition, ''); return diagnostics;
 }
 
 /**
@@ -172,5 +240,7 @@ export function createDialogueConditionHook(condition: DialogueCondition, name?:
   // Own the declaration as well as its body: caller mutation must not change the
   // semantic metadata later consumed by the loss-averse authoring adapter.
   const owned = decodeDialogueCondition(condition).condition!;
-  return { funcName, parameterNames: [], body: ['if ' + compiled.lua + ' then return 0 end', 'return -1'], condition: owned };
+  const metadata = compiled.capabilities.some(capability => capability.startsWith('persistence.'))
+    ? [DIALOGUE_CONDITION_AUTHORING_MARKER + JSON.stringify({ origin: 'if', condition: owned })] : [];
+  return { funcName, parameterNames: [], body: [...metadata, 'if ' + compiled.lua + ' then return 0 end', 'return -1'], condition: owned };
 }

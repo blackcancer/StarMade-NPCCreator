@@ -56,7 +56,7 @@ export function buildSourceLedger({ contracts = blockContracts, rootPath = root,
 }
 export function verifySourceLedger({ ledger, rootPath = root, readFile = readFileSync } = {}) {
   const entries = ledger ?? buildSourceLedger({ rootPath, readFile });
-  if (!Array.isArray(entries) || entries.length !== 97 || new Set(entries.map((entry) => entry?.id)).size !== 97) throw new Error('L01 source ledger is not one-to-one');
+  if (!Array.isArray(entries) || entries.length !== 98 || new Set(entries.map((entry) => entry?.id)).size !== 98) throw new Error('L01 source ledger is not one-to-one');
   const expected = new Map(buildSourceLedger({ rootPath, readFile }).map((entry) => [entry.id, entry]));
   for (const entry of entries) {
     if (!expected.has(entry?.id) || !isDeepStrictEqual(entry, expected.get(entry.id))) throw new Error(`invalid Blockly anchor ${entry?.id}`);

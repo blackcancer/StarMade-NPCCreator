@@ -11,10 +11,10 @@ assert.match(matrix.correctiveSupplement.precedence, /NOT a blanket native PASS/
 assert.equal(Object.isFrozen(currentBlockContracts), true);
 assert.equal(currentBlockContracts.every(Object.isFrozen), true);
 assert.equal(currentBlockContracts.every(c => Object.isFrozen(c.evidence)), true);
-assert.deepEqual(verifyCurrentBlockContracts(), { entries: 97, status: 'INDEX_VALID', runtimePass: false });
+assert.deepEqual(verifyCurrentBlockContracts(), { entries: 98, status: 'INDEX_VALID', runtimePass: false });
 assert.deepEqual(verifyCurrentBlockContracts({ contracts: [...currentBlockContracts].reverse(),
   baseline: currentBlockContracts, readFile: readFileSync, root: fileURLToPath(new URL('../..', import.meta.url)) }),
-{ entries: 97, status: 'INDEX_VALID', runtimePass: false });
+{ entries: 98, status: 'INDEX_VALID', runtimePass: false });
 
 assert.throws(() => verifyCurrentBlockContracts({ contracts: [] }), /exactly once/);
 assert.throws(() => verifyCurrentBlockContracts({ contracts: [...currentBlockContracts, currentBlockContracts[0]] }), /exactly once/);

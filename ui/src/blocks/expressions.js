@@ -239,6 +239,18 @@ Blockly.Blocks['npc_cond_stock'] = {
   }
 };
 
+Blockly.Blocks['npc_cond_cooldown_remaining'] = {
+  init() {
+    this.appendDummyInput().appendField('⏱')
+      .appendField(new Blockly.FieldTextInput('daily_deal'), 'ACTION_ID')
+      .appendField(new Blockly.FieldDropdown([['=','=='],['≠','~='],['≥','>='],['>',' >'],['≤','<='],['<','<']]), 'OP')
+      .appendField(new Blockly.FieldNumber(0, 0), 'VALUE');
+    this.setOutput(true, 'npc_condition');
+    this.setColour('#455a64');
+    this.setTooltip('EXPR: compare remaining cooldown milliseconds');
+  }
+};
+
 Blockly.Blocks['npc_cond_flag_db'] = {
   init() {
     this.appendDummyInput()
@@ -261,6 +273,7 @@ Blockly.Blocks['npc_cond_world'] = {
         ['= num','== num'], ['≥ num','>= num'], ['> num','> num'],
       ]), 'OP')
       .appendField(new Blockly.FieldTextInput('true'), 'VALUE');
+    this.appendDummyInput().appendField('default').appendField(new Blockly.FieldTextInput(''), 'DEFAULT');
     this.setOutput(true, 'npc_condition');
     this.setColour('#455a64');
     this.setTooltip('EXPR: world state comparison');

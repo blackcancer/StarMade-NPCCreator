@@ -51,6 +51,11 @@ describe('Quest and linear node metadata fidelity', () => {
         : { type, fields: { QUEST_ID } };
       const workspace = workspaceFor(action);
       try {
+        if (QUEST_ID === '' && predicate) {
+          assert.throws(() => generateWorkspaceLua(workspace, 'empty-typed-read'), /INVALID_PERSISTENT_ARGUMENT/);
+          const branch = workspace.getBlocksByType('npc_if_condition', false)[0];
+          branch.data = JSON.stringify({ conditionProfile: 'legacy-v1' });
+        }
         if (QUEST_ID === '' && !predicate && !type.startsWith('npc_quest_require_')) {
           assert.throws(() => generateWorkspaceLua(workspace, 'identity'), /QUEST_IDENTITY_REQUIRED/);
           continue;
@@ -127,6 +132,9 @@ describe('Quest and linear node metadata fidelity', () => {
       'npc_quest_fail', 'npc_quest_reward', 'npc_send_message', 'npc_set_conv_state', 'npc_auto_sequence']) {
       const workspace = workspaceFor({ type, next: { block: say('Complete') } });
       try {
+        if (['npc_stock_init', 'npc_stock_add', 'npc_stock_reset'].includes(type)) {
+          workspace.getBlocksByType(type, false)[0].setFieldValue(488, 'ITEM_TYPE');
+        }
         if (type === 'npc_quest_reward') {
           const reward = workspace.getBlocksByType(type, false)[0];
           reward.setFieldValue('delivery', 'QUEST_ID'); reward.setFieldValue('delivery_reward', 'OPERATION_ID');

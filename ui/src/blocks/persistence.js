@@ -83,7 +83,7 @@ Blockly.Blocks['npc_memory_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#006064');
-    this.setTooltip('MEMORY SET\nWrite a persistent key=value for the player.\nModes: text, number, raw Lua expression.');
+    this.setTooltip('MEMORY SET\nWrite a persistent key=value for the player and module.\nModes: text, number, raw literal boolean/text/number. Expressions require an explicit legacy profile.');
   }
 };
 

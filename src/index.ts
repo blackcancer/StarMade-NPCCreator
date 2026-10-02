@@ -44,6 +44,13 @@ export type { DialoguePersistence, DialoguePersistenceFeature, DialoguePersisten
 export { compileDialogueCondition, decodeDialogueCondition, DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_LIMITS,
   DIALOGUE_CONDITION_ROUTING } from './core/DialogueConditions.js';
 export type { DialogueCondition, DialogueComparison, DialogueConditionDiagnostic, DialogueConditionInputResult } from './core/DialogueConditions.js';
+export type { DialoguePersistentCondition } from './core/DialogueConditions.js';
+export { DIALOGUE_PERSISTENT_READS, decodeDialoguePersistentRead, compileDialoguePersistentRead,
+  validateDialoguePersistentReadPersistence } from './core/DialoguePersistentReads.js';
+export type { DialoguePersistentRead, DialoguePersistentReadDiagnostic } from './core/DialoguePersistentReads.js';
+export { DIALOGUE_PERSISTENT_MUTATIONS, decodeDialoguePersistentMutation,
+  validateDialoguePersistentMutationPersistence } from './core/DialoguePersistentMutations.js';
+export type { DialoguePersistentMutation, DialogueMutationScalar, DialoguePersistentMutationDiagnostic } from './core/DialoguePersistentMutations.js';
 export type {
   DialogueActorContext, DialoguePortRead, DialogueMutationObservation, DialogueOperation,
   DialogueClockPort, DialogueIdentityPort, DialogueInventoryPort, DialogueCreditsPort,

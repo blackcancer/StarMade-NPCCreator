@@ -46,7 +46,7 @@ test('installed LuaJ rejects invalid source (compiler failure control)', () => {
   assert.match(result.stderr, /org\.luaj\.vm2\.LuaError: stdin:1:.*expected/);
 });
 
-test('generated withdrawals and shop guards use installed inventory, permissions and SQL', () => {
+test('generated withdrawals and paid gates use installed inventory, native saves and SQL', () => {
   const scratch = mkdtempSync(join(tmpdir(), 'npcc-take-native-'));
   const workspace = new Blockly.Workspace();
   const installed = '/srv/StarMade/StarMade.jar:/srv/StarMade/lib/*';
@@ -629,13 +629,37 @@ return "ECONOMY_ASSERTIONS_COMPLETE"
       assert.equal(recovered.status, 0, recovered.stderr);
       assert.match(recovered.stdout, /NATIVE_ECONOMY_FIXTURE_COMPLETE/);
     }
+  } finally {
+    workspace.dispose();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// Keep the bounded shop recipe independently runnable; paid-gate crash windows
+// must not be repeated merely to diagnose a shop compiler/import regression.
+test('shop initialization and daily purchases preserve permissions, stock and journaled cooldowns', () => {
+  const scratch = mkdtempSync(join(tmpdir(), 'npcc-shop-native-'));
+  const workspace = new Blockly.Workspace();
+  const installed = '/srv/StarMade/StarMade.jar:/srv/StarMade/lib/*';
+  try {
+    const sources = ['../contracts/java/NativeHookFixture.java', 'java/NativePlayerSaveFixture.java',
+      'java/NativeEconomyFixture.java'].map(path => fileURLToPath(new URL(path, import.meta.url)));
+    const compiled = spawnSync('java', ['-m', 'jdk.compiler/com.sun.tools.javac.Main', '-cp', installed,
+      '-d', scratch, ...sources], { encoding: 'utf8', timeout: 30000 });
+    assert.equal(compiled.status, 0, compiled.stderr);
+    const path = join(scratch, 'shop.lua');
     Blockly.serialization.workspaces.load(examples.reputation_shop, workspace);
     const shop = generateWorkspaceLua(workspace, 'native-shop')
       .replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")',
         '{WORLD={getCurrentState=function() return "shop_fixture" end}}')
       .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:shop_fixture"');
     const guard = [...generationContext.state.hooks.entries()].find(([, hook]) => hook.body.join('\n').includes(':isAdmin()'))[0];
-    const initializers = [...generationContext.state.hooks.keys()].filter(name => name.startsWith('stockInitHook_'));
+    const initializationHooks = [...generationContext.state.hooks.entries()].filter(([, hook]) => hook.action?.kind === 'stock-initialize');
+    assert.deepEqual(initializationHooks.map(([, hook]) => hook.action), [
+      { kind: 'stock-initialize', shopId: 'guild_shop', typeId: 6, count: 5 },
+      { kind: 'stock-initialize', shopId: 'guild_shop', typeId: 3, count: 2 },
+    ]);
+    const initializers = initializationHooks.map(([name]) => name);
     assert.equal(initializers.length, 2);
     writeFileSync(path, shop + `
 local guard = ${guard}
@@ -673,13 +697,17 @@ return "ECONOMY_ASSERTIONS_COMPLETE"
     workspace.clear();
     Blockly.serialization.workspaces.load(parseLuaToBlocklyState(daily), workspace);
     const dailyRestored = generateWorkspaceLua(workspace, 'native-daily-restored');
+    const dailyInitializers = [...generationContext.state.hooks.entries()].filter(([, hook]) => hook.action?.kind === 'stock-initialize');
+    assert.equal(dailyInitializers.length, 1);
+    assert.deepEqual(dailyInitializers[0][1].action, { kind: 'stock-initialize', shopId: 'daily_trader_stock', typeId: 488, count: 10 });
     for (const script of [daily, dailyRestored]) {
-      const hooks = ['checkCooldownHook_daily_deal_expired', 'stockInitHook_daily_trader_stock_488',
-        'stockSellHook_daily_trader_stock_488'].map(prefix => {
+      const [check, buy] = ['checkCooldownHook_daily_deal_expired', 'stockSellHook_daily_trader_stock_488'].map(prefix => {
         const match = script.match(new RegExp('function (' + prefix + '_[0-9]+)\\('));
         assert.ok(match, prefix);
         return match[1];
       });
+      const hooks = [check, dailyInitializers[0][0], buy];
+      assert.ok(script.includes('function ' + hooks[1] + '('), 'initializer must be declared in each exported presentation');
       const isolated = script.replace('luajava.bindClass("org.schema.game.server.data.ServerConfig")',
         '{WORLD={getCurrentState=function() return "daily_fixture" end}}')
         .replace(/local _npcDbUrl[^\n]+/, 'local _npcDbUrl = "jdbc:hsqldb:mem:daily_fixture"');
@@ -705,11 +733,12 @@ assert(buy(native,"purchase")==0)
 assert(alice:getCredits()==500 and alice:getInventory():getOverallQuantity(488)==1)
 assert(_stockGet("daily_trader_stock",488)==9)
 assert(check(native)==-1 and check(nativeOther)==0, "cooldown must commit inside sale without a subsequent hook")
-local expiry=_dbGet("SELECT expires_at FROM npc_cooldowns WHERE player=? AND action_id=?",_playerKey(native),"daily_deal")
+local expiry=_dbGet("SELECT expires_at FROM npc_cooldowns WHERE player=? AND action_id=?",_playerKey(native),_moduleKey("daily_deal"))
+assert(expiry~=nil and expiry>luajava.bindClass("java.lang.System"):currentTimeMillis(),"committed cooldown must have a real future expiry")
 assert(buy(native,"stale_open_dialogue")==1, "fresh intent cannot bypass cooldown through stale UI")
 assert(buy(native,"purchase")==0, "same journal intent replays without duplicate effect")
 assert(alice:getCredits()==500 and alice:getInventory():getOverallQuantity(488)==1)
-assert(_dbGet("SELECT expires_at FROM npc_cooldowns WHERE player=? AND action_id=?",_playerKey(native),"daily_deal")==expiry, "replay must not extend cooldown")
+assert(_dbGet("SELECT expires_at FROM npc_cooldowns WHERE player=? AND action_id=?",_playerKey(native),_moduleKey("daily_deal"))==expiry, "replay must not extend cooldown")
 assert(initialize(native)==0 and _stockGet("daily_trader_stock",488)==9, "reopening must not replenish")
 nativeOther.boundary.capacity=0
 assert(buy(nativeOther,"full")==1)

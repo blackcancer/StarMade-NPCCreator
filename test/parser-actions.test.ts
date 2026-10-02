@@ -339,6 +339,21 @@ describe('Import action argument fidelity', () => {
     assert.equal(action.fields.VALUE, '5');
   });
 
+  it('preserves migrated literal families when their imported source explicitly belongs to the legacy profile', () => {
+    const cases: readonly [string, string, string, Record<string, unknown>][] = [
+      ['repResetHook_guild', '_repSet(player, "guild", 0)\nreturn 0', 'npc_rep_reset', { NPC_ID: 'guild' }],
+      ['repSetHook_guild', '_repSet(player, "guild", -2)\nreturn 0', 'npc_rep_set', { NPC_ID: 'guild', VALUE: -2 }],
+      ['stockResetHook_shop', '_stockSet("shop", 488, 0)\nreturn 0', 'npc_stock_reset', { SHOP_ID: 'shop', ITEM_TYPE: 488, QTY: 0 }],
+      ['worldSetHook_event', '_worldSet("event", "storm")\nreturn 0', 'npc_world_set', { KEY: 'event', VALUE: 'storm' }],
+    ];
+    for (const [name, body, type, fields] of cases) {
+      const action = importAction(body, { name, codes: [0] });
+      assert.equal(action.type, type); assert.deepEqual(action.fields, fields);
+      assert.equal(JSON.parse(action.data).persistenceProfile, 'legacy-v1');
+      assert.equal(action.next.block.fields.TEXT, 'Success');
+    }
+  });
+
   it('resolves sale prices and item grants from zero, positional and global bindings', () => {
     for (const [args, price] of [['0', 0], ['42', 42], ['laserPrice', 12]] as const) {
       const sale = importAction('return dialogObject:giveLaserWeapon(cost)', { formals: ', cost', args, globals: 'laserPrice = 12' });

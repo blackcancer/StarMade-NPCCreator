@@ -21,6 +21,8 @@ import { auditLuaFidelity } from './lua-fidelity.js';
 import { readDialogueConditionAuthoringHook, DIALOGUE_CONDITION_AUTHORING_MARKER, assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
 import { typedConditionBlock } from '../generator/typedConditions.js';
 import { readDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
+import { readDialoguePersistentMutationHook, PERSISTENT_MUTATION_MARKER } from '../../../src/core/DialoguePersistentMutations.ts';
+import { PERSISTENT_MUTATION_BLOCKS, persistentMutationBlock } from '../generator/persistentMutations.js';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -964,6 +966,9 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const action = live ? { type: live.spec.type, fields: live.spec.fields }
       : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation);
     if (!live) budget.importedActions.set(action, { name: funcName, body, parameters: argDefs, arguments: boundParams });
+    if (PERSISTENT_MUTATION_BLOCKS.has(action.type) && !body.startsWith(PERSISTENT_MUTATION_MARKER)) {
+      enrichSerializedBlock(action, { ...readBlockData(action), persistenceProfile: 'legacy-v1' });
+    }
     if (['npc_check_credits', 'npc_check_player_value', 'npc_check_flag', 'npc_is_at_block', 'npc_if_condition'].includes(action.type)
         && !body.startsWith(DIALOGUE_CONDITION_AUTHORING_MARKER)) {
       enrichSerializedBlock(action, { ...readBlockData(action), conditionProfile: 'legacy-v1' });
@@ -1020,6 +1025,8 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
 // ── Map hook body + bound params to a Blockly action block ───────────────────
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
   if (body.split(/\r?\n/)[0] === CUSTOM_HOOK_MARKER) return customHookBlock(funcName, body.slice(CUSTOM_HOOK_MARKER.length).trimStart(), boundParams, argDefs);
+  const mutation = readDialoguePersistentMutationHook(body, argDefs, boundParams);
+  if (mutation) return persistentMutationBlock(mutation);
   const typed = readDialogueConditionAuthoringHook(body);
   if (typed) {
     if (boundParams.length || argDefs.length) throw new Error('INVALID_TYPED_CONDITION_BINDINGS');

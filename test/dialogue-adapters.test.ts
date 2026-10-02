@@ -262,7 +262,7 @@ describe('Shared authoring adapters', () => {
     try {
       const section = readFileSync(join(root, 'docs/API.md'), 'utf8').split('## Shared navigation IR — development branch')[1].split('## DialogBuilder')[0];
       const examples = [...section.matchAll(/^```ts\n([\s\S]*?)^```/gm)].map(match => match[1]);
-      assert.equal(examples.length, 7);
+      assert.equal(examples.length, 8);
       const paths: string[] = [];
       for (const [index, example] of examples.entries()) {
         const path = join(scratch, 'example-' + index + '.mts');

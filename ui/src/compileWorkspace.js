@@ -100,7 +100,7 @@ export function compileWorkspace(workspace, scriptName) {
   state.usesReputation = uses('npc_rep_add','npc_rep_set','npc_cond_rep','npc_check_rep','npc_get_rep','npc_rep_reset') ||
     rewards.some(b => !!b.getFieldValue('NPC_ID') && Number(b.getFieldValue('REP_DELTA') || 0) !== 0);
 
-  state.usesCooldowns = uses('npc_cooldown_set','npc_cooldown_clear','npc_cond_cooldown','npc_check_cooldown','npc_get_cooldown_remaining') ||
+  state.usesCooldowns = uses('npc_cooldown_set','npc_cooldown_clear','npc_cond_cooldown','npc_cond_cooldown_remaining','npc_check_cooldown','npc_get_cooldown_remaining') ||
     usedBlocks.some(b => b.type === 'npc_stock_sell' && !!b.getFieldValue('COOLDOWN_ID'));
 
   state.usesShopStock = uses('npc_stock_init','npc_stock_sell','npc_stock_add','npc_stock_reset','npc_get_stock','npc_check_stock','npc_cond_stock');

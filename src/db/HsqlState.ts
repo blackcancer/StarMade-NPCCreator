@@ -6,9 +6,11 @@ import { validatePersistenceScope, type PersistenceScope } from './PersistenceSc
 import { QUEST_INVOCATION_BINDING,
   questIdentity, questInteger, questRewardAmounts } from './QuestEffects.js';
 import type { HookDefinition } from '../core/Hook.js';
-import { emitDialoguePersistence, type DialoguePersistence } from './DialoguePersistence.js';
+import { emitDialoguePersistence, type DialoguePersistence, type DialoguePersistenceFeature } from './DialoguePersistence.js';
+import { createDialogueConditionHook, compileDialogueCondition, type DialogueCondition } from '../core/DialogueConditions.js';
 import { createDialogueQuestAuthoringHook } from '../core/DialogueQuestAuthoring.js';
 import { dialogueQuestActionFeatures, type DialogueQuestAction } from '../core/DialogueQuestActions.js';
+import { createDialoguePersistentMutationHook, DIALOGUE_PERSISTENT_MUTATIONS, type DialoguePersistentMutation } from '../core/DialoguePersistentMutations.js';
 
 export interface TableSchema { [column: string]: string; }
 export interface HsqlStateOptions extends PersistenceScope { }
@@ -32,6 +34,21 @@ export class HsqlState {
   private dailyRewards = false;
   private questMemory = false;
   private questReputation = false;
+  private readonly conditionFeatures = new Set<DialoguePersistenceFeature>();
+
+  /** Prepare a literal SQL-only mutation and select its helpers; schema validation occurs at compilation. */
+  mutationHook(action: DialoguePersistentMutation): HookDefinition {
+    const hook = createDialoguePersistentMutationHook(action);
+    for (const feature of DIALOGUE_PERSISTENT_MUTATIONS[hook.action.kind].features) this.conditionFeatures.add(feature);
+    return hook;
+  }
+
+  /** Prepare a typed predicate and declare its required storage helpers; no read or JDBC I/O occurs. */
+  conditionHook(condition: DialogueCondition, name?: string): HookDefinition {
+    const hook = createDialogueConditionHook(condition, name);
+    for (const feature of compileDialogueCondition(hook.condition!).features) this.conditionFeatures.add(feature);
+    return hook;
+  }
 
   /** Journal a credit bonus and rolling cooldown; repeated bound intents do not pay again. */
   dailyRewardHook(actionId: string, credits: number, seconds = 86400): HookDefinition {
@@ -176,9 +193,9 @@ export class HsqlState {
   private declarationInput(): DialoguePersistence {
     return { profile: 'hsqldb-world/v1', scope: this.scope,
       tables: [...this.tables].map(([name, table]) => ({ name, columns: table.sql })),
-      features: [...(this.questEffects ? ['quests', 'quest-effects'] as const : []),
+      features: [...new Set([...(this.questEffects ? ['quests', 'quest-effects'] as const : []),
         ...(this.paidActivations ? ['paid-activation'] as const : []), ...(this.dailyRewards ? ['daily-reward'] as const : []),
-        ...(this.questMemory ? ['memory'] as const : []), ...(this.questReputation ? ['reputation'] as const : [])] };
+        ...(this.questMemory ? ['memory'] as const : []), ...(this.questReputation ? ['reputation'] as const : []), ...this.conditionFeatures])] };
   }
 
   /** Read a scalar; evaluate trusted default code only for SQL NULL or an absent row. */

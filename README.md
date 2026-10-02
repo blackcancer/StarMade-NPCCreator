@@ -15,7 +15,7 @@ and exports Lua/source maps without game libraries or source execution; it is
 not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
 [development CLI contract](docs/API.md#data-only-input-and-first-cli--development-branch).
 
-Its shared IR now covers twelve native and six journaled quest action contracts, with literal
+Its shared IR now covers twelve native, six journaled quest and fourteen SQL-only action contracts, with literal
 bindings owned by each attachment and source maps for shared/opaque hook bodies.
 See the [development registry](docs/API.md#migrated-native-action-registry--development-branch)
 for exact results and limits. The four subsequent families cover guarded native
@@ -36,7 +36,16 @@ tables and module-keyed built-in storage. No Java or JDBC is used by compilation
 The six quest lifecycle/handover/reward actions now have explicit typed contracts
 in the API, Blockly, data-only CLI and canonical backend, including exact Lua
 profile import. See the [quest action contract](docs/API.md#typed-journaled-quest-actions--development-branch).
-Variable-bound semantic reads and the remaining persisted economy/state actions
+Fifteen typed persistent observations now share the predicate compiler across
+API, Blockly and CLI, including explicit defaults, scoped identities, remaining
+cooldown milliseconds and guarded corrupt-data failures. These development
+contracts do not extend the published release or complete the shared-core plan.
+Fourteen literal SQL mutations now share the canonical backend across API,
+Blockly and CLI. They preserve zero, false and SQL NULL, validate declared column
+types, and guard arithmetic inside SQL-only transactions. They do not imply
+whole-world atomicity, journaled game effects or safe automatic retry. See the
+[mutation contract](docs/API.md#typed-sql-only-mutations--development-branch).
+Variable-bound semantic reads and the remaining journaled economy actions
 remain pending; this is not completion of the shared-core plan or a release.
 See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
 

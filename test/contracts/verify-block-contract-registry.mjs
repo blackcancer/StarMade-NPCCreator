@@ -10,7 +10,7 @@ import { verifyCurrentBlockContracts } from './verify-current-block-contracts.mj
 export function verifyBlockContractRegistry({ contracts = blockContracts, fields = requiredContractFields, verifyLedger = verifySourceLedger, root = fileURLToPath(new URL('../..', import.meta.url)), readFile = readFileSync, readDirectory = readdirSync, log = console.log } = {}) {
   if (!Array.isArray(contracts)) throw new Error('expected an array of block contracts');
   const ids = contracts.map((contract) => contract?.id);
-  if (ids.length !== 97 || new Set(ids).size !== 97) throw new Error('expected 97 unique block contracts, found ' + ids.length + '/' + new Set(ids).size);
+  if (ids.length !== 98 || new Set(ids).size !== 98) throw new Error('expected 98 unique block contracts, found ' + ids.length + '/' + new Set(ids).size);
   for (const contract of contracts) {
     if (!contract) throw new Error('invalid block contract');
     for (const field of fields) if (!Object.hasOwn(contract, field) || contract[field] === undefined || contract[field] === null || contract[field] === '') throw new Error(contract.id + ' lacks ' + field);
@@ -25,9 +25,9 @@ export function verifyBlockContractRegistry({ contracts = blockContracts, fields
   if (differences.length) throw new Error('registry/Blockly ID mismatch: ' + differences.join(', '));
   for (const contract of contracts) if (contract.definitionSource !== sourceById.get(contract.id)) throw new Error(`wrong Blockly source for ${contract.id}`);
   const ledger = verifyLedger({ rootPath: root, readFile });
-  if (ledger?.entries !== 97 || ledger.status !== 'PASS') throw new Error('source ledger did not pass');
+  if (ledger?.entries !== 98 || ledger.status !== 'PASS') throw new Error('source ledger did not pass');
   verifyCurrentBlockContracts();
-  log('BLOCK_CONTRACTS_97X1 ' + ids.length + '/' + ids.length);
+  log('BLOCK_CONTRACTS_98X1 ' + ids.length + '/' + ids.length);
   log('BLOCK_CONTRACT_REGISTRY_BIDIRECTIONAL PASS');
   log('SOURCE_LEDGER ' + JSON.stringify(ledger));
   return { ids, sourceIds };

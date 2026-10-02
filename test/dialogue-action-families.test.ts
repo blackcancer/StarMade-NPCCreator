@@ -66,6 +66,8 @@ describe('Migrated native action families', () => {
     assert.equal(Object.isFrozen(DIALOGUE_ACTIONS), true);
     assert.deepEqual(Object.keys(DIALOGUE_ACTIONS).sort(), ['gravity', ...families.map(f => f.action.kind),
       'adjust-credits', 'spawn-crew', 'grant-equipment', 'grant-meta-item',
+      'memory-set', 'memory-increment', 'flag-set', 'reputation-set', 'reputation-add', 'reputation-reset',
+      'cooldown-set', 'cooldown-clear', 'stock-initialize', 'stock-add', 'stock-set', 'world-set', 'table-set', 'table-increment',
       'quest-start', 'quest-set-step', 'quest-fail', 'quest-handover', 'quest-complete', 'quest-reward'].sort());
     for (const contract of Object.values(DIALOGUE_ACTIONS)) {
       for (const layer of [contract, contract.results, contract.failures, contract.resultMeanings, contract.constraints, contract.signature, contract.ui]) {

@@ -121,6 +121,7 @@ export function subsystemScript(mutate: boolean): string {
       const tables: string[] = [];
       families.forEach(([type, table], bit) => {
         const active = workspace.newBlock(type);
+        if (type === 'npc_stock_init') active.setFieldValue('488', 'ITEM_TYPE');
         if (mask & (1 << bit)) {
           const choice = workspace.newBlock('npc_choice');
           connection.connect(choice.previousConnection!); connection = choice.nextConnection!;

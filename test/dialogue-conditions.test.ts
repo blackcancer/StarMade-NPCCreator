@@ -57,7 +57,7 @@ describe('Typed boolean conditions in the shared IR', () => {
   });
 
   it('freezes registry contracts and keeps boolean observations separate from integer routing', () => {
-    assert.deepEqual(Object.keys(DIALOGUE_CONDITIONS).sort(), ['all', 'any', 'at-block', 'constant', 'credits', 'in-team', 'not']);
+    assert.deepEqual(Object.keys(DIALOGUE_CONDITIONS).sort(), ['all', 'any', 'at-block', 'constant', 'credits', 'in-team', 'not', 'persistent']);
     for (const object of [DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_LIMITS, DIALOGUE_CONDITION_ROUTING,
       DIALOGUE_CONDITION_ROUTING.results, DIALOGUE_CONDITION_ROUTING.resultMeanings]) assert.equal(Object.isFrozen(object), true);
     for (const [kind, contract] of Object.entries(DIALOGUE_CONDITIONS)) {
@@ -138,7 +138,7 @@ describe('Typed boolean conditions in the shared IR', () => {
     assert.equal(createDialogueConditionHook({ kind: 'constant', value: true }, 'predicate').funcName, 'predicate');
     assert.throws(() => createDialogueConditionHook({ kind: 'constant', value: true }, 'end'), /Invalid Lua identifier/);
     const invalid = { kind: 'credits', operator: '>=', amount: -1 } as const;
-    assert.deepEqual(compileDialogueCondition(invalid), { lua: null, diagnostics: [{ code: 'INVALID_CONDITION_ARGUMENT', property: 'amount' }], capabilities: [] });
+    assert.deepEqual(compileDialogueCondition(invalid), { lua: null, diagnostics: [{ code: 'INVALID_CONDITION_ARGUMENT', property: 'amount' }], capabilities: [], features: [] });
     assert.throws(() => Hooks.condition(invalid), /INVALID_DIALOGUE_CONDITION/);
   });
 

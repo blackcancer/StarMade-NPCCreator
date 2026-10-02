@@ -1,8 +1,8 @@
 /** @fileoverview Verified, data-only presentation metadata for typed predicates. */
-import { createDialogueConditionHook, decodeDialogueCondition, DIALOGUE_CONDITION_ROUTING, type DialogueCondition } from './DialogueConditions.js';
+import { createDialogueConditionHook, decodeDialogueCondition, DIALOGUE_CONDITION_ROUTING, DIALOGUE_CONDITION_AUTHORING_MARKER, type DialogueCondition } from './DialogueConditions.js';
 import type { HookDefinition } from './Hook.js';
 
-export const DIALOGUE_CONDITION_AUTHORING_MARKER = '-- NPCC_TYPED_CONDITION_V1 ';
+export { DIALOGUE_CONDITION_AUTHORING_MARKER } from './DialogueConditions.js';
 export type DialogueConditionOrigin = 'if' | 'credits' | 'player-value' | 'membership' | 'position';
 export interface DialogueConditionAuthoring {
   readonly origin: DialogueConditionOrigin;
@@ -32,7 +32,8 @@ export function createDialogueConditionAuthoringHook(condition: DialogueConditio
       || (presentation === 'player-value' && owned.kind !== 'credits')
       || (presentation === 'membership' && owned.kind !== 'in-team')
       || (presentation === 'position' && owned.kind !== 'at-block')) throw new Error('INCOMPATIBLE_TYPED_CONDITION_ORIGIN');
-  return { ...hook, body: [DIALOGUE_CONDITION_AUTHORING_MARKER + JSON.stringify({ origin: presentation, condition: owned }), ...hook.body] };
+  const body = hook.body[0].startsWith(DIALOGUE_CONDITION_AUTHORING_MARKER) ? hook.body.slice(1) : hook.body;
+  return { ...hook, body: [DIALOGUE_CONDITION_AUTHORING_MARKER + JSON.stringify({ origin: presentation, condition: owned }), ...body] };
 }
 
 /**

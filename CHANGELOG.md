@@ -15,6 +15,18 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 - Import exact canonical/API quest profiles without evaluating source; preserve
   quest offers and closed speech/menu/confirmation presentations. Reject extra
   callback/module effects and malformed menu shapes rather than losing them.
+- Integrate fifteen typed persistent read families into shared predicates, API,
+  Blockly and CLI. Validate declared schemas/scopes/features before export;
+  retain explicit defaults and raise on malformed observations. Preserve exact
+  editable imports, world-read defaults and remaining-cooldown milliseconds.
+- Integrate fourteen literal SQL-only mutation families across the canonical
+  compiler, API, Blockly and CLI, with exact scalar/NULL imports, declared column
+  domains and explicit owners. Check arithmetic before/after SQL updates within
+  transactions; propagate write/readback/overflow failures without success or
+  automatic retry. Observe the native clock once for each cooldown write.
+- Preserve millisecond cooldowns through Blockly's seconds field by shifting
+  decimal units rather than multiplying binary floating-point values; reject
+  sub-millisecond values without rounding. Qualify exact SQL expiry separately.
 - Add actual Blockly JSON/Lua round trips, strict public-type counterexamples,
   independent two-player native effect/replay checks and blocking per-file 100%
   coverage requirements for the added contracts and tests. The complete plan,

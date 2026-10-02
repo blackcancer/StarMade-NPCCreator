@@ -154,6 +154,7 @@ export const TOOLBOX_XML = String.raw`
     <sep></sep>
     <block type="npc_cond_rep"></block>
     <block type="npc_cond_cooldown"></block>
+    <block type="npc_cond_cooldown_remaining"></block>
     <block type="npc_cond_stock"></block>
     <block type="npc_cond_flag_db"></block>
     <block type="npc_cond_world"></block>

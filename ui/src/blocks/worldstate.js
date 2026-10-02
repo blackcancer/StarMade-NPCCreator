@@ -10,12 +10,13 @@ Blockly.Blocks['npc_world_set'] = {
     this.appendDummyInput()
       .appendField('🌐 World Set')
       .appendField(new Blockly.FieldTextInput('guild_event_active'), 'KEY')
+      .appendField(new Blockly.FieldDropdown([['text', 'text'], ['number', 'number'], ['raw', 'raw']]), 'MODE')
       .appendField('=')
       .appendField(new Blockly.FieldTextInput('true'), 'VALUE');
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#f57f17');
-    this.setTooltip('WORLD STATE SET\nWrite a global string value to persistent world state.\nShared across all players — not per-player.');
+    this.setTooltip('WORLD STATE SET\nWrite a literal text, number or boolean to persistent world state.\nShared across all players — not per-player. Raw mode accepts literals only.');
   }
 };
 

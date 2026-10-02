@@ -2,6 +2,7 @@
 import { dialogueActionContract, isDialogueActionKind, type DialogueAction } from './DialogueActions.js';
 import { ITEM_METHODS, META_TYPES, type NativeEquipmentKind } from './NativeItemHook.js';
 import { isDialogueQuestActionKind, decodeDialogueQuestAction } from './DialogueQuestActions.js';
+import { isDialoguePersistentMutationKind, decodeDialoguePersistentMutation } from './DialoguePersistentMutations.js';
 
 export interface DialogueActionDiagnostic { readonly code: string; readonly property: string }
 
@@ -26,8 +27,8 @@ export function decodeDialogueAction(value: unknown, stringLimit: number): {
   if (!isDialogueActionKind(data.kind)) {
     report('UNSUPPORTED_ACTION', 'kind'); return { action: null, diagnostics };
   }
-  if (isDialogueQuestActionKind(data.kind)) {
-    const decoded = decodeDialogueQuestAction(data);
+  if (isDialogueQuestActionKind(data.kind) || isDialoguePersistentMutationKind(data.kind)) {
+    const decoded = isDialogueQuestActionKind(data.kind) ? decodeDialogueQuestAction(data) : decodeDialoguePersistentMutation(data);
     for (const name of Object.keys(dialogueActionContract(data.kind).signature)) {
       if (typeof data[name] === 'string' && data[name].length > stringLimit) decoded.diagnostics.push({ code: 'INPUT_STRING_LIMIT', property: name });
     }

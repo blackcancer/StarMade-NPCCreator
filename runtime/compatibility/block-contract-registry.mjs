@@ -4,7 +4,8 @@
  * Historical L01 downstream backlog, not current export policy or a production
  * dependency. Old behavior descriptions are retained as audit history, not
  * claims about current code. current-block-contracts.mjs supersedes this baseline
- * for corrective behavior/evidence. Neither index alone is a runtime PASS.
+ * for corrective behavior/evidence. Explicit L07 additions are separately identified;
+ * the original 97 classification entries remain unchanged. No index alone is a runtime PASS.
  */
 import matrix from './capability-matrix.json' with { type: 'json' };
 
@@ -14,7 +15,7 @@ const SOURCE_FILES = {
   cooldowns: ['npc_cooldown_set', 'npc_cooldown_clear', 'npc_get_cooldown_remaining', 'npc_check_cooldown'],
   crew: ['npc_hire', 'npc_unhire', 'npc_spawn_crew'],
   dialog: ['npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_cond_greeting', 'npc_say_value', 'npc_confirm'],
-  expressions: ['npc_cond_player_value', 'npc_cond_flag', 'npc_cond_is_at_block', 'npc_cond_custom', 'npc_cond_sqlite_value', 'npc_cond_sqlite_exists', 'npc_cond_sqlite_number', 'npc_cond_sqlite_text', 'npc_cond_memory_number', 'npc_cond_memory_text', 'npc_cond_memory_exists', 'npc_cond_quest_status', 'npc_cond_quest_step', 'npc_cond_rep', 'npc_cond_cooldown', 'npc_cond_stock', 'npc_cond_flag_db', 'npc_cond_world', 'npc_cond_and', 'npc_cond_or', 'npc_cond_not'],
+  expressions: ['npc_cond_player_value', 'npc_cond_flag', 'npc_cond_is_at_block', 'npc_cond_custom', 'npc_cond_sqlite_value', 'npc_cond_sqlite_exists', 'npc_cond_sqlite_number', 'npc_cond_sqlite_text', 'npc_cond_memory_number', 'npc_cond_memory_text', 'npc_cond_memory_exists', 'npc_cond_quest_status', 'npc_cond_quest_step', 'npc_cond_rep', 'npc_cond_cooldown', 'npc_cond_cooldown_remaining', 'npc_cond_stock', 'npc_cond_flag_db', 'npc_cond_world', 'npc_cond_and', 'npc_cond_or', 'npc_cond_not'],
   flags: ['npc_flag_set', 'npc_check_flag', 'npc_check_flag_db'],
   items: ['npc_give_credits', 'npc_check_inventory', 'npc_take_item', 'npc_sell_item', 'npc_give_type', 'npc_send_message', 'npc_give_meta_item'],
   persistence: ['npc_sqlite_table', 'npc_sqlite_get', 'npc_sqlite_set', 'npc_sqlite_increment', 'npc_memory_set', 'npc_memory_increment'],
@@ -27,8 +28,12 @@ const SOURCE_FILES = {
   worldstate: ['npc_world_set', 'npc_world_get', 'npc_get_world', 'npc_check_world']
 };
 const sourceById = new Map(Object.entries(SOURCE_FILES).flatMap(([file, ids]) => ids.map((id) => [id, `ui/src/blocks/${file}.js`])));
-const classificationById = new Map(Object.entries(matrix.exposedBuiltinBlocks).flatMap(([classification, ids]) => ids.map((id) => [id, classification])));
+const classificationById = new Map([...Object.entries(matrix.exposedBuiltinBlocks), ...Object.entries(matrix.developmentBuiltinBlocks)]
+  .flatMap(([classification, ids]) => ids.map((id) => [id, classification])));
 const exact = {
+  npc_cond_cooldown_remaining: ['helper:cooldown-provider', 'java.lang.System.currentTimeMillis | HSQLDB JDBC',
+    'native player identity, project schema and module/action key', 'ACTION_ID identity, literal safe numeric VALUE, closed comparison OP',
+    'read remaining milliseconds without writes; malformed observations raise', 'boolean observation; enclosing entry routing 0|-1; no delayed completion', ['L07', 'L10']],
   npc_paid_activate: ['native:effect.world', 'AICreatureDialogAI.activateBlock | PlayerState.setCredits | Sector.writeSingle', 'NPC affinity structure and paying player', 'PRICE nonnegative safe integer; X/Y/Z int32; STATE absolute boolean', 'journaled debit/refund, queued activation, explicit state confirmation and native save', '0 confirmed|1 already satisfied|-1 refunded|-2 insufficient funds|2 pending; physical adapter unqualified', ['L04', 'L06']],
   npc_cond_flag: ['native:player.flags', 'PlayerState.isCreativeModeEnabled | AICreatureDialogAI.isConverationPartnerInTeam', 'PlayerState / dialog AI', 'creative|inTeam and boolean expectation', 'read predicate', 'Lua boolean only', ['L02', 'L03']],
   npc_check_flag: ['native:player.flags', 'PlayerState.isCreativeModeEnabled | AICreatureDialogAI.isConverationPartnerInTeam', 'PlayerState / dialog AI', 'creative|inTeam and boolean expectation', 'read predicate', 'generated 0|-1 only', ['L02', 'L03']],
@@ -71,8 +76,9 @@ export function inferred(id, classification) {
   return ['native:none', 'No qualified native symbol', 'unqualified', 'Blockly schema only', 'generator-managed or unqualified', 'unverified', ['L02', 'L04']];
 }
 export const blockContracts = Object.freeze([...sourceById.keys()].sort().map((id) => {
+  const development = id === 'npc_cond_cooldown_remaining';
   const classification = classificationById.get(id);
   const [primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, consumerLots] = inferred(id, classification);
-  return Object.freeze({ id, consumerLots, definitionSource: sourceById.get(id), generatorSource: 'ui/src/generator (anchor verified by source ledger)', primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, sourceStatus: 'SOURCE_ONLY', runtimeStatus: 'NOT_RUN', evidence: 'L01 source ledger and fixture slot; no native export proof', fixtureSlot: `${id}: target-specific native adapter fixture`, classification, exportBlocked: true, diagnosticId: `L01-BLOCK-${id.toUpperCase().replaceAll('_', '-')}` });
+  return Object.freeze({ id, consumerLots, definitionSource: sourceById.get(id), generatorSource: 'ui/src/generator (anchor verified by source ledger)', primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, sourceStatus: 'SOURCE_ONLY', runtimeStatus: 'NOT_RUN', evidence: development ? 'L07 explicit development addition; test/dialogue-persistent-reads.test.ts and test/dialogue-persistent-conditions.test.ts; index is not runtime proof' : 'L01 source ledger and fixture slot; no native export proof', fixtureSlot: `${id}: target-specific native adapter fixture`, classification, exportBlocked: true, diagnosticId: `${development ? 'L07' : 'L01'}-BLOCK-${id.toUpperCase().replaceAll('_', '-')}` });
 }));
 export const requiredContractFields = Object.freeze(['id', 'consumerLots', 'definitionSource', 'generatorSource', 'primitive', 'javaSymbol', 'targetEntity', 'argumentRanges', 'sideEffects', 'resultOutcomes', 'sourceStatus', 'runtimeStatus', 'evidence', 'fixtureSlot', 'classification', 'exportBlocked', 'diagnosticId']);

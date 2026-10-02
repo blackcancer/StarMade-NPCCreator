@@ -1,5 +1,6 @@
 /** @fileoverview Bounded Blockly-to-condition data adapter; no source evaluation. */
 import { decodeDialogueCondition, DIALOGUE_CONDITION_LIMITS } from '../../../src/core/DialogueConditions.ts';
+import { readPersistentConditionBlock, persistentConditionBlock } from './persistentConditions.js';
 
 /** Keep unsupported variables/custom/DB conditions on their explicit legacy path. */
 export function readTypedCondition(block, state) {
@@ -43,7 +44,9 @@ export function readTypedCondition(block, state) {
         if (a === null || b === null) return null;
         value = { kind: current.type === 'npc_cond_and' ? 'all' : 'any', operands: [a, b] }; break;
       }
-      default: return null;
+      default:
+        value = readPersistentConditionBlock(current);
+        if (value === null) return null;
     }
     const decoded = decodeDialogueCondition(value);
     if (decoded.condition === null) {
@@ -64,6 +67,7 @@ export function typedConditionBlock(condition) {
     case 'credits': return { type: 'npc_cond_player_value', fields: { VALUE_TYPE: 'credits', OP: condition.operator, VALUE: condition.amount } };
     case 'in-team': return { type: 'npc_cond_flag', fields: { FLAG: 'inTeam', EXPECT: String(condition.expected) } };
     case 'at-block': return { type: 'npc_cond_is_at_block', fields: { X: condition.x, Y: condition.y, Z: condition.z } };
+    case 'persistent': return persistentConditionBlock(condition);
     case 'not': return { type: 'npc_cond_not', inputs: { COND: { block: typedConditionBlock(condition.operand) } } };
     case 'all': case 'any': {
       if (condition.operands.length !== 2) throw new Error('UNSUPPORTED_TYPED_CONDITION_EDITOR_SHAPE');

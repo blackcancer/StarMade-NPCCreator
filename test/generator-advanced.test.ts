@@ -444,22 +444,34 @@ describe('Generator → Persistence blocks', () => {
   });
 
   it('npc_sqlite_set emits _dbUpsert', () => {
-    assertLuaContains(b('npc_sqlite_set', { TABLE: 'my_tbl', COL: 'score', VALUE: '42' }),
+    const action = b('npc_sqlite_set', { TABLE: 'my_tbl', COL: 'score', VALUE: '42' });
+    assert.throws(() => gen(inChoice(action)), /PERSISTENCE_REQUIRED/);
+    action.data = JSON.stringify({ persistenceProfile: 'legacy-v1' });
+    assertLuaContains(action,
       /_dbUpsert/, 'should emit _dbUpsert');
   });
 
   it('npc_sqlite_set round-trips', () => {
-    assertRoundTrip(b('npc_sqlite_set', { TABLE: 'my_tbl', COL: 'score', VALUE: '42' }),
+    const action = b('npc_sqlite_set', { TABLE: 'my_tbl', COL: 'score', VALUE: '42' });
+    assert.throws(() => gen(inChoice(action)), /PERSISTENCE_REQUIRED/);
+    action.data = JSON.stringify({ persistenceProfile: 'legacy-v1' });
+    assertRoundTrip(action,
       'npc_sqlite_set', { TABLE: 'my_tbl', COL: 'score' });
   });
 
   it('npc_sqlite_increment emits _dbIncrement', () => {
-    assertLuaContains(b('npc_sqlite_increment', { TABLE: 'my_tbl', COL: 'score', AMOUNT: 1 }),
+    const action = b('npc_sqlite_increment', { TABLE: 'my_tbl', COL: 'score', AMOUNT: 1 });
+    assert.throws(() => gen(inChoice(action)), /PERSISTENCE_REQUIRED/);
+    action.data = JSON.stringify({ persistenceProfile: 'legacy-v1' });
+    assertLuaContains(action,
       /_dbIncrement/, 'should emit _dbIncrement');
   });
 
   it('npc_sqlite_increment round-trips', () => {
-    assertRoundTrip(b('npc_sqlite_increment', { TABLE: 'my_tbl', COL: 'score', AMOUNT: 5 }),
+    const action = b('npc_sqlite_increment', { TABLE: 'my_tbl', COL: 'score', AMOUNT: 5 });
+    assert.throws(() => gen(inChoice(action)), /PERSISTENCE_REQUIRED/);
+    action.data = JSON.stringify({ persistenceProfile: 'legacy-v1' });
+    assertRoundTrip(action,
       'npc_sqlite_increment', { TABLE: 'my_tbl', COL: 'score', AMOUNT: 5 });
   });
 
@@ -875,7 +887,10 @@ describe('Generator → Multi-block sequences', () => {
     const rep = b('npc_rep_add', { NPC_ID: 'guild', DELTA: 10 }, {}, cd);
     const lua = gen(inChoice(rep));
     assert.match(lua, /_repAdd\(player, "guild", 10\)/, 'rep add must appear');
-    assert.match(lua, /_cooldownSet\(player, "daily"/, 'cooldown set must appear');
+    assert.match(lua, /_moduleKey\("daily"\), now \+ 86400000/, 'cooldown set must use its guarded single clock');
+    cd.data = JSON.stringify({ persistenceProfile: 'legacy-v1' });
+    rep.data = JSON.stringify({ persistenceProfile: 'legacy-v1' });
+    assert.match(gen(inChoice(rep)), /_cooldownSet\(player, "daily"/, 'explicit legacy cooldown set must remain unchanged');
   });
 
   it('rejects a disabled speech continuation instead of exporting a broken active chain', () => {
@@ -914,13 +929,19 @@ describe('Generator → Condition expressions (buildConditionExpression)', () =>
   it('npc_cond_quest_step returns _questStep comparison', () => {
     const cond   = b('npc_cond_quest_step', { QUEST_ID: 'q1', OP: '>=', STEP: 2 });
     const action = b('npc_if_condition', {}, { COND: cond });
-    assertLuaContains(action, /_questStep\(.*"q1"\).*>=.*2/, 'quest step condition must compare step');
+    assertLuaContains(action, /SELECT step FROM npc_quests[\s\S]*_moduleKey\("q1"\)[\s\S]*>= 2/, 'typed quest step must compare the guarded scoped SQL observation');
+    assertLuaContains(action, /PERSISTENT_NUMBER_REQUIRED/, 'malformed quest steps must raise');
+    action.data = JSON.stringify({ conditionProfile: 'legacy-v1' });
+    assertLuaContains(action, /_questStep\(.*"q1"\).*>=.*2/, 'explicit legacy quest step condition must retain the qualified helper comparison');
   });
 
   it('npc_cond_rep returns _repGet comparison', () => {
     const cond   = b('npc_cond_rep', { NPC_ID: 'guild', OP: '>=', VALUE: 50 });
     const action = b('npc_if_condition', {}, { COND: cond });
-    assertLuaContains(action, /_repGet\(.*"guild"\).*>=.*50/, 'rep condition must compare score');
+    assertLuaContains(action, /SELECT score FROM npc_reputation[\s\S]*"guild"[\s\S]*>= 50/, 'typed reputation must compare the guarded player/NPC SQL observation');
+    assertLuaContains(action, /PERSISTENT_NUMBER_REQUIRED/, 'malformed reputation must raise');
+    action.data = JSON.stringify({ conditionProfile: 'legacy-v1' });
+    assertLuaContains(action, /_repGet\(.*"guild"\).*>=.*50/, 'explicit legacy reputation must retain the qualified helper comparison');
   });
 
   it('npc_cond_and combines two expressions with and', () => {
@@ -973,7 +994,12 @@ describe('Generator → Lua structural integrity', () => {
   });
 
   it('cooldown: _cooldownSet hook body is correct', () => {
-    assertLuaContains(b('npc_cooldown_set', { ACTION_ID: 'daily', DURATION_SEC: 86400 }),
+    const action = b('npc_cooldown_set', { ACTION_ID: 'daily', DURATION_SEC: 86400 });
+    const fresh = gen(inChoice(action));
+    assert.include(fresh, 'now + 86400000');
+    assert.match(fresh, /_moduleKey\("daily"\)/);
+    action.data = JSON.stringify({ persistenceProfile: 'legacy-v1' });
+    assertLuaContains(action,
       /_cooldownSet\(player, "daily", 86400000\)/, 'cooldown_set hook must call _cooldownSet with correct ms');
   });
 

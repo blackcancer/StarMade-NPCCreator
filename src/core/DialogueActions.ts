@@ -6,10 +6,12 @@ import { luaStringLiteral } from '../emitter/LuaText.js';
 import { createCreditHook } from './CreditHook.js';
 import { createPricedHook, createMetaItemHook, ITEM_METHODS, type NativeEquipmentKind, type NativeMetaItemType } from './NativeItemHook.js';
 import { DIALOGUE_QUEST_ACTIONS, createDialogueQuestActionHook, type DialogueQuestAction } from './DialogueQuestActions.js';
+import { DIALOGUE_PERSISTENT_MUTATIONS, createDialoguePersistentMutationHook, type DialoguePersistentMutation } from './DialoguePersistentMutations.js';
 
 /** Native integer actions are not delayed boolean conditions. */
 export type DialogueAction =
   | DialogueQuestAction
+  | DialoguePersistentMutation
   | { readonly kind: 'gravity'; readonly active: boolean }
   | { readonly kind: 'hire' | 'dismiss' }
   | { readonly kind: 'grant-blocks'; readonly typeId: number; readonly count: number }
@@ -36,7 +38,8 @@ export interface DialogueNativeActionContract {
   readonly constraints: Readonly<Record<string, boolean>>;
   readonly signature: Readonly<Record<string, 'boolean' | 'positive-short' | 'positive-int' | 'int32' | 'nonempty-string'
     | 'safe-integer' | 'nonnegative-int' | 'int16' | 'equipment' | 'meta-type'
-    | 'utf8-identity' | 'optional-utf8-identity' | 'nonnegative-short' | 'nonnegative-safe-integer'>>;
+    | 'utf8-identity' | 'optional-utf8-identity' | 'nonnegative-short' | 'nonnegative-safe-integer'
+    | 'literal-scalar' | 'nullable-scalar' | 'finite-number' | 'sql-identifier' | 'duration-ms'>>;
   readonly ui: { readonly block: string; readonly field?: string; readonly fields?: readonly string[] };
 }
 
@@ -67,6 +70,7 @@ const gravity = contract({
 /** One explicit registry; unmigrated actions are not implied by their Lua bodies. */
 export const DIALOGUE_ACTIONS = Object.freeze({
   ...DIALOGUE_QUEST_ACTIONS,
+  ...DIALOGUE_PERSISTENT_MUTATIONS,
   gravity,
   hire: contract({ kind: 'hire', capability: 'native.crew.hire', nativeMethod: 'hireConverationPartner',
     effect: 'player.crew', scope: 'player', completion: 'return-only', resultType: 'integer',
@@ -142,6 +146,11 @@ export function createDialogueActionHook(action: DialogueAction): HookDefinition
   dialogueActionContract(action.kind);
   let hook: HookDefinition;
   switch (action.kind) {
+    case 'memory-set': case 'memory-increment': case 'flag-set':
+    case 'reputation-set': case 'reputation-add': case 'reputation-reset':
+    case 'cooldown-set': case 'cooldown-clear': case 'stock-initialize': case 'stock-add': case 'stock-set':
+    case 'world-set': case 'table-set': case 'table-increment':
+      return createDialoguePersistentMutationHook(action);
     case 'quest-start': case 'quest-set-step': case 'quest-fail': case 'quest-handover': case 'quest-complete': case 'quest-reward':
       hook = createDialogueQuestActionHook(action); break;
     case 'gravity':

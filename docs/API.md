@@ -161,9 +161,9 @@ if (adapted.ir !== null) {
 }
 ```
 
-The transitional script adapter refuses DB initialization, custom descriptions,
+The transitional script adapter refuses arbitrary DB initialization, custom descriptions,
 preambles, undeclared custom/unmigrated hooks and unused registered definitions. The visual
-adapter also refuses comments, disabled drafts, live values, persistent state,
+adapter also refuses comments, disabled drafts, live displays, unmigrated economy actions,
 variables and unknown metadata rather than erasing them. Keep such inputs on the
 qualified existing export path until their contracts are migrated.
 
@@ -351,6 +351,20 @@ source-contract matrices remain the semantic oracle, not this generated table.
 | quest-handover | _questTake | 0, -1 | player | return-only |
 | quest-complete | _questReward | 0, 1 | player | return-only |
 | quest-reward | _questReward | 0, 1 | player | return-only |
+| memory-set | _memSet | 0 | player | return-only |
+| memory-increment | _memIncrement | 0 | player | return-only |
+| flag-set | _flagSet | 0 | player | return-only |
+| reputation-set | _repSet | 0 | player | return-only |
+| reputation-add | _repAdd | 0 | player | return-only |
+| reputation-reset | _repSet | 0 | player | return-only |
+| cooldown-set | _dbExec (cooldown upsert) | 0 | player | return-only |
+| cooldown-clear | _cooldownClear | 0 | player | return-only |
+| stock-initialize | _stockInit | 0 | world | return-only |
+| stock-add | _stockAdd | 0 | world | return-only |
+| stock-set | _stockSet | 0 | world | return-only |
+| world-set | _worldSet | 0 | world | return-only |
+| table-set | _dbUpsert | 0 | player | return-only |
+| table-increment | _dbIncrement | 0 | player | return-only |
 | gravity | giveGravity | 0, 1, -1 | player | request-only |
 | hire | hireConverationPartner | 0, -2, -3 | player | return-only |
 | dismiss | unhireConverationPartner | 0, -1 | player | return-only |
@@ -454,10 +468,54 @@ policy or completion receipt. Condition body spans use `condition.body.<index>`.
 | credits | getCredits | native.player.credits.read |
 | in-team | isConverationPartnerInTeam | native.crew.membership.read |
 | at-block | isAtBlock | native.npc.block-position.read |
+| persistent | — | — |
 | not | — | — |
 | all | — | — |
 | any | — | — |
 <!-- DIALOGUE_CONDITION_REGISTRY_END -->
+
+Persistent predicates use `kind: 'persistent'`, a complete `DialoguePersistentRead`,
+a comparison `operator` and a type-correlated literal `value`. The fifteen read
+kinds cover numeric/text/existence memory, flags, quest status/step, reputation,
+cooldown activity/remaining milliseconds, shop stock, numeric/text world state
+and declared numeric/text/existence player-table observations. Numeric values
+are finite and within the exact safe range; boolean reads permit only `==`/`~=`.
+Comparisons and defaults never accept authored Lua, SQL, runtime variables or coercion.
+
+`compileDialoguePersistentRead` and `compileDialogueCondition` perform no I/O;
+their output lists required storage features and capabilities. `HsqlState.conditionHook`
+declares those features automatically; custom tables still require `defineTable`.
+IR, CLI and fluent/visual exports validate every nested read dependency before
+emitting Lua. Player keys, project/module scopes and UTF-8 storage-key limits are
+checked explicitly. Cooldowns use the selected native wall clock at execution,
+not the compiler clock. Reputation is player/NPC-definition scoped; shop/world
+state is project shared; custom player tables are project shared, not module keyed.
+
+Only absent/SQL-NULL scalar observations use their documented defaults. Existence
+checks distinguish a present row with a NULL value from an absent row. Malformed
+observed numbers, flags and boolean results raise instead of becoming zero, false
+or successful condition results. This is neither an atomic world-save protocol
+nor a simulator qualification.
+
+```ts
+import { HsqlState, DialogNode, ScriptDefinition, LuaEmitter } from 'starmade-npccreator';
+const state = new HsqlState({ projectId: 'guild', moduleId: 'recruiter' });
+const script = new ScriptDefinition({ name: 'Returning visitor', db: state });
+script.root = new DialogNode('check', 'Checking...', 0).setHook(state.conditionHook({
+  kind: 'persistent', read: { kind: 'memory-number', key: 'visits', defaultValue: 0 },
+  operator: '>=', value: 1,
+}));
+script.root.addReaction(0, new DialogNode('returning', 'Welcome back!', 0));
+script.root.addReaction(-1, new DialogNode('new', 'Welcome!', 0));
+LuaEmitter.emit(script);
+```
+
+Literal Blockly expression families use the same predicate compiler and preserve
+their fields through owned-metadata/full-body verified Lua import. World reads
+retain an explicit default; the remaining-cooldown expression compares milliseconds.
+Editor-unrepresentable operators/statuses are refused rather than changed. Legacy
+profiles and variable/custom-source conditions remain explicit; no imported source
+is executed to recover a read.
 
 Constants require `value: boolean`; membership requires `expected: boolean`;
 position requires signed int32 `x`, `y`, `z`. Credits require `operator` from
@@ -739,6 +797,73 @@ its installed CLI without executing custom source or consulting configured game
 locations; it contains no Java source, JAR, compiled class or private evidence.
 This qualifies the declared escape hatch, not a contract-editing UI, simulator,
 business project format, remaining L07 work or a release.
+
+### Typed SQL-only mutations — development branch
+
+`DialoguePersistentMutation` adds fourteen closed actions to `DialogueAction`:
+`memory-set`, `memory-increment`, `flag-set`, `reputation-set`, `reputation-add`,
+`reputation-reset`, `cooldown-set`, `cooldown-clear`, `stock-initialize`,
+`stock-add`, `stock-set`, `world-set`, `table-set` and `table-increment`.
+`DIALOGUE_PERSISTENT_MUTATIONS` owns their signatures, required features,
+explicit data scopes, UI block IDs and SQL-only failure policy.
+
+Memory and flags use player/module keys; reputation uses player/NPC-definition
+keys. Cooldowns use player/module keys and native wall-clock milliseconds.
+Stock is project/shop shared; world values are project shared. Custom tables
+are project shared with a declared unique `PLAYER VARCHAR(255)` owner column.
+The compiler never accepts an authored player identity or arbitrary SQL path.
+Custom column names are normalized SQL identifiers; modifying `PLAYER` is
+forbidden. Table values must match the declared numeric, text or boolean domain.
+
+`memory-set` and `world-set` accept finite bounded numbers, strings or booleans
+(the built-in store persists their text representation). `table-set` additionally
+accepts SQL `null`; missing rows and NULL are not false or zero. Increment amounts
+may be fractional for DOUBLE/REAL columns and memory; reputation and stock use
+their signed/nonnegative int32 domains. Type IDs are positive int16 values, not
+claims that a block belongs to the installed catalog. Cooldown duration is an
+integer from 0 through 2,147,483,647,000 milliseconds. Text is bounded to 65,536
+characters; identities to 255 UTF-8 bytes, including applicable module prefixes.
+Blockly displays cooldown durations in seconds: `1.001` seconds round-trips as
+exactly `1001` milliseconds. Decimal unit conversion does not round fractional
+milliseconds into valid durations; `1.0001` seconds is rejected.
+
+```typescript
+import { HsqlState, ScriptDefinition, DialogNode, LuaEmitter } from 'starmade-npccreator';
+const db = new HsqlState({ projectId: 'guild', moduleId: 'trader' });
+db.defineTable('visits', { player: 'VARCHAR(255) PRIMARY KEY', count: 'DOUBLE' });
+const write = new DialogNode('write', 'Recording visit...', 0)
+  .setHook(db.mutationHook({ kind: 'table-increment', table: 'visits', column: 'count', amount: 0.5 }));
+write.addReaction(0, new DialogNode('done', 'Recorded.', 2000));
+const script = new ScriptDefinition({ name: 'visits', db });
+script.root = write;
+console.log(LuaEmitter.emit(script));
+```
+
+`decodeDialoguePersistentMutation` refuses coercion, unknown fields and source
+expressions. `validateDialoguePersistentMutationPersistence` checks the scope,
+selected helpers and schema without I/O. Hooks created by `db.mutationHook`
+select the required features; full compilation checks the complete declaration.
+Core/CLI input uses `node.action` and a required `ir.persistence` declaration.
+Every successful action has only integer result `0`; missing/extra result edges
+are blocking. SQL failures raise rather than route through a success edge.
+
+Arithmetic observes guarded values before/after atomic SQL updates within a
+SQL-only transaction. Overflow, corrupt reads, NULL/domain constraints and
+failed exact table readback abort and roll back. Cooldown validation and writing
+use the same clock observation. An SQL return is not an atomic world-save receipt.
+Increments and relative cooldown writes are not idempotent; replay repeats the
+operation. There is no operation journal or automatic retry in these actions,
+and no game effects are placed inside the transaction. Restore the complete
+world coherently; an ambiguous commit/cleanup failure is not proof of no write.
+
+Fresh literal Blockly blocks use this compiler. Memory/world modes distinguish
+text, number and raw **literal** scalars; table setters accept a single quoted
+Lua string, number, boolean or `nil`, never an expression. Connected runtime
+variables and explicitly imported `persistenceProfile: 'legacy-v1'` bodies remain
+outside the migrated semantic adapter. Import accepts the owned metadata only
+when the complete hook source, formals and bindings match, without evaluating
+source. SQL NULL, false, empty text and zero survive editable round trips.
+These development changes are not in the published v2.0.0 or a completed L07.
 
 ### Typed journaled quest actions — development branch
 

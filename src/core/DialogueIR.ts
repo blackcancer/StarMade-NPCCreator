@@ -10,7 +10,7 @@ import { QUALIFIED_LUA_LOCAL_LIMIT, validateDialogGraph } from './GraphContract.
 import { formatArgs } from '../emitter/LuaText.js';
 import { createDialogueActionHook, dialogueActionContract, type DialogueAction, type DialogueNativeActionContract } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
-import { createDialogueConditionHook, decodeDialogueCondition, DIALOGUE_CONDITION_ROUTING, type DialogueCondition } from './DialogueConditions.js';
+import { createDialogueConditionHook, decodeDialogueCondition, validateDialogueConditionPersistence, DIALOGUE_CONDITION_ROUTING, type DialogueCondition } from './DialogueConditions.js';
 import type { NativeDialogueSourceSpan } from './NativeDialogueProgram.js';
 import { createDialogueCustomEffectHook, decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions } from './HookContract.js';
@@ -19,6 +19,7 @@ import { decodeDialoguePersistence, emitDialoguePersistence, dialoguePersistence
 import { lowerScriptDefinition } from '../emitter/ScriptDefinitionLowering.js';
 import { compileNativeDialogue } from '../emitter/NativeDialogueEmitter.js';
 import { isDialogueQuestActionKind, decodeDialogueQuestAction, dialogueQuestActionFeatures, validateDialogueQuestActionScope } from './DialogueQuestActions.js';
+import { isDialoguePersistentMutationKind, decodeDialoguePersistentMutation, validateDialoguePersistentMutationPersistence } from './DialoguePersistentMutations.js';
 
 /** Stable business IDs are independent of emitted Lua variable names. */
 export interface DialogueIR {
@@ -122,6 +123,9 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
       const decoded = decodeDialogueCondition(node.condition);
       for (const diagnostic of decoded.diagnostics) report(diagnostic.code, node.id,
         'condition' + (diagnostic.property ? '.' + diagnostic.property : ''));
+      if (decoded.condition !== null) for (const diagnostic of validateDialogueConditionPersistence(decoded.condition, persistence)) {
+        report(diagnostic.code, node.id, diagnostic.property.startsWith('persistence') ? diagnostic.property : 'condition.' + diagnostic.property);
+      }
       const codes = (node.reactions ?? []).map(reaction => reaction.code);
       if (DIALOGUE_CONDITION_ROUTING.results.some(code => !codes.includes(code))
           || codes.some(code => !DIALOGUE_CONDITION_ROUTING.results.includes(code))) report('INCOMPLETE_CONDITION_RESULTS', node.id, 'reactions');
@@ -138,6 +142,12 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
             report('PERSISTENCE_FEATURE_REQUIRED', node.id, 'persistence.features');
           }
           for (const diagnostic of validateDialogueQuestActionScope(quest, persistence.scope)) report(diagnostic.code, node.id, 'action.' + diagnostic.property);
+        }
+      }
+      if (decoded.action && isDialoguePersistentMutationKind(decoded.action.kind)) {
+        const mutation = decodeDialoguePersistentMutation(decoded.action).action!;
+        for (const diagnostic of validateDialoguePersistentMutationPersistence(mutation, persistence)) {
+          report(diagnostic.code, node.id, diagnostic.property.startsWith('persistence') ? diagnostic.property : 'action.' + diagnostic.property);
         }
       }
       try {
@@ -230,7 +240,7 @@ export function compileDialogue(ir: DialogueIR): {
   }
   const script = new ScriptDefinition({ name: ir.name });
   script.root = nodes.get(ir.root)!;
-  const program = lowerScriptDefinition(script);
+  const program = lowerScriptDefinition(script, ir.persistence);
   const { lua, sourceMap: nativeSpans } = compileNativeDialogue(ir.persistence
     ? { ...program, prefix: [...program.prefix, ...emitDialoguePersistence(ir.persistence), ''] } : program);
   const businessIds = new Map(sorted.map(node => [nodes.get(node.id)!.varName, node.id]));

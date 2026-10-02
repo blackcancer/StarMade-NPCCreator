@@ -7,6 +7,12 @@ export const currentContractVersion = 'L06-0.304.7-2026-09-23';
 
 const groups = [
   {
+    ids: ['npc_cond_cooldown_remaining'], exportPolicy: 'guarded', layer: 'development-typed-hsqldb-condition',
+    behavior: 'L07 addition: literal remaining-millisecond observation through the shared compiler with explicit player/module/clock requirements and validated boolean comparison.',
+    evidence: ['test/dialogue-persistent-reads.test.ts', 'test/dialogue-persistent-conditions.test.ts'],
+    limits: 'Development addition, not part of the v2.0.0 corrective release. Private native graph/HSQLDB fixtures are not a live-world campaign or an automatic retry/scheduler protocol.',
+  },
+  {
     ids: ['npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_cond_greeting', 'npc_confirm'],
     exportPolicy: 'guarded', layer: 'native-graph',
     behavior: 'Independent hook descriptors; native menus, confirmations, parent navigation and terminal text.',

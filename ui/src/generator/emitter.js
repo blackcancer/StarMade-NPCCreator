@@ -5,6 +5,8 @@ import { dialoguePersistenceFromVisual, emitDialoguePersistence } from '../../..
 
 import { compileNativeDialogue } from '../../../src/emitter/NativeDialogueEmitter.ts';
 import { CUSTOM_HOOK_MARKER } from '../../../src/core/HookContract.ts';
+import { validateDialogueConditionPersistence } from '../../../src/core/DialogueConditions.ts';
+import { isDialoguePersistentMutationKind, validateDialoguePersistentMutationPersistence } from '../../../src/core/DialoguePersistentMutations.ts';
 
 /** Emit Lua through the canonical compiler with caller-owned state. */
 export function emitLua(state, scriptName, persistenceScope) {
@@ -32,6 +34,22 @@ export function lowerGeneratorState(state, scriptName, persistenceScope) {
 
   // Both authoring paths use the same world-bound declaration backend.
   const persistence = dialoguePersistenceFromVisual(state, persistenceScope);
+  for (const node of state.nodes) if (node.action !== undefined && isDialoguePersistentMutationKind(node.action.kind) && !node.disabled) {
+    const diagnostics = validateDialoguePersistentMutationPersistence(node.action, persistence);
+    if (diagnostics.length) {
+      const error = new Error('INVALID_DIALOGUE_MUTATION_PERSISTENCE: ' + JSON.stringify(diagnostics));
+      error.nodeId = node.varName; error.diagnostics = diagnostics;
+      throw error;
+    }
+  }
+  for (const node of state.nodes) if (node.condition !== undefined && !node.disabled) {
+    const diagnostics = validateDialogueConditionPersistence(node.condition, persistence);
+    if (diagnostics.length) {
+      const error = new Error('INVALID_DIALOGUE_CONDITION_PERSISTENCE: ' + JSON.stringify(diagnostics));
+      error.nodeId = node.varName; error.diagnostics = diagnostics;
+      throw error;
+    }
+  }
   if (persistence) lines.push(...emitDialoguePersistence(persistence, 'visual'));
 
   return { presentation: 'visual', prefix: lines, rootVar: state.rootVar,

@@ -14,6 +14,7 @@ import { createState } from './state.js';
 import { emitLua } from './emitter.js';
 import { explicitResultReactions, makeResultNode } from '../resultRoutes.js';
 import { assertDialogueConditionResults } from '../../../src/core/DialogueConditionAuthoring.ts';
+import { compileDialogueCondition } from '../../../src/core/DialogueConditions.ts';
 import { LIVE_VALUE_DEFAULTS, liveValueContract } from '../../../src/emitter/LiveValue.ts';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 import { createDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
@@ -55,6 +56,7 @@ import { genStockAction } from './actions/stock.js';
 import { genWorldStateAction } from './actions/worldstate.js';
 import { genAdvancedAction } from './actions/advanced.js';
 import { genDialogAction } from './actions/dialog.js';
+import { genPersistentMutation } from './persistentMutations.js';
 
 /** Own nodes, hooks, metadata and expression dispatch for one compilation. */
 export function createGenerator(state = createState()) {
@@ -222,6 +224,11 @@ export function createGenerator(state = createState()) {
    * @returns {string} Root wait-node variable name.
    */
   function makeBranchAction(hookFn, bodyLines, block, waitText, opts = {}) {
+    if (opts.condition) {
+      const flags = { memory: 'usesHsqlMemory', quests: 'usesQuestTable', reputation: 'usesReputation',
+        cooldowns: 'usesCooldowns', stock: 'usesShopStock', 'world-state': 'usesWorldState' };
+      for (const feature of compileDialogueCondition(opts.condition).features) state[flags[feature]] = true;
+    }
     registerHook(hookFn, bodyLines, opts);
     const waitVn   = makeResultNode(block, waitText ?? 'Checking...', makeNode);
     const waitNode = getNode(waitVn);
@@ -358,6 +365,7 @@ export function createGenerator(state = createState()) {
     // action files easy to read/test without importing mutable generator state.
     const actionCtx = {
       state,
+      disabled: blockDisabled,
       getOptionalVarName,
       getOptionalVarExpression,
       sanitizeIdentPart,
@@ -382,6 +390,8 @@ export function createGenerator(state = createState()) {
       luaStringLiteral,
     };
 
+    const mutationResult = genPersistentMutation(block, actionCtx);
+    if (mutationResult !== undefined) return finish(mutationResult);
     const crewResult = genCrewAction(block, actionCtx);
     if (crewResult !== undefined) return finish(crewResult);
     const worldResult = genWorldAction(block, actionCtx);

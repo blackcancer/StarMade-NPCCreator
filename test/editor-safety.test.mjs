@@ -172,6 +172,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const types = ["npc_sqlite_table", "npc_memory_set", "npc_quest_start", "npc_rep_set", "npc_cooldown_set", "npc_stock_init", "npc_world_set", "npc_flag_set"];
     for (const type of types) {
       const block = workspace.newBlock(type);
+      if (type === "npc_stock_init") block.setFieldValue(488, "ITEM_TYPE");
       if (type !== "npc_sqlite_table") connectAction(root, block);
     }
     compile("subsystems");
@@ -703,7 +704,9 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.match(restock.getFieldValue("EXPR"), /not .*getAdmins\(\):isEmpty\(\).*:isAdmin\(\)/);
     assert.equal(restock.getInputTargetBlock("THEN").type, "npc_stock_add");
     assert.equal(restock.getInputTargetBlock("ELSE").type, "npc_say");
-    assert.match(compile("shop"), /stockInitHook_guild_shop_6/);
+    const lua = compile("shop");
+    assert.match(lua, /_stockInit\("guild_shop", 6, 5\)/);
+    assert.match(lua, /NPCC_PERSISTENT_ACTION_V1.*"kind":"stock-initialize"/);
   });
   it("makes the guild sample report attainable only with its sector and sample checks", () => {
     Blockly.serialization.workspaces.load(examples.guild_faction_hub, workspace);
