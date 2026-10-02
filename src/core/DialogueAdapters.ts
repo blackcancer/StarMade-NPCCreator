@@ -6,6 +6,7 @@ import { createDialogueActionHook, type DialogueAction } from './DialogueActions
 import { decodeDialogueAction } from './DialogueActionInput.js';
 import { createDialogueConditionHook, decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
 import { createDialogueConditionAuthoringHook, readDialogueConditionAuthoringHook } from './DialogueConditionAuthoring.js';
+import { createDialogueCustomEffectHook, decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from './HookContract.js';
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 
@@ -14,6 +15,7 @@ interface VisualHook {
   readonly parameterNames?: readonly string[];
   readonly action?: DialogueAction;
   readonly condition?: DialogueCondition;
+  readonly customEffect?: DialogueCustomEffect;
   readonly disabled?: boolean;
   readonly comment?: string | null;
 }
@@ -26,6 +28,7 @@ interface VisualNode {
   /** Attachment-owned semantics; shared function definitions cannot own literals. */
   readonly action?: DialogueAction;
   readonly condition?: DialogueCondition;
+  readonly customEffect?: DialogueCustomEffect;
   readonly choices: readonly { label: string; targetVarName: string; disabled?: boolean }[];
   readonly reactions: readonly { code: number; target: string }[];
   readonly comment?: string | null;
@@ -53,24 +56,27 @@ function reporter(diagnostics: DialogueDiagnostic[]) {
 
 /** Require an explicit declaration and check it against the canonical body. */
 function semanticsForHook(hook: HookDefinition, nodeId: string | null, diagnostics: DialogueDiagnostic[]):
-  { action?: DialogueAction; condition?: DialogueCondition } | undefined {
+  { action?: DialogueAction; condition?: DialogueCondition; customEffect?: DialogueCustomEffect } | undefined {
   const reject = reporter(diagnostics);
-  if ((!hook.action && !hook.condition) || (hook.action && hook.condition) || hook.opaque || hook.unsupportedNative) { reject(nodeId, 'hook'); return; }
+  if ([hook.action, hook.condition, hook.customEffect].filter(declaration => declaration !== undefined).length !== 1
+      || (hook.opaque && !hook.customEffect) || hook.unsupportedNative) { reject(nodeId, 'hook'); return; }
   try {
     validateHookDefinition(hook);
     validateHookArguments(hook, hook.params ?? []);
   } catch { reject(nodeId, 'hook'); return; }
   try {
     const authored = hook.condition ? readDialogueConditionAuthoringHook(hook.body.join('\n')) : null;
-    const expected = hook.condition ? authored ? createDialogueConditionAuthoringHook(hook.condition, authored.origin)
+    const expected = hook.customEffect ? createDialogueCustomEffectHook(hook.customEffect)
+      : hook.condition ? authored ? createDialogueConditionAuthoringHook(hook.condition, authored.origin)
       : createDialogueConditionHook(hook.condition) : createDialogueActionHook(hook.action!);
-    if (hook.body.join('\n') !== expected.body.join('\n')
+    if ((hook.customEffect && hook.funcName !== expected.funcName) || hook.body.join('\n') !== expected.body.join('\n')
         || JSON.stringify(hook.params ?? []) !== JSON.stringify(expected.params ?? [])
         || JSON.stringify(hook.parameterNames ?? []) !== JSON.stringify(expected.parameterNames ?? [])) {
       reject(nodeId, 'hook'); return;
     }
-    return hook.condition ? { condition: expected.condition! } : { action: { ...hook.action! } };
-  } catch { reject(nodeId, hook.condition ? 'hook.condition' : 'hook.action'); return; }
+    return hook.customEffect ? { customEffect: expected.customEffect! }
+      : hook.condition ? { condition: expected.condition! } : { action: { ...hook.action! } };
+  } catch { reject(nodeId, hook.customEffect ? 'hook.customEffect' : hook.condition ? 'hook.condition' : 'hook.action'); return; }
 }
 
 function finish(ir: DialogueIR, diagnostics: DialogueDiagnostic[]): DialogueAdapterResult {
@@ -142,11 +148,11 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   const usedHooks = new Set<string>();
   const nodes = state.nodes.map(node => {
     for (const key of Object.keys(node)) {
-      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
+      if (!['varName', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'customEffect', 'choices', 'reactions', 'comment', 'disabled'].includes(key)) reject(node.varName, key);
     }
     if (node.disabled) reject(node.varName, 'disabled');
     if (node.comment) reject(node.varName, 'comment');
-    let semantics: { action?: DialogueAction; condition?: DialogueCondition } | undefined;
+    let semantics: { action?: DialogueAction; condition?: DialogueCondition; customEffect?: DialogueCustomEffect } | undefined;
     if (node.hook) {
       usedHooks.add(node.hook);
       const hook = state.hooks.get(node.hook);
@@ -154,7 +160,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
       else {
         const definition = hook;
         for (const key of Object.keys(definition)) {
-          if (!['body', 'parameterNames', 'action', 'condition', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
+          if (!['body', 'parameterNames', 'action', 'condition', 'customEffect', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
         }
         if (definition.disabled || definition.comment) reject(node.varName, 'hook.metadata');
         if (node.action && definition.action) {
@@ -169,14 +175,22 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
           if (attachment.condition === null || declaration.condition === null
               || JSON.stringify(attachment.condition) !== JSON.stringify(declaration.condition)) reject(node.varName, 'hook.condition');
         }
+        if (node.customEffect && definition.customEffect) {
+          const attachment = decodeDialogueCustomEffect(node.customEffect);
+          const declaration = decodeDialogueCustomEffect(definition.customEffect);
+          if (attachment.effect === null || declaration.effect === null
+              || JSON.stringify(attachment.effect) !== JSON.stringify(declaration.effect)) reject(node.varName, 'hook.customEffect');
+        }
         semantics = semanticsForHook({ funcName: node.hook, body: [...definition.body], params: [...(node.hookArguments ?? [])],
-          parameterNames: definition.parameterNames?.slice(), action: node.action ?? definition.action,
-          condition: node.condition ?? definition.condition }, node.varName, diagnostics);
+          parameterNames: definition.parameterNames?.slice(), action: node.action === undefined ? definition.action : node.action,
+          condition: node.condition === undefined ? definition.condition : node.condition,
+          customEffect: node.customEffect === undefined ? definition.customEffect : node.customEffect }, node.varName, diagnostics);
       }
     } else {
       if (node.hookArguments?.length) reject(node.varName, 'hookArguments');
       if (node.action) reject(node.varName, 'action');
       if (node.condition) reject(node.varName, 'condition');
+      if (node.customEffect) reject(node.varName, 'customEffect');
     }
     if (!semantics && node.reactions.length) reject(node.varName, 'reactions');
     return { id: node.varName, kind: 'text' as const, text: node.text, duration: node.ms,

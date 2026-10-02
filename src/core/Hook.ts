@@ -14,6 +14,7 @@ import { createBlockGrantHook } from './BlockGrantHook.js';
 import { createPricedHook, createMetaItemHook } from './NativeItemHook.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
 import { createDialogueConditionHook, type DialogueCondition } from './DialogueConditions.js';
+import { createDialogueCustomEffectHook, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
@@ -65,10 +66,16 @@ export interface HookDefinition {
   action?: DialogueAction;
   /** Explicit boolean predicate; its native entry bridge returns 0/-1, not boolean. */
   condition?: DialogueCondition;
+  /** Explicit trusted custom source and declared effects; never inferred or sandboxed. */
+  customEffect?: DialogueCustomEffect;
 }
 
 /** Built-in hooks for common dialogObject actions. */
 export const Hooks = {
+  /** Preserve declared custom Lua, with literal bindings and no retry guarantee. */
+  customEffect(effect: DialogueCustomEffect): HookDefinition {
+    return createDialogueCustomEffectHook(effect);
+  },
   /** Immediate typed predicate routing; not a delayed-condition scheduler. */
   condition(condition: DialogueCondition, name?: string): HookDefinition {
     return createDialogueConditionHook(condition, name);

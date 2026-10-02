@@ -35,6 +35,8 @@ export type { DialogueAdapterResult, DialogueGeneratorInput } from './core/Dialo
 export { dialogueActionContract, DIALOGUE_ACTIONS } from './core/DialogueActions.js';
 export type { DialogueAction, DialogueNativeActionContract } from './core/DialogueActions.js';
 export type { NativeEquipmentKind, NativeMetaItemType } from './core/NativeItemHook.js';
+export { decodeDialogueCustomEffect, DIALOGUE_CUSTOM_EFFECT_LIMITS } from './core/DialogueCustomEffects.js';
+export type { DialogueCustomEffect, DialogueCustomEffectDiagnostic } from './core/DialogueCustomEffects.js';
 export { compileDialogueCondition, decodeDialogueCondition, DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_LIMITS,
   DIALOGUE_CONDITION_ROUTING } from './core/DialogueConditions.js';
 export type { DialogueCondition, DialogueComparison, DialogueConditionDiagnostic, DialogueConditionInputResult } from './core/DialogueConditions.js';

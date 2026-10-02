@@ -3,6 +3,7 @@ import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDi
 import type { DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
 import { decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
+import { decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 
 /** Input limits, separate from the qualified native create-function local limit. */
 export const DIALOGUE_INPUT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, nodes: 5000, edgesPerNode: 5000, totalEdges: 20000,
@@ -63,7 +64,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
     for (const [index, candidate] of value.nodes.entries()) {
       if (!record(candidate)) { report('EXPECTED_OBJECT', null, `nodes.${index}`); continue; }
       const nodeId = typeof candidate.id === 'string' ? candidate.id : null;
-      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'reactions', 'marking'], nodeId, '');
+      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'reactions', 'marking'], nodeId, '');
       const validId = string(candidate.id, DIALOGUE_INPUT_LIMITS.identifier, nodeId, 'id');
       if (candidate.kind !== 'text') report('UNSUPPORTED_NODE_KIND', nodeId, 'kind');
       const validText = string(candidate.text, DIALOGUE_INPUT_LIMITS.text, nodeId, 'text');
@@ -98,6 +99,13 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
         if (decoded.action !== null) action = decoded.action;
       }
       let marking: string | undefined;
+      let customEffect: DialogueCustomEffect | undefined;
+      if (candidate.customEffect !== undefined) {
+        const decoded = decodeDialogueCustomEffect(candidate.customEffect);
+        for (const diagnostic of decoded.diagnostics) report(diagnostic.code, nodeId,
+          'customEffect' + (diagnostic.property ? '.' + diagnostic.property : ''));
+        if (decoded.effect !== null) customEffect = decoded.effect;
+      }
       let condition: DialogueCondition | undefined;
       if (candidate.condition !== undefined) {
         const decoded = decodeDialogueCondition(candidate.condition);
@@ -113,6 +121,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
         nodes.push({ id: validId, kind: 'text', text: validText, duration: candidate.duration,
           choices, ...(candidate.reactions === undefined ? {} : { reactions }),
           ...(action === undefined ? {} : { action }), ...(condition === undefined ? {} : { condition }),
+          ...(customEffect === undefined ? {} : { customEffect }),
           ...(marking === undefined ? {} : { marking }) });
       }
     }

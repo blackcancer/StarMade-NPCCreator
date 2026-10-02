@@ -162,7 +162,7 @@ if (adapted.ir !== null) {
 ```
 
 The transitional script adapter refuses DB initialization, custom descriptions,
-preambles, custom/unmigrated hooks and unused registered definitions. The visual
+preambles, undeclared custom/unmigrated hooks and unused registered definitions. The visual
 adapter also refuses comments, disabled drafts, live values, persistent state,
 variables and unknown metadata rather than erasing them. Keep such inputs on the
 qualified existing export path until their contracts are migrated.
@@ -649,6 +649,90 @@ Java executable on its PATH or access to configured game-source locations.
 No proprietary Java source or game binary is delivered. Variable-bound semantic
 actions, persisted quest/effect contracts, declared custom effects and complete
 Blockly diagnostic origins remain pending; L07 and the roadmap are not complete.
+
+### Declared custom effect escape hatch — development branch
+
+`DialogueIRNode.customEffect` and `Hooks.customEffect(declaration)` preserve
+trusted custom Lua with an explicit `DialogueCustomEffect` contract. A node can
+have exactly one entry semantic: native action, boolean condition or custom
+effect. No source matching promotes an existing raw hook to a declared effect.
+`decodeDialogueCustomEffect` and the compilation-input decoder reject incomplete
+declarations, unknown fields and duplicate declarations with property diagnostics.
+
+A declaration requires `name`, `body` chunks, `parameters` and `contract`.
+Each parameter has a valid unique Lua `name` and a literal string, boolean or
+safe-integer `value`; strings are quoted, never interpreted as argument source.
+The contract requires nonempty `effects`, `capabilities` and `results`, plus
+`completion: 'return-only' | 'request-only'` and `retry: 'never'`.
+Effects explicitly name a resource (`credits`, `inventory`, `persistence`,
+`world`, `communication` or `custom`), scope (`dialog`, `player`, `npc` or
+`world`) and `access: 'read' | 'write'`. Each result declares an int32 `code`,
+nonempty `meaning` and `classification: 'success' | 'failure' | 'pending'`.
+Every declared result requires exactly one graph reaction; fabricated or missing
+results block compilation. Existing native guards reject thrown exceptions,
+non-numeric returns and undeclared codes before the engine's result coercion.
+
+These are author declarations, not verified effect receipts or a sandbox.
+Compilation does not execute Lua or check that a host actually supplies the
+named capabilities. Authored source can itself perform arbitrary operations;
+only trusted authors may supply it. No transaction, save confirmation,
+idempotency, automatic retry or simulator support is implied. Future execution
+hosts must qualify capabilities and treat opaque effects as unsupported until
+an explicit execution adapter exists, never as a successful simulated no-op.
+
+Limits are public in `DIALOGUE_CUSTOM_EFFECT_LIMITS`: 65,536 total source
+characters, 512 body chunks, 16 parameters, 32 effects, 64 capabilities,
+64 results, 128-character identifiers/meanings and 65,536-character string
+literals. Named capabilities use lowercase dot/underscore/hyphen-separated
+identifiers; they are requests, not proof of native method existence.
+Source syntax and custom-function VM resource limits still require native
+qualification beyond the existing measured `create()` local limit.
+
+Authored global function names are retained rather than renamed without
+rewriting their source. Cross-family definition collisions block compilation.
+Compatible shared definitions keep independently bound parameter values on
+each node. Source maps identify `customEffect` attachments and exact authored
+`customEffect.body.<index>` chunks; compiler-only custom markers are not counted
+as authored body chunks. The API and visual structural adapters compare source,
+formal names and literal bindings with the declaration; edited or stale values
+cannot silently replace it.
+
+Tooling can explicitly opt an existing `npc_custom_hook` block into this contract
+by storing `{ customEffect: declaration }` in its JSON `block.data`. The block's
+`NAME` and `BODY` must match the declaration; supplied legacy parameter metadata
+must match too. This developer port is not a new visual contract-editing form.
+Real Blockly workspace JSON save/reload preserves this metadata. Lua export
+preserves executable source and guarded result routing, but does not serialize
+the semantic declaration: Lua re-import remains explicitly opaque and refuses
+semantic IR adaptation until a trusted declaration is supplied again. Business
+project serialization remains part of L08; raw Lua is not that project format.
+
+The 2026-10-02 UTC qualification passed 948 application tests. All 171 required
+files, including the new contract and its tests, have blocking per-file 100%
+lines, branches, statements and functions: 34,551 lines, 8,375 branches and
+975 functions. Ten targeted tests include real Blockly JSON reload/source edits,
+opaque Lua reimport, exact API/visual IR parity, deterministic compilation,
+shared literal ownership, authored function identity, cross-family collisions,
+strict declaration counter-tests and malformed falsy metadata refusal.
+Five JVM controls run a declared credit adjustment on actual native player
+balances, graph/bindings and transitions: correct debit/refusal/isolation pass;
+an undeclared numeric return, numeric-string return, exception and reversed bound
+amount are detected. Arbitrary authored effects are not thereby certified.
+
+The complete native corpus passed 245/245 with no failures or pending cases;
+report SHA-256
+`a21e1dea270de474543abc5342453ba9cc1a583fb04be84b8179f37311eaddb8`.
+The 15 runtime Node files and 7 unchanged original API-only Java fixtures retain
+their blocking per-file 100% gates. All 296 non-migration Lua artifacts preserve
+their exact preceding accepted bytes; 137 migration scripts differ only in
+private run paths and expected dry-run fingerprints, with independent assertions
+unchanged. The final 7 browser tests, 6 native-example tests, source examples,
+35 live-runner units, Node/Bash/native contracts, build, strict types and audit
+also pass. The 101-file private archive installs offline and compiles through
+its installed CLI without executing custom source or consulting configured game
+locations; it contains no Java source, JAR, compiled class or private evidence.
+This qualifies the declared escape hatch, not a contract-editing UI, simulator,
+business project format, remaining L07 work or a release.
 
 ## DialogBuilder
 

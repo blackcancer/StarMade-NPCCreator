@@ -24,8 +24,12 @@ attachment-owned; these non-idempotent actions do not become SQL transactions
 or saved completion receipts. The core/API/CLI also support bounded typed boolean
 conditions with explicit true/false routing. Newly authored literal Blockly
 branches use the same predicate compiler; imported legacy profiles retain their
-old semantics explicitly. Variable-bound reads and declared custom effects remain
-pending. See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
+old semantics explicitly. Declared custom effects now preserve trusted source,
+literal parameters and explicit effect/result contracts, without sandbox,
+transaction or retry claims. Their API/CLI and visual tooling port are documented
+in the [custom effect contract](docs/API.md#declared-custom-effect-escape-hatch--development-branch).
+Variable-bound semantic reads and persisted action contracts remain pending.
+See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
 
 Test the current interface at [https://initsysrev.net:8002/](https://initsysrev.net:8002/).
 This is a development snapshot, not the stabilized corrective release. Editing,

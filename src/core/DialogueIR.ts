@@ -1,8 +1,8 @@
 /**
  * @fileoverview Browser-independent navigation IR and deterministic lowering.
- * This incremental IR models text, choices, scalar native actions and predicates. It is
- * not the project file schema or an effect simulator. Effects require later
- * typed contracts; unknown node kinds are rejected, never treated as no-ops.
+ * This incremental IR models text, choices, native actions, predicates and
+ * explicitly declared opaque effects. It is not the project file schema or an
+ * effect simulator. Unknown node kinds are rejected, never treated as no-ops.
  */
 import { DialogNode } from './DialogNode.js';
 import { ScriptDefinition } from './ScriptDefinition.js';
@@ -13,6 +13,9 @@ import { createDialogueActionHook, dialogueActionContract, type DialogueAction, 
 import { decodeDialogueAction } from './DialogueActionInput.js';
 import { createDialogueConditionHook, decodeDialogueCondition, DIALOGUE_CONDITION_ROUTING, type DialogueCondition } from './DialogueConditions.js';
 import type { NativeDialogueSourceSpan } from './NativeDialogueProgram.js';
+import { createDialogueCustomEffectHook, decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
+import { assertCompatibleHookDefinitions } from './HookContract.js';
+import type { HookDefinition } from './Hook.js';
 
 /** Stable business IDs are independent of emitted Lua variable names. */
 export interface DialogueIR {
@@ -31,6 +34,7 @@ export interface DialogueIRNode {
   readonly choices: readonly { readonly label: string; readonly target: string }[];
   readonly action?: DialogueAction;
   readonly condition?: DialogueCondition;
+  readonly customEffect?: DialogueCustomEffect;
   readonly reactions?: readonly { readonly code: number; readonly target: string }[];
   readonly marking?: string;
 }
@@ -71,7 +75,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   if (typeof ir.name !== 'string' || ir.name.length === 0) report('INVALID_SCRIPT_NAME', null, 'name');
   const nodes = new Map<string, DialogueIRNode>();
   for (const node of ir.nodes) {
-    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'reactions', 'marking'], node.id, '');
+    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'reactions', 'marking'], node.id, '');
     if (typeof node.id !== 'string' || node.id.length === 0) report('INVALID_NODE_ID', null, 'id');
     if (nodes.has(node.id)) report('DUPLICATE_NODE', node.id, 'id');
     nodes.set(node.id, node);
@@ -86,6 +90,17 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
     });
     if (node.marking !== undefined && typeof node.marking !== 'string') report('INVALID_MARKING', node.id, 'marking');
     if (node.action && node.condition !== undefined) report('CONFLICTING_ENTRY_SEMANTICS', node.id, 'condition');
+    if (node.customEffect !== undefined) {
+      if (node.action || node.condition !== undefined) report('CONFLICTING_ENTRY_SEMANTICS', node.id, 'customEffect');
+      const decoded = decodeDialogueCustomEffect(node.customEffect);
+      for (const diagnostic of decoded.diagnostics) report(diagnostic.code, node.id,
+        'customEffect' + (diagnostic.property ? '.' + diagnostic.property : ''));
+      if (decoded.effect) {
+        const expected = decoded.effect.contract.results.map(result => result.code);
+        const codes = (node.reactions ?? []).map(reaction => reaction.code);
+        if (expected.some(code => !codes.includes(code)) || codes.some(code => !expected.includes(code))) report('INCOMPLETE_CUSTOM_RESULTS', node.id, 'reactions');
+      }
+    }
     if (node.condition !== undefined) {
       const decoded = decodeDialogueCondition(node.condition);
       for (const diagnostic of decoded.diagnostics) report(diagnostic.code, node.id,
@@ -105,7 +120,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
           report('INCOMPLETE_ACTION_RESULTS', node.id, 'reactions');
         }
       } catch { /* the data-only decoder already reports unsupported action kinds */ }
-    } else if (!node.condition && node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
+    } else if (!node.condition && !node.customEffect && node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
     node.reactions?.forEach((reaction, i) => checkFields(reaction, ['code', 'target'], node.id, `reactions.${i}.`));
   }
   if (!nodes.has(ir.root)) report('UNKNOWN_ROOT', null, 'root');
@@ -115,13 +130,32 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   for (const node of ir.nodes) node.reactions?.forEach((reaction, i) => {
     if (!nodes.has(reaction.target)) report('UNKNOWN_TARGET', node.id, `reactions.${i}.target`);
   });
-  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition).length > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
+  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.customEffect).length > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
+  if (diagnostics.length) return diagnostics;
+  // Custom source can refer to authored global function names; never silently
+  // rename it. Check cross-family collisions before the native emitter runs.
+  const definitions = new Map<string, HookDefinition>();
+  const declarations = [...ir.nodes].sort((a, b) => a.id < b.id ? -1 : 1);
+  for (const [index, node] of declarations.entries()) {
+    const hook = node.customEffect ? createDialogueCustomEffectHook(node.customEffect)
+      : node.action ? createDialogueActionHook(node.action)
+      : node.condition ? createDialogueConditionHook(node.condition, `condition_entry_${index}`) : null;
+    if (hook) {
+      const previous = definitions.get(hook.funcName);
+      if (previous) {
+        try { assertCompatibleHookDefinitions(previous, hook); }
+        catch { report('CONFLICTING_HOOK_DEFINITION', node.id,
+          node.customEffect ? 'customEffect.name' : node.condition ? 'condition' : 'action'); }
+      }
+      definitions.set(hook.funcName, hook);
+    }
+  }
   if (diagnostics.length) return diagnostics;
   // Reuse the qualified integer/cycle/marking checks with compiler-owned names.
   const ids = new Map(ir.nodes.map((node, i) => [node.id, `entry_${i}`]));
   try {
     validateDialogGraph(ir.nodes.map(node => ({ id: ids.get(node.id)!, text: node.text, duration: node.duration,
-      marking: node.marking, hook: node.action?.kind ?? node.condition?.kind,
+      marking: node.marking, hook: node.action?.kind ?? node.condition?.kind ?? node.customEffect?.name,
       choices: node.choices.map(choice => ({ ...choice, target: ids.get(choice.target)! })),
       reactions: (node.reactions ?? []).map(reaction => ({ ...reaction, target: ids.get(reaction.target)! })),
     })), ids.get(ir.root)!);
@@ -162,6 +196,7 @@ export function compileDialogue(ir: DialogueIR): {
     const lowered = nodes.get(node.id)!;
     if (node.action) lowered.setHook(createDialogueActionHook(node.action));
     if (node.condition) lowered.setHook(createDialogueConditionHook(node.condition, 'condition_' + lowered.varName));
+    if (node.customEffect) lowered.setHook(createDialogueCustomEffectHook(node.customEffect));
     if (node.marking !== undefined) lowered.setMarking(node.marking);
     for (const reaction of node.reactions ?? []) lowered.addReaction(reaction.code, nodes.get(reaction.target)!);
   }
@@ -172,11 +207,14 @@ export function compileDialogue(ir: DialogueIR): {
   // Positions are recorded during emission, never recovered by parsing authored
   // comments or hook bodies. Only compiler-owned symbols become business IDs.
   const conditionIds = new Set(sorted.filter(node => node.condition).map(node => nodes.get(node.id)!.varName));
+  const customIds = new Set(sorted.filter(node => node.customEffect).map(node => nodes.get(node.id)!.varName));
   const sourceMap = nativeSpans.map(span => {
-    const entry = conditionIds.has(span.nodeId) ? 'condition' : 'action';
+    const entry = conditionIds.has(span.nodeId) ? 'condition' : customIds.has(span.nodeId) ? 'customEffect' : 'action';
     return { ...span, nodeId: businessIds.get(span.nodeId)!,
       property: span.property === 'hook' ? entry : span.property.startsWith('hook.body.')
-        ? span.property.replace('hook.body.', entry + '.body.') : span.property, line: span.start.line };
+        ? customIds.has(span.nodeId) ? Number(span.property.slice('hook.body.'.length)) === 0 ? 'customEffect'
+          : 'customEffect.body.' + (Number(span.property.slice('hook.body.'.length)) - 1)
+          : span.property.replace('hook.body.', entry + '.body.') : span.property, line: span.start.line };
   });
   return { lua, diagnostics, sourceMap };
 }
