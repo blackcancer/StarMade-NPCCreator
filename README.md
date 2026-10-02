@@ -28,6 +28,11 @@ old semantics explicitly. Declared custom effects now preserve trusted source,
 literal parameters and explicit effect/result contracts, without sandbox,
 transaction or retry claims. Their API/CLI and visual tooling port are documented
 in the [custom effect contract](docs/API.md#declared-custom-effect-escape-hatch--development-branch).
+Explicit world-bound HSQLDB scopes, tables and selected helpers now pass through
+the same persistence prefix backend in both exporters and canonical IR. See the
+[declaration contract](docs/API.md#explicit-hsqldb-declarations--development-branch)
+for limits, legacy parity and the distinction between project-shared custom
+tables and module-keyed built-in storage. No Java or JDBC is used by compilation.
 Variable-bound semantic reads and persisted action contracts remain pending.
 See the [condition contract](docs/API.md#typed-boolean-conditions--development-branch).
 

@@ -7,7 +7,6 @@
 import { DialogNode } from './DialogNode.js';
 import { ScriptDefinition } from './ScriptDefinition.js';
 import { QUALIFIED_LUA_LOCAL_LIMIT, validateDialogGraph } from './GraphContract.js';
-import { LuaEmitter } from '../emitter/LuaEmitter.js';
 import { formatArgs } from '../emitter/LuaText.js';
 import { createDialogueActionHook, dialogueActionContract, type DialogueAction, type DialogueNativeActionContract } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
@@ -16,6 +15,9 @@ import type { NativeDialogueSourceSpan } from './NativeDialogueProgram.js';
 import { createDialogueCustomEffectHook, decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions } from './HookContract.js';
 import type { HookDefinition } from './Hook.js';
+import { decodeDialoguePersistence, emitDialoguePersistence, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
+import { lowerScriptDefinition } from '../emitter/ScriptDefinitionLowering.js';
+import { compileNativeDialogue } from '../emitter/NativeDialogueEmitter.js';
 
 /** Stable business IDs are independent of emitted Lua variable names. */
 export interface DialogueIR {
@@ -23,6 +25,7 @@ export interface DialogueIR {
   readonly name: string;
   readonly root: string;
   readonly nodes: readonly DialogueIRNode[];
+  readonly persistence?: DialoguePersistence;
 }
 
 /** Player choices preserve authored order; declaration order has no meaning. */
@@ -70,7 +73,12 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   const checkFields = (value: object, allowed: readonly string[], nodeId: string | null, prefix: string) => {
     for (const key of Object.keys(value)) if (!allowed.includes(key)) report('UNSUPPORTED_PROPERTY', nodeId, prefix + key);
   };
-  checkFields(ir, ['version', 'name', 'root', 'nodes'], null, '');
+  checkFields(ir, ['version', 'name', 'root', 'nodes', 'persistence'], null, '');
+  if (ir.persistence !== undefined) {
+    const decoded = decodeDialoguePersistence(ir.persistence);
+    for (const diagnostic of decoded.diagnostics) report(diagnostic.code, null,
+      dialoguePersistenceProperty(diagnostic.property));
+  }
   if (ir.version !== 1) report('UNSUPPORTED_IR_VERSION', null, 'version');
   if (typeof ir.name !== 'string' || ir.name.length === 0) report('INVALID_SCRIPT_NAME', null, 'name');
   const nodes = new Map<string, DialogueIRNode>();
@@ -202,7 +210,9 @@ export function compileDialogue(ir: DialogueIR): {
   }
   const script = new ScriptDefinition({ name: ir.name });
   script.root = nodes.get(ir.root)!;
-  const { lua, sourceMap: nativeSpans } = LuaEmitter.emitWithSourceMap(script);
+  const program = lowerScriptDefinition(script);
+  const { lua, sourceMap: nativeSpans } = compileNativeDialogue(ir.persistence
+    ? { ...program, prefix: [...program.prefix, ...emitDialoguePersistence(ir.persistence), ''] } : program);
   const businessIds = new Map(sorted.map(node => [nodes.get(node.id)!.varName, node.id]));
   // Positions are recorded during emission, never recovered by parsing authored
   // comments or hook bodies. Only compiler-owned symbols become business IDs.

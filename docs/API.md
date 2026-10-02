@@ -734,6 +734,84 @@ locations; it contains no Java source, JAR, compiled class or private evidence.
 This qualifies the declared escape hatch, not a contract-editing UI, simulator,
 business project format, remaining L07 work or a release.
 
+### Explicit HSQLDB declarations — development branch
+
+`DialogueIR.persistence` optionally declares the `hsqldb-world/v1` profile,
+an explicit `{ projectId, moduleId }` scope, custom `{ name, columns }` tables
+and selected runtime `features`. `decodeDialoguePersistence(unknown)` validates
+and snapshots these data without executing source or opening JDBC. Unknown
+fields, profiles, features, reserved built-in names, case-insensitive duplicate
+table names and executable SQL fragments are blocking property diagnostics.
+The compiler accepts at most 128 custom tables and the existing restricted
+16,384-character schema grammar. Table and feature declaration order is
+canonicalized; choice order and custom column order remain meaningful.
+
+```ts
+import { HsqlState, ScriptDefinition, DialogNode,
+  dialogueFromScript, compileDialogue } from 'starmade-npccreator';
+
+const db = new HsqlState({ projectId: 'welcome', moduleId: 'kiosk' })
+  .defineTable('visits', { player: 'VARCHAR(255) PRIMARY KEY', count: 'INTEGER DEFAULT 0' });
+const script = new ScriptDefinition({ name: 'Welcome', db });
+script.root = new DialogNode('root', 'Welcome', 0);
+const adapted = dialogueFromScript(script);
+if (adapted.ir === null) console.error(adapted.diagnostics);
+else console.log(compileDialogue(adapted.ir).lua);
+```
+
+`HsqlState.declaration()` returns an independent snapshot of its validated
+tables and required quest/paid-activation/daily-reward helpers.
+`dialogueFromGenerator(state, name, scope)` requires the third argument when
+visual state requests storage; display names never invent persistence IDs.
+Without storage, the scope is unused. Enabled table declarations survive real
+Blockly workspace JSON save/reload. API and visual structural adapters produce
+equivalent IR and canonical output for equivalent supported inputs.
+
+The closed feature set is `memory`, `quests`, `quest-effects`, `reputation`,
+`cooldowns`, `stock`, `stock-purchases`, `paid-activation`, `world-state` and
+`daily-reward`. Quest effects require `quests`; stock purchases require `stock`.
+Selecting helpers does not turn opaque actions into typed persisted contracts.
+Known persisted quest/economy action migration remains pending; unsupported raw
+hooks and dynamic semantic variables still block structural IR adaptation.
+
+Both legacy authoring exporters and canonical IR now use one HSQLDB prefix
+backend. Legacy exports preserve their qualified byte layout and table order,
+including projects exceeding the new transport table-count bound; attempting
+semantic IR adaptation of those projects refuses rather than truncates tables.
+No compiler parameter can override a database URL/path, driver, world identity
+or Java source. Only generated Lua resolves the installed world at execution.
+Custom tables remain project-shared, not automatically module-private. Built-in
+module-keyed storage retains its qualified explicit module scoping; player
+identity comes from the engine, not a display name or authored player ID.
+New prefix-specific source-map spans and complete Blockly diagnostic origins
+remain pending. Existing node spans account for the emitted prefix correctly.
+
+Twelve targeted tests have blocking per-file 100% lines, branches, statements
+and functions on both new storage modules and the test file. Independent golden
+hashes from qualified commit `7383633` cover eight API feature combinations and
+eleven visual selections. Runtime controls use actual HSQLDB, native player
+identity, graph factories and hook-result transitions; only world selection and
+the private in-memory URL are explicitly doubled. Zero/false/NULL, two players,
+project isolation and module memory keys pass, and a deliberately wrong module
+key fails an independent SQL assertion. This is not a live-world save/restart
+recipe, proof of arbitrary custom effects, full L07 completion or publication.
+
+The integrated declaration increment passed its complete 2026-10-02 UTC
+qualification: 960 application tests and all 174 required files at blocking
+per-file 100% lines, branches, statements and functions (35,081 lines,
+8,552 branches and 982 functions). The native regression passed 245/245,
+zero pending/failures, report SHA-256
+`48dafdf687b47b6a140047ef97b45d924341fbd29d730f797373fba2f59c6c13`.
+All 15 runtime Node files and 7 unchanged original API-only Java fixtures retain
+their 100% gates. The 296 non-migration Lua artifacts preserve exact preceding
+bytes; 137 migration fixtures differ only in private run paths and expected
+dry-run fingerprints. Browser, source/native examples, live-runner units,
+Node/Bash/native contracts, strict types, build and dependency audit also pass.
+The 105-file private archive installs offline and exercises the installed
+declaration API/CLI with no Java source, JAR, class or private evidence packaged.
+Prepared quest-action contracts are a separate, not-yet-integrated increment;
+this declaration qualification does not claim their public API/Blockly support.
+
 ## DialogBuilder
 
 Root entry point. Builds a complete NPC dialog tree.

@@ -1,13 +1,7 @@
 // generator/emitter.js — Generate the full Lua script from state
 
-import { luaStringLiteral } from './helpers.js';
 import { luaLongComment } from '../../../src/emitter/LuaText.ts';
-import { emitHsqlConnection, HSQL_STORAGE_HELPERS } from '../../../src/db/HsqlRuntime.ts';
-import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier, schemaColumns } from '../../../src/db/SqlSchema.ts';
-import { emitEffectJournal } from '../../../src/db/EffectJournal.ts';
-import { emitQuestEffects, emitQuestStore, QUEST_STATE_HELPERS as QUEST_HELPERS } from '../../../src/db/QuestEffects.ts';
-import { emitStockPurchaseRuntime } from '../../../src/db/StockPurchase.ts';
-import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from '../../../src/db/PaidActivation.ts';
+import { dialoguePersistenceFromVisual, emitDialoguePersistence } from '../../../src/db/DialoguePersistence.ts';
 
 import { compileNativeDialogue } from '../../../src/emitter/NativeDialogueEmitter.ts';
 import { CUSTOM_HOOK_MARKER } from '../../../src/core/HookContract.ts';
@@ -36,39 +30,9 @@ export function lowerGeneratorState(state, scriptName, persistenceScope) {
     lines.push('');
   }
 
-  // HSQLDB persistent state
-  const needsHsql = state.usesHsqlMemory || state.usesQuestTable || state.usesReputation ||
-                    state.usesCooldowns  || state.usesShopStock  || state.usesWorldState ||
-                    state.dbTables.size > 0 || state.usesPaidActivations;
-
-  if (needsHsql) {
-    lines.push(...emitHsqlConnection(persistenceScope, [...state.dbTables.keys()]));
-
-    if (state.usesQuestTable) lines.push(emitQuestStore());
-
-    if (state.usesHsqlMemory)  lines.push(...tableBlock('npc_memory', PERSISTENCE_TABLE_SCHEMAS.NPC_MEMORY));
-
-    for (const [tbl, { cols }] of state.dbTables.entries())
-      lines.push(...tableBlock(tbl, cols));
-
-    if (state.dbTables.size > 0) lines.push('');
-
-    // Generic DB helpers
-    lines.push(...HSQL_STORAGE_HELPERS);
-    lines.push('');
-
-    if (state.usesQuestTable)  lines.push(...QUEST_HELPERS);
-    if (state.usesHsqlMemory)  lines.push(...MEMORY_HELPERS);
-    if (state.usesReputation)  lines.push(...repTable(), ...REP_HELPERS);
-    if (state.usesCooldowns)   lines.push(...cooldownTable(), ...COOLDOWN_HELPERS);
-    if (state.usesShopStock)   lines.push(...stockTable(), ...STOCK_HELPERS);
-    if (state.usesStockPurchases || state.usesQuestEffects || state.usesPaidActivations) lines.push(emitEffectJournal());
-    if (state.usesPaidActivations) lines.push(emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
-    if (state.usesStockPurchases) lines.push(emitStockPurchaseRuntime());
-    if (state.usesQuestEffects) lines.push(emitQuestEffects());
-    if (state.usesWorldState)  lines.push(...worldTable(), ...WORLD_HELPERS);
-  }
-
+  // Both authoring paths use the same world-bound declaration backend.
+  const persistence = dialoguePersistenceFromVisual(state, persistenceScope);
+  if (persistence) lines.push(...emitDialoguePersistence(persistence, 'visual'));
 
   return { presentation: 'visual', prefix: lines, rootVar: state.rootVar,
     nodes: state.nodes.slice(), runtimeVariables: new Set(state.runtimeVariables), validateLiveValues: true,
@@ -88,146 +52,3 @@ function luaVarLiteral(mode, value) {
   if (mode === 'number') return String(Number(value) || 0);
   return String(value || 'nil');
 }
-
-/** Emit a helper block that creates an HSQLDB table if missing. */
-function tableBlock(name, colsDef) {
-  return [
-    `_dbExec(${luaStringLiteral('CREATE CACHED TABLE IF NOT EXISTS ' + sqlIdentifier(name) + ' (' + schemaColumns(colsDef) + ')')})`,
-    '',
-  ];
-}
-
-/** Emit the reputation table definition. */
-function repTable() {
-  return tableBlock('npc_reputation', PERSISTENCE_TABLE_SCHEMAS.NPC_REPUTATION);
-}
-
-/** Emit the cooldown table definition. */
-function cooldownTable() {
-  return tableBlock('npc_cooldowns', PERSISTENCE_TABLE_SCHEMAS.NPC_COOLDOWNS);
-}
-
-/** Emit the shop stock table definition. */
-function stockTable() {
-  return tableBlock('npc_shop_stock', PERSISTENCE_TABLE_SCHEMAS.NPC_SHOP_STOCK);
-}
-
-/** Emit the world-state table definition. */
-function worldTable() {
-  return tableBlock('npc_world_state', PERSISTENCE_TABLE_SCHEMAS.NPC_WORLD_STATE);
-}
-
-// ── Lua helper code blocks ────────────────────────────────────────────────────
-
-
-const MEMORY_HELPERS = [
-  '-- Generic memory helpers (npc_memory)',
-  'local function _memSet(player, key, val)',
-  '  key = _moduleKey(key)',
-  '  _dbExec("MERGE INTO npc_memory AS m USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS LONGVARCHAR))) AS v(p,k,vv) ON m.player=v.p AND m.k=v.k WHEN MATCHED THEN UPDATE SET v=v.vv WHEN NOT MATCHED THEN INSERT(player,k,v) VALUES(v.p,v.k,v.vv)", player, key, tostring(val))',
-  'end',
-  'local function _memGetText(player, key, def)',
-  '  key = _moduleKey(key)',
-  '  local v = _dbGet("SELECT v FROM npc_memory WHERE player=? AND k=?", player, key)',
-  '  return v ~= nil and tostring(v) or tostring(def or "")',
-  'end',
-  'local function _memGetNumber(player, key, def)',
-  '  local n = tonumber(_memGetText(player, key, tostring(def)))',
-  '  return n ~= nil and n or (tonumber(def) or 0)',
-  'end',
-  'local function _memHas(player, key)',
-  '  key = _moduleKey(key)',
-  '  return _dbGet("SELECT 1 FROM npc_memory WHERE player=? AND k=?", player, key) ~= nil',
-  'end',
-  'local function _memIncrement(player, key, n)',
-  '  key = _moduleKey(key)',
-  '  _dbExec("MERGE INTO npc_memory AS m USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS DOUBLE))) AS src(p,k,n) ON m.player=src.p AND m.k=src.k WHEN MATCHED THEN UPDATE SET v=CAST(CAST(COALESCE(m.v,\'0\') AS DOUBLE)+src.n AS LONGVARCHAR) WHEN NOT MATCHED THEN INSERT(player,k,v) VALUES(src.p,src.k,CAST(src.n AS LONGVARCHAR))", player, key, n or 1)',
-  'end',
-  'local function _flagSet(player, flagName, value)',
-  '  _memSet(player, "flag:"..flagName, value and "1" or "0")',
-  'end',
-  'local function _flagGet(player, flagName)',
-  '  return _memGetText(player, "flag:"..flagName, "0") == "1"',
-  'end',
-  '',
-];
-
-const REP_HELPERS = [
-  'local function _repGet(player, npcId)',
-  '  local v = _dbGet("SELECT score FROM npc_reputation WHERE player=? AND npc_id=?", player, npcId)',
-  '  return v ~= nil and tonumber(v) or 0',
-  'end',
-  'local function _repAdd(player, npcId, delta)',
-  '  _dbExec("MERGE INTO npc_reputation AS r USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS INTEGER))) AS v(p,id,n) ON r.player=v.p AND r.npc_id=v.id WHEN MATCHED THEN UPDATE SET score=r.score+v.n WHEN NOT MATCHED THEN INSERT(player,npc_id,score) VALUES(v.p,v.id,v.n)", player, npcId, delta)',
-  'end',
-  'local function _repSet(player, npcId, value)',
-  '  _dbExec("MERGE INTO npc_reputation AS r USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS INTEGER))) AS v(p,id,n) ON r.player=v.p AND r.npc_id=v.id WHEN MATCHED THEN UPDATE SET score=v.n WHEN NOT MATCHED THEN INSERT(player,npc_id,score) VALUES(v.p,v.id,v.n)", player, npcId, value)',
-  'end',
-  '',
-];
-
-const COOLDOWN_HELPERS = [
-  'local function _cooldownSet(player, actionId, durationMs)',
-  '  actionId = _moduleKey(actionId)',
-  '  local now = luajava.bindClass("java.lang.System"):currentTimeMillis()',
-  '  local exp = now + durationMs',
-  '  _dbExec("MERGE INTO npc_cooldowns AS c USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS VARCHAR(255)),CAST(? AS BIGINT))) AS v(p,id,n) ON c.player=v.p AND c.action_id=v.id WHEN MATCHED THEN UPDATE SET expires_at=v.n WHEN NOT MATCHED THEN INSERT(player,action_id,expires_at) VALUES(v.p,v.id,v.n)", player, actionId, exp)',
-  'end',
-  'local function _cooldownActive(player, actionId)',
-  '  actionId = _moduleKey(actionId)',
-  '  local now = luajava.bindClass("java.lang.System"):currentTimeMillis()',
-  '  local exp = _dbGet("SELECT expires_at FROM npc_cooldowns WHERE player=? AND action_id=?", player, actionId)',
-  '  return exp ~= nil and tonumber(exp) > now',
-  'end',
-  'local function _cooldownRemaining(player, actionId)',
-  '  actionId = _moduleKey(actionId)',
-  '  local now = luajava.bindClass("java.lang.System"):currentTimeMillis()',
-  '  local exp = _dbGet("SELECT expires_at FROM npc_cooldowns WHERE player=? AND action_id=?", player, actionId)',
-  '  if exp == nil then return 0 end',
-  '  local r = tonumber(exp) - now; return r > 0 and r or 0',
-  'end',
-  'local function _cooldownClear(player, actionId)',
-  '  actionId = _moduleKey(actionId)',
-  '  _dbExec("DELETE FROM npc_cooldowns WHERE player=? AND action_id=?", player, actionId)',
-  'end',
-  '',
-];
-
-const STOCK_HELPERS = [
-  'local function _stockGet(shopId, itemType)',
-  '  local v = _dbGet("SELECT quantity FROM npc_shop_stock WHERE shop_id=? AND item_type=?", shopId, itemType)',
-  '  return v ~= nil and tonumber(v) or 0',
-  'end',
-  'local function _stockInit(shopId, itemType, qty)',
-  '  if type(qty) ~= "number" or qty ~= math.floor(qty) or qty < 0 or qty > 2147483647 then error("INVALID_STOCK_QUANTITY", 0) end',
-  '  _dbExec("MERGE INTO npc_shop_stock AS s USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS INTEGER),CAST(? AS INTEGER))) AS v(id,item,n) ON s.shop_id=v.id AND s.item_type=v.item WHEN NOT MATCHED THEN INSERT(shop_id,item_type,quantity) VALUES(v.id,v.item,v.n)", shopId, itemType, qty)',
-  'end',
-  'local function _stockTake(shopId, itemType, qty)',
-  '  if type(qty) ~= "number" or qty ~= math.floor(qty) or qty < 1 or qty > 2147483647 then error("INVALID_STOCK_QUANTITY", 0) end',
-  '  return _dbExec("UPDATE npc_shop_stock SET quantity=quantity-? WHERE shop_id=? AND item_type=? AND quantity>=?", qty, shopId, itemType, qty) == 1',
-  'end',
-  'local function _stockAdd(shopId, itemType, qty)',
-  '  if type(qty) ~= "number" or qty ~= math.floor(qty) or qty < 0 or qty > 2147483647 then error("INVALID_STOCK_QUANTITY", 0) end',
-  '  _dbExec("MERGE INTO npc_shop_stock AS s USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS INTEGER),CAST(? AS INTEGER))) AS v(id,item,n) ON s.shop_id=v.id AND s.item_type=v.item WHEN MATCHED THEN UPDATE SET quantity=s.quantity+v.n WHEN NOT MATCHED THEN INSERT(shop_id,item_type,quantity) VALUES(v.id,v.item,v.n)", shopId, itemType, qty)',
-  'end',
-  'local function _stockSet(shopId, itemType, qty)',
-  '  if type(qty) ~= "number" or qty ~= math.floor(qty) or qty < 0 or qty > 2147483647 then error("INVALID_STOCK_QUANTITY", 0) end',
-  '  _dbExec("MERGE INTO npc_shop_stock AS s USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS INTEGER),CAST(? AS INTEGER))) AS v(id,item,n) ON s.shop_id=v.id AND s.item_type=v.item WHEN MATCHED THEN UPDATE SET quantity=v.n WHEN NOT MATCHED THEN INSERT(shop_id,item_type,quantity) VALUES(v.id,v.item,v.n)", shopId, itemType, qty)',
-  'end',
-  '',
-];
-
-const WORLD_HELPERS = [
-  'local function _worldGet(key, def)',
-  '  local v = _dbGet(\'SELECT "VALUE" FROM npc_world_state WHERE "KEY"=?\', key)',
-  '  return v ~= nil and tostring(v) or tostring(def or "")',
-  'end',
-  'local function _worldGetNumber(key, def)',
-  '  local n = tonumber(_worldGet(key, tostring(def)))',
-  '  return n ~= nil and n or (tonumber(def) or 0)',
-  'end',
-  'local function _worldSet(key, value)',
-  '  _dbExec(\'MERGE INTO npc_world_state AS w USING (VALUES(CAST(? AS VARCHAR(255)),CAST(? AS LONGVARCHAR))) AS v(k,vv) ON w."KEY"=v.k WHEN MATCHED THEN UPDATE SET "VALUE"=v.vv WHEN NOT MATCHED THEN INSERT("KEY","VALUE") VALUES(v.k,v.vv)\', key, tostring(value))',
-  'end',
-  '',
-];

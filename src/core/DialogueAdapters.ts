@@ -9,6 +9,8 @@ import { createDialogueConditionAuthoringHook, readDialogueConditionAuthoringHoo
 import { createDialogueCustomEffectHook, decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions, validateHookDefinition, validateHookArguments } from './HookContract.js';
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
+import { decodeDialoguePersistence, dialoguePersistenceFromVisual, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
+import type { PersistenceScope } from '../db/PersistenceScope.js';
 
 interface VisualHook {
   readonly body: readonly string[];
@@ -42,6 +44,15 @@ export interface DialogueGeneratorInput {
   readonly dbTables: ReadonlyMap<string, unknown>;
   readonly luaVars: readonly unknown[];
   readonly runtimeVariables: ReadonlySet<string>;
+  readonly usesHsqlMemory?: boolean;
+  readonly usesQuestTable?: boolean;
+  readonly usesQuestEffects?: boolean;
+  readonly usesReputation?: boolean;
+  readonly usesCooldowns?: boolean;
+  readonly usesShopStock?: boolean;
+  readonly usesStockPurchases?: boolean;
+  readonly usesPaidActivations?: boolean;
+  readonly usesWorldState?: boolean;
 }
 export interface DialogueAdapterResult {
   readonly ir: DialogueIR | null;
@@ -88,7 +99,13 @@ function finish(ir: DialogueIR, diagnostics: DialogueDiagnostic[]): DialogueAdap
 export function dialogueFromScript(script: ScriptDefinition): DialogueAdapterResult {
   const diagnostics: DialogueDiagnostic[] = [];
   const reject = reporter(diagnostics);
-  if (script.db) reject(null, 'db');
+  let persistence: DialoguePersistence | undefined;
+  if (script.db) {
+    const decoded = decodeDialoguePersistence(script.db.declaration());
+    for (const diagnostic of decoded.diagnostics) diagnostics.push({ severity: 'error', code: diagnostic.code,
+      nodeId: null, property: dialoguePersistenceProperty(diagnostic.property) });
+    if (decoded.persistence) persistence = decoded.persistence;
+  }
   if (script.preamble.length) reject(null, 'preamble');
   if (script.description !== `NPC dialog script: ${script.name}`) reject(null, 'description');
   const nodes: DialogueIRNode[] = [];
@@ -125,7 +142,8 @@ export function dialogueFromScript(script: ScriptDefinition): DialogueAdapterRes
       catch { reject(null, 'hooks.' + name); }
     }
   }
-  return finish({ version: 1, name: script.name, root: script.root?.varName ?? '', nodes }, diagnostics);
+  return finish({ version: 1, name: script.name, root: script.root?.varName ?? '', nodes,
+    ...(persistence === undefined ? {} : { persistence }) }, diagnostics);
 }
 
 /**
@@ -133,17 +151,25 @@ export function dialogueFromScript(script: ScriptDefinition): DialogueAdapterRes
  * Unsupported input remains on the legacy exporter until its family is migrated.
  * This is a transitional in-memory adapter, not a saved-project JSON decoder.
  */
-export function dialogueFromGenerator(state: DialogueGeneratorInput, name: string): DialogueAdapterResult {
+export function dialogueFromGenerator(state: DialogueGeneratorInput, name: string, scope?: PersistenceScope): DialogueAdapterResult {
   const diagnostics: DialogueDiagnostic[] = [];
   const reject = reporter(diagnostics);
-  if (state.dbTables.size) reject(null, 'dbTables');
+  let persistence: DialoguePersistence | undefined;
+  try {
+    const declaration = dialoguePersistenceFromVisual(state, scope);
+    if (declaration) {
+      const decoded = decodeDialoguePersistence(declaration);
+      for (const diagnostic of decoded.diagnostics) diagnostics.push({ severity: 'error', code: diagnostic.code,
+        nodeId: null, property: dialoguePersistenceProperty(diagnostic.property) });
+      if (decoded.persistence) persistence = decoded.persistence;
+    }
+  } catch { reject(null, 'persistence'); }
   if (state.luaVars.length) reject(null, 'luaVars');
   if (state.runtimeVariables.size) reject(null, 'runtimeVariables');
   for (const key of Object.keys(state)) {
     if (!['nodeCounter', 'hooks', 'nodes', 'rootVar', 'dbTables', 'luaVars', 'runtimeVariables',
       'menuStack', 'visitedBlocks', 'blockNodes', 'usesHsqlMemory', 'usesQuestTable', 'usesQuestEffects',
       'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesPaidActivations', 'usesWorldState'].includes(key)) reject(null, key);
-    else if (key.startsWith('uses') && Reflect.get(state, key)) reject(null, key);
   }
   const usedHooks = new Set<string>();
   const nodes = state.nodes.map(node => {
@@ -203,5 +229,6 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
     };
   });
   for (const hook of state.hooks.keys()) if (!usedHooks.has(hook)) reject(null, 'hooks.' + hook);
-  return finish({ version: 1, name, root: state.rootVar, nodes }, diagnostics);
+  return finish({ version: 1, name, root: state.rootVar, nodes,
+    ...(persistence === undefined ? {} : { persistence }) }, diagnostics);
 }

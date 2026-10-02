@@ -37,6 +37,8 @@ export type { DialogueAction, DialogueNativeActionContract } from './core/Dialog
 export type { NativeEquipmentKind, NativeMetaItemType } from './core/NativeItemHook.js';
 export { decodeDialogueCustomEffect, DIALOGUE_CUSTOM_EFFECT_LIMITS } from './core/DialogueCustomEffects.js';
 export type { DialogueCustomEffect, DialogueCustomEffectDiagnostic } from './core/DialogueCustomEffects.js';
+export { decodeDialoguePersistence, DIALOGUE_PERSISTENCE_FEATURES, DIALOGUE_PERSISTENCE_LIMITS } from './db/DialoguePersistence.js';
+export type { DialoguePersistence, DialoguePersistenceFeature, DialoguePersistenceDiagnostic } from './db/DialoguePersistence.js';
 export { compileDialogueCondition, decodeDialogueCondition, DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_LIMITS,
   DIALOGUE_CONDITION_ROUTING } from './core/DialogueConditions.js';
 export type { DialogueCondition, DialogueComparison, DialogueConditionDiagnostic, DialogueConditionInputResult } from './core/DialogueConditions.js';

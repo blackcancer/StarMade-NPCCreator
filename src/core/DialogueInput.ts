@@ -4,6 +4,7 @@ import type { DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
 import { decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
 import { decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
+import { decodeDialoguePersistence, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
 
 /** Input limits, separate from the qualified native create-function local limit. */
 export const DIALOGUE_INPUT_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, nodes: 5000, edgesPerNode: 5000, totalEdges: 20000,
@@ -55,7 +56,14 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
     return true;
   };
   if (!record(value)) { report('EXPECTED_OBJECT', null, ''); return { ir: null, diagnostics }; }
-  fields(value, ['version', 'name', 'root', 'nodes'], null, '');
+  fields(value, ['version', 'name', 'root', 'nodes', 'persistence'], null, '');
+  let persistence: DialoguePersistence | undefined;
+  if (value.persistence !== undefined) {
+    const decoded = decodeDialoguePersistence(value.persistence);
+    for (const diagnostic of decoded.diagnostics) report(diagnostic.code, null,
+      dialoguePersistenceProperty(diagnostic.property));
+    if (decoded.persistence !== null) persistence = decoded.persistence;
+  }
   if (value.version !== 1) report('UNSUPPORTED_IR_VERSION', null, 'version');
   const validName = string(value.name, DIALOGUE_INPUT_LIMITS.name, null, 'name');
   const validRoot = string(value.root, DIALOGUE_INPUT_LIMITS.identifier, null, 'root');
@@ -129,7 +137,8 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
   // Returned strings were checked, not asserted as a typed document. Empty
   // strings remain available for semantic name/ID validation.
   if (validName === null || validRoot === null || diagnostics.length) return { ir: null, diagnostics };
-  const ir: DialogueIR = { version: 1, name: validName, root: validRoot, nodes };
+  const ir: DialogueIR = { version: 1, name: validName, root: validRoot, nodes,
+    ...(persistence === undefined ? {} : { persistence }) };
   const semantic = validateDialogue(ir);
   return { ir: semantic.length ? null : ir, diagnostics: semantic };
 }

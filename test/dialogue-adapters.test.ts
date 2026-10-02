@@ -110,7 +110,7 @@ describe('Shared authoring adapters', () => {
     assertRefused(dialogueFromScript(new ScriptDefinition({ name: 'empty' })), 'root');
     const db = new ScriptDefinition({ name: 'db', db: new HsqlState({ projectId: 'test', moduleId: 'main' }), description: 'Custom' });
     db.root = new DialogNode('root', 'Root');
-    assertRefused(dialogueFromScript(db), 'db');
+    assert.equal(dialogueFromScript(db).diagnostics.some(diagnostic => diagnostic.property === 'db'), false);
     assertRefused(dialogueFromScript(db), 'description');
     for (const mutate of [
       (script: ScriptDefinition) => { delete script.root!.hook!.action; },
@@ -149,10 +149,10 @@ describe('Shared authoring adapters', () => {
 
   it('rejects all unmodelled visual context and metadata without mutating the source', () => {
     for (const [mutate, property] of [
-      [(state: ReturnType<typeof createState>) => state.dbTables.set('x', {}), 'dbTables'],
+      [(state: ReturnType<typeof createState>) => state.dbTables.set('x', {}), 'persistence'],
       [(state: ReturnType<typeof createState>) => state.luaVars.push({ name: 'x' }), 'luaVars'],
       [(state: ReturnType<typeof createState>) => state.runtimeVariables.add('x'), 'runtimeVariables'],
-      [(state: ReturnType<typeof createState>) => { state.usesQuestEffects = true; }, 'usesQuestEffects'],
+      [(state: ReturnType<typeof createState>) => { state.usesQuestEffects = true; }, 'persistence'],
       [(state: ReturnType<typeof createState>) => { Object.assign(state, { futureFeature: true }); }, 'futureFeature'],
       [(state: ReturnType<typeof createState>) => { Object.assign(state, { usesFutureFeature: false }); }, 'usesFutureFeature'],
       [(state: ReturnType<typeof createState>) => { state.nodes[0].disabled = true; }, 'disabled'],
@@ -262,7 +262,7 @@ describe('Shared authoring adapters', () => {
     try {
       const section = readFileSync(join(root, 'docs/API.md'), 'utf8').split('## Shared navigation IR — development branch')[1].split('## DialogBuilder')[0];
       const examples = [...section.matchAll(/^```ts\n([\s\S]*?)^```/gm)].map(match => match[1]);
-      assert.equal(examples.length, 5);
+      assert.equal(examples.length, 6);
       const paths: string[] = [];
       for (const [index, example] of examples.entries()) {
         const path = join(scratch, 'example-' + index + '.mts');

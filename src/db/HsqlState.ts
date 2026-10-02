@@ -3,13 +3,10 @@ import { luaStringLiteral } from '../emitter/LuaText.js';
 import { validateLuaIdentifier } from '../core/HookContract.js';
 import { PERSISTENCE_TABLE_SCHEMAS, schemaColumns, sqlIdentifier } from './SqlSchema.js';
 import { validatePersistenceScope, type PersistenceScope } from './PersistenceScope.js';
-import { emitHsqlConnection, HSQL_STORAGE_HELPERS } from './HsqlRuntime.js';
-import { emitEffectJournal } from './EffectJournal.js';
-import { emitPaidActivationRuntime, emitPaidBlockActivationAdapter } from './PaidActivation.js';
-import { emitQuestStore, emitQuestEffects, QUEST_STATE_HELPERS, QUEST_INVOCATION_BINDING,
+import { QUEST_INVOCATION_BINDING,
   questIdentity, questInteger, questRewardAmounts } from './QuestEffects.js';
 import type { HookDefinition } from '../core/Hook.js';
-import { emitDailyRewardRuntime } from './DailyReward.js';
+import { emitDialoguePersistence, type DialoguePersistence } from './DialoguePersistence.js';
 
 export interface TableSchema { [column: string]: string; }
 export interface HsqlStateOptions extends PersistenceScope { }
@@ -147,19 +144,21 @@ export class HsqlState {
 
   /** Emit the shared identity/schema preflight, scoped JDBC, declarations and SQL helpers. */
   emitInit(): string {
-    const lines = emitHsqlConnection(this.scope, [...this.tables.keys()]);
-    for (const [table, { sql }] of this.tables) {
-      lines.push(`_dbExec(${luaStringLiteral('CREATE CACHED TABLE IF NOT EXISTS ' + sqlIdentifier(table) + ' (' + sql + ')')})`, '');
-    }
-    lines.push(...HSQL_STORAGE_HELPERS);
-    if (this.questEffects) lines.push(emitQuestStore(), ...QUEST_STATE_HELPERS);
-    if (this.paidActivations || this.questEffects || this.dailyRewards) lines.push(emitEffectJournal());
-    if (this.paidActivations) {
-      lines.push(emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
-    }
-    if (this.questEffects) lines.push(emitQuestEffects());
-    if (this.dailyRewards) lines.push(emitDailyRewardRuntime());
-    return lines.join('\n');
+    return emitDialoguePersistence(this.declarationInput(), 'api').join('\n');
+  }
+
+  /** Snapshot validated configuration without opening JDBC or exposing mutable state. */
+  declaration(): DialoguePersistence {
+    const input = this.declarationInput();
+    return { ...input, scope: { ...input.scope },
+      tables: [...input.tables].sort((a, b) => a.name < b.name ? -1 : 1), features: [...input.features].sort() };
+  }
+
+  private declarationInput(): DialoguePersistence {
+    return { profile: 'hsqldb-world/v1', scope: this.scope,
+      tables: [...this.tables].map(([name, table]) => ({ name, columns: table.sql })),
+      features: [...(this.questEffects ? ['quests', 'quest-effects'] as const : []),
+        ...(this.paidActivations ? ['paid-activation'] as const : []), ...(this.dailyRewards ? ['daily-reward'] as const : [])] };
   }
 
   /** Read a scalar; evaluate trusted default code only for SQL NULL or an absent row. */
