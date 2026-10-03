@@ -1,318 +1,199 @@
-/** @fileoverview Isolated Chromium acceptance against the rebuilt editor bundle. */
+/** Offline Chromium acceptance: project authority and explicit legacy compilation. */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 
-test('real browser: every NPC tooltip is translated in all supported locales', async () => {
+const editor = new URL('../../ui/index.html', import.meta.url).href;
+const bundle = fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url));
+const ready = page => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+const draft = page => page.evaluate('window._npcProject.export()');
+const snapshot = page => page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace())');
+const importFile = (page, name, source) => page.locator('#projectFile').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(source) });
+const download = async (page, selector) => {
+  const waiting = page.waitForEvent('download'); await page.locator(selector).click();
+  return readFile(await (await waiting).path(), 'utf8');
+};
+async function open(context) {
+  await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: bundle, contentType: 'application/javascript' }));
+  const page = await context.newPage(); page.setDefaultTimeout(10000); await page.goto(editor); await ready(page); return page;
+}
+async function blocked(page) {
+  assert.equal(await page.evaluate('window.downloadLua()'), false);
+  assert.equal(await page.evaluate('window.copyLua()'), false);
+}
+
+test('real browser: every NPC tooltip and project/recovery controls are translated in all six locales', { timeout: 60000 }, async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
     const snapshots = [];
-    const paidLabels = {
-      en: ['Continue', '✅ Success →'], fr: ['Continuer', '✅ Réussite →'],
-      de: ['Weiter', '✅ Erfolg →'], es: ['Continuar', '✅ Éxito →'],
-      ru: ['Продолжить', '✅ Успех →'], ja: ['続行', '✅ 成功 →'],
-    };
-    const recoveryLabels = { en: 'Recovery', fr: 'Récupération', de: 'Wiederherstellung', es: 'Recuperación', ru: 'Восстановление', ja: '復元' };
-    const savedLabels = { en: 'Draft saved locally', fr: 'Brouillon enregistré localement', de: 'Entwurf lokal gespeichert', es: 'Borrador guardado localmente', ru: 'Черновик сохранён локально', ja: '下書きをローカルに保存しました' };
-    const reportLabels = {
-      en: '1 unrepresented statement(s). Validated Lua export blocked.',
-      fr: '1 instruction(s) non représentée(s). Export Lua validé bloqué.',
-      de: '1 nicht abgebildete Anweisung(en). Validierter Lua-Export gesperrt.',
-      es: '1 instrucción(es) no representada(s). Exportación de Lua validado bloqueada.',
-      ru: 'Неотображённых инструкций: 1. Экспорт проверенного Lua заблокирован.',
-      ja: '未表現の文が1件あります。検証済みLuaのエクスポートはブロックされています。',
-    };
-    const importErrors = {
-      en: 'Select a Lua or JSON file.', fr: 'Sélectionnez un fichier Lua ou JSON.',
+    const paidLabels = { en: ['Continue', '✅ Success →'], fr: ['Continuer', '✅ Réussite →'], de: ['Weiter', '✅ Erfolg →'],
+      es: ['Continuar', '✅ Éxito →'], ru: ['Продолжить', '✅ Успех →'], ja: ['続行', '✅ 成功 →'] };
+    const recoveryLabels = { en: 'Legacy recovery', fr: 'Récupération de l’ancien format', de: 'Wiederherstellung des Altformats',
+      es: 'Recuperación del formato antiguo', ru: 'Восстановление старого формата', ja: '旧形式の復元' };
+    const savedLabels = { en: 'Project saved locally', fr: 'Projet enregistré localement', de: 'Projekt lokal gespeichert',
+      es: 'Proyecto guardado localmente', ru: 'Проект сохранён локально', ja: 'プロジェクトをローカルに保存しました' };
+    const importErrors = { en: 'Select a Lua or JSON file.', fr: 'Sélectionnez un fichier Lua ou JSON.',
       de: 'Wählen Sie eine Lua- oder JSON-Datei aus.', es: 'Selecciona un archivo Lua o JSON.',
-      ru: 'Выберите файл Lua или JSON.', ja: 'LuaまたはJSONファイルを選択してください。',
-    };
-    const recoveryErrors = {
-      en: 'Recovery unavailable: RECOVERY_BLOCKED: Close older editor tabs and reload.',
-      fr: 'Récupération indisponible : RECOVERY_BLOCKED: Fermez les anciens onglets de l’éditeur et rechargez.',
-      de: 'Wiederherstellung nicht verfügbar: RECOVERY_BLOCKED: Schließen Sie ältere Editor-Tabs und laden Sie neu.',
-      es: 'Recuperación no disponible: RECOVERY_BLOCKED: Cierra las pestañas antiguas del editor y recarga.',
-      ru: 'Восстановление недоступно: RECOVERY_BLOCKED: Закройте старые вкладки редактора и перезагрузите страницу.',
-      ja: '復元を利用できません: RECOVERY_BLOCKED: 古いエディターのタブを閉じて再読み込みしてください。',
-    };
-    const scopeExplanations = {
-      en: 'projectId must contain 1-48', fr: 'projectId doit contenir 1–48',
-      de: 'projectId muss 1–48', es: 'projectId debe contener 1–48',
-      ru: 'projectId должен содержать 1–48', ja: 'projectId は英小文字',
-    };
-    const tutorialExplanations = {
-      en: 'no longer runs legacy tutorials', fr: 'ne lance plus les anciens tutoriels',
-      de: 'führt die alten Tutorials nicht mehr aus', es: 'ya no ejecuta los tutoriales antiguos',
-      ru: 'больше не запускает старые учебные задания', ja: '旧チュートリアルを実行できません',
-    };
+      ru: 'Выберите файл Lua или JSON.', ja: 'LuaまたはJSONファイルを選択してください。' };
     for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
-      const context = await browser.newContext({ offline: true, locale });
+      const context = await browser.newContext({ offline: true, locale, acceptDownloads: true });
       await context.addInitScript(locale => localStorage.setItem('starmade-npccreator.locale', locale), locale);
-      await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
-      const page = await context.newPage();
-      await page.goto(new URL('../../ui/index.html', import.meta.url).href);
-      await page.waitForFunction('window._npcState?.nodes.length > 0');
+      const page = await open(context); page.on('dialog', dialog => dialog.accept());
       assert.equal(await page.locator('#recoveryControls summary').textContent(), recoveryLabels[locale]);
-      await page.waitForFunction('expected => document.getElementById("recoveryStatus").textContent === expected', savedLabels[locale]);
-      const help = await page.locator('#tab-help').textContent();
-      assert.match(help, /HSQLDB/);
-      const safety = page.locator('[data-help-topic="safety"]');
-      assert.equal(await safety.locator('li').count(), 6);
+      assert.equal(await page.locator('#projectStatus').textContent(), savedLabels[locale]);
+      const help = await page.locator('#tab-help').textContent(), safety = page.locator('[data-help-topic="safety"]');
+      assert.match(help, /HSQLDB/); assert.equal(await safety.locator('li').count(), 6);
       const safetyText = await safety.textContent();
-      for (const token of ['projectId', 'moduleId', 'HSQLDB', 'JSON', 'Lua']) {
-        assert.ok(safetyText.includes(token), locale + ': ' + token);
-      }
+      for (const token of ['projectId', 'moduleId', 'HSQLDB', 'JSON', 'Lua']) assert.ok(safetyText.includes(token), locale + ': ' + token);
       assert.match(safetyText, /1.{0,3}48/);
       for (const topic of ['dialog', 'logic', 'variables', 'placeholders', 'quests', 'persistence', 'comments', 'disabled', 'import']) {
         assert.equal(await page.locator('[data-help-topic="' + topic + '"]').count(), 1, locale + ': ' + topic);
       }
       const storageHelp = await page.locator('[data-help-topic="persistence"]').textContent();
-      assert.ok(storageHelp.includes('npc_world_state'), locale);
-      assert.ok(!storageHelp.includes('world:'), locale);
+      assert.ok(storageHelp.includes('npc_world_state'), locale); assert.ok(!storageHelp.includes('world:'), locale);
       assert.doesNotMatch(help, /SQLite\s*\/|sequences, SQLite|Sequenzen, SQLite|secuencias, SQLite|последовательности, SQLite|シーケンス、SQLite/);
       snapshots.push(await page.evaluate(`(() => {
         const workspace = new Blockly.Workspace();
         const tooltips = Object.fromEntries(Object.keys(Blockly.Blocks).filter(type => type.startsWith('npc_')).map(type => [type, workspace.newBlock(type).tooltip]));
-        workspace.dispose();
-        return tooltips;
+        workspace.dispose(); return tooltips;
       })()`));
       const paid = await page.evaluate(`(() => {
-        const workspace = new Blockly.Workspace();
-        const block = workspace.newBlock('npc_paid_activate');
-        const value = { labels: block.inputList.flatMap(input => input.fieldRow.map(field => field.getText())),
-          confirmation: block.getFieldValue('CONFIRM_LABEL') };
-        workspace.dispose();
-        return value;
+        const workspace = new Blockly.Workspace(), block = workspace.newBlock('npc_paid_activate');
+        const value = { labels: block.inputList.flatMap(input => input.fieldRow.map(field => field.getText())), confirmation: block.getFieldValue('CONFIRM_LABEL') };
+        workspace.dispose(); return value;
       })()`);
       for (const label of paidLabels[locale]) assert.ok(paid.labels.includes(label), locale + ': ' + label);
       assert.equal(paid.confirmation, paidLabels[locale][0]);
-      page.on('dialog', dialog => dialog.accept());
       assert.equal(await page.evaluate('window.loadExample("delivery_quest")'), true);
-      await page.evaluate('Blockly.getMainWorkspace().getTopBlocks(false).find(b => b.type === "npc_greeting").setFieldValue("INVALID-ID", "PROJECT_ID")');
-      await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("INVALID_PERSISTENCE_SCOPE:")');
-      assert.ok((await page.locator('#luaOutput').textContent()).includes(scopeExplanations[locale]));
-      assert.ok((await page.locator('#statusBar').textContent()).includes(scopeExplanations[locale]));
-      assert.equal(await page.evaluate('window.downloadLua()'), false);
-      assert.equal(await page.evaluate('window.copyLua()'), false);
-      assert.equal(await page.evaluate('Blockly.getMainWorkspace().getTopBlocks(false).find(b => b.type === "npc_greeting").getFieldValue("PROJECT_ID")'), 'INVALID-ID');
-      await page.evaluate('Blockly.getMainWorkspace().getTopBlocks(false).find(b => b.type === "npc_greeting").setFieldValue("delivery_quest", "PROJECT_ID")');
-      await page.waitForFunction('!document.getElementById("luaOutput").textContent.includes("INVALID_PERSISTENCE_SCOPE:")');
-      await page.evaluate(`(() => {
-        const workspace = Blockly.getMainWorkspace(); workspace.clear();
-        Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{
-          type: 'npc_greeting', inputs: { CHOICES: { block: { type: 'npc_choice',
-            inputs: { ACTIONS: { block: { type: 'npc_call_tutorial', fields: { NAME: 'legacy_intro' } } } },
-          } } },
-        }] } }, workspace);
-      })()`);
-      await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("UNSUPPORTED_NATIVE_TUTORIAL:")');
-      assert.ok((await page.locator('#luaOutput').textContent()).includes(tutorialExplanations[locale]));
-      assert.equal(await page.evaluate('window.downloadLua()'), false);
-      assert.equal(await page.evaluate('window.copyLua()'), false);
-      await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_call_tutorial", false)[0].setEnabled(false)');
-      await page.waitForFunction('!document.getElementById("luaOutput").textContent.includes("UNSUPPORTED_NATIVE_TUTORIAL:")');
-      assert.equal(await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_call_tutorial", false)[0].getFieldValue("NAME")'), 'legacy_intro');
-      assert.equal(await page.evaluate('window.loadExample("delivery_quest")'), true);
+      await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].setFieldValue("INVALID-ID", "PROJECT_ID")');
+      await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("INVALID_PERSISTENCE_SCOPE")');
+      await blocked(page);
+      assert.equal(await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].getFieldValue("PROJECT_ID")'), 'INVALID-ID');
+      await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].setFieldValue("delivery_quest", "PROJECT_ID")');
+      await page.waitForFunction('!document.getElementById("luaOutput").textContent.includes("INVALID_PERSISTENCE_SCOPE")');
+      const tutorial = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { PROJECT_ID: 'tutorial_fixture', MODULE_ID: 'main' }, inputs: { CHOICES: { block: {
+        type: 'npc_choice', inputs: { ACTIONS: { block: { type: 'npc_call_tutorial', fields: { NAME: 'legacy_intro' },
+          next: { block: { type: 'npc_say', fields: { TEXT: 'After tutorial', MS: 0 } } } } } },
+      } } } }] } };
+      await importFile(page, 'tutorial.json', JSON.stringify(tutorial));
+      await page.waitForFunction('window._npcProject.project().project.name === "tutorial.json" && !window._npcProject.hasUnsavedWork()');
+      assert.ok(JSON.parse(await draft(page)).preservation.opaque.some(unit => unit.code === 'UNSUPPORTED_NATIVE_TUTORIAL')); await blocked(page);
+      await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_call_tutorial",false)[0].setEnabled(false)');
+      await page.waitForFunction('window._npcProject.project().preservation.opaque.some(unit => unit.code === "WORKSPACE_UNSUPPORTED_SEMANTICS") && !window._npcProject.hasUnsavedWork()');
+      await page.locator('#projectCompatibility').click();
+      await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("factory:setRootEntry(")');
+      assert.doesNotMatch(await page.locator('#luaOutput').textContent(), /UNSUPPORTED_NATIVE_TUTORIAL/);
+      assert.equal(await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_call_tutorial",false)[0].getFieldValue("NAME")'), 'legacy_intro');
+      assert.equal(await page.evaluate('window.loadExample("delivery_quest")'), true, await page.locator('#projectStatus').textContent());
+      await page.locator('#projectCompatibility').click();
       await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("guild_delivery")');
       const source = 'print("<img onerror=bad()>")\n' + await page.locator('#luaOutput').textContent();
-      await page.locator('#fileInput').setInputFiles({ name: 'localized.lua', mimeType: 'text/plain', buffer: Buffer.from(source) });
-      await page.waitForFunction('document.getElementById("importConversionReport").textContent.includes("UNSUPPORTED_MODULE_PREAMBLE")');
-      const report = page.locator('#importConversionReport');
-      assert.equal((await report.textContent()).split('\n')[0], reportLabels[locale]);
-      assert.equal(await report.locator('img').count(), 0);
-      assert.equal(await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()).npcImport.source'), source);
-      assert.equal(await page.evaluate('window.downloadLua()'), false);
-      await page.locator('#fileInput').setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('not a workspace') });
-      await page.waitForFunction('document.getElementById("statusBar").textContent.includes("IMPORT_TYPE:")');
-      assert.ok((await page.locator('#statusBar').textContent()).includes('IMPORT_TYPE: ' + importErrors[locale]));
-      assert.equal(await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()).npcImport.source'), source);
-      // Inject only the browser blocked-open event, then exercise the actual
-      // store/controller/main display path; this is not a real storage lock.
+      await importFile(page, 'localized.lua', source);
+      await page.waitForFunction('window._npcProject.project().project.name === "localized.lua" && !window._npcProject.hasUnsavedWork()');
+      const retained = await draft(page); assert.equal(JSON.parse(retained).preservation.originals[0].source, source);
+      assert.equal(await page.locator('#projectDiagnostics img').count(), 0);
+      assert.equal(await page.evaluate('window._npcProject.editable()'), false);
+      await blocked(page); assert.equal(await download(page, '#projectOriginal'), source);
+      await importFile(page, 'invalid.txt', 'not a workspace');
+      await page.waitForFunction('document.getElementById("projectStatus").textContent.includes("IMPORT_TYPE:")');
+      assert.ok((await page.locator('#projectStatus').textContent()).includes(importErrors[locale])); assert.equal(await draft(page), retained);
+      // Inject the browser blocked-open event, not a claimed real storage lock.
       const installBlockedOpen = target => {
         Object.defineProperty(target, 'indexedDB', { value: { open() {
           const request = {}; queueMicrotask(() => request.onblocked()); return request;
         } } });
       };
-      // Independently check the injected fixture and include its executable
-      // lines in the Node coverage gate, not only the browser execution.
-      const fakeWindow = {};
-      installBlockedOpen(fakeWindow);
-      let blocked = false;
-      fakeWindow.indexedDB.open().onblocked = () => { blocked = true; };
-      assert.equal(blocked, false);
-      await Promise.resolve();
-      assert.equal(blocked, true);
-      await page.addInitScript('(' + installBlockedOpen.toString() + ')(window)');
-      await page.reload();
-      await page.waitForFunction('document.getElementById("recoveryStatus").textContent.includes("RECOVERY_BLOCKED")');
-      assert.equal(await page.locator('#recoveryStatus').textContent(), recoveryErrors[locale]);
-      await context.close();
+      const fakeWindow = {}; installBlockedOpen(fakeWindow); let blockedOpen = false;
+      fakeWindow.indexedDB.open().onblocked = () => { blockedOpen = true; };
+      assert.equal(blockedOpen, false); await Promise.resolve(); assert.equal(blockedOpen, true);
+      await page.addInitScript('(' + installBlockedOpen.toString() + ')(window)'); await page.reload();
+      await page.waitForFunction('document.getElementById("projectStatus").textContent.includes("PROJECT_STORAGE_BLOCKED")');
+      assert.equal(await page.evaluate('window._npcProject.project()'), null); await context.close();
     }
     assert.ok(Object.keys(snapshots[0]).length >= 97);
     for (const translated of snapshots.slice(1)) {
       assert.deepEqual(Object.keys(translated), Object.keys(snapshots[0]));
       for (const [type, english] of Object.entries(snapshots[0])) {
-        assert.equal(typeof translated[type], 'string', type);
-        assert.ok(translated[type].length > 0, type);
-        assert.notEqual(translated[type], english, type);
+        assert.equal(typeof translated[type], 'string', type); assert.ok(translated[type].length > 0, type); assert.notEqual(translated[type], english, type);
       }
     }
   } finally { await browser.close(); }
 });
 
-test('real browser: non-destructive imports and blocking generation errors', async () => {
+test('real browser: rejected imports and renderer rollback preserve project, view and undo', { timeout: 30000 }, async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
-    const context = await browser.newContext({ offline: true });
-    const page = await context.newPage();
-    // Supply exactly the declared CDN version locally; no external network calls.
-    // This verifies the UI, not the unfinished offline distribution contract.
-    await page.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
-    await page.goto(new URL('../../ui/index.html', import.meta.url).href);
-    await page.waitForFunction('window._npcState?.nodes.length > 0');
+    const context = await browser.newContext({ offline: true }); const page = await open(context);
     await page.getByText('Help', { exact: true }).click();
-    await page.evaluate('Blockly.getMainWorkspace().getTopBlocks(false).find(b => b.type === "npc_greeting").setFieldValue("Private draft", "TEXT")');
-    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("Private draft")');
-    assert.equal(await page.locator('#tab-help').getAttribute('class'), 'tab-content active');
-    const snapshot = 'JSON.stringify(Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()))';
-    const original = await page.evaluate(snapshot);
-    const name = await page.locator('#scriptName').inputValue();
-    const undoCount = await page.evaluate('Blockly.getMainWorkspace().getUndoStack().length');
-    assert.ok(undoCount > 0);
-
-    await page.locator('#fileInput').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{') });
-    await page.waitForFunction('document.getElementById("statusBar").textContent.includes("Error")');
-    assert.equal(await page.evaluate(snapshot), original);
+    await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].setFieldValue("Private draft", "TEXT")');
+    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("Private draft") && !window._npcProject.hasUnsavedWork()');
+    const original = await snapshot(page), business = await draft(page), name = await page.locator('#scriptName').inputValue();
+    const undoCount = await page.evaluate('Blockly.getMainWorkspace().getUndoStack().length'); assert.ok(undoCount > 0);
+    await importFile(page, 'broken.json', '{');
+    await page.waitForFunction('document.getElementById("projectStatus").textContent.includes("Input retained")');
+    assert.deepEqual(await snapshot(page), original); assert.equal(await draft(page), business);
     assert.equal(await page.locator('#scriptName').inputValue(), name);
     assert.equal(await page.evaluate('Blockly.getMainWorkspace().getUndoStack().length'), undoCount);
-
-    const incoming = JSON.stringify({ blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Imported browser root' } }] } });
-    page.once('dialog', dialog => dialog.dismiss());
-    await page.locator('#fileInput').setInputFiles({ name: 'cancelled.json', mimeType: 'application/json', buffer: Buffer.from(incoming) });
-    await page.waitForFunction('document.getElementById("fileInput").value === ""');
-    assert.equal(await page.evaluate(snapshot), original);
-    assert.equal(await page.locator('#scriptName').inputValue(), name);
-
-    // Inject a commit-only renderer failure; staging still uses real Blockly.
-    await page.evaluate(`(() => {
-      const load = Blockly.serialization.workspaces.load;
+    const incoming = JSON.stringify({ blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Imported browser root', PROJECT_ID: 'import_fixture', MODULE_ID: 'main' } }] } });
+    page.once('dialog', dialog => dialog.dismiss()); await importFile(page, 'cancelled.json', incoming);
+    await page.waitForFunction('document.getElementById("projectFile").value === ""');
+    assert.deepEqual(await snapshot(page), original); assert.equal(await draft(page), business);
+    await page.evaluate(`(() => { const load = Blockly.serialization.workspaces.load;
       Blockly.serialization.workspaces.load = (state, workspace) => {
-        if (workspace.rendered) {
-          Blockly.serialization.workspaces.load = load;
-          workspace.clear();
-          throw new Error('browser render failure');
-        }
+        if (workspace.rendered) { Blockly.serialization.workspaces.load = load; workspace.clear(); throw new Error('browser render failure'); }
         return load(state, workspace);
-      };
-    })()`);
-    page.once('dialog', dialog => dialog.accept());
-    await page.locator('#fileInput').setInputFiles({ name: 'failure.json', mimeType: 'application/json', buffer: Buffer.from(incoming) });
-    await page.waitForFunction('document.getElementById("statusBar").textContent.includes("browser render failure")');
-    assert.equal(await page.evaluate(snapshot), original);
+      }; })()`);
+    page.once('dialog', dialog => dialog.accept()); await importFile(page, 'failure.json', incoming);
+    await page.waitForFunction('document.getElementById("projectStatus").textContent.includes("browser render failure")');
+    assert.deepEqual(await snapshot(page), original); assert.equal(await draft(page), business);
     assert.equal(await page.evaluate('Blockly.getMainWorkspace().getUndoStack().length'), undoCount);
     await page.evaluate('Blockly.getMainWorkspace().undo(false)');
-    await page.waitForFunction('!document.getElementById("luaOutput").textContent.includes("Private draft")');
-    assert.notEqual(await page.evaluate(snapshot), original);
-
-    page.once('dialog', dialog => dialog.accept());
-    await page.locator('#fileInput').setInputFiles({ name: 'accepted.workspace.json', mimeType: 'application/json', buffer: Buffer.from(incoming) });
-    await page.waitForFunction('document.getElementById("statusBar").textContent.includes("Workspace imported")');
-    assert.equal(await page.locator('#scriptName').inputValue(), 'accepted');
-    assert.match(await page.locator('#luaOutput').textContent(), /accepted/);
+    await page.waitForFunction('!document.getElementById("luaOutput").textContent.includes("Private draft") && !window._npcProject.hasUnsavedWork()'); assert.notDeepEqual(await snapshot(page), original);
+    page.once('dialog', dialog => dialog.accept()); await importFile(page, 'accepted.workspace.json', incoming);
+    await page.waitForFunction('window._npcProject.project().project.name === "accepted.workspace.json" && !window._npcProject.hasUnsavedWork()');
+    assert.match(await page.locator('#luaOutput').textContent(), /Imported browser root/);
+    assert.equal(await page.locator('#scriptName').inputValue(), 'accepted.workspace.json');
     assert.equal(await page.locator('#tab-help').getAttribute('class'), 'tab-content active');
-
     await page.evaluate('Blockly.getMainWorkspace().getTopBlocks(false)[0].setEnabled(false)');
-    await page.waitForFunction('document.getElementById("statusBar").textContent.includes("MISSING_ROOT")');
-    assert.equal(await page.evaluate('window.downloadLua()'), false);
-    assert.equal(await page.evaluate('window.copyLua()'), false);
+    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("MISSING_ROOT")'); await blocked(page);
     await page.evaluate('Blockly.getMainWorkspace().clear()');
-    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("MISSING_ROOT")');
+    await page.waitForFunction('Blockly.getMainWorkspace().getAllBlocks(false).length === 0'); await blocked(page);
     assert.equal(await page.locator('#tab-help').getAttribute('class'), 'tab-content active');
-  } finally {
-    await browser.close();
-  }
-});
-
-test('real browser: opaque source survives editing/reload and only exports as unvalidated', { timeout: 30000 }, async () => {
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
-  try {
-    const context = await browser.newContext({ offline: true, acceptDownloads: true });
-    await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
-    const page = await context.newPage();
-    page.on('dialog', dialog => dialog.accept());
-    await page.goto(new URL('../../ui/index.html', import.meta.url).href);
-    await page.waitForFunction('window._npcState?.nodes.length > 0');
-    const original = (await page.locator('#luaOutput').textContent()).replace('  factory:setRootEntry(',
-      '  dialogObject:setConversationState("BROWSER_OPAQUE_EFFECT")\n  factory:setRootEntry(');
-    await page.locator('#fileInput').setInputFiles({ name: 'opaque.lua', mimeType: 'text/plain', buffer: Buffer.from(original) });
-    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("IMPORT_CONVERSION_BLOCKED")');
-    assert.equal(await page.evaluate('window.downloadLua()'), false);
-    assert.equal(await page.evaluate('window.copyLua()'), false);
-    await page.locator('#importConversion summary').click();
-    assert.match(await page.locator('#importConversionReport').textContent(), /BROWSER_OPAQUE_EFFECT/);
-    const downloadWait = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Export original Lua — unvalidated', exact: true }).click();
-    const download = await downloadWait;
-    assert.equal(download.suggestedFilename(), 'opaque.original-unvalidated.lua');
-    assert.equal(await readFile(await download.path(), 'utf8'), original);
-    // A Promise is truthy to waitForFunction even when it later resolves false.
-    // Poll a synchronous flag, set only after the edited payload is read from a
-    // completed transaction. An old "saved" status alone is not evidence.
-    await page.evaluate(`(() => {
-      window.__editedDraftRead = false;
-      window.__editedDraftReadError = null;
-      window.__editedDraftReadAttempts = 0;
-      const read = () => {
-        const open = indexedDB.open('starmade-npc-editor-recovery-v1', 1);
-        open.onerror = () => { window.__editedDraftReadError = String(open.error); };
-        open.onsuccess = () => {
-          const db = open.result, tx = db.transaction('checkpoints', 'readonly');
-          const get = tx.objectStore('checkpoints').get('editor');
-          tx.oncomplete = () => {
-            db.close();
-            const state = JSON.parse(get.result.current).state;
-            window.__editedDraftRead = state.blocks.blocks.some(block => block.type === 'npc_greeting' && block.fields.TEXT === 'Edited subset');
-            window.__editedDraftReadAttempts++;
-            if (!window.__editedDraftRead) requestAnimationFrame(read);
-          };
-          tx.onabort = () => { db.close(); window.__editedDraftReadError = String(tx.error); };
-        };
-      };
-      read();
-    })()`);
-    await page.waitForFunction('window.__editedDraftReadAttempts > 0 || window.__editedDraftReadError');
-    assert.equal(await page.evaluate('window.__editedDraftReadError'), null);
-    assert.equal(await page.evaluate('window.__editedDraftRead'), false);
-    await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].setFieldValue("Edited subset", "TEXT")');
-    await page.waitForFunction('window.__editedDraftRead || window.__editedDraftReadError');
-    assert.equal(await page.evaluate('window.__editedDraftReadError'), null);
-    assert.equal(await page.evaluate('window.__editedDraftRead'), true);
-    await page.waitForFunction('document.getElementById("recoveryStatus").textContent === "Draft saved locally"');
-    await page.reload();
-    await page.waitForFunction('document.getElementById("recoveryStatus").textContent === "Saved draft restored"');
-    assert.match(await page.locator('#luaOutput').textContent(), /IMPORT_CONVERSION_BLOCKED/);
-    assert.equal(await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].getFieldValue("TEXT")'), 'Edited subset');
-    const snapshot = await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace())');
-    assert.equal(snapshot.npcImport.source, original);
-    assert.equal(snapshot.npcImport.issues.length, 1);
-    await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].dispose(false)');
-    await page.waitForFunction('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false).length === 0');
-    assert.equal(await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()).npcImport.source'), original);
-    assert.equal(await page.evaluate('window.downloadLua()'), false);
   } finally { await browser.close(); }
 });
 
-test('real browser: quest reward identities and refusal continuations survive Lua import', { timeout: 30000 }, async () => {
+test('real browser: opaque Lua stays read-only and exact across project editing, export and reload', { timeout: 30000 }, async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
-    const context = await browser.newContext({ offline: true, acceptDownloads: true });
-    await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
-    const page = await context.newPage();
+    const context = await browser.newContext({ offline: true, acceptDownloads: true }); const page = await open(context);
     page.on('dialog', dialog => dialog.accept());
-    await page.goto(new URL('../../ui/index.html', import.meta.url).href);
-    await page.waitForFunction('window._npcState?.nodes.length > 0');
+    const original = (await page.locator('#luaOutput').textContent()).replace('  factory:setRootEntry(',
+      '  dialogObject:setConversationState("BROWSER_OPAQUE_EFFECT")\n  factory:setRootEntry(');
+    assert.match(original, /BROWSER_OPAQUE_EFFECT/); await importFile(page, 'opaque.lua', original);
+    await page.waitForFunction('window._npcProject.project().project.name === "opaque.lua" && !window._npcProject.hasUnsavedWork()');
+    await blocked(page); assert.equal(await page.evaluate('window._npcProject.editable()'), false);
+    assert.equal(await page.locator('#blocklyDiv').getAttribute('aria-disabled'), 'true'); assert.equal(await download(page, '#projectOriginal'), original);
+    const edited = JSON.parse(await draft(page)); edited.project.name = 'Edited opaque project';
+    await page.locator('#projectControls details summary').click();
+    await page.locator('#projectJson').fill(JSON.stringify(edited)); await page.locator('#projectJsonApply').click();
+    await page.waitForFunction('window._npcProject.project().project.name === "Edited opaque project" && !window._npcProject.hasUnsavedWork()');
+    const saved = await draft(page); assert.equal(await download(page, '#projectExport'), saved);
+    await page.reload(); await ready(page); assert.equal(await draft(page), saved);
+    const restored = JSON.parse(await draft(page));
+    assert.equal(restored.preservation.originals[0].source, original); assert.equal(restored.preservation.opaque.length, 1);
+    assert.equal(await page.evaluate('window._npcProject.editable()'), false); await blocked(page);
+    // A presentation-only mutation cannot erase opaque business authority.
+    await page.evaluate('Blockly.getMainWorkspace().clear()'); assert.equal(await draft(page), saved); await blocked(page);
+  } finally { await browser.close(); }
+});
+
+test('real browser: quest identities/refusals survive project backup; unsupported Lua stays exact and blocked', { timeout: 30000 }, async () => {
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const context = await browser.newContext({ offline: true, acceptDownloads: true }); const page = await open(context);
+    page.on('dialog', dialog => dialog.accept());
     const incoming = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: {
       TEXT: 'Quest browser fixture', PROJECT_ID: 'browser_quest', MODULE_ID: 'main',
     }, inputs: { CHOICES: { block: { type: 'npc_choice', fields: { LABEL: 'Reward' }, inputs: { ACTIONS: { block: {
@@ -320,64 +201,71 @@ test('real browser: quest reward identities and refusal continuations survive Lu
       inputs: { FAIL: { block: { type: 'npc_say', fields: { TEXT: 'Make room first', MS: 0 } } } },
       next: { block: { type: 'npc_say', fields: { TEXT: 'Confirmed reward', MS: 0 } } },
     } } } } } } }] } };
-    await page.locator('#fileInput').setInputFiles({ name: 'quest.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(incoming)) });
-    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("QUEST_IDENTITY_REQUIRED")');
-    assert.equal(await page.evaluate('window.downloadLua()'), false);
+    await importFile(page, 'quest.json', JSON.stringify(incoming));
+    await page.waitForFunction('window._npcProject.project().project.name === "quest.json" && !window._npcProject.hasUnsavedWork()');
+    const rejected = JSON.parse(await draft(page));
+    const rejectedUnit = rejected.preservation.opaque.find(unit => unit.code === 'QUEST_IDENTITY_REQUIRED');
+    assert.ok(rejectedUnit); await blocked(page);
     await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_quest_reward",false)[0].setFieldValue("cargo", "OPERATION_ID")');
-    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("function questRewardHook_delivery_cargo_")');
-    const source = await page.locator('#luaOutput').textContent();
-    assert.match(source, /_questReward\(dialogObject, \(\.\.\.\), "delivery", "cargo", false, 20, 424, 2/);
-    const downloadWait = page.waitForEvent('download');
-    assert.equal(await page.evaluate('window.downloadLua()'), true);
-    const download = await downloadWait;
-    assert.equal(await readFile(await download.path(), 'utf8'), source);
-    await page.locator('#fileInput').setInputFiles({ name: 'quest-restored.lua', mimeType: 'text/plain', buffer: Buffer.from(source) });
-    await page.waitForFunction('document.getElementById("scriptName").value === "quest-restored"');
-    const restored = await page.evaluate(`(() => {
-      const block=Blockly.getMainWorkspace().getBlocksByType('npc_quest_reward',false)[0];
-      return [block.getFieldValue('QUEST_ID'),block.getFieldValue('OPERATION_ID'),
-        block.getInputTargetBlock('FAIL').getFieldValue('TEXT'),block.getNextBlock().getFieldValue('TEXT')];
+    await page.waitForFunction(`(() => {
+      const project = window._npcProject.project(), dialogue = project.semantics.dialogues.find(item => item.id === window._npcProject.dialogueId());
+      return project.semantics.nodes.find(item => item.id === dialogue.rootNodeRef).kind === 'text'
+        && !window._npcProject.hasUnsavedWork() && document.getElementById('luaOutput').textContent.includes('NPCC_PERSISTENCE_SCOPE_V1 browser_quest main');
     })()`);
+    // A repaired root is typed authority; the rejected import remains exact,
+    // unowned provenance rather than being erased to make generation succeed.
+    const repaired = JSON.parse(await draft(page));
+    assert.deepEqual(repaired.preservation.opaque.find(unit => unit.id === rejectedUnit.id), { ...rejectedUnit, ownerRef: null });
+    const rejectedOriginal = rejected.preservation.originals.find(item => item.id === rejectedUnit.originalRef);
+    assert.deepEqual(repaired.preservation.originals.find(item => item.id === rejectedOriginal.id), rejectedOriginal);
+    // Repair now retains the declared namespace and reaches complete typed IR.
+    // The same attachment values move from a legacy inline call to native hook
+    // arguments; assert both the shared implementation and those exact values.
+    const source = await page.locator('#luaOutput').textContent();
+    assert.match(source, /return _questReward\(dialogObject, invocation, questId, operationId, false, credits, typeId, count,/);
+    assert.match(source, /"delivery", "cargo", 20, 424, 2, "guild", 0, "", true\}/);
+    assert.match(source, /NPCC_PERSISTENCE_SCOPE_V1 browser_quest main/);
+    const waiting = page.waitForEvent('download'); assert.equal(await page.evaluate('window.downloadLua()'), true);
+    assert.equal(await readFile(await (await waiting).path(), 'utf8'), source);
+    const backup = await download(page, '#projectExport'); await importFile(page, 'quest-restored.lua', source);
+    await page.waitForFunction('window._npcProject.project().project.name === "quest-restored.lua" && !window._npcProject.hasUnsavedWork()');
+    assert.equal(JSON.parse(await draft(page)).preservation.originals[0].source, source); await blocked(page);
+    await importFile(page, 'quest-backup.json', backup);
+    await page.waitForFunction('window._npcProject.project().project.name === "quest.json" && !window._npcProject.hasUnsavedWork()');
+    const restored = await page.evaluate(`(() => { const block=Blockly.getMainWorkspace().getBlocksByType('npc_quest_reward',false)[0];
+      return [block.getFieldValue('QUEST_ID'),block.getFieldValue('OPERATION_ID'),block.getInputTargetBlock('FAIL').getFieldValue('TEXT'),block.getNextBlock().getFieldValue('TEXT')]; })()`);
     assert.deepEqual(restored, ['delivery','cargo','Make room first','Confirmed reward']);
-    assert.match(await page.locator('#luaOutput').textContent(), /function questRewardHook_delivery_cargo_\d+\(/);
-    assert.doesNotMatch(await page.locator('#luaOutput').textContent(), /IMPORT_CONVERSION_BLOCKED/);
+    const restoredSource = await page.locator('#luaOutput').textContent();
+    assert.match(restoredSource, /return _questReward\(dialogObject, invocation, questId, operationId, false, credits, typeId, count,/);
+    assert.match(restoredSource, /"delivery", "cargo", 20, 424, 2, "guild", 0, "", true\}/);
+    assert.match(restoredSource, /NPCC_PERSISTENCE_SCOPE_V1 browser_quest main/);
   } finally { await browser.close(); }
 });
 
-test('real browser: full-body diagnostics cannot be removed through workspace JSON', { timeout: 30000 }, async () => {
+test('real browser: full-body diagnostics cannot be waived with forged workspace JSON', { timeout: 30000 }, async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
-    const context = await browser.newContext({ offline: true });
-    await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
-    const page = await context.newPage();
+    const context = await browser.newContext({ offline: true }); const page = await open(context);
     page.on('dialog', dialog => dialog.accept());
-    await page.goto(new URL('../../ui/index.html', import.meta.url).href);
-    await page.waitForFunction('window._npcState?.nodes.length > 0');
-    await page.evaluate(`Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks: [{
-      type: 'npc_greeting', fields: { TEXT: 'Fidelity root' }, inputs: { CHOICES: { block: {
-        type: 'npc_choice', inputs: { ACTIONS: { block: { type: 'npc_give_gravity', fields: { STATE: 'true' } } } },
-      } } },
-    }] } }, Blockly.getMainWorkspace())`);
-    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("function gravityHook_true(")');
+    const state = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Fidelity root', PROJECT_ID: 'fidelity_fixture', MODULE_ID: 'main' }, inputs: { CHOICES: { block: {
+      type: 'npc_choice', inputs: { ACTIONS: { block: { type: 'npc_give_gravity', fields: { STATE: 'true' } } } },
+    } } } }] } };
+    await importFile(page, 'gravity.json', JSON.stringify(state));
+    await page.waitForFunction('window._npcProject.project().project.name === "gravity.json" && !window._npcProject.hasUnsavedWork()');
+    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("function giveGravityHook_on(")');
     const original = await page.locator('#luaOutput').textContent();
-    const changedHook = original.replace(/(function gravityHook_true\([^\n]*\)\n)/, '$1  print("HOOK_EFFECT")\n');
-    assert.notEqual(changedHook, original);
-    for (const [source, code] of [
-      ['print("MODULE_EFFECT")\n' + original, 'UNSUPPORTED_MODULE_PREAMBLE'],
-      [changedHook, 'UNREPRESENTED_HOOK_BODY'],
-    ]) {
-      await page.locator('#fileInput').setInputFiles({ name: code + '.lua', mimeType: 'text/plain', buffer: Buffer.from(source) });
-      await page.waitForFunction(code => document.getElementById('luaOutput').textContent.includes(code), code);
-      assert.equal(await page.evaluate('window.downloadLua()'), false);
-      const snapshot = await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace())');
-      assert.equal(snapshot.npcImport.source, source);
-      snapshot.npcImport.issues = [];
-      await page.locator('#fileInput').setInputFiles({ name: 'forged-' + code + '.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(snapshot)) });
-      await page.waitForFunction(name => document.getElementById('scriptName').value === name, 'forged-' + code);
-      const restored = await page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()).npcImport');
-      assert.equal(restored.source, source);
-      assert.ok(restored.issues.some(issue => issue.code === code));
-      assert.equal(await page.evaluate('window.copyLua()'), false);
+    assert.match(original, /return dialogObject:giveGravity\(true\)/);
+    const changed = original.replace(/(function giveGravityHook_on\([^\n]*\)\n)/, '$1  print("HOOK_EFFECT")\n'); assert.notEqual(changed, original);
+    for (const [source, code] of [['print("MODULE_EFFECT")\n' + original, 'UNSUPPORTED_MODULE_PREAMBLE'], [changed, 'UNREPRESENTED_HOOK_BODY']]) {
+      await importFile(page, code + '.lua', source);
+      await page.waitForFunction(`window._npcProject.project().project.name === ${JSON.stringify(code + '.lua')} && !window._npcProject.hasUnsavedWork()`);
+      assert.equal(JSON.parse(await draft(page)).preservation.originals[0].source, source); await blocked(page);
+      const forged = { ...state, npcImport: { version: 1, source, issues: [] } };
+      await importFile(page, 'forged-' + code + '.json', JSON.stringify(forged));
+      await page.waitForFunction(`window._npcProject.project().project.name === ${JSON.stringify('forged-' + code + '.json')} && !window._npcProject.hasUnsavedWork()`);
+      const restored = (await snapshot(page)).npcImport;
+      assert.equal(restored.source, source); assert.ok(restored.issues.some(issue => issue.code === code));
+      assert.ok(JSON.parse(await draft(page)).preservation.opaque.some(unit => unit.code === 'IMPORT_CONVERSION_BLOCKED')); await blocked(page);
     }
   } finally { await browser.close(); }
 });

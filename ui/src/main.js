@@ -2,20 +2,16 @@
 // Blockly is loaded from CDN as window.Blockly
 
 import { registerAllBlocks }                          from './blocks/index.js';
-import { compileWorkspace }                       from './compileWorkspace.js';
 import { syncVariableDisplays,
          updateVariableReferenceWarnings }             from './varSync.js';
 import { showTab, generateAndShow, copyLua, downloadLua,
-         exportWorkspace, triggerImportInput, onFileLoad,
-         clearWorkspace, loadExample, configureRecovery,
-         restoreWorkspace, exportSavedRecovery,
          showImportConversion, exportOriginalSource } from './ui.js';
-import { createEditorRecovery }                       from './editorRecovery.js';
-import { createRecoveryStore }                        from './recoveryStore.js';
+import { createProjectUI }                            from './projectUi.js';
+import { projectMessage }                             from './projectMessages.js';
 import { initHelpPanel }                              from './help.js';
 import { createToolboxElement }                       from './toolbox.js';
 import { applyStaticI18n, installBlocklyI18n,
-         wireLocaleSelector, t, localizeDiagnostic }  from './i18n.js';
+         wireLocaleSelector }                        from './i18n.js';
 
 // ── Globals ───────────────────────────────────────────────────────────────────
 
@@ -53,58 +49,51 @@ const workspace = Blockly.inject('blocklyDiv', {
 
 // ── Core generate function ────────────────────────────────────────────────────
 
-/** Compile the current workspace and publish counts only after success. */
-function generateLua(scriptName) {
+/** Compile the authoritative business project and publish counts after success. */
+function generateLua() {
   showImportConversion(workspace);
-  const { lua, state } = compileWorkspace(workspace, scriptName);
-  window._npcState = state;
-  return lua;
+  return projectUI.compile();
 }
 
 // ── Expose to HTML onclick attributes ────────────────────────────────────────
 
-const recovery = createEditorRecovery({ Blockly, workspace,
-  store: createRecoveryStore(window.indexedDB),
-  getName: () => document.getElementById('scriptName').value,
-  setName: name => { document.getElementById('scriptName').value = name; },
-  report: message => { document.getElementById('recoveryStatus').textContent = localizeDiagnostic(message); },
-});
-configureRecovery(workspace, recovery);
-const saveDraft = () => recovery.save().catch(() => {}); // Persistent status already reports failures.
+document.querySelectorAll('[data-project-message]').forEach(element => { element.textContent = projectMessage(element.dataset.projectMessage); });
+const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua) });
+document.querySelector('#recoveryControls summary').textContent = projectMessage('legacyRecovery');
+document.getElementById('recoveryStatus').textContent = projectMessage('legacyRecovery');
 
 window.showTab        = showTab;
 window.copyLua        = ()  => copyLua(generateLua);
 window.downloadLua    = ()  => downloadLua(generateLua);
-window.exportWorkspace = () => exportWorkspace(Blockly, workspace);
-window.importWorkspace = () => triggerImportInput();
-window.clearWorkspace = ()  => clearWorkspace(Blockly, workspace);
-window.onFileLoad     = (e) => onFileLoad(e, Blockly, workspace, generateLua);
-window.loadExample    = (n) => loadExample(n, Blockly, workspace, generateLua);
-window.restoreWorkspace = previous => restoreWorkspace(workspace, previous, generateLua);
-window.exportSavedRecovery = () => exportSavedRecovery(workspace);
+window.exportWorkspace = () => projectUI.export();
+window.importWorkspace = () => projectUI.import();
+window.clearWorkspace = ()  => projectUI.clear();
+window.onFileLoad     = e => projectUI.onFileLoad(e);
+window.loadExample    = n => projectUI.loadNamedExample(n);
+window.restoreWorkspace = previous => projectUI.restoreLegacy(previous);
+window.exportSavedRecovery = () => projectUI.exportLegacyRecovery();
 window.exportOriginalSource = () => exportOriginalSource(workspace);
+window._npcProject = projectUI.controller;
 
 // ── Auto-generate on change ───────────────────────────────────────────────────
 
 workspace.addChangeListener(event => {
   syncVariableDisplays(workspace);
   updateVariableReferenceWarnings(workspace);
+  if (!event?.isUiEvent) projectUI.changed();
   generateAndShow(generateLua);
-  if (!event?.isUiEvent) void saveDraft();
 });
 
-document.getElementById('scriptName').addEventListener('input', () => { generateAndShow(generateLua); void saveDraft(); });
+document.getElementById('scriptName').addEventListener('input', () => { projectUI.changed(); generateAndShow(generateLua); });
 window.addEventListener('beforeunload', event => {
-  if (recovery.hasUnsavedWork()) { event.preventDefault(); event.returnValue = ''; }
+  if (projectUI.hasUnsavedWork()) { event.preventDefault(); event.returnValue = ''; }
 });
 
 // ── Load example on startup ───────────────────────────────────────────────────
 
 window.addEventListener('load', () => {
   requestAnimationFrame(() => requestAnimationFrame(async () => {
-    const restored = await recovery.start();
-    // Do not overwrite work created while the initial layout was pending.
-    if (!restored && workspace.getAllBlocks(false).length === 0) await loadExample('welcome_kiosk', Blockly, workspace, generateLua);
-    else generateAndShow(generateLua);
+    await projectUI.startup();
+    generateAndShow(generateLua);
   }));
 });

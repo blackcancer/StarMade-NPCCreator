@@ -25,16 +25,49 @@
 npm install starmade-npccreator
 ```
 
-The library is pure TypeScript with no runtime dependencies. It generates Lua strings — it does not execute Lua or connect to any game server.
+The library generates Lua strings; it does not execute Lua or connect to a game
+server. Published v2 has no runtime dependencies. The `Update3.0.0` development
+project importer adds the pinned, MIT-licensed `luaparse` JavaScript parser,
+bundled with its license. Neither profile requires Java or StarMade sources for use.
 
 For a source checkout, the development test toolchain requires Node
 `^20.19.0 || >=22.12.0`; install it with `npm ci`. This is separate from the
-dependency-free library's Node 20+ runtime contract. Before release qualification,
+library's Node 20+ runtime contract. Before release qualification,
 run `npm run test:security` as well as the coverage, browser, native and contract
 gates. The audit includes development dependencies and requires registry access;
 it does not inspect custom Lua or certify live game behavior.
 
 ### Lua import limits
+
+#### Development project workflow (`Update3.0.0`, not released)
+
+The rebuilt local browser uses versioned business projects, not Blockly layout,
+as the compilation authority. Its Lua file importer uses a real Lua 5.2 AST for
+the declared native text-graph subset. Unknown statements/actions are retained
+as blocked opaque original source, not inferred or executed.
+
+Literal recognized placeholder text and non-ASCII decimal byte escapes also
+remain opaque when safe Unicode/rendering equivalence is unqualified. Raw
+Unicode/ASCII escapes are supported; import never invents partner-name getters.
+
+The legacy workspace
+importer and its limits below remain a separate compatibility boundary. See the
+[project API contract](API.md#durable-project-format--development-worktree).
+
+Use **Export project backup** for a user-owned complete project file; local
+autosave is not that backup. **Duplicate and share progression** explicitly keeps
+the same HSQLDB addresses. **Duplicate with other progression IDs** generates
+other project addresses while preserving project-shared custom tables and
+module aliases. Confirm the relevant warning: neither option copies, erases or
+resets world progression, and other addresses are not guaranteed unused in the
+world. Unsupported/opaque/inactive content is refused by remap, remains intact,
+and can still be copied with shared progression. Both operations retain a full
+checkpoint before replacement and allow project undo/redo. Display-name edits
+are never progression migration. Programmatic tools use `forkNpcProject` with
+an explicit identity, mode and acknowledgement; internal IDs remain project-local,
+so do not merge the two documents by concatenating their collections.
+
+#### Legacy workspace importer
 
 The browser importer recognizes a subset of generated dialogue Lua; it is not a
 general Lua interpreter or a lossless arbitrary-source converter. It never runs

@@ -1,0 +1,389 @@
+/** Browser-independent business documents, stable references and deterministic compiler projection. */
+import { assertProjectJson, PROJECT_LIMITS, ProjectError, projectShapeDiagnostics } from './ProjectSchema.js';
+import type { NpcProject, ProjectDiagnostic, ProjectJson, ProjectLoad, ProjectNode, ProjectObject,
+  ProjectTargets, ProjectVariable } from './ProjectTypes.js';
+import { compileDialogue, type DialogueIR } from '../core/DialogueIR.js';
+import { decodeDialogueInput } from '../core/DialogueInput.js';
+import { decodeDialoguePersistence } from '../db/DialoguePersistence.js';
+import { decodeDialogueModuleVariables } from '../core/DialogueVariables.js';
+import { projectWorkspaceSemantics } from './ProjectWorkspaceData.js';
+
+export type ProjectIdFactory = () => string;
+const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+const collections = ['namespaces', 'npcs', 'dialogues', 'nodes', 'choices', 'quests', 'variables', 'texts',
+  'modules', 'moduleInstances', 'catalogs', 'scenarios', 'resources', 'drafts'] as const;
+const record = (value: ProjectJson): value is ProjectObject => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** Keep malformed or future input verbatim for export, never silently normalize it into executable v1. */
+export function loadNpcProject(original: string): ProjectLoad {
+  const fail = (code: string, property = ''): ProjectLoad => ({ project: null, original, readOnly: true,
+    diagnostics: [{ severity: 'error', code, entityId: null, property }] });
+  if (new TextEncoder().encode(original).length > PROJECT_LIMITS.bytes) return fail('PROJECT_BYTE_LIMIT');
+  let value: unknown;
+  try { value = JSON.parse(original); } catch { return fail('PROJECT_INVALID_JSON'); }
+  try { assertProjectJson(value); }
+  catch (error) { if (error instanceof ProjectError) return fail(error.code, error.property); throw error; }
+  if (!record(value) || value.format !== 'npc-project') return fail('PROJECT_FORMAT');
+  if (value.schemaVersion !== 1) return fail('PROJECT_FUTURE_VERSION', 'schemaVersion');
+  const diagnostics = projectShapeDiagnostics(value);
+  if (diagnostics.length) return { project: null, original, readOnly: true, diagnostics };
+  // Runtime schema validation above is the only unknown-to-business type boundary.
+  const project = value as unknown as NpcProject;
+  return { project, original, readOnly: false, diagnostics: validateNpcProject(project) };
+}
+
+export function serializeNpcProject(project: NpcProject): string {
+  assertProjectJson(project);
+  const diagnostics = projectShapeDiagnostics(project as unknown as ProjectJson);
+  if (diagnostics.length) throw new ProjectError('PROJECT_INVALID_SHAPE', diagnostics[0].property);
+  const pretty = JSON.stringify(project, null, 2) + '\n';
+  // Admission measures compact business data; formatting must never make an
+  // admitted document impossible to re-import at the same transport limit.
+  return new TextEncoder().encode(pretty).length <= PROJECT_LIMITS.bytes ? pretty : JSON.stringify(project);
+}
+
+/** No namespace derived from mutable names, business UUIDs or native instance IDs. */
+export function createNpcProject(name: string, targets: ProjectTargets, allocate: ProjectIdFactory): NpcProject {
+  const project: NpcProject = { format: 'npc-project', schemaVersion: 1, project: { id: allocate(), name }, semantics: {
+    targets: clone(targets), dialogueLocale: 'en', namespaces: [], npcs: [], dialogues: [], nodes: [], choices: [], quests: [],
+    variables: [], texts: [], modules: [], moduleInstances: [], catalogs: [], scenarios: [], resources: [], drafts: [],
+  }, preservation: { originals: [], opaque: [], migrations: [] },
+  presentation: { version: 1, workspaces: {}, bindings: {}, layout: {}, navigation: {} } };
+  serializeNpcProject(project);
+  return project;
+}
+
+/** Safe resource name policy is stricter than platform-specific path normalization. */
+export function assertProjectResourcePath(path: string): void {
+  if (!path || path.length > 1024 || path.normalize('NFC') !== path || /[\\\x00-\x20\x7f:%?#]/.test(path)
+      || path.split('/').some(part => !part || part === '.' || part === '..'
+        || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
+    throw new ProjectError('PROJECT_RESOURCE_PATH', path);
+  }
+}
+
+/** Reference/ownership diagnostics do not destroy invalid drafts or claim later-lot capabilities. */
+export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
+  const diagnostics: ProjectDiagnostic[] = [];
+  const report = (code: string, entityId: string | null, property: string) => diagnostics.push({ severity: 'error', code, entityId, property });
+  const ids = new Map<string, string>([[project.project.id, 'project']]);
+  for (const collection of collections) for (const entity of project.semantics[collection]) {
+    if (ids.has(entity.id)) report('PROJECT_DUPLICATE_ID', entity.id, collection + '.id');
+    else ids.set(entity.id, collection);
+  }
+  for (const collection of ['originals', 'opaque'] as const) for (const entity of project.preservation[collection]) {
+    if (ids.has(entity.id)) report('PROJECT_DUPLICATE_ID', entity.id, 'preservation.' + collection + '.id');
+    else ids.set(entity.id, collection);
+  }
+  for (const quest of project.semantics.quests) for (const stage of quest.stages) {
+    if (ids.has(stage.id)) report('PROJECT_DUPLICATE_ID', stage.id, 'quests.stages.id');
+    else ids.set(stage.id, 'stages');
+  }
+  const ref = (id: string | null, kind: string, owner: string, property: string) => {
+    if (id !== null && ids.get(id) !== kind) report('PROJECT_INVALID_REFERENCE', owner, property);
+  };
+  const byId = <T extends { readonly id: string }>(entities: readonly T[]) => new Map(entities.map(entity => [entity.id, entity]));
+  const dialogues = byId(project.semantics.dialogues), nodes = byId(project.semantics.nodes), choices = byId(project.semantics.choices);
+  const namespaces = byId(project.semantics.namespaces), originals = byId(project.preservation.originals);
+  for (const npc of project.semantics.npcs) {
+    for (const id of npc.dialogueRefs) {
+      ref(id, 'dialogues', npc.id, 'dialogueRefs');
+      if (dialogues.has(id) && dialogues.get(id)!.npcRef !== npc.id) report('PROJECT_DIALOGUE_OWNER', npc.id, 'dialogueRefs');
+    }
+    if (new Set(npc.dialogueRefs).size !== npc.dialogueRefs.length) report('PROJECT_DUPLICATE_REFERENCE', npc.id, 'dialogueRefs');
+  }
+  for (const dialogue of project.semantics.dialogues) {
+    ref(dialogue.npcRef, 'npcs', dialogue.id, 'npcRef'); ref(dialogue.namespaceRef, 'namespaces', dialogue.id, 'namespaceRef');
+    ref(dialogue.rootNodeRef, 'nodes', dialogue.id, 'rootNodeRef');
+    if (dialogue.rootNodeRef !== null && nodes.has(dialogue.rootNodeRef)
+        && nodes.get(dialogue.rootNodeRef)!.dialogueRef !== dialogue.id) report('PROJECT_NODE_OWNER', dialogue.id, 'rootNodeRef');
+    const npc = project.semantics.npcs.find(npc => npc.id === dialogue.npcRef);
+    if (npc && !npc.dialogueRefs.includes(dialogue.id)) report('PROJECT_DIALOGUE_OWNER', dialogue.id, 'npcRef');
+    if (dialogue.persistence !== null) {
+      const namespace = namespaces.get(dialogue.namespaceRef!);
+      if (!namespace) report('PROJECT_NAMESPACE_REQUIRED', dialogue.id, 'namespaceRef');
+      else for (const issue of decodeDialoguePersistence({ ...dialogue.persistence,
+        scope: { projectId: namespace.projectId, moduleId: namespace.moduleId } }).diagnostics) report(issue.code, dialogue.id, 'persistence.' + issue.property);
+    }
+  }
+  const owners = new Map<string, number>();
+  for (const node of project.semantics.nodes) {
+    ref(node.dialogueRef, 'dialogues', node.id, 'dialogueRef'); ref(node.textRef, 'texts', node.id, 'textRef');
+    ref(node.opaqueRef, 'opaque', node.id, 'opaqueRef');
+    if (node.kind === 'text' && (node.textRef === null || node.opaqueRef !== null)
+        || node.kind === 'opaque' && node.opaqueRef === null) report('PROJECT_NODE_CONTENT', node.id, 'kind');
+    const entryFields = ['action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'marking', 'menuKind', 'objectiveQuestRef'];
+    for (const field of Object.keys(node.entry)) if (!entryFields.includes(field)) report('PROJECT_ENTRY_PROPERTY', node.id, 'entry.' + field);
+    for (const choiceRef of node.choiceRefs) {
+      ref(choiceRef, 'choices', node.id, 'choiceRefs'); owners.set(choiceRef, (owners.get(choiceRef) ?? 0) + 1);
+      if (choices.has(choiceRef) && choices.get(choiceRef)!.ownerNodeRef !== node.id) report('PROJECT_CHOICE_OWNER', node.id, 'choiceRefs');
+    }
+    for (const [i, edge] of node.reactions.entries()) {
+      ref(edge.nodeRef, 'nodes', node.id, 'reactions.' + i + '.nodeRef');
+      if (nodes.has(edge.nodeRef) && nodes.get(edge.nodeRef)!.dialogueRef !== node.dialogueRef) report('PROJECT_CROSS_DIALOGUE_EDGE', node.id, 'reactions.' + i);
+    }
+    const walk = (value: ProjectJson, path: string) => {
+      if (Array.isArray(value)) value.forEach((child, i) => walk(child, path + '.' + i));
+      else if (record(value)) for (const [key, child] of Object.entries(value)) {
+        const kinds: Record<string, string> = { variableRef: 'variables', nodeRef: 'nodes', questRef: 'quests',
+          npcRef: 'npcs', moduleRef: 'modules', resourceRef: 'resources', textRef: 'texts', objectiveQuestRef: 'quests' };
+        if (kinds[key]) {
+          if (typeof child !== 'string') report('PROJECT_INVALID_REFERENCE', node.id, path + '.' + key);
+          else { ref(child, kinds[key], node.id, path + '.' + key);
+            if (key === 'variableRef' && project.semantics.variables.some(variable => variable.id === child && variable.dialogueRef !== node.dialogueRef)
+                || key === 'nodeRef' && nodes.has(child) && nodes.get(child)!.dialogueRef !== node.dialogueRef) report('PROJECT_REFERENCE_OWNER', node.id, path + '.' + key);
+          }
+        } else walk(child, path + '.' + key);
+      }
+    };
+    walk(node.entry, 'entry');
+  }
+  for (const choice of project.semantics.choices) {
+    ref(choice.ownerNodeRef, 'nodes', choice.id, 'ownerNodeRef'); ref(choice.nodeRef, 'nodes', choice.id, 'nodeRef'); ref(choice.textRef, 'texts', choice.id, 'textRef');
+    if (owners.get(choice.id) !== 1) report('PROJECT_CHOICE_OWNER', choice.id, 'ownerNodeRef');
+    if (nodes.has(choice.ownerNodeRef) && nodes.has(choice.nodeRef)
+        && nodes.get(choice.ownerNodeRef)!.dialogueRef !== nodes.get(choice.nodeRef)!.dialogueRef) report('PROJECT_CROSS_DIALOGUE_EDGE', choice.id, 'nodeRef');
+  }
+  for (const variable of project.semantics.variables) {
+    ref(variable.dialogueRef, 'dialogues', variable.id, 'dialogueRef');
+    // Conversation destinations are populated by explicit live reads, not an
+    // implemented initializer. Preserve unsupported drafts but block execution.
+    if (variable.scope === 'conversation' && variable.initialValue !== null) report('PROJECT_CONVERSATION_INITIAL_VALUE_UNSUPPORTED', variable.id, 'initialValue');
+  }
+  for (const dialogue of project.semantics.dialogues) {
+    const variables = project.semantics.variables.filter(variable => variable.dialogueRef === dialogue.id);
+    const symbols = new Set<string>();
+    for (const variable of variables) {
+      if (symbols.has(variable.scope + ':' + variable.symbol)) report('PROJECT_DUPLICATE_SYMBOL', variable.id, 'symbol');
+      symbols.add(variable.scope + ':' + variable.symbol);
+    }
+    const decoded = decodeDialogueModuleVariables(variables.filter(variable => variable.scope === 'module')
+      .map(variable => ({ name: variable.symbol, scope: 'module', value: variable.initialValue })));
+    for (const issue of decoded.diagnostics) report(issue.code, dialogue.id, 'variables.' + issue.property);
+  }
+  const textKeys = new Set<string>();
+  for (const text of project.semantics.texts) {
+    if (textKeys.has(text.key)) report('PROJECT_DUPLICATE_TEXT_KEY', text.id, 'key'); textKeys.add(text.key);
+    if (new Set(text.placeholders.map(item => item.name)).size !== text.placeholders.length) report('PROJECT_DUPLICATE_PLACEHOLDER', text.id, 'placeholders');
+  }
+  for (const quest of project.semantics.quests) {
+    ref(quest.namespaceRef, 'namespaces', quest.id, 'namespaceRef');
+    if (new Set(quest.stageRefs).size !== quest.stageRefs.length || quest.stageRefs.length !== quest.stages.length) report('PROJECT_QUEST_STAGE_ORDER', quest.id, 'stageRefs');
+    for (const stageRef of quest.stageRefs) if (!quest.stages.some(stage => stage.id === stageRef)) report('PROJECT_QUEST_STAGE_REFERENCE', quest.id, 'stageRefs');
+  }
+  for (const instance of project.semantics.moduleInstances) {
+    ref(instance.moduleRef, 'modules', instance.id, 'moduleRef'); ref(instance.npcRef, 'npcs', instance.id, 'npcRef'); ref(instance.namespaceRef, 'namespaces', instance.id, 'namespaceRef');
+    if (project.semantics.modules.some(module => module.id === instance.moduleRef && module.version !== instance.version)) report('PROJECT_MODULE_VERSION', instance.id, 'version');
+  }
+  for (const catalog of project.semantics.catalogs) ref(catalog.resourceRef, 'resources', catalog.id, 'resourceRef');
+  for (const scenario of project.semantics.scenarios) ref(scenario.dialogueRef, 'dialogues', scenario.id, 'dialogueRef');
+  const draftBlocks = new Set<string>();
+  for (const draft of project.semantics.drafts) {
+    ref(draft.dialogueRef, 'dialogues', draft.id, 'dialogueRef');
+    const key = JSON.stringify([draft.dialogueRef, draft.blockId]);
+    if (draftBlocks.has(key)) report('PROJECT_DUPLICATE_DRAFT_BLOCK', draft.id, 'blockId');
+    draftBlocks.add(key);
+  }
+  for (const opaque of project.preservation.opaque) {
+    ref(opaque.originalRef, 'originals', opaque.id, 'originalRef');
+    if (opaque.ownerRef !== null && !ids.has(opaque.ownerRef)) report('PROJECT_INVALID_REFERENCE', opaque.id, 'ownerRef');
+    const original = originals.get(opaque.originalRef);
+    if (opaque.start > opaque.end || original && opaque.end > original.source.length) report('PROJECT_ORIGINAL_RANGE', opaque.id, 'end');
+  }
+  for (const migration of project.preservation.migrations) {
+    ref(migration.originalRef, 'originals', project.project.id, 'preservation.migrations.originalRef');
+    // Historical mapping values may name deleted entities. They are provenance,
+    // not live references; retaining them prevents identity reuse on re-import.
+  }
+  const paths = new Set<string>(), directories = new Set<string>(); let total = 0;
+  for (const resource of project.semantics.resources) {
+    try { assertProjectResourcePath(resource.path); } catch { report('PROJECT_RESOURCE_PATH', resource.id, 'path'); }
+    const canonical = resource.path.toLowerCase();
+    if (paths.has(canonical)) report('PROJECT_DUPLICATE_RESOURCE_PATH', resource.id, 'path');
+    if (directories.has(canonical)) report('PROJECT_RESOURCE_PATH_COLLISION', resource.id, 'path');
+    const parts = canonical.split('/');
+    for (let i = 1; i < parts.length; i++) {
+      const directory = parts.slice(0, i).join('/');
+      if (paths.has(directory)) report('PROJECT_RESOURCE_PATH_COLLISION', resource.id, 'path');
+      directories.add(directory);
+    }
+    paths.add(canonical);
+    total += resource.bytes;
+    if (resource.bytes > PROJECT_LIMITS.resourceBytes) report('PROJECT_RESOURCE_LIMIT', resource.id, 'bytes');
+  }
+  if (total > PROJECT_LIMITS.resourcesBytes) report('PROJECT_RESOURCES_LIMIT', null, 'resources');
+  for (const [id] of Object.entries(project.presentation.workspaces)) ref(id, 'dialogues', project.project.id, 'presentation.workspaces');
+  for (const [id] of Object.entries(project.presentation.bindings)) if (!ids.has(id)) report('PROJECT_INVALID_REFERENCE', id, 'presentation.bindings');
+  return diagnostics;
+}
+
+/** Resolve business references only, not arbitrary field names or text inside custom Lua. */
+function lowerEntry(value: ProjectJson, variables: ReadonlyMap<string, ProjectVariable>, project: NpcProject, namespaceRef: string | null): ProjectJson {
+  if (Array.isArray(value)) return value.map(child => lowerEntry(child, variables, project, namespaceRef));
+  if (!record(value)) return value;
+  const result: Record<string, ProjectJson> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'variableRef') {
+      const variable = variables.get(child as string);
+      if (!variable) throw new ProjectError('PROJECT_INVALID_REFERENCE', key);
+      if (value.kind === 'variable' && value.scope !== variable.scope) throw new ProjectError('PROJECT_VARIABLE_SCOPE', key);
+      result[value.kind === 'variable' ? 'name' : 'variable'] = variable.symbol;
+    } else if (key === 'nodeRef') result.target = child;
+    else if (key === 'questRef' || key === 'objectiveQuestRef') {
+      const quest = project.semantics.quests.find(quest => quest.id === child);
+      if (!quest || quest.profile !== 'legacy-quest-key/v1') throw new ProjectError('PROJECT_UNSUPPORTED_QUEST_PROFILE', key);
+      if (quest.namespaceRef !== namespaceRef) throw new ProjectError('PROJECT_QUEST_NAMESPACE', key);
+      result[key === 'questRef' ? 'questId' : 'objectiveQuestId'] = quest.storageKey;
+    } else result[key] = lowerEntry(child, variables, project, namespaceRef);
+  }
+  return result;
+}
+
+/** Produce complete validated IR or diagnostics; opaque draft nodes never become empty text/no-op effects. */
+export function projectDialogueIR(project: NpcProject, dialogueId: string, locale = project.semantics.dialogueLocale): {
+  ir: DialogueIR | null; diagnostics: readonly ProjectDiagnostic[];
+} {
+  const diagnostics = validateNpcProject(project);
+  const report = (code: string, entityId: string | null, property: string) => diagnostics.push({ severity: 'error', code, entityId, property });
+  const dialogue = project.semantics.dialogues.find(item => item.id === dialogueId);
+  if (!dialogue) { report('PROJECT_DIALOGUE_NOT_FOUND', dialogueId, ''); return { ir: null, diagnostics }; }
+  for (const instance of project.semantics.moduleInstances) if (instance.npcRef === dialogue.npcRef) report('PROJECT_MODULE_IMPLEMENTATION_UNAVAILABLE', instance.id, 'moduleRef');
+  const variables = new Map(project.semantics.variables.filter(item => item.dialogueRef === dialogueId).map(item => [item.id, item]));
+  const text = (ref: string | null, owner: string) => {
+    const value = project.semantics.texts.find(item => item.id === ref)?.values[locale];
+    if (value === undefined) report('PROJECT_MISSING_TRANSLATION', owner, 'textRef');
+    return value ?? '';
+  };
+  const nodes: ProjectObject[] = [];
+  for (const node of project.semantics.nodes.filter(item => item.dialogueRef === dialogueId && item.enabled)) {
+    if (node.kind === 'opaque') { report('PROJECT_OPAQUE_SEMANTICS', node.id, 'opaqueRef'); continue; }
+    let entry: ProjectJson;
+    try { entry = lowerEntry(node.entry, variables, project, dialogue.namespaceRef); }
+    catch (error) { if (!(error instanceof ProjectError)) throw error; report(error.code, node.id, error.property); continue; }
+    const choices: ProjectObject[] = [];
+    for (const choiceRef of node.choiceRefs) {
+      const choice = project.semantics.choices.find(item => item.id === choiceRef);
+      if (choice?.enabled) choices.push({ label: text(choice.textRef, choice.id), target: choice.nodeRef });
+    }
+    nodes.push({ ...(entry as ProjectObject), id: node.id, kind: 'text', text: text(node.textRef, node.id), duration: node.duration,
+      choices, ...(node.reactions.length ? { reactions: node.reactions.map(edge => ({ code: edge.code, target: edge.nodeRef })) } : {}) });
+  }
+  if (!dialogue.rootNodeRef) report('PROJECT_ROOT_REQUIRED', dialogueId, 'rootNodeRef');
+  if (diagnostics.length) return { ir: null, diagnostics };
+  const namespace = project.semantics.namespaces.find(item => item.id === dialogue.namespaceRef);
+  const decoded = decodeDialogueInput({ version: 1, name: dialogue.name, root: dialogue.rootNodeRef, nodes,
+    variables: [...variables.values()].filter(item => item.scope === 'module').map(item => ({ name: item.symbol, scope: 'module', value: item.initialValue })),
+    ...(dialogue.persistence && namespace ? { persistence: { ...dialogue.persistence, scope: { projectId: namespace.projectId, moduleId: namespace.moduleId } } } : {}) });
+  for (const issue of decoded.diagnostics) report(issue.code, issue.nodeId, issue.property);
+  return { ir: decoded.ir, diagnostics };
+}
+
+export function compileProjectDialogue(project: NpcProject, dialogueId: string, locale?: string) {
+  const projected = projectDialogueIR(project, dialogueId, locale);
+  if (!projected.ir) return { lua: null, sourceMap: [], declarationSourceMap: [], diagnostics: projected.diagnostics };
+  const compiled = compileDialogue(projected.ir);
+  return { ...compiled, diagnostics: compiled.diagnostics.map(issue => ({ severity: issue.severity, code: issue.code,
+    entityId: issue.nodeId, property: issue.property })) };
+}
+
+/** Declaration order is irrelevant; ordered choices/stages/steps remain ordered. */
+export function projectSemanticSnapshot(project: NpcProject): string {
+  const semantics = { ...project.semantics, ...Object.fromEntries(collections.map(collection => [collection,
+    [...project.semantics[collection]].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)])) };
+  const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([key, child]) => [key, canonical(child)])) : value;
+  const opaqueContent = project.preservation.opaque.filter(item => project.semantics.nodes.some(node => node.opaqueRef === item.id))
+    .map(item => {
+      const original = project.preservation.originals.find(original => original.id === item.originalRef);
+      let source: ProjectJson = original?.source.slice(item.start, item.end) ?? null;
+      // Only the complete declared workspace profile has layout normalization.
+      // Malformed/future/raw Lua bytes remain meaningful opaque source.
+      if (original?.kind === 'workspace' && item.code === 'WORKSPACE_UNSUPPORTED_SEMANTICS'
+          && item.start === 0 && item.end === original.source.length) {
+        try {
+          const parsed: unknown = JSON.parse(original.source); assertProjectJson(parsed);
+          const blocks = record(parsed) ? parsed.blocks ?? null : null;
+          if (record(parsed) && record(blocks) && blocks.languageVersion === 0 && Array.isArray(blocks.blocks)) source = projectWorkspaceSemantics(parsed);
+        } catch { /* Exact original bytes already retained above. */ }
+      }
+      return { id: item.id, code: item.code, ownerRef: item.ownerRef, source };
+    })
+    .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return JSON.stringify(canonical({ project: { id: project.project.id }, semantics, opaqueContent }));
+}
+
+/** Migrate one already validated IR without making it the project authority. The map is saved once. */
+export interface ProjectDialogueMigrationIdentity {
+  readonly projectId: string;
+  readonly npcId: string;
+  readonly dialogueId: string;
+  readonly namespaceId: string | null;
+  readonly ids: Readonly<Record<string, string>>;
+  readonly choiceKeys: Readonly<Record<string, readonly string[]>>;
+}
+export function projectFromDialogue(input: DialogueIR, targets: ProjectTargets, allocate: ProjectIdFactory,
+  identity?: ProjectDialogueMigrationIdentity): NpcProject {
+  const decoded = decodeDialogueInput(input);
+  if (!decoded.ir) throw new ProjectError('PROJECT_INVALID_IR', decoded.diagnostics[0].property);
+  const originalSource = JSON.stringify(input);
+  // Snapshot before invoking the caller's ID allocator: callbacks cannot change
+  // admitted variable bindings or graph content midway through migration.
+  const ir = clone(decoded.ir);
+  const project = createNpcProject(ir.name, targets, () => identity?.projectId ?? allocate()),
+    npcId = identity?.npcId ?? allocate(), dialogueId = identity?.dialogueId ?? allocate();
+  const ids: Record<string, string> = { ...identity?.ids };
+  const identify = (key: string) => ids[key] ?? (ids[key] = allocate());
+  const choiceKey = (node: string, index: number) => `${node}:${identity?.choiceKeys[node]?.[index] ?? index}`;
+  for (const node of ir.nodes) identify('node:' + node.id);
+  const variables: ProjectVariable[] = (ir.variables ?? []).map(variable => ({ id: identify('variable:module:' + variable.name),
+    name: variable.name, symbol: variable.name, dialogueRef: dialogueId, scope: 'module', initialValue: variable.value }));
+  for (const node of ir.nodes) if (node.runtimeRead && !variables.some(variable => variable.scope === 'conversation' && variable.symbol === node.runtimeRead!.variable)) {
+    const symbol = node.runtimeRead.variable;
+    variables.push({ id: identify('variable:conversation:' + symbol), name: symbol, symbol, dialogueRef: dialogueId, scope: 'conversation', initialValue: null });
+  }
+  const lift = (value: ProjectJson, path = ''): ProjectJson => {
+    if (Array.isArray(value)) return value.map((child, i) => lift(child, path + '.' + i));
+    if (!record(value)) return value;
+    const result: Record<string, ProjectJson> = {};
+    for (const [key, child] of Object.entries(value)) {
+      if (value.kind === 'variable' && key === 'name' || key === 'variable' && (path === 'runtimeRead' || /^bindings\.\d+$/.test(path))) {
+        const scope = value.kind === 'variable' ? value.scope : 'conversation';
+        const variable = variables.find(item => item.symbol === child && item.scope === scope);
+        // Action bindings use a module or conversation name; valid IR forbids ambiguity.
+        const binding = variable ?? variables.find(item => item.symbol === child);
+        result.variableRef = binding!.id; // The complete immutable IR was admitted above.
+      } else if (key === 'target' && path === 'display') result.nodeRef = identify('node:' + child);
+      else if (key === 'questId' || key === 'objectiveQuestId') result[key === 'questId' ? 'questRef' : 'objectiveQuestRef'] = identify('quest:' + child);
+      else result[key] = lift(child, path ? path + '.' + key : key);
+    }
+    return result;
+  };
+  const texts = ir.nodes.flatMap(node => [{ id: identify('text:' + node.id), key: 'text.' + identify('node:' + node.id),
+    values: { en: node.text }, placeholders: [] }, ...node.choices.map((choice, i) => ({ id: identify(`choiceText:${choiceKey(node.id, i)}`),
+    key: 'choice.' + identify(`choice:${choiceKey(node.id, i)}`), values: { en: choice.label }, placeholders: [] }))]);
+  const choices = ir.nodes.flatMap(node => node.choices.map((choice, i) => ({ id: identify(`choice:${choiceKey(node.id, i)}`),
+    ownerNodeRef: identify('node:' + node.id), nodeRef: identify('node:' + choice.target), textRef: identify(`choiceText:${choiceKey(node.id, i)}`), enabled: true })));
+  const nodes: ProjectNode[] = ir.nodes.map(node => {
+    const { id, kind, text, duration, choices, reactions, ...entry } = node;
+    return { id: identify('node:' + id), dialogueRef: dialogueId, kind: 'text', enabled: true, textRef: identify('text:' + id),
+      duration, choiceRefs: choices.map((_, i) => identify(`choice:${choiceKey(id, i)}`)), reactions: (reactions ?? []).map(edge => ({ code: edge.code, nodeRef: identify('node:' + edge.target) })),
+      entry: lift(clone(entry) as ProjectObject) as ProjectObject, opaqueRef: null };
+  });
+  const namespaceId = ir.persistence ? identity?.namespaceId ?? allocate() : null;
+  const quests = Object.entries(ids).filter(([key]) => key.startsWith('quest:')).map(([key, id]) => ({
+    id, name: key.slice(6), storageKey: key.slice(6), profile: 'legacy-quest-key/v1', namespaceRef: namespaceId,
+    stages: [], stageRefs: [], definition: {} }));
+  const originalId = allocate();
+  ids.npc = npcId; ids.dialogue = dialogueId; if (namespaceId) ids.namespace = namespaceId;
+  const result: NpcProject = { ...project, semantics: { ...project.semantics,
+    namespaces: namespaceId && ir.persistence ? [{ id: namespaceId, ...ir.persistence.scope }] : [],
+    npcs: [{ id: npcId, name: ir.name, dialogueRefs: [dialogueId] }],
+    dialogues: [{ id: dialogueId, name: ir.name, npcRef: npcId, namespaceRef: namespaceId,
+      rootNodeRef: identify('node:' + ir.root), persistence: ir.persistence ? { profile: ir.persistence.profile,
+        tables: clone(ir.persistence.tables), features: clone(ir.persistence.features) } : null }], nodes, choices, texts, variables, quests },
+    preservation: { originals: [{ id: originalId, kind: 'project', source: originalSource }], opaque: [],
+      migrations: [{ version: 1, adapter: 'dialogue-ir/v1', originalRef: originalId, ids }] } };
+  const receipt = loadNpcProject(serializeNpcProject(result));
+  if (!receipt.project || receipt.diagnostics.length) throw new ProjectError('PROJECT_MIGRATION_FAILED', receipt.diagnostics[0]?.property);
+  return result;
+}

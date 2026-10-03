@@ -19,9 +19,18 @@ describe('Automated qualification commands', () => {
   it('keeps every release gate sequential and stops on the first failure', () => {
     assert.equal(scripts['test:qualification'], [
       'test:live:unit', 'test:security', 'build', 'test:coverage:runtime',
+      'test:coverage:projects',
       'test:example', 'test:browser', 'test:examples:native',
       'test:runtime:native', 'test:contracts:all',
     ].map(name => `npm run ${name}`).join(' && '));
+  });
+
+  it('blocks project qualification on every new executable project and browser adapter file', () => {
+    assert.match(scripts['test:coverage:projects'], /--include='src\/project\/\*\.ts'/);
+    assert.match(scripts['test:coverage:projects'], /--include='ui\/src\/project\*\.js'/);
+    assert.match(scripts['test:coverage:projects'], /--include='test\/project-\*\.test\.ts'/);
+    assert.match(scripts['test:coverage:projects'], /--per-file --100/);
+    assert.match(scripts['test:coverage:projects'], /--exclude=''/);
   });
 });
 

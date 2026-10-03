@@ -9,7 +9,60 @@ are accepted on the frozen candidate. The complete sequential gate passes 1,129
 application tests, seven browser tests, seven native examples, 248 runtime
 scenarios and all contracts, with required per-file 100% lines and branches.
 This final receipt supersedes the incremental pending statuses retained below.
-L08–L16, new-feature live acceptance and publication remain open.
+L08 now closes G3 on a frozen integrated candidate: 1,489 application tests,
+the separate 359-test project gate, 12 real-browser scenarios, seven native
+examples, 248 runtime scenarios and all contracts pass, with all required
+per-file metrics at 100% and no browser/native skips. Independent review accepts
+the final migration/security boundaries. The historical intermediate receipts
+below do not supersede this final result. L09–L16, new-feature live acceptance
+and publication remain open; the package version and hosted interface are unchanged.
+
+- Begin L08 durable business documents with independent identity, namespace,
+  dialogue/text/choice/variable/quest references and versioned preservation.
+  Add real AST text-graph import, lossless unsupported-source retention,
+  project-keyed CAS recovery, whole-project undo/history, safe backup admission
+  and explicit project CLI commands. Preserve unrelated multi-NPC collections
+  during selected-dialogue migration and refuse implicit progression remapping.
+  Resolve `_ENV` shadowing, file/directory collisions and the 8 MiB base64 parser
+  boundary with active counter-tests. Preserve disabled/detached semantic drafts,
+  bound edit receipts independently of imported originals, reject stale Blockly
+  caches and add model-only browser session compilation with cross-project
+  replacement undo/redo. Connect the local default browser to business-authoritative
+  compilation and project backups, explicit dialogue/history controls, retained
+  original export and diagnosed read-only projections. Protect unapplied JSON,
+  reject implicit same-project HSQLDB namespace remapping and retain invalid
+  legacy/future storage envelopes without overwrite. Add explicit compatibility
+  export from retained legacy business source and translated project controls.
+  Three initial real Chromium scenarios pass (close recovery, conflicting tabs,
+  refused writes/manual checkpoints), with 100% coverage on their new driver.
+  Fix near-limit project exports, independent checkpoint/history transport
+  budgets, allocator-time source mutation, opaque display-name edits and
+  missing-opaque-reference drafts with stale caches. Isolate the public JSON
+  Schema from internal validation, and allow backups containing the full declared
+  24 MiB resource budget without enlarging decoded limits. Grouped project
+  initial qualification passed 341 tests with 100% lines, branches, functions and
+  statements per included file before the subsequent fixes below. Preserve Blockly's live event/undo
+  context through failing staging loads, using the same protected load boundary
+  as legacy replacement. Add actual renderer-crash-before-commit recovery and
+  adapt the complete historical browser regression to project authority.
+  Add explicit whole-project duplication with acknowledged shared/remapped
+  progression, independent document identity and stable project-local IDs.
+  Preserve both native project-table sharing and module aliases, refuse unsafe
+  remapping of unsupported/inactive content, retain exact originals, invalidate
+  stale caches and connect checkpointed/undoable browser controls in all six
+  locales. Do not copy, reset or claim unused world progression. These subsequent
+  changes require renewed integrated qualification. Fix independently reproduced
+  literal-placeholder Lua migration, hash-time bundle mutation and legacy export
+  through broken namespace references. Preserve invalid drafts with blocking
+  diagnostics, and refuse unimplemented conversation initializers rather than
+  silently dropping their values. The current project gate passes all 357 tests
+  with every per-file metric at 100%; complete integrated qualification is pending.
+  Retain validated scopes before unsupported-action compilation so later repair
+  does not lose progression addresses, while disabled/missing roots retain their
+  original blocking diagnostic. Preserve non-ASCII Lua byte-string escapes rather
+  than corrupt Unicode text; the installed LuaJ counter-control confirms the
+  original byte meaning. The subsequent project receipt passes 359 tests with
+  per-file 100%; private bundle inclusion requires explicit boolean approval.
 
 - Correct the independent-review finding on unused visual declarations: validate
   reserved/duplicate names and hook collisions for every active declaration,

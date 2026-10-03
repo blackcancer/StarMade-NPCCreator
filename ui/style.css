@@ -192,6 +192,7 @@ header {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  overflow-y: auto;
 }
 .output-tabs {
   display: flex;
@@ -212,7 +213,7 @@ header {
 .tab:hover  { color: var(--text-secondary); }
 .tab.active { color: var(--accent-bright); border-bottom-color: var(--accent); }
 
-.tab-content { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+.tab-content { display: none; flex: 1; min-height: 120px; overflow: hidden; flex-direction: column; }
 .tab-content.active { display: flex; }
 
 pre#luaOutput {
@@ -269,6 +270,34 @@ pre#luaOutput::-webkit-scrollbar-thumb:hover { background: var(--border-focus); 
 #recoveryControls summary { cursor: pointer; }
 #recoveryControls .btn { display: block; width: 100%; margin-top: 6px; }
 #importConversion pre { white-space: pre-wrap; max-height: 160px; overflow: auto; }
+
+/* Project backup/recovery controls remain reachable without displacing the editor. */
+#projectControls {
+  padding: 8px 16px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  flex-shrink: 0;
+  max-height: 48vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#projectControls summary { cursor: pointer; }
+#projectControls label { display: block; margin: 8px 0 4px; }
+#projectControls select, #projectControls input:not([hidden]), #projectJson {
+  width: 100%;
+  max-width: 100%;
+  background: var(--bg-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border-muted);
+  border-radius: var(--radius-md);
+  padding: 5px;
+}
+#projectControls .btn { margin: 4px 2px 4px 0; white-space: normal; }
+#projectControls :focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+#projectControls pre { white-space: pre-wrap; }
+#projectDiagnostics { max-height: 120px; overflow: auto; }
+#projectJson { font-family: var(--font-mono); resize: vertical; }
 
 /* ── Copy badge ───────────────────────────────────────────────────────────────── */
 #copyBadge {

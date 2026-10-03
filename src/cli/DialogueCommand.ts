@@ -1,10 +1,11 @@
 /** @fileoverview Explicit I/O boundary around data-only compiler commands. */
 import { compileDialogue, type DialogueDiagnostic } from '../core/DialogueIR.js';
 import { decodeDialogueInput, DIALOGUE_INPUT_LIMITS, DialogueInputError } from '../core/DialogueInput.js';
+import { runProjectCli, PROJECT_CLI_USAGE } from './ProjectCommand.js';
 
 /** Host adapters own streams/files; neither compiler nor decoder performs I/O. */
 export interface DialogueCliIO {
-  readSource(path: string): Promise<string>;
+  readSource(path: string, maximumBytes?: number): Promise<string>;
   /** Publish one complete artifact to a NEW path; never overwrite existing data. */
   writeArtifact(path: string, data: string): Promise<void>;
   stdout(data: string): Promise<void>;
@@ -13,7 +14,8 @@ export interface DialogueCliIO {
 
 export const DIALOGUE_CLI_USAGE = 'Usage: starmade-npc validate INPUT\n'
   + '       starmade-npc compile INPUT [--json] [--out NEW_OUTPUT]\n'
-  + 'INPUT may be - for stdin. Native compilation IR only; no source execution.\n';
+  + PROJECT_CLI_USAGE
+  + 'INPUT may be - for stdin. Compilation IR or versioned business projects; no source execution.\n';
 
 interface Options { command: 'validate' | 'compile'; input: string; json: boolean; output: string | null }
 
@@ -43,6 +45,7 @@ export async function runDialogueCli(argv: readonly string[], io: DialogueCliIO,
   if (argv.length === 1 && ['--help', '-h', 'help'].includes(argv[0])) {
     await io.stdout(DIALOGUE_CLI_USAGE); return 0;
   }
+  if (argv[0]?.startsWith('project-')) return runProjectCli(argv, io);
   const parsed = options(argv);
   if (!parsed) { await io.stderr(DIALOGUE_CLI_USAGE); return 2; }
   const emitDiagnostics = (diagnostics: readonly DialogueDiagnostic[]) => io.stderr(JSON.stringify({ diagnostics }, null, 2) + '\n');

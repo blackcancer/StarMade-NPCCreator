@@ -10,17 +10,26 @@ import { tmpdir } from 'node:os';
 const url = new URL('../../ui/index.html', import.meta.url).href;
 const workspace = 'Blockly.getMainWorkspace()';
 const readRecord = `new Promise((resolve,reject)=>{
-  const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
+  const open=indexedDB.open('starmade-npc-projects-v1',1);
   open.onerror=()=>reject(open.error);
-  open.onsuccess=()=>{const db=open.result, tx=db.transaction('checkpoints','readonly'), get=tx.objectStore('checkpoints').get('editor');
+  open.onsuccess=()=>{const db=open.result, tx=db.transaction('projects','readonly'), get=tx.objectStore('projects').get(JSON.parse(localStorage.getItem('starmade-npc-project.last-v1')).projectId);
     tx.oncomplete=()=>{db.close();resolve(get.result)};tx.onabort=()=>{db.close();reject(tx.error)};};
 })`;
 const read = page => page.evaluate(readRecord);
+const legacyRecord = `new Promise(resolve=>{const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
+  open.onsuccess=()=>{const db=open.result,tx=db.transaction('checkpoints'),get=tx.objectStore('checkpoints').get('editor');
+    tx.oncomplete=()=>{db.close();resolve(get.result)}}})`;
+async function installLegacy(page, record) {
+  await page.evaluate(`new Promise(resolve=>{const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
+    open.onsuccess=()=>{const db=open.result,tx=db.transaction('checkpoints','readwrite');tx.objectStore('checkpoints').put(${JSON.stringify(record)},'editor');
+      tx.oncomplete=()=>{db.close();localStorage.removeItem('starmade-npc-project.last-v1');resolve()}}})`);
+}
 async function openPage(context) {
   const page = await context.newPage();
+  page.setDefaultTimeout(10000);
   page.on('dialog', dialog => dialog.accept());
   await page.goto(url);
-  await page.waitForFunction('/Draft saved locally|Saved draft restored/.test(document.getElementById("recoveryStatus").textContent)');
+  await page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
   return page;
 }
 async function edit(page, text) {
@@ -28,7 +37,8 @@ async function edit(page, text) {
   await page.waitForFunction(`document.getElementById('luaOutput').textContent.includes(${JSON.stringify(text)})`);
 }
 async function saved(page, text) {
-  await page.waitForFunction(`${readRecord}.then(record=>record.current.includes(${JSON.stringify(text)}))`);
+  await page.waitForFunction(`Blockly.getMainWorkspace().getBlocksByType('npc_greeting',false)[0]?.getFieldValue('TEXT') === ${JSON.stringify(text)} && !window._npcProject.hasUnsavedWork()`);
+  assert.equal((await read(page)).current, await page.evaluate('window._npcProject.export()'));
 }
 
 test('real browser: durable reload, empty drafts, replacement backup and transaction conflicts', { timeout: 30000 }, async () => {
@@ -43,74 +53,112 @@ test('real browser: durable reload, empty drafts, replacement backup and transac
     await page.waitForFunction(`document.getElementById('luaOutput').textContent.includes('Authored durable draft')`);
     assert.equal(await page.locator('#scriptName').inputValue(), 'Recovered author name');
 
-    const state = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Imported replacement' } }] } };
-    await page.locator('#fileInput').setInputFiles({ name: 'replacement.workspace.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)) });
-    await page.waitForFunction('document.getElementById("statusBar").textContent.includes("Workspace imported")');
-    assert.match((await read(page)).previous, /Authored durable draft/);
-    assert.equal(await page.evaluate('window.clearWorkspace()'), true);
+    const state = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Imported replacement', PROJECT_ID: 'recovery_fixture', MODULE_ID: 'main' } }] } };
+    const authoredId = await page.evaluate('window._npcProject.project().project.id');
+    await page.locator('#projectFile').setInputFiles({ name: 'replacement.workspace.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)) });
+    await saved(page, 'Imported replacement');
+    const replacement = await read(page);
+    assert.notEqual(replacement.projectId, authoredId);
+    const authored = await page.evaluate(`new Promise(resolve=>{const open=indexedDB.open('starmade-npc-projects-v1',1);open.onsuccess=()=>{const db=open.result,tx=db.transaction('projects'),get=tx.objectStore('projects').get(${JSON.stringify(authoredId)});tx.oncomplete=()=>{db.close();resolve(get.result)}}})`);
+    assert.ok(authored.history.some(raw => raw.includes('Authored durable draft')));
+    await page.evaluate('window.clearWorkspace()');
+    await page.waitForFunction('window._npcProject.project().project.name === "my-npc" && !window._npcProject.hasUnsavedWork()');
+    const empty = await read(page);
+    assert.notEqual(empty.projectId, replacement.projectId);
+    assert.notDeepEqual(JSON.parse(empty.current).semantics.namespaces, JSON.parse(replacement.current).semantics.namespaces);
     await page.reload();
-    await page.waitForFunction('document.getElementById("recoveryStatus").textContent === "Saved draft restored"');
-    assert.equal(await page.evaluate(`${workspace}.getAllBlocks(false).length`), 0);
-    assert.equal(await page.locator('#scriptName').inputValue(), 'replacement');
-    await page.locator('#recoveryControls summary').click();
-    const restoreButton = page.getByRole('button', { name: 'Restore before replacement', exact: true });
+    await page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+    assert.equal(await page.evaluate(`${workspace}.getBlocksByType('npc_greeting',false)[0].getFieldValue('TEXT')`), '');
+    assert.equal(await page.locator('#scriptName').inputValue(), 'my-npc');
+    assert.equal((await read(page)).current, empty.current);
+    await edit(page, 'Checkpoint content'); await saved(page, 'Checkpoint content');
+    await page.evaluate('window._npcProject.save(true)');
+    assert.ok((await read(page)).history.some(raw => raw.includes('Checkpoint content')));
+    await edit(page, 'After checkpoint'); await saved(page, 'After checkpoint');
+    await page.locator('#projectHistoryLoad').click();
+    await page.waitForFunction('document.getElementById("projectHistory").options.length > 0');
+    const restoreButton = page.locator('#projectHistoryRestore');
     const bounds = await restoreButton.boundingBox();
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width);
     await restoreButton.click();
-    await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("Imported replacement")');
-    assert.match(await page.locator('#luaOutput').textContent(), /Imported replacement/);
-    assert.equal(await page.evaluate('window.restoreWorkspace(true)'), true);
-    assert.equal(await page.evaluate(`${workspace}.getAllBlocks(false).length`), 0);
-    assert.equal(await page.evaluate('window.restoreWorkspace(true)'), true);
+    await saved(page, 'Checkpoint content');
+    assert.match(await page.locator('#luaOutput').textContent(), /Checkpoint content/);
+    await page.locator('#projectUndo').click(); await saved(page, 'After checkpoint');
+    await page.locator('#projectRedo').click(); await saved(page, 'Checkpoint content');
 
     const other = await openPage(context);
     await edit(page, 'Winning tab'); await saved(page, 'Winning tab');
     await edit(other, 'Conflicting tab');
-    await other.waitForFunction('document.getElementById("recoveryStatus").textContent.includes("RECOVERY_CONFLICT")');
+    await other.waitForFunction('document.getElementById("projectStatus").textContent.includes("PROJECT_STORAGE_CONFLICT")');
     assert.match((await read(page)).current, /Winning tab/);
     assert.match(await other.locator('#luaOutput').textContent(), /Conflicting tab/);
-    assert.equal(await other.evaluate('window.restoreWorkspace(false)'), true);
-    assert.match((await read(other)).previous, /Conflicting tab/);
+    assert.match(await other.evaluate('window._npcProject.export()'), /Conflicting tab/);
+    await other.reload();
+    await other.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
     assert.match(await other.locator('#luaOutput').textContent(), /Winning tab/);
 
     // A quota fault must not clear the live draft or replace its durable backup.
     const previous = await read(other);
     await other.evaluate('window.originalRecoveryPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){throw new DOMException("quota test","QuotaExceededError")}');
     await edit(other, 'Unsaved quota draft');
-    await other.waitForFunction('document.getElementById("recoveryStatus").textContent.includes("quota test")');
+    await other.waitForFunction('document.getElementById("projectStatus").textContent.includes("quota test")');
+    other.removeAllListeners('dialog');
+    other.on('dialog', dialog => dialog.message().includes('Persistent storage is unavailable') ? dialog.dismiss() : dialog.accept());
     assert.equal(await other.evaluate('window.clearWorkspace()'), false);
+    assert.match(await other.locator('#projectStatus').textContent(), /PROJECT_EDITOR_MANUAL_BACKUP_UNCONFIRMED/);
     assert.match(await other.locator('#luaOutput').textContent(), /Unsaved quota draft/);
     assert.deepEqual(await read(other), previous);
     await other.evaluate('IDBObjectStore.prototype.put=window.originalRecoveryPut');
 
     // Both rendered commit and rollback fail; the durable pre-commit draft
     // still restores after a complete page reload with a fresh Blockly runtime.
-    assert.equal(await other.evaluate('window.restoreWorkspace(false)'), true);
+    other.removeAllListeners('dialog'); other.on('dialog', dialog => dialog.accept());
+    await other.reload();
+    await other.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
     await other.evaluate(`window.originalRecoveryLoad=Blockly.serialization.workspaces.load;
       Blockly.serialization.workspaces.load=(state,workspace)=>{
         if(workspace.rendered){workspace.clear();throw new Error('double renderer failure')}
         return window.originalRecoveryLoad(state,workspace);
       }`);
-    await other.locator('#fileInput').setInputFiles({ name: 'failed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)) });
-    await other.waitForFunction('document.getElementById("statusBar").textContent.includes("WORKSPACE_RECOVERY_FAILED")');
+    await other.locator('#projectFile').setInputFiles({ name: 'failed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(state)) });
+    await other.waitForFunction('document.getElementById("projectStatus").textContent.includes("WORKSPACE_RECOVERY_FAILED")');
     await other.reload();
     await other.waitForFunction('document.getElementById("luaOutput").textContent.includes("Winning tab")');
     assert.match((await read(other)).current, /Winning tab/);
 
     // Corrupt storage remains exportable and is never replaced by the startup example.
-    await other.evaluate(`new Promise((resolve,reject)=>{const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
-      open.onsuccess=()=>{const db=open.result,tx=db.transaction('checkpoints','readwrite');
-        tx.objectStore('checkpoints').put({version:999,retained:'raw recovery'},'editor');
+    await other.evaluate(`new Promise((resolve,reject)=>{const open=indexedDB.open('starmade-npc-projects-v1',1);
+      open.onsuccess=()=>{const db=open.result,tx=db.transaction('projects','readwrite');
+        tx.objectStore('projects').put({version:999,retained:'raw recovery'},JSON.parse(localStorage.getItem('starmade-npc-project.last-v1')).projectId);
         tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>reject(tx.error)};})`);
     await other.reload();
-    await other.waitForFunction('document.getElementById("recoveryStatus").textContent.includes("RECOVERY_INVALID_RECORD")');
+    await other.waitForFunction('document.getElementById("projectStatus").textContent.includes("PROJECT_INVALID_CHECKPOINT")');
     assert.equal(await other.evaluate(`${workspace}.getAllBlocks(false).length`), 0);
     const downloading = other.waitForEvent('download');
-    assert.equal(await other.evaluate('window.exportSavedRecovery()'), true);
+    await other.locator('#projectOriginal').click();
     const download = await downloading, stream = await download.createReadStream();
     let contents = ''; for await (const chunk of stream) contents += chunk.toString();
     assert.deepEqual(JSON.parse(contents), { version: 999, retained: 'raw recovery' });
     assert.deepEqual(await read(other), { version: 999, retained: 'raw recovery' });
+
+    // Legacy recovery is a separate archive, never the default autosave target.
+    const corruptLegacy = { version: 999, retained: 'old format bytes' };
+    await installLegacy(other, corruptLegacy); await other.reload();
+    await other.waitForFunction('document.getElementById("projectStatus").textContent.includes("RECOVERY_INVALID_RECORD")');
+    assert.equal(await other.evaluate('window._npcProject.project()'), null);
+    const legacyDownload = other.waitForEvent('download'); await other.evaluate('window.exportSavedRecovery()');
+    const legacyStream = await (await legacyDownload).createReadStream(); let legacyContents = '';
+    for await (const chunk of legacyStream) legacyContents += chunk.toString();
+    assert.deepEqual(JSON.parse(legacyContents), corruptLegacy);
+    assert.deepEqual(await other.evaluate(legacyRecord), corruptLegacy);
+    const legacy = { version: 1, revision: 7, current: JSON.stringify({ name: 'Legacy copied', state }), previous: null };
+    await installLegacy(other, legacy); await other.reload();
+    await other.waitForFunction('window._npcProject?.project()?.project.name === "Legacy copied" && !window._npcProject.hasUnsavedWork()');
+    assert.equal(await other.locator('#scriptName').inputValue(), 'Legacy copied');
+    assert.match((await read(other)).current, /Imported replacement/);
+    assert.deepEqual(await other.evaluate(legacyRecord), legacy);
+    await edit(other, 'New project edit after legacy import'); await saved(other, 'New project edit after legacy import');
+    assert.deepEqual(await other.evaluate(legacyRecord), legacy);
   } finally { await browser.close(); }
 });
 

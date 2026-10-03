@@ -92,6 +92,44 @@
     </div>
 
     <div id="statusBar" data-i18n="Ready — drag blocks from the toolbox.">Ready — drag blocks from the toolbox.</div>
+    <details id="projectControls" open>
+      <summary data-project-message="projects">Projects</summary>
+      <label for="projectDialogue" data-project-message="dialogue">Dialogue</label>
+      <select id="projectDialogue"></select>
+      <label for="projectExportLocale" data-project-message="exportLocale">Dialogue export locale</label>
+      <input id="projectExportLocale" type="text" maxlength="64" size="6" value="en" />
+      <input id="projectFile" type="file" accept=".json,.lua" hidden />
+      <div id="pendingProject" hidden>
+        <label for="pendingDialogue" data-project-message="selectDialogue">Select a dialogue before opening this project</label>
+        <select id="pendingDialogue"></select>
+        <button id="pendingOpen" class="btn btn-secondary" data-project-message="openSaved">Open selected saved project</button>
+      </div>
+      <button id="projectExport" class="btn btn-secondary" data-project-message="export">Export project backup</button>
+      <button id="projectOriginal" class="btn btn-secondary" data-project-message="original">Export retained original</button>
+      <button id="projectCheckpoint" class="btn btn-secondary" data-project-message="checkpoint">Save checkpoint</button>
+      <button id="projectForkPreserve" class="btn btn-secondary" data-project-message="forkPreserve">Duplicate and share progression</button>
+      <button id="projectForkRemap" class="btn btn-secondary" data-project-message="forkRemap">Duplicate with other progression IDs</button>
+      <button id="projectUndo" class="btn btn-secondary" data-project-message="undo">Undo project change</button>
+      <button id="projectRedo" class="btn btn-secondary" data-project-message="redo">Redo project change</button>
+      <label for="savedProjects" data-project-message="saved">Locally saved projects</label>
+      <select id="savedProjects"></select>
+      <button id="projectRefresh" class="btn btn-secondary" data-project-message="refresh">Refresh saved projects</button>
+      <button id="projectOpenSaved" class="btn btn-secondary" data-project-message="openSaved">Open selected saved project</button>
+      <label for="projectHistory" data-project-message="history">Version history</label>
+      <select id="projectHistory"></select>
+      <button id="projectHistoryLoad" class="btn btn-secondary" data-project-message="history">Version history</button>
+      <button id="projectHistoryRestore" class="btn btn-secondary" data-project-message="restore">Restore selected checkpoint</button>
+      <button id="projectCompatibility" class="btn btn-secondary" data-project-message="compatibility">Compile retained legacy workspace</button>
+      <p id="projectViewWarning" hidden data-project-message="readOnly">This dialogue cannot be represented safely in Blockly. Its business data and original source remain available.</p>
+      <div id="projectStatus" role="status" aria-live="polite"></div>
+      <pre id="projectDiagnostics"></pre>
+      <details>
+        <summary data-project-message="inspect">Business project JSON</summary>
+        <label for="projectJson" data-project-message="inspect">Business project JSON</label>
+        <textarea id="projectJson" rows="10" spellcheck="false"></textarea>
+        <button id="projectJsonApply" class="btn btn-secondary" data-project-message="apply">Apply edited project JSON</button>
+      </details>
+    </details>
     <details id="importConversion" hidden>
       <summary data-i18n="Lua import conversion report">Lua import conversion report</summary>
       <pre id="importConversionReport"></pre>

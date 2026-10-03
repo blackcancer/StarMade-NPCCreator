@@ -1,6 +1,6 @@
-# Shared-core qualification checkpoint — 2026-10-02
+# Shared-foundation qualification checkpoint — 2026-10-03
 
-L07 integrated qualification and independent review receipt. L08–L16 remain
+L07/L08 integrated qualification and independent review receipts. L09–L16 remain
 open; this is not feature-release, live-game or deployment acceptance.
 The corrective `v2.0.0` release and hosted preview are unchanged. User decisions
 override the historical plan: principal-developer integration, HSQLDB only,
@@ -11,7 +11,7 @@ no external Java source distribution, coherent whole-world restores.
 | Consumer | Current shared contract | Work remaining in that lot |
 | --- | --- | --- |
 | L01/L06 native correctness | Independent native outcomes and LuaJ/HSQLDB assertions | Requalify affected behavior; doubles are not live effects |
-| L08 projects | Compilation IR, stable authored IDs, separate origins | Durable versioned business schema, migrations, conflict-safe storage |
+| L08 projects | Qualified durable business schema, stable IDs, original-backed migrations and conflict-safe storage | No L08 acceptance gap; later authoring/simulation/content semantics remain separate |
 | L09 authoring | All 99 editor blocks, historical profiles, sockets, owned diagnostics | Project-aware navigation, workflows and accessibility |
 | L10 simulation | Closed semantic contracts, ports, clocks, explicit custom boundaries | Deterministic execution, declared stubs, independent traces |
 | L11/L12 scenarios/content | Scopes, quest contracts, distinct catalogue requirements | Multi-NPC ownership, reusable services, verified content, dialogue locales |
@@ -25,8 +25,9 @@ does not make SQL and native game saves atomic.
 
 ### L08 integration constraints prepared before implementation
 
-The business document must not be merely an IR/workspace envelope. These are
-downstream requirements, not implemented L08 features or an accepted schema:
+The business document must not be merely an IR/workspace envelope. These were
+the frozen downstream requirements before L08 implementation; its separate final
+receipt below qualifies the project boundary, not later reserved-field behavior:
 
 - Business IDs identify NPC definitions, dialogues/nodes/choices, quests,
   variables, texts and module instances. Labels, Blockly IDs, native deployed
@@ -212,3 +213,314 @@ All 71 changed executable production files are present at 100% in the applicatio
 report. The remaining changed production file, `NativeDialogueProgram.ts`, has
 only type imports/interfaces and transpiles to `export {};`: no executable
 statement was excluded or made untested to satisfy this check.
+
+## Historical L08 implementation and intermediate receipts
+
+The accepted L07 sources are committed at
+`97622627a60c96a0aa22b6824b094368c7df70c2` on `Update3.0.0`, author/committer
+`InitSysRev-Agent <initsysrev-agent@local.invalid>`. The committed 281-file digest
+was verified byte-for-byte against the accepted fingerprint. Unrelated user
+planning files and `luac.out` were not staged. No push or preview update occurred.
+
+The following records describe the subsequent root-developed L08 worktree
+before final integrated acceptance. The changes implement the business
+schema and reference projection, original-backed IR/workspace/AST migrations,
+project CAS sessions, whole-document history, backup/resource admission and CLI.
+A focused test helper wrote only the adversarial project test; the principal
+developer wrote sources and corrected its three reproduced findings together.
+Selected-dialogue tests verify preservation of other NPCs, quests/modules,
+scenarios/catalogues/resources and prior originals, and refuse implicit namespace
+reset. Added node/choice IDs survive subsequent edits, not merely the first import.
+
+Current functional receipt: 110 project tests plus 24 executable-documentation/
+qualification-command tests pass in the grouped transcript
+`/tmp/npcc-l08-authoring-controller-final-20261002.log`, including explicit startup restore
+instead of overwriting a divergent newly opened document. Nine existing CLI tests also pass
+in `/tmp/npcc-l08-offline-cli-20261002.log`, including actual offline package
+installation, native construction and the removed-failure-edge counter-test.
+Those are bounded functional receipts, not the L08 exhaustive coverage gate.
+New authoring/controller tests cover disabled and detached semantic drafts,
+bounded edit receipts, preserved translations, stable opaque identities, actual
+stale-cache rejection, model-only compilation, full-project replacement undo/redo
+across identities, stale opens, concurrent-tab save refusal and manual-file
+fallback. They use real headless Blockly and IndexedDB, not live browser crash
+receipts. Those receipts predate the subsequent default-browser integration below.
+The application functional alias also passed 1,237 tests in
+`/tmp/npcc-l08-application-functional-20261002.log` before the final manual-mode
+correction. A targeted read-only helper identified that unavailable persistence
+blocked subsequent replacement/undo. The principal developer added actual
+storage retry and an explicitly confirmed exact manual-backup port; the final
+134-test receipt includes its two active counter-tests. Divergent recovery and
+CAS conflicts are not eligible for that fallback. Neither receipt is exhaustive
+per-file coverage or a frozen integrated L08 acceptance.
+Earlier failing receipts retain the three reproduced safety findings and the
+incorrect first Blockly fixture input; they are superseded, not accepted results.
+
+On 2026-10-03 the principal developer connected the local default browser to the
+business controller, pure compilation, complete backup/export, selected dialogues,
+saved projects, history and whole-project undo/redo. Inverse projections use a
+structural graph bijection and a second actual capture check; an unsafe view stays
+read-only with the model retained. Opaque legacy compatibility export is separate
+and reads authoritative retained workspace source. Unapplied JSON survives
+blur/autosave and requires a downloaded draft before view replacement. Same-project
+namespace edits, stale reads, corrupt/future recovery and invalid UTF-8 do not
+overwrite the current project or stored record. A focused helper wrote project
+catalogue and pure-workspace-normalization tests; root reviewed them and corrected
+unknown falsy/array icon preservation instead of treating it as layout metadata.
+
+The grouped functional receipt `/tmp/npcc-l08-functional-group-20261003.log` passes
+160 tests (editor safety and project tests); the subsequent controller receipt
+`/tmp/npcc-l08-legacy-repair-20261003.log` passes all 11 controller tests, adding
+invalid-draft repair with stable IDs and explicit advanced-example compatibility.
+Three real offline Chromium scenarios pass in
+`/tmp/npcc-l08-browser-projects-covered-20261003.log`, including committed page-close
+recovery, complete file downloads, stale-tab CAS refusal and injected actual
+IndexedDB write denial/manual checkpoints. Their driver passes unchanged per-file
+100% lines/branches/functions/statements. These are initial browser receipts,
+not a crash-before-commit or complete integrated-browser acceptance.
+
+The subsequent `/tmp/npcc-l08-ui-final-functional-20261003.log` passes 25 tests
+for the final UI/controller/normalizer sources, including explicit multi-NPC
+dialogue selection, history restore and empty-project open/reload/undo without
+fabricated dialogues. The normalization module and its test independently pass
+all four per-file 100% metrics in `/tmp/npcc-l08-normalization-final-20261003.log`.
+The final selection counter-test also keeps a pending multi-dialogue file paired
+with its own original after a later future-format input is rejected. Its 25-test
+receipt was rerun after that correction. The rebuilt bundle's three Chromium
+receipts, including empty-project reload, pass with all driver metrics at 100% in
+`/tmp/npcc-l08-browser-projects-current-20261003.log` before this final pairing fix;
+they are bounded receipts rather than frozen worktree acceptance.
+The complete application functional alias passes 1,263 tests in
+`/tmp/npcc-l08-application-functional-native-20261003.log`; it started before
+the final empty-project/history cases were added, so it is not a frozen final
+worktree receipt. Its first sandbox run was interrupted after a targeted
+`spawnSync /usr/bin/node EPERM` reproduction; the outside-sandbox rerun executed
+the actual TypeScript/LuaJ/native fixtures. No assertion was relaxed for that
+environmental refusal.
+
+The new project coverage baseline is intentionally **FAIL**, recorded in
+`/tmp/npcc-l08-project-coverage-baseline-20261003.log`. Its functional tests pass,
+but multiple new files do not yet reach required per-file 100% lines/branches.
+The catalogue pair has targeted 100% evidence; that does not convert the lot
+or its remaining coverage debt into a global PASS.
+The later grouped progress receipts pass 303 tests
+(`/tmp/npcc-l08-project-coverage-current-20261003.log`) and 329 tests
+(`/tmp/npcc-l08-project-coverage-transverse-20261003.log`), while still failing
+the required per-file coverage thresholds. Those failures were retained; no
+source exclusion or threshold change concealed the outstanding paths.
+
+The subsequent project-specific gate
+`/tmp/npcc-l08-project-coverage-integrated-20261003.log` passes **340 tests** and
+**100% lines, branches, functions and statements on every included file**.
+Actual boundary cases cover compact documents at 32 MiB, large valid checkpoint
+history envelopes, real Lua parser object/recursion limits, complete resource
+budgets, native IndexedDB transaction/version events, read-only semantic drafts,
+independent locale/export behavior and whole-project navigation refusal.
+Root fixed two independently reproduced production findings: caller mutation of
+the public schema could change internal `required`/`enum` validation; and legal
+24 MiB resource backups exceeded the single-document transport ceiling. Schema
+descriptions are now isolated; backup transport has a separate bounded envelope,
+without relaxing document or decoded-resource limits. Both have retained public
+counter-tests. The opaque-reference/cache failure also has an independent
+counter-test, now passing without substituting authoritative data.
+
+Private redundant guards were simplified only with direct contract evidence:
+serialized admitted v1 shapes cannot decode to a missing document; the shared
+adapter refuses persistence without a business scope; real loaded Blockly nodes
+carry block-owned provenance; canonical own-property keys are unique; and the
+pinned real Lua parser rejects invalid string delimiters/statements after return
+before its AST exists. Public negative controls, unsupported-profile refusals,
+choice-origin checks and migration semantic-diagnostic checks remain covered.
+No parser AST or production receipt was fabricated to exercise an impossible
+branch. Production and test functions retain their unchanged blocking gates.
+The rebuilt bundle passes `/tmp/npcc-l08-build-integrated-boundaries-20261003.log`.
+These are project-specific receipts, not frozen complete L08 acceptance.
+
+The subsequent integrated application attempt
+`/tmp/npcc-l08-application-coverage-integrated-20261003.log` was **FAIL**:
+1,469/1,470 functional tests passed, and the new CLI's non-Error host failure
+branch was still uncovered. The unchanged legacy undo oracle exposed leaked
+Blockly event grouping after a failing project staging load. Root reused the
+existing protected load boundary in every project adapter, retained that oracle,
+and added an explicit live-group/enabled/undo-context counter-test. The grouped
+project plus legacy-safety receipt passes 374 tests
+(`/tmp/npcc-l08-staging-global-context-20261003.log`). The subsequent project
+gate passes **341 tests and all four per-file 100% metrics**
+(`/tmp/npcc-l08-project-coverage-staging-context-20261003.log`); the CLI fallback
+also has an actual untyped host-failure test, with no published output.
+
+Real Chromium's renderer-crash-before-commit receipt passes its targeted scenario
+(`/tmp/npcc-l08-browser-renderer-crash-final-20261003.log`, explicitly three other
+tests skipped by the name filter): a genuine pending readwrite transaction is
+held by read requests, its renderer is crashed, and reopening restores only the
+previous completed business checkpoint. The full four-scenario driver still
+requires the final complete browser gate. Independent historical-browser
+adaptation passes all seven scenarios with no skipped tests and 100% on every
+driver file (`/tmp/npcc-l08-historical-browser-5-20261003.log`). It retains
+namespace/error codes, translated tooltips/controls and actual translated import
+errors; structured project diagnostics no longer display the legacy exporter's
+full explanatory phrases. Those phrases are not falsely reported as tested.
+
+The package dry-run contains 160 files and the bundled Lua parser's MIT notice,
+and contains no `.java`, `.class` or `.jar` files. No proprietary source has been
+added to the working changes. The rebuilt bundle passes
+`/tmp/npcc-l08-build-staging-context-20261003.log`. The complete prescribed
+sequential alias completed successfully in
+`/tmp/npcc-l08-qualification-sequential-staging-20261003.log`. Sources changed
+after its application/browser stages, so it is not a frozen current-candidate
+receipt; changes have not been staged, committed or published.
+Its completed stages pass 35 live-runner tests, the zero-vulnerability audit,
+build, **1,471 application tests** (212 files, 45,908 lines/13,413 branches),
+**341 project tests** (29 files, 5,344 lines/2,325 branches), the two executable
+examples and **all 11 real-browser scenarios** (three drivers, 600 lines/87
+branches). Every included application/project/browser file passes unchanged
+100% lines, branches, functions and statements. The real crash case is now
+included with **zero skipped browser tests**. All seven native examples and
+248 runtime scenarios also pass, followed by the complete contract gates.
+Native Node/first-party Java and Bash coverage is per-file 100%. The prescribed
+campaign's real command exits zero; this is not approval of later changed inputs.
+
+Those stages preceded the subsequent explicit duplication implementation and
+are historical input-specific receipts, not a frozen current-source PASS.
+`ProjectFork.ts` now implements acknowledged preserve/remap decisions with a new
+document identity and stable internal project-local IDs (not collection merge).
+An independent contract review identified project-shared custom tables; root
+therefore preserves bijections for both project IDs and full module scopes,
+with every destination project ID outside the old set. No HSQLDB data is read,
+copied or reset, and unused world destinations are not promised. Unsupported,
+opaque, inactive or custom-code data cannot be remapped. Exact originals stay
+preserved, remap caches are invalidated and CAS/whole-project checkpoints remain
+the browser replacement authority. Both controls and warnings have all six
+locale translations. Independent focused review found no further concrete
+fork-boundary defect; it is not global L08 or release approval.
+The first renewed project run passes 352 functional tests and 100% production
+metrics but is **FAIL** on an intentionally uncalled owned test getter's function
+coverage (`/tmp/npcc-l08-project-coverage-fork-20261003.log`). Root replaced that
+sentinel with the existing native-Map accessor safety pattern and an actual
+incompatible-receiver control; no exclusion or production oracle was changed.
+The corrected fork receipt passes 352 tests and every unchanged per-file gate
+(`/tmp/npcc-l08-project-coverage-fork-final-20261003.log`). The rebuilt browser
+also passes all 12 scenarios with no skipped tests and per-file 100% on all three
+drivers (`/tmp/npcc-l08-browser-fork-20261003.log`); it includes actual file-URL
+duplication, cancellation, shared/remapped scopes, undo/redo, reload and backup.
+
+The final independent migration/security review was **REWORK**, with three real
+P1 counterexamples: imported literal placeholders became dynamic engine reads;
+an entry path could change during real WebCrypto hashing; and explicit legacy
+export bypassed a missing business namespace. The retained negative receipts are
+`/tmp/npcc-l08-independent-import-bundle-negative-20261003.log` and
+`/tmp/npcc-l08-independent-legacy-negative-20261003.log`. Root corrected the whole
+boundary group: literal-placeholder results are preserved opaque; full bundle
+metadata is copied before any await and digest buffers are isolated; legacy
+export validates all business references and requires exact declared scope.
+Invalid-reference views retain their data and report blocking diagnostics.
+Non-null conversation initializers, previously ignored, now receive an explicit
+unsupported diagnostic; declared live-read destinations retain null initial state.
+The renewed project gate passes **357 tests, all 31 files at 100% lines, branches,
+functions and statements** (`/tmp/npcc-l08-project-coverage-reviewed-complete-20261003.log`).
+The unchanged legacy refusal oracles remain intact. Final browser/regression and
+independent fix acceptance on this rebuilt source are still required.
+
+The rebuilt browser attempt `/tmp/npcc-l08-browser-reviewed-complete-20261003.log`
+was **FAIL (9/12)**. The new fail-closed export exposed scopes lost when legacy
+compilation failed before migration recorded them; root now validates/preserves
+the greeting scope before compiling an unsupported action, assigning it only
+after unchanged-old-scope checks. Missing/disabled roots still reach the original
+`MISSING_ROOT` compiler diagnostic. The later repair can reach complete typed IR:
+the browser reward oracle retains exact quest/operation/amount/item/count/namespace
+and failure routes, checking native hook arguments instead of assuming a legacy
+inline-call spelling. A collapsed-panel fixture was corrected by explicitly
+opening it after reload. Neither change permits namespace-less legacy export.
+
+The installed LuaJ byte control confirms that decimal escapes 195/169 render
+`é`; mapping those bytes individually into Unicode would change the text. The
+AST importer now preserves non-ASCII decimal byte strings opaque, leaving raw
+Unicode, ASCII escapes and escaped backslashes supported. Its first sandboxed
+attempt failed on JVM spawn permission, not the text oracle
+(`/tmp/npcc-l08-byte-literal-negative-20261003.log`); the actual installed-library
+control and complete gate run with scoped test permissions. The renewed receipt
+`/tmp/npcc-l08-project-coverage-final-candidate-20261003.log` passes **359 tests,
+all 31 files and all four per-file 100% metrics**. Explicit private-resource
+inclusion has an additional strict-boolean counter-test. Final integrated
+qualification/independent review on this complete source remain required.
+
+The required new executable scope is all `src/project/*.ts`, `src/cli/ProjectCommand.ts`,
+`ui/src/project*.js` and `test/project-*.test.ts`, plus the existing changed-file
+application gate covering public exports, CLI I/O/dispatch and documentation.
+The new blocking `test:coverage:projects` stage is required by the complete
+qualification alias. No exclusion or gate threshold was weakened.
+
+Those intermediate open items are closed by the separate final receipt below,
+not by treating a historical or mixed-snapshot run as acceptance.
+
+## L08/G3 frozen integrated qualification — 2026-10-03
+
+**ACCEPT:** the complete prescribed sequential `npm run test:qualification`
+exited zero on the frozen `Update3.0.0` candidate. Independent code review accepts
+the final migration, duplication, storage and security boundaries; its conditional
+gate requirement is now fulfilled on the same inputs. A final focused review also
+accepts the repaired quest-browser oracle. This qualifies L08 and the L07/L08
+shared foundation (G3), not L09–L16, live gameplay, host admission or publication.
+
+The authoritative transcript is
+`/tmp/npcc-l08-qualification-frozen-provenance-20261003.log`. The preceding
+`/tmp/npcc-l08-qualification-final-frozen-20261003.log` remains **FAIL (11/12 browser)**:
+its oracle wrongly required deletion of historical opaque provenance after
+repair. The final test instead requires the active typed root, exact native
+reward identities/values/namespace and backup/refusal routes, plus the exact
+unowned rejected-import receipt and original. It does not erase data or weaken
+economic assertions. The targeted check had one pass/four name-filter skips;
+only the subsequent complete 12/12 run, with zero skips, is integrated evidence.
+
+| Gate | State | Frozen receipt |
+| --- | --- | --- |
+| Live-runner unit gate | PASS | 35 tests; five files, 290 lines/135 branches; not live gameplay |
+| Dependency audit / build | PASS | Zero vulnerabilities at the low threshold; TypeScript and local browser bundle |
+| Application | PASS | 1,489 tests; 212 files, 45,910 lines/13,414 branches/1,248 functions |
+| Separate project gate | PASS | 359 tests; 31 files, 5,821 lines/2,518 branches/268 functions; overlaps the application corpus, not an additional 359 distinct tests |
+| Executable examples | PASS | Two source examples; 83 lines/14 branches |
+| Real browser | PASS | 12 scenarios, no skips; three drivers, 677 lines/98 branches/20 functions |
+| Native examples | PASS | Seven cases, no skips; driver 1,054 lines/84 branches |
+| Native runtime | PASS | 248/248, no failures/pending; 851,794 ms; 15 Node files, 4,346 lines/521 branches/82 functions |
+| Original native Java fixtures | PASS | Seven first-party files, 549 lines/110 branches; private engine code is not a coverage denominator |
+| Contracts | PASS | Bidirectional 99/99 registry, 6/6 source ledger; 16 Node files, 1,593 lines/673 branches |
+| Contract Java / Bash | PASS | Java 349 lines/62 branches; Bash 159 logical/172 physical lines and 28 branches |
+| New-feature live gameplay / deployment / release | NOT_RUN | Unchanged hosted v2; no new-feature live acceptance or publication |
+
+Every required file passes the unchanged blocking 100% lines, branches,
+functions and statements gates where applicable. No exclusion was added to
+hide owned executable behavior. All 21 changed executable production files are
+present at 100% in application/project reports. `ProjectTypes.ts` contains only
+types and emits `export {};`; it has no excluded executable instruction.
+Reports are in the corresponding `coverage/*/coverage-summary.json`,
+`coverage/hooks-native-results.json`, `coverage/hooks-native-java/jacoco.xml`
+and `coverage/bash-contracts/jacoco-real.xml`.
+
+The frozen fingerprint contains **318** unique tracked/nonignored files under
+`src/`, `ui/`, `test/`, `runtime/`, `examples/`, plus `package.json`,
+`package-lock.json` and `tsconfig.json`. Unlike the historical L07 recipe it also
+includes generated HTML, shell and CSS. Sort the relative paths, map each to
+`relativePath + NUL + SHA256(fileBytes)`, join with LF **without a final LF**, then
+SHA-256 the UTF-8 aggregate:
+`ba38980649add23decffa3d3c253bbe59ea8f7c75babb79bb8a057d65d3c0883`.
+The fingerprint was rechecked unchanged after every stage completed. Documentation
+prose is outside this source fingerprint; final receipt prose changes no API
+snippet or executable example. The post-receipt documentation check passes all
+24 cases in `/tmp/npcc-l08-documentation-qualified-20261003.log`.
+
+The read-only StarMade-Open reference is
+`blackcancer/StarMade-Open@e5a3b49d86943c4d618cea6512e28fa0b95901df`;
+native qualification uses installed `/srv/StarMade` artifacts in temporary
+isolated fixtures. No proprietary Java sources, libraries or class files are
+copied into this change or its distribution. The package dry-run contains 162
+entries, including the pinned Lua parser's MIT license and the project API,
+and no `.java`, `.jar` or `.class` entries
+(`/tmp/npcc-l08-package-qualified-20261003.json`). Consumers require no Java installation
+or game sources. No tarball is published; no push, tag, version bump, main or
+hosted-preview update is part of this checkpoint. Commits use `InitSysRev-Agent`.
+
+Next: L09 task-oriented authoring and L10 deterministic simulation, with their
+shared selection/source-map/scenario contracts prepared before implementation.
+L11 waits for both. Later campaigns, reusable content/dialogue localization,
+sequences, performance, native packaging and release remain L11–L16. Reserved
+schema collections are not implementation or acceptance of those later lots.

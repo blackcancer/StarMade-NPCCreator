@@ -9,12 +9,29 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
 ## Hosted development preview
 
+L08 is qualified on `Update3.0.0`: versioned business documents,
+stable typed references, original-preserving migration, semantic disabled drafts,
+project-keyed recovery, a business-authoritative browser controller and data-only
+project CLI commands. The rebuilt local browser now uses the business document
+for compilation and project backups. Its open/edit/save/recovery controls have
+initial real Chromium receipts. Explicit duplication now chooses shared progression
+or other HSQLDB addresses, preserving table/module sharing rather than copying or
+resetting world data. The frozen sequential qualification passes 1,489 application
+tests, the separate 359-test project gate, all 12 real-browser scenarios, seven
+native examples, 248 runtime scenarios and all contracts. Every required file
+passes 100% lines, branches, functions and statements; browser/native cases have
+no skips. Independent review accepts the migration/security corrections and
+duplication boundaries. This closes the shared foundation (L07/L08, G3), not
+live-game acceptance or a feature release.
+The existing hosted interface is unchanged. See the
+[project-format development contract](docs/API.md#durable-project-format--development-worktree).
+
 The `Update3.0.0` branch has completed L07 integrated qualification and independent
 review: 1,129 application tests, seven browser tests, seven native examples,
 248 native runtime scenarios and the complete contract gates pass. Required
 line/branch coverage is 100% per file, including first-party Java and Bash gates.
 This receipt supersedes the historical incremental qualification statuses below.
-L08–L16, live acceptance of new features and publication remain open; the hosted
+L09–L16, live acceptance of new features and publication remain open; the hosted
 preview has not been updated. See the [whole-plan qualification report](docs/SHARED_CORE_QUALIFICATION.md).
 
 The development branch also provides a data-only compiler CLI after
@@ -344,7 +361,33 @@ comparison is not an arbitrary Lua AST/equivalence proof or an execution-safety
 certificate. Unrecognized equivalent syntax can remain blocked; retain the
 original source instead of assuming an empty report qualifies arbitrary Lua.
 
-The browser saves the workspace and exact script name in IndexedDB, including
+### Local L08 development browser (not released or hosted)
+
+The rebuilt `ui/index.html` uses **Projects** controls for complete business JSON
+backups, selected-dialogue editing, explicit checkpoints, history and whole-project
+undo/redo. Autosave uses project-keyed IndexedDB revisions; a conflicting tab keeps
+its losing draft available for manual export. **Business project JSON** allows
+direct data edits: unapplied text survives blur/autosave and must be backed up
+before replacing the view. Changing an existing dialogue's HSQLDB namespace through
+JSON is refused; it is not an approved progression migration.
+
+Future/corrupt inputs remain exportable as retained originals. Legacy recovery is
+read and copied without writing its old store. Unsupported workspace semantics
+remain opaque: **Compile retained legacy workspace** is an explicit compatibility
+export from retained business source, not typed-IR or simulator admission. Some
+business graphs cannot be represented faithfully in Blockly; their model and
+originals remain available instead of displaying a silently altered graph.
+
+Persistent storage failure keeps manual project export usable. Replacement then
+requires confirmation of a downloaded complete checkpoint; this never claims a
+successful local autosave. Keep user-owned backups independently of browser storage.
+The project-specific gate passes 359 tests and all four per-file 100% metrics,
+alongside the complete frozen browser/native/contracts campaign. This does not
+qualify later simulation, deployment, live gameplay or release features.
+
+### Published v2 legacy browser
+
+The unchanged published browser saves the workspace and exact script name in IndexedDB, including
 drafts that cannot yet generate Lua. Reload restores the saved draft instead of
 an example, even when the saved workspace is empty. The recovery status is
 separate from generation status. Open **Recovery** below the output panel:
@@ -466,7 +509,7 @@ starmade-npccreator/
 
 Contributor tooling requires Node **20.19+ within 20.x, or 22.12+** (Mocha 12's
 supported range); this checkout is qualified on Node 20.20.2. Use `npm ci` to
-install the locked test/build dependencies. The dependency-free library retains
+install the locked test/build dependencies. The library retains
 its declared Node 20+ runtime requirement; these tools are development-only.
 
 ```bash
@@ -541,7 +584,9 @@ temporary fixture builds are removed after the campaign.
 - **Node.js** 20+
 - Consumers need no StarMade or Java installation. The local StarMade runtime and
   source reference above are qualification-only CI prerequisites.
-- No external runtime dependencies — Blockly loads from CDN
+- The development project importer includes the pinned MIT-licensed `luaparse`
+  JavaScript parser. Published v2 has no runtime dependencies. Blockly loads from
+  CDN unless supplied locally; neither version requires Java for ordinary use.
 
 ---
 

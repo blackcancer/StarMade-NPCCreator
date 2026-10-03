@@ -1,5 +1,6 @@
 /** @fileoverview Editor regressions with real Blockly; native ESM avoids injected TS import interop. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import Blockly from "blockly";
 import { IDBFactory } from "fake-indexeddb";
 import { createRecoveryStore } from "../ui/src/recoveryStore.js";
@@ -808,6 +809,9 @@ describe("Editor safety with Blockly 10.4.3", () => {
     assert.match(el("statusBar").textContent, /RECOVERY_EMPTY/);
   });
   it("wires actual entry-point actions, regeneration and non-destructive delayed startup", async () => {
+    // Exercise the real default project's DOM, keeping legacy adapter tests above separate.
+    dom.window.document.body.innerHTML = new JSDOM(readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8')).window.document.body.innerHTML;
+    patch(dom.window, "confirm", () => { confirmations++; return accept; });
     const frames = [];
     const loads = [];
     const unloads = [];
@@ -834,7 +838,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     app.showTab("help");
     changed();
     changed({ isUiEvent: true }); changed({ isUiEvent: false });
-    assert.match(el("statusBar").textContent, /MISSING_ROOT/);
+    assert.match(el("statusBar").textContent, /PROJECT_EDITOR_NO_PROJECT/);
     for (const load of loads) load();
     while (frames.length) await frames.shift()();
     assert.ok(workspace.getAllBlocks(false).length > 0);
@@ -848,6 +852,10 @@ describe("Editor safety with Blockly 10.4.3", () => {
     workspace.clear();
     for (const load of loads) load();
     while (frames.length) await frames.shift()();
+    assert.equal(workspace.getAllBlocks(false).length, 0);
+    assert.match(el("luaOutput").textContent, /welcome_kiosk/);
+    // Reload callbacks cannot reinterpret a cleared view as a new business document.
+    await app._npcProject.select(app._npcProject.dialogueId());
     assert.equal(saved(), before);
     el("scriptName").value = "renamed";
     el("scriptName").dispatchEvent(new dom.window.Event("input"));
@@ -856,18 +864,22 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const dirtyUnload = { preventDefault: () => { prevented++; } };
     for (const unload of unloads) unload(dirtyUnload);
     assert.equal(prevented, 1); assert.equal(dirtyUnload.returnValue, "");
-    assert.equal(await app.restoreWorkspace(false), true);
+    await app._npcProject.save();
+    assert.equal(await app.restoreWorkspace(false), false); // No recovery-v1 record was fabricated.
+    assert.equal(await app._npcProject.undo(), true);
+    assert.equal(app._npcProject.project().semantics.dialogues[0].name, "welcome_kiosk");
     accept = false;
     await app.clearWorkspace();
     await app.loadExample("welcome_kiosk");
     app.onFileLoad({ target: { files: [] } });
     let clicks = 0;
-    patch(el("fileInput"), "click", () => {
+    patch(el("projectFile"), "click", () => {
       clicks++;
     });
     app.importWorkspace();
     assert.equal(clicks, 1);
     patch(URL, "createObjectURL", fail);
+    patch(dom.window.URL, "createObjectURL", fail);
     assert.equal(await app.exportSavedRecovery(), false);
     assert.equal(app.exportOriginalSource(), false);
     assert.equal(app.downloadLua(), false);

@@ -89,6 +89,23 @@ export type {
 export { runDialogueCli, DIALOGUE_CLI_USAGE } from './cli/DialogueCommand.js';
 export type { DialogueCliIO } from './cli/DialogueCommand.js';
 
+// Durable business projects; not host admission, simulation or arbitrary Lua execution.
+export type * from './project/ProjectTypes.js';
+export { PROJECT_LIMITS, ProjectError, assertProjectJson, projectSchema } from './project/ProjectSchema.js';
+export { createNpcProject, loadNpcProject, serializeNpcProject, validateNpcProject, projectFromDialogue,
+  projectDialogueIR, compileProjectDialogue, projectSemanticSnapshot, assertProjectResourcePath } from './project/NpcProject.js';
+export type { ProjectIdFactory, ProjectDialogueMigrationIdentity } from './project/NpcProject.js';
+export { forkNpcProject } from './project/ProjectFork.js';
+export type { ProjectForkOptions } from './project/ProjectFork.js';
+export { projectWorkspaceSemantics } from './project/ProjectWorkspaceData.js';
+export { createProjectSession, validateProjectCheckpoint } from './project/ProjectSession.js';
+export type { ProjectStore, ProjectCheckpoint } from './project/ProjectSession.js';
+export { importProjectLua, projectFromOpaqueSource } from './project/ProjectLuaImport.js';
+export type { ProjectLuaImportResult } from './project/ProjectLuaImport.js';
+export { validateProjectBundle, projectBackup, projectDigest, PROJECT_BUNDLE_LIMITS } from './project/ProjectBundle.js';
+export type { ProjectBundle, ProjectBundleEntry, ProjectDigest } from './project/ProjectBundle.js';
+export { runProjectCli, PROJECT_CLI_USAGE } from './cli/ProjectCommand.js';
+
 // Emitter
 export { LuaEmitter } from './emitter/LuaEmitter.js';
 

@@ -7,6 +7,7 @@
 
 ## Table of contents
 
+- [Durable project format — development worktree](#durable-project-format--development-worktree)
 - [Installation](#installation)
 - [Shared navigation IR — development branch](#shared-navigation-ir--development-branch)
 - [DialogBuilder](#dialogbuilder)
@@ -27,6 +28,230 @@
 - [DialogObject interface](#dialogobject-interface)
 
 ---
+
+## Durable project format — development worktree
+
+L08/G3 is qualified on `Update3.0.0`, not a released API or a hosted interface
+update. The local default browser is connected to the project workflow. The
+frozen complete qualification passes 1,489 application tests, the separate
+359-test project gate, 12 real-browser scenarios, seven native examples, 248
+runtime scenarios and all contracts, with every required per-file gate at 100%.
+Independent review accepts the final boundaries; L09–L16 and live acceptance
+remain open. See the [qualification receipt](SHARED_CORE_QUALIFICATION.md#l08g3-frozen-integrated-qualification--2026-10-03).
+The L07 receipt below refers to its committed
+frozen sources, not every subsequent worktree change.
+
+`NpcProject` has `format: 'npc-project'`, `schemaVersion: 1`, `project`,
+`semantics`, `preservation` and `presentation`. `projectSchema()` exposes its
+caller-owned JSON Schema description: modifying it cannot alter validation or
+later descriptions. `loadNpcProject(original)` retains the exact input and
+returns a decoded editable document plus semantic diagnostics, or read-only
+original preservation for malformed/future formats. Structural load is not
+runnable admission. `serializeNpcProject` exports invalid semantic drafts
+without erasing their references, using compact transport when pretty formatting
+would exceed the 32 MiB input ceiling. The bounded decoder additionally checks JSON
+object safety, safe integers, ownership, references and resource budgets.
+
+Business collections include namespaces, NPC definitions, dialogues, nodes,
+ordered stable choices, quests/stages, scoped variables, localized text,
+version-pinned module references, catalogues, scenarios, resource descriptors and
+non-executable authoring drafts. Drafts have stable business IDs, an explicit
+`blockly-draft/v1` profile and flat block definitions/connections without editor
+coordinates or collapse state. Disabled and detached drafts affect semantic
+diffs, but never request runtime helpers or execute merely because they are saved.
+An NPC definition ID is not a deployed entity ID. Display labels, immutable Lua
+symbols and HSQLDB `projectId/moduleId` are distinct. Variable occurrences use
+`variableRef`, display destinations use `nodeRef`, and quest occurrences use
+`questRef`/`objectiveQuestRef`. Only legacy quest-key profiles currently lower;
+module instances and unknown quest profiles block affected compilation until
+their owning later lots implement them. Reserved data is not a simulated no-op.
+Targets are requested metadata, not proof that a host/runtime has admitted them.
+
+`projectDialogueIR(project, dialogueId, locale?)` resolves business references
+and runs the closed L07 decoders. `compileProjectDialogue` uses that complete IR
+and the shared native backend; it never consults Blockly layout. Missing text
+translations, malformed references, active opaque nodes and unsupported
+operations block output. `projectSemanticSnapshot` ignores presentation and
+declaration ordering but preserves choice/stage ordering, enabled state and
+source content belonging to active/retained opaque nodes.
+
+Conversation variables are destinations of explicit live reads and declare
+`initialValue: null`. Non-null conversation initializers are preserved as drafts
+with `PROJECT_CONVERSATION_INITIAL_VALUE_UNSUPPORTED`, not silently dropped or
+emitted as an unimplemented initializer. Module literal initialization is distinct.
+
+`projectFromDialogue` allocates distinct business IDs and stores an ID migration
+map and original backup. The browser `importProjectWorkspace` adapter assigns
+missing block IDs before loading, preserves exact original JSON and refuses to
+invent contracts for raw Lua. Its repeat-migration receipt reuses an already
+migrated original; original export is a separate operation, not an automatic
+rollback. A selected-dialogue import retains other NPCs, resources, modules,
+catalogues, scenarios and originals. Multi-dialogue imports require explicit
+selection. Namespace changes are blocked for explicit progression remapping;
+they do not become a rename side effect or a world-data migration.
+
+`forkNpcProject(project, options)` is the separate, explicit whole-document
+duplication API. It requires a new `identity: { id, name }`, `acknowledged: true`
+and `progression: { mode: 'preserve' }` or
+`{ mode: 'remap', namespaces: [{ id, projectId, moduleId }, ...] }`.
+IDs inside the document remain stable and project-local: this is **not** an entity
+merge API. Source/options are bounded data, the result is independent of its
+source, and invalid references or colliding document identities are refused.
+Preserve mode intentionally shares the existing world progression, including
+opaque source. Remap mode requires exactly one destination for every namespace,
+new HSQLDB project IDs outside the source set, and bijections preserving both
+project-shared table groups and `(projectId, moduleId)` aliases. It refuses split
+or merged groups, arbitrary custom effects, opaque/inactive authoring data and
+unimplemented profiles rather than rewriting source or promising equivalence.
+Its supported typed dialogues pass the shared IR decoder before remapping.
+Originals/migration records stay exact and non-authoritative; stale workspace
+caches are discarded. Neither mode connects to HSQLDB, copies or deletes rows,
+resets a world, or proves that destination namespaces are unused by another
+project. Keep a coherent full-world backup before any separate deployment.
+
+```typescript
+const sharedCopy = forkNpcProject(project, {
+  identity: { id: 'copied-project', name: 'Copy' },
+  acknowledged: true,
+  progression: { mode: 'preserve' },
+});
+// For independent addresses, supply mode: 'remap' and the complete namespace
+// mapping; preserve existing sharing groups and use other HSQLDB project IDs.
+```
+
+The default browser offers both explicit duplication controls with separate
+progression warnings. It generates a new HSQLDB project ID for each old project
+group in remap mode, preserving module IDs and aliases. The existing CAS/open
+boundary saves a complete pre-replacement checkpoint, refuses saved identity
+conflicts, and provides cross-document undo/redo. Cancel/refusal leaves the
+authoritative project intact. Storage denial still requires the existing manual
+backup acknowledgement; duplication is not permission to overwrite recovery.
+
+`captureProjectWorkspace` is a distinct explicit-edit boundary: it does not treat
+an earlier import-source match as an automatic undo. It retains imported originals
+and bounds superseded edit receipts separately from session history. Edits keep
+business node/choice/draft identities, opaque-node identity, text keys, other
+translations and variable display labels. The new v1 schema is still unreleased;
+its mandatory `drafts` collection is not a migration of a previously released v1.
+`verifiedProjectWorkspace` stages the actual cached workspace and compares its
+semantic projection to the business document; it never trusts a stored hash.
+Stale, unsupported or unavailable caches are refused without modifying the
+project. `projectBlocklyProjection` can regenerate supported business graphs
+through the owned compiler/parser only after a rooted structural bijection proves
+node content, choice order, shared nodes, effects, routes and declarations equivalent.
+It restores business IDs in provenance before verifying a subsequent edit capture.
+An unrepresentable graph or uncached disabled draft receives a read-only view;
+it does not become a silently simplified Blockly graph. Known opaque legacy
+workspaces may be displayed from their authoritative original, not stale cache
+fields; active opaque content still blocks typed compilation.
+
+`importProjectLua` uses the [luaparse syntax tree](https://github.com/fstirlitz/luaparse)
+for a declared Lua 5.2 native text-graph grammar: system/factory lifecycle,
+literal text constructors/formatting, choices, markings and root selection.
+Unknown actions, arbitrary functions, dynamic expressions and syntax failures
+retain their entire original source as blocked opaque data. No Lua or Java is
+evaluated.
+
+Literal text/choice labels containing recognized editor placeholders are also
+opaque (`LUA_LITERAL_PLACEHOLDER`): a Lua literal `{name}` must not become a
+dynamic partner-name read. The check applies after literal `format()` arguments
+are rendered too; unknown or differently cased brace text remains literal.
+Non-ASCII decimal byte escapes are preserved as `LUA_BYTE_STRING_UNSUPPORTED`:
+Lua bytes and Unicode editor strings are different domains. Raw Unicode and
+ASCII escapes remain supported; escaped backslashes are not mistaken for bytes.
+
+Workspace import supports broader owned L07 contracts through the
+existing authoring adapter, not through guessed Lua grammar. Three actual
+advanced examples contain raw custom conditions and are preservation cases,
+not silently promoted typed IR. The published legacy editor remains unchanged;
+the rebuilt local default editor now uses the unqualified new project workflow.
+
+`createProjectSession` maintains complete project undo/redo, an async generation
+token and ordered saves. Storage adapters must atomically compare revisions.
+`start()` refuses divergent saved recovery rather than overwrite a loaded file;
+`start(true)` is an explicit restore decision and still rejects intervening
+edits. `replace` requires confirmation, saves a pre-replacement checkpoint and
+rejects stale work. Manual file export remains usable after storage denial or
+quota failure. The browser adapter uses `starmade-npc-projects-v1`, with keys per
+business project and 20 explicit history snapshots. Recovery-v1 is untouched.
+Opening a project file is the fallback on unavailable/file-URL browser storage;
+browser-local autosave is never a user-owned backup or a game save.
+
+The new `createProjectEditor` browser controller connects these boundaries to a
+real Blockly workspace and project CAS session. It supports explicit selected
+dialogue open, conversion, edit capture, model-only compilation, saved history
+and whole-project undo/redo across project identities. Replacement checkpoints
+and async generation guards prevent canceled or stale operations from replacing
+later edits; invalid/future input remains available for exact original export.
+Unavailable persistence allows manual file editing/export, without inventing a
+successful save. Replacement/undo in that mode requires an injected
+`manualCheckpoint({ projectId, current })` port returning the exact `current`
+and `confirmed: true` after explicit user-owned backup approval; absent or
+unconfirmed backup refuses the replacement. Storage is retried when available,
+and divergent/corrupt records or CAS conflicts never qualify for that fallback.
+`invalidate()` cancels asynchronous replacement after an unapplied JSON edit
+without interpreting that text as admitted business data. Same-project namespace
+changes are refused, not treated as an ordinary JSON edit or a game-save migration.
+`compileLegacy()` is a separate explicit compatibility path for whole retained
+`WORKSPACE_UNSUPPORTED_SEMANTICS` originals. It validates and compiles that owned
+workspace source with the shared native backend, never stale presentation fields
+or arbitrary Lua. It is not typed IR or simulator admission.
+
+`createProjectUI` connects the default local controls, whole-project export,
+raw-original export, saved-project discovery, selected dialogue, checkpoints,
+history, undo/redo and JSON edits. Unapplied JSON is not an autosaved business
+document: it survives blur/autosave, guards unload, cancels stale imports and
+requires a separate downloaded draft backup before replacement. Future/corrupt
+saved envelopes can be discovered/exported but never authorize writes. Legacy
+recovery is validated and copied without modifying recovery-v1. UI chrome has
+English plus five translated catalogues; it is separate from the dialogue export locale.
+An empty project opens with explicit `null` dialogue selection and remains a
+complete exportable/recoverable document; it never fabricates a greeting or admits
+Lua output merely to fill the view. Multi-dialogue files require a selection
+before replacement, and selected-dialogue edits/history preserve other NPCs.
+Three initial Chromium receipts cover committed close/reopen recovery, complete
+backups, conflicting tabs, exact unsupported/invalid-UTF-8 originals and refused
+writes with explicit manual checkpoints. They do not qualify an OS/browser crash
+before transaction completion or establish the full integrated/per-file gate.
+
+`projectBackup`/`validateProjectBundle` handle a data-only JSON/base64 backup,
+not ZIP extraction or a deployment package. Admission checks exact paths,
+file/directory collisions, canonical encoding, entry/total byte budgets and
+SHA-256 content hashes. `PROJECT_LIMITS` keeps documents at 32 MiB, individual
+resources at 8 MiB and decoded resources at 24 MiB. `PROJECT_BUNDLE_LIMITS.bytes`
+separately bounds JSON quoting, base64 expansion and path/entry overhead; it does
+not enlarge any embedded-document or decoded-resource limit. A complete admitted
+24 MiB resource set therefore remains re-importable. The JSON-domain utility
+`assertProjectJson(value, byteLimit?)` defaults to the document ceiling; only a
+codec's explicit bounded envelope budget changes that utility's byte ceiling.
+Private resources require explicit boolean `true`, not a truthy string/object. This does
+not authorize redistribution of private game resources or provide host
+admission. The JavaScript parser is bundled with its MIT notice so the npm CLI
+can install offline without undeclared dependencies; no Java source/JAR is shipped.
+
+Validation snapshots the complete admitted envelope before asynchronous hashing,
+so caller mutation cannot replace checked paths or later entries while WebCrypto
+yields. Digest ports receive separate byte copies and cannot modify the admitted
+resource buffers. Explicit legacy export also validates business references and
+requires the retained workspace's exact declared progression namespace; missing
+references do not bypass the scope check. Invalid drafts remain preservable and
+exportable, with blocking reference diagnostics in the browser.
+Workspace migration captures the validated greeting scope before compiling
+unsupported actions. Error preservation retains that scope and permits later
+repair, but never adopts a changed existing scope. A missing/disabled root keeps
+the original `MISSING_ROOT` diagnostic rather than inventing a namespace.
+
+```text
+starmade-npc project-validate INPUT
+starmade-npc project-compile INPUT --dialogue ID [--locale LOCALE] [--json] [--out NEW_OUTPUT]
+```
+
+Project reads have a 32 MiB ceiling; existing IR commands retain 2 MiB. Output
+publication remains exclusive and atomic at the file boundary. These commands
+do not run simulator scenarios or contact a server. `test:coverage:projects`
+includes every project module, browser project adapter and project test under
+blocking `--per-file --100 --exclude=''`; the full qualification alias requires
+this gate without replacing or weakening existing native/browser/contract gates.
 
 ## Installation
 
@@ -376,7 +601,8 @@ and optional structure-owned inventory. Intent, lock-owner and quest-instance
 UUID roles remain distinct. None of these requirements promises distributed
 SQL/game save atomicity, rename-transparent account identity or automatic retry.
 
-The downstream boundaries remain explicit while developing L07:
+Historical downstream preparation while developing L07 (L08 is now qualified
+as documented above):
 
 | Consumer | Shared input now available | Work still required in its own lot |
 |---|---|---|
@@ -414,7 +640,8 @@ the historical incremental pending statuses elsewhere in this document.
 All active declarations now receive name/duplicate validation and declaring
 block diagnostics; invalid numbers no longer become zero. Explicit unconsumed
 raw expressions remain legacy-only, not typed IR values. The checkpoint branch
-is `Update3.0.0`; no L08–L16 consumer lot, host admission or release is certified.
+is `Update3.0.0`; that L07 receipt alone certifies no consumer lot, host admission
+or release. The subsequent L08 receipt is separate; L09–L16 remain open.
 
 Development qualification on 2026-09-30: 880 application tests, 35 live-runner
 unit tests, 7 browser tests, 6 native-example tests and 245 native runtime

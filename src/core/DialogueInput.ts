@@ -22,7 +22,7 @@ export interface DialogueInputResult {
 
 /** A transport adapter can report invalid data without exposing source contents. */
 export class DialogueInputError extends Error {
-  constructor(readonly code: 'INPUT_BYTE_LIMIT' | 'INVALID_UTF8') { super(code); }
+  constructor(readonly code: 'INPUT_BYTE_LIMIT' | 'INVALID_UTF8' | 'INVALID_INPUT_BUDGET') { super(code); }
 }
 
 /** A JSON record; no coercion or executable-source evaluation. */

@@ -1,0 +1,246 @@
+/** Explicit projection boundary: Blockly edits become business data; original legacy bytes remain recoverable. */
+import { compileWorkspace } from './compileWorkspace.js';
+import { validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
+import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringContext.ts';
+import { projectFromDialogue, serializeNpcProject, loadNpcProject, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
+import { projectFromOpaqueSource } from '../../src/project/ProjectLuaImport.ts';
+import { validatePersistenceScope } from '../../src/db/PersistenceScope.ts';
+
+/** IDs are allocated before Blockly can invent IDs, then saved with the migration. */
+function identifiedWorkspace(Blockly, parsed, allocate) {
+  const state = structuredClone(parsed);
+  const walk = value => {
+    if (!value || typeof value !== 'object') return;
+    if (!Array.isArray(value) && typeof value.type === 'string' && Blockly.Blocks[value.type] && !value.id) value.id = allocate();
+    Object.values(value).forEach(walk);
+  };
+  walk(state);
+  validateWorkspaceState(Blockly, state);
+  return state;
+}
+
+/**
+ * The saved migration is repeatable and reversible to exact original bytes.
+ * Unknown/raw semantics retain the complete workspace and a blocking opaque node,
+ * never an invented typed effect contract or a partial successful graph.
+ */
+export function importProjectWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId) {
+  return migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, true);
+}
+
+/** Edits are not imports: a past source match must never silently undo a user's new content. */
+export function captureProjectWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId) {
+  if (!previous) throw new Error('WORKSPACE_PROJECT_REQUIRED');
+  const result = migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, false);
+  const dialogueId = selectedDialogueId ?? previous.semantics.dialogues[0].id;
+  const previousEdits = previous.preservation.migrations.filter(item => item.adapter === 'blockly-authoring/v1' && item.ids.dialogue === dialogueId);
+  const latest = result.project.preservation.migrations.at(-1);
+  const discarded = new Set(previousEdits.map(item => item.originalRef));
+  const migrations = result.project.preservation.migrations.filter(item => !discarded.has(item.originalRef))
+    .map(item => item === latest ? { ...item, adapter: 'blockly-authoring/v1' } : item);
+  // Explicit imported originals remain immutable. Only superseded autosave edit receipts
+  // are removed; any receipt still owning an opaque unit remains recoverable.
+  const liveOpaque = new Set(result.project.semantics.nodes.map(item => item.opaqueRef));
+  const opaque = result.project.preservation.opaque.filter(item => !discarded.has(item.originalRef) || liveOpaque.has(item.id));
+  const retained = new Set([...migrations.map(item => item.originalRef), ...opaque.map(item => item.originalRef)]);
+  const originals = result.project.preservation.originals.filter(item => !discarded.has(item.id) || retained.has(item.id));
+  const loaded = loadNpcProject(serializeNpcProject({ ...result.project, preservation: { ...result.project.preservation, originals, opaque, migrations } }));
+  // The serializer just admitted this exact v1 shape; load cannot return a
+  // missing document unless the host throws, which is deliberately propagated.
+  return { ...result, project: loaded.project };
+}
+
+/** A presentation cache is reusable only when its actual semantic projection still matches. */
+export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
+  const dialogue = project.semantics.dialogues.find(item => item.id === selectedDialogueId);
+  if (!dialogue) throw new Error('WORKSPACE_UNKNOWN_DIALOGUE');
+  const source = project.presentation.workspaces[selectedDialogueId];
+  if (!source) throw new Error('WORKSPACE_PROJECT_PROJECTION_UNAVAILABLE');
+  // New receipt IDs exist only in staging. Any new business identity or changed
+  // field/profile/connection/draft fails the actual semantic comparison below.
+  const used = new Set([project.project.id, ...Object.values(project.semantics).filter(Array.isArray).flat().map(item => item.id),
+    ...project.preservation.originals.map(item => item.id), ...project.preservation.opaque.map(item => item.id),
+    ...project.preservation.migrations.flatMap(item => Object.values(item.ids)), ...project.semantics.quests.flatMap(item => item.stages.map(stage => stage.id))]);
+  let next = 0;
+  const allocate = () => {
+    let id;
+    do { id = 'projection-verification-' + ++next; } while (used.has(id));
+    used.add(id); return id;
+  };
+  const candidate = captureProjectWorkspace(Blockly, JSON.stringify(source), dialogue.name, project.semantics.targets,
+    allocate, project, selectedDialogueId);
+  if (!candidate.supported || projectSemanticSnapshot(candidate.project) !== projectSemanticSnapshot(project)) {
+    throw new Error('WORKSPACE_STALE_PRESENTATION: The project remains unchanged; this cache cannot become the business document.');
+  }
+  return structuredClone(source);
+}
+
+function migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, repeat) {
+  if (previous && previous.semantics.dialogues.length !== 1 && !selectedDialogueId) throw new Error('WORKSPACE_DIALOGUE_SELECTION_REQUIRED: Use an explicitly selected project dialogue; no multi-NPC document is replaced implicitly.');
+  const oldDialogue = previous?.semantics.dialogues.find(dialogue => dialogue.id === selectedDialogueId) ?? previous?.semantics.dialogues[0];
+  if (previous && (!oldDialogue || selectedDialogueId && selectedDialogueId !== oldDialogue.id)) throw new Error('WORKSPACE_UNKNOWN_DIALOGUE');
+  const nameOf = previous?.project.name ?? name;
+  const previousOriginal = previous?.preservation.originals.find(item => item.kind === 'workspace' && item.source === original);
+  if (repeat && previousOriginal && previous.preservation.migrations.some(item => item.originalRef === previousOriginal.id && item.adapter === 'legacy-workspace/v1' && item.ids.dialogue === oldDialogue.id)) {
+    const loaded = loadNpcProject(serializeNpcProject(previous));
+    return { project: loaded.project, supported: !previous.semantics.nodes.some(node => node.enabled && node.kind === 'opaque'), diagnostics: loaded.diagnostics };
+  }
+  let state, workspace, compiled, result, scope;
+  try {
+    state = identifiedWorkspace(Blockly, JSON.parse(original), allocate);
+    workspace = new Blockly.Workspace();
+    loadWorkspaceSilently(Blockly, state, workspace);
+    const root = workspace.getTopBlocks(false).find(block => ['npc_greeting', 'npc_cond_greeting'].includes(block.type) && block.isEnabled());
+    if (root) {
+      const declaredScope = previous && oldDialogue.namespaceRef === null ? undefined
+        : validatePersistenceScope({ projectId: root.getFieldValue('PROJECT_ID'), moduleId: root.getFieldValue('MODULE_ID') });
+      const oldNamespace = previous?.semantics.namespaces.find(namespace => namespace.id === oldDialogue.namespaceRef);
+      if (oldNamespace && (oldNamespace.projectId !== declaredScope.projectId || oldNamespace.moduleId !== declaredScope.moduleId)) throw new Error('WORKSPACE_PERSISTENCE_SCOPE_CHANGED: Remap progression explicitly before importing another namespace.');
+      // Preserve an explicitly validated scope even when a later action cannot
+      // compile. Never adopt a changed old scope on an error-preservation path.
+      scope = declaredScope;
+    }
+    compiled = compileWorkspace(workspace, name);
+    // The L07 adapter intentionally refuses editor-only disabled/comment data.
+    // L08 retains drafts separately before projecting only the runtime-active
+    // graph; it never relabels an active unsupported hook as a typed effect.
+    const activeNodes = compiled.state.nodes.filter(node => !node.disabled)
+      .map(node => ({ ...node, comment: null, choices: node.choices.filter(choice => !choice.disabled) }));
+    const usedHooks = new Set(activeNodes.map(node => node.hook).filter(Boolean));
+    const activeState = { ...compiled.state, nodes: activeNodes,
+      hooks: new Map([...compiled.state.hooks].filter(([key]) => usedHooks.has(key)).map(([key, hook]) => [key, { ...hook, comment: null }])) };
+    const adapted = dialogueFromVisualAuthoring(activeState, name, scope);
+    if (!adapted.ir) {
+      const project = mergePrevious(previous, oldDialogue, opaqueWorkspace(original, name, targets, allocate, state, 'WORKSPACE_UNSUPPORTED_SEMANTICS', scope, oldDialogue?.namespaceRef));
+      return { project, supported: false, diagnostics: adapted.diagnostics };
+    }
+    // A missing business scope was passed as undefined above. The shared
+    // adapter already refuses every persistent feature in that case.
+    const oldNpc = previous?.semantics.npcs.find(npc => npc.id === oldDialogue?.npcRef);
+    const oldMigration = previous?.preservation.migrations.filter(item => ['legacy-workspace/v1', 'blockly-authoring/v1'].includes(item.adapter) && item.ids.dialogue === oldDialogue.id).at(-1);
+    const choiceKeys = Object.fromEntries([...adapted.context.origins].map(([id, origin]) => [id, origin.choices.map((blockId, i) => blockId ?? 'ordinal-' + i)]));
+    const identity = oldDialogue && oldNpc ? { projectId: previous.project.id, npcId: oldNpc.id, dialogueId: oldDialogue.id,
+      namespaceId: oldDialogue.namespaceRef, ids: oldMigration?.ids ?? {}, choiceKeys }
+      : { projectId: allocate(), npcId: allocate(), dialogueId: allocate(), namespaceId: allocate(),
+        ids: {}, choiceKeys };
+    // Even the first migration uses choice-block identities, not mutable choice order.
+    const draft = projectFromDialogue(adapted.ir, targets, allocate, identity);
+    const dialogue = draft.semantics.dialogues[0], ids = draft.preservation.migrations[0].ids, bindings = {};
+    for (const [oldId, origin] of adapted.context.origins) {
+      const businessId = ids['node:' + oldId]; bindings[businessId] = origin.blockId;
+      origin.choices.forEach((blockId, index) => {
+        const key = identity.choiceKeys[oldId][index];
+        if (blockId) bindings[ids[`choice:${oldId}:${key}`]] = blockId;
+      });
+    }
+    const drafts = workspaceDrafts(Blockly, workspace, compiled.state, dialogue.id, ids, allocate);
+    for (const draft of drafts) bindings[draft.id] = draft.blockId;
+    const originalId = allocate();
+    const project = mergePrevious(previous, oldDialogue, { ...draft, project: { ...draft.project, name: nameOf },
+      semantics: { ...draft.semantics, namespaces: identity.namespaceId ? [{ id: identity.namespaceId, ...scope }] : [],
+        drafts,
+        quests: draft.semantics.quests.map(quest => ({ ...quest, namespaceRef: identity.namespaceId })),
+        dialogues: draft.semantics.dialogues.map(dialogue => ({ ...dialogue, namespaceRef: identity.namespaceId })) },
+      preservation: { originals: [{ id: originalId, kind: 'workspace', source: original }], opaque: [],
+        migrations: [{ version: 1, adapter: 'legacy-workspace/v1', originalRef: originalId, ids }] },
+      presentation: { ...draft.presentation, workspaces: { [dialogue.id]: Blockly.serialization.workspaces.save(workspace) }, bindings } });
+    const loaded = loadNpcProject(serializeNpcProject(project));
+    if (loaded.diagnostics.length) throw new Error('WORKSPACE_PROJECT_MIGRATION_FAILED: ' + JSON.stringify(loaded.diagnostics));
+    result = { project: loaded.project, supported: true, diagnostics: [] };
+  } catch (error) {
+    const code = typeof error.message === 'string' ? error.message.split(':')[0] : 'WORKSPACE_INVALID_LEGACY';
+    result = { project: mergePrevious(previous, oldDialogue, opaqueWorkspace(original, name, targets, allocate, state, code, scope, oldDialogue?.namespaceRef)), supported: false,
+      diagnostics: [{ severity: 'error', code, entityId: null, property: 'original' }] };
+  } finally { workspace?.dispose(); }
+  return result;
+}
+
+/** A selected-dialogue import cannot delete unrelated NPCs, catalogues, scenarios or preserved originals. */
+function mergePrevious(previous, oldDialogue, incoming) {
+  if (!previous) return incoming;
+  const beforeRoot = previous.semantics.nodes.find(item => item.id === oldDialogue.rootNodeRef);
+  const incomingRoot = incoming.semantics.nodes[0];
+  if (beforeRoot?.kind === 'opaque' && beforeRoot.opaqueRef !== null && incomingRoot?.kind === 'opaque') {
+    // An opaque edit changes content, not the identity of its retained business
+    // node. Exact earlier imported sources remain available as originals.
+    incoming = { ...incoming, semantics: { ...incoming.semantics,
+      dialogues: incoming.semantics.dialogues.map(item => ({ ...item, rootNodeRef: beforeRoot.id })),
+      nodes: incoming.semantics.nodes.map(item => ({ ...item, id: beforeRoot.id, opaqueRef: beforeRoot.opaqueRef })) },
+    preservation: { ...incoming.preservation,
+      opaque: incoming.preservation.opaque.map(item => ({ ...item, id: beforeRoot.opaqueRef, ownerRef: beforeRoot.id })),
+      migrations: incoming.preservation.migrations.map(item => ({ ...item, ids: { ...item.ids, node: beforeRoot.id, opaque: beforeRoot.opaqueRef } })) } };
+  }
+  const newDialogue = incoming.semantics.dialogues[0], oldNodeIds = new Set(previous.semantics.nodes.filter(node => node.dialogueRef === oldDialogue.id).map(node => node.id));
+  const oldChoiceIds = new Set(previous.semantics.choices.filter(choice => oldNodeIds.has(choice.ownerNodeRef)).map(choice => choice.id));
+  const removed = new Set([...oldNodeIds, ...oldChoiceIds, ...previous.semantics.drafts.filter(item => item.dialogueRef === oldDialogue.id).map(item => item.id)]);
+  const merge = (before, after) => [...before.filter(item => !after.some(next => next.id === item.id)), ...after];
+  const nodes = incoming.semantics.nodes.map(node => ({ ...node, dialogueRef: oldDialogue.id }));
+  const namespaceRef = newDialogue.namespaceRef ?? oldDialogue.namespaceRef;
+  const result = { ...previous, semantics: { ...previous.semantics,
+    namespaces: merge(previous.semantics.namespaces, incoming.semantics.namespaces),
+    dialogues: previous.semantics.dialogues.map(dialogue => dialogue.id === oldDialogue.id
+      ? { ...newDialogue, id: oldDialogue.id, npcRef: oldDialogue.npcRef, namespaceRef } : dialogue),
+    nodes: [...previous.semantics.nodes.filter(node => node.dialogueRef !== oldDialogue.id), ...nodes],
+    choices: [...previous.semantics.choices.filter(choice => !oldNodeIds.has(choice.ownerNodeRef)), ...incoming.semantics.choices],
+    variables: [...previous.semantics.variables.filter(variable => variable.dialogueRef !== oldDialogue.id),
+      ...incoming.semantics.variables.map(variable => ({ ...variable, dialogueRef: oldDialogue.id,
+        name: previous.semantics.variables.find(item => item.id === variable.id)?.name ?? variable.name }))],
+    drafts: [...previous.semantics.drafts.filter(item => item.dialogueRef !== oldDialogue.id),
+      ...incoming.semantics.drafts.map(item => ({ ...item, dialogueRef: oldDialogue.id }))],
+    texts: merge(previous.semantics.texts, incoming.semantics.texts.map(text => {
+      const old = previous.semantics.texts.find(item => item.id === text.id);
+      return { ...text, ...(old ? { key: old.key, placeholders: old.placeholders } : {}),
+        values: { ...old?.values, [previous.semantics.dialogueLocale]: text.values.en } };
+    })),
+    // Existing versioned definitions are never silently downgraded to legacy-key metadata.
+    quests: merge(incoming.semantics.quests, previous.semantics.quests),
+  }, preservation: { originals: [...previous.preservation.originals, ...incoming.preservation.originals],
+    opaque: merge(previous.preservation.opaque.map(unit => removed.has(unit.ownerRef) ? { ...unit, ownerRef: null } : unit), incoming.preservation.opaque),
+    migrations: [...previous.preservation.migrations, ...incoming.preservation.migrations.map(migration => ({ ...migration,
+      ids: { ...previous.preservation.migrations.filter(item => item.ids.dialogue === oldDialogue.id).at(-1)?.ids,
+        ...migration.ids, npc: oldDialogue.npcRef, dialogue: oldDialogue.id } }))] },
+  presentation: { ...previous.presentation,
+    workspaces: { ...previous.presentation.workspaces, [oldDialogue.id]: incoming.presentation.workspaces[newDialogue.id] },
+    bindings: { ...Object.fromEntries(Object.entries(previous.presentation.bindings).filter(([id]) => !removed.has(id))), ...incoming.presentation.bindings },
+  } };
+  if (result.presentation.workspaces[oldDialogue.id] === undefined) delete result.presentation.workspaces[oldDialogue.id];
+  return result;
+}
+
+/** Flat descriptors avoid quadratic subtree serialization and contain no editor coordinates. */
+function workspaceDrafts(Blockly, workspace, state, dialogueRef, ids, allocate) {
+  const activeChoices = new Set(state.nodes.filter(node => !node.disabled).flatMap(node => node.choices.filter(choice => !choice.disabled).map(choice => choice.blockId)));
+  return workspace.getAllBlocks(false).filter(block => !block.isEnabled() || block.getInheritedDisabled()
+    || !state.visitedBlocks.has(block) && !activeChoices.has(block.id)
+      && !(block.type === 'npc_var_ref' && state.visitedBlocks.has(block.getParent()))
+      && !['npc_lua_var', 'npc_sqlite_table'].includes(block.type))
+    .map(block => {
+      const key = 'draft:' + block.id, id = ids[key] ?? (ids[key] = allocate());
+      const definition = Blockly.serialization.blocks.save(block, { addCoordinates: false, addInputBlocks: false, addNextBlocks: false });
+      for (const field of ['id', 'collapsed', 'icons']) delete definition[field];
+      definition.parent = block.getParent()?.id ?? null;
+      definition.next = block.getNextBlock()?.id ?? null;
+      definition.inheritedDisabled = Boolean(block.getInheritedDisabled());
+      definition.connections = Object.fromEntries(block.inputList.filter(input => input.connection)
+        .map(input => [input.name, input.connection.targetBlock()?.id ?? null]));
+      return { id, dialogueRef, profile: 'blockly-draft/v1', blockId: block.id, definition };
+    });
+}
+
+function opaqueWorkspace(original, name, targets, allocate, state, code, scope, namespaceRef) {
+  const project = projectFromOpaqueSource(original, 'workspace', name, targets, allocate, code), dialogue = project.semantics.dialogues[0];
+  const namespaceId = scope ? namespaceRef ?? allocate() : null;
+  return { ...project, semantics: { ...project.semantics,
+    namespaces: namespaceId ? [{ id: namespaceId, ...scope }] : [],
+    dialogues: [{ ...dialogue, namespaceRef: namespaceId }] },
+    presentation: { ...project.presentation, workspaces: state ? { [dialogue.id]: state } : {} },
+    preservation: { ...project.preservation, migrations: project.preservation.migrations.map(migration => ({ ...migration, adapter: 'legacy-workspace/v1' })) } };
+}
+
+/** Exact original export is distinct from a derived workspace or runnable Lua. */
+export function originalProjectWorkspace(project) {
+  const migration = project.preservation.migrations.find(item => item.adapter === 'legacy-workspace/v1');
+  const original = project.preservation.originals.find(item => item.id === migration?.originalRef && item.kind === 'workspace');
+  if (!original) throw new Error('PROJECT_NO_LEGACY_WORKSPACE');
+  return original.source;
+}

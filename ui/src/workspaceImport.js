@@ -44,7 +44,7 @@ export function validateWorkspaceState(Blockly, state) {
 }
 
 /** Run a load with events suppressed and restore Blockly's global event context. */
-function silentLoad(Blockly, state, workspace) {
+export function loadWorkspaceSilently(Blockly, state, workspace) {
   const group = Blockly.Events.getGroup();
   const recordUndo = Blockly.Events.getRecordUndo();
   Blockly.Events.disable();
@@ -74,7 +74,7 @@ export function prepareWorkspaceReplacement(Blockly, workspace, state, confirmRe
   validateWorkspaceState(Blockly, state);
   const staging = new Blockly.Workspace();
   try {
-    silentLoad(Blockly, state, staging);
+    loadWorkspaceSilently(Blockly, state, staging);
   } finally {
     staging.dispose();
   }
@@ -88,10 +88,10 @@ export function prepareWorkspaceReplacement(Blockly, workspace, state, confirmRe
     }
     recovery.set(workspace, previous);
     try {
-      silentLoad(Blockly, state, workspace);
+      loadWorkspaceSilently(Blockly, state, workspace);
     } catch (error) {
       try {
-        silentLoad(Blockly, previous, workspace);
+        loadWorkspaceSilently(Blockly, previous, workspace);
         recovery.delete(workspace);
       } catch (restoreError) {
         throw new Error(`WORKSPACE_RECOVERY_FAILED: ${error.message}; ${restoreError.message}. Export the recovery workspace before continuing.`);

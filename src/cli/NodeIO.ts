@@ -8,7 +8,9 @@ import type { DialogueCliIO } from './DialogueCommand.js';
 
 /** Read at most the declared byte budget; UTF-8 must not be silently repaired. */
 export async function readUtf8Source(path: string,
-  stdin: AsyncIterable<Uint8Array | string> = process.stdin): Promise<string> {
+  stdin: AsyncIterable<Uint8Array | string> = process.stdin,
+  maximumBytes = DIALOGUE_INPUT_LIMITS.bytes): Promise<string> {
+  if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || maximumBytes > 32 * 1024 * 1024) throw new DialogueInputError('INVALID_INPUT_BUDGET');
   const stream = path === '-' ? stdin : createReadStream(path);
   const decoder = new TextDecoder('utf-8', { fatal: true });
   const decode = (data: Uint8Array | undefined, stream: boolean) => {
@@ -20,7 +22,7 @@ export async function readUtf8Source(path: string,
   for await (const chunk of stream) {
     const data = typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk;
     bytes += data.byteLength;
-    if (bytes > DIALOGUE_INPUT_LIMITS.bytes) throw new DialogueInputError('INPUT_BYTE_LIMIT');
+    if (bytes > maximumBytes) throw new DialogueInputError('INPUT_BYTE_LIMIT');
     chunks.push(decode(data, true));
   }
   chunks.push(decode(undefined, false));
@@ -73,6 +75,6 @@ function streamWriter(stream: Writable): (text: string) => Promise<void> {
 
 /** Dedicated CLI-process ports, not a browser/core/global generator dependency. */
 export function createNodeCliIO(stdout: Writable = process.stdout, stderr: Writable = process.stderr): DialogueCliIO {
-  return { readSource: path => readUtf8Source(path), writeArtifact: (path, data) => writeAtomicNewArtifact(path, data),
+  return { readSource: (path, maximumBytes) => readUtf8Source(path, process.stdin, maximumBytes), writeArtifact: (path, data) => writeAtomicNewArtifact(path, data),
     stdout: streamWriter(stdout), stderr: streamWriter(stderr) };
 }
