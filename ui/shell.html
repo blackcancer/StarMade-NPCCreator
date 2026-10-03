@@ -10,6 +10,7 @@
   <script src="https://unpkg.com/blockly@10.4.3/blockly.min.js"></script>
 </head>
 <body>
+<a id="authoringSkip" class="skip-link" href="#workspaceTabs" data-authoring-message="skipEditor">Skip to authoring workspace</a>
 
 <!-- ── Header ──────────────────────────────────────────────────────────────── -->
 <header>
@@ -73,14 +74,68 @@
   <input type="file" id="fileInput" accept=".json,.lua" style="display:none" onchange="onFileLoad(event)" />
 </header>
 
+<nav id="workspaceTabs" class="workspace-tabs" role="tablist" aria-labelledby="authoringSkip">
+  <button id="workspaceTabdialogue" type="button" role="tab" aria-controls="workspacedialogue" aria-selected="false" tabindex="-1" data-authoring-view="dialogue" data-authoring-message="dialogue">Dialogue</button>
+  <button id="workspaceTablogic" type="button" role="tab" aria-controls="workspacelogic" aria-selected="true" tabindex="0" data-authoring-view="logic" data-authoring-message="logic">Logic</button>
+  <button id="workspaceTabtest" type="button" role="tab" aria-controls="workspacetest" aria-selected="false" aria-disabled="true" aria-describedby="simulationAvailability" disabled tabindex="-1" data-authoring-message="test">Test</button>
+  <span id="simulationAvailability" data-authoring-message="simulationUnavailable">Simulation is not available yet. No Lua or game code is executed here.</span>
+</nav>
+<p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
+
 <!-- ── Main ────────────────────────────────────────────────────────────────── -->
-<div class="main">
-  <div id="blocklyDiv"></div>
+<main class="main">
+  <aside class="explorer-panel">
+    <details id="projectExplorer" open>
+      <summary data-authoring-message="explorer">Project explorer</summary>
+      <label for="authoringSearch" data-authoring-message="search">Search names, IDs and references</label>
+      <input id="authoringSearch" type="search" autocomplete="off" />
+      <label for="authoringKind" data-authoring-message="all">All types</label>
+      <select id="authoringKind"></select>
+      <ul id="explorerResults" class="entity-list"></ul>
+    </details>
+  </aside>
+  <section class="authoring-workspace">
+    <nav id="authoringBreadcrumb" aria-labelledby="workspaceTabdialogue"></nav>
+    <details id="authoringDiagnosticPanel" open>
+      <summary id="authoringDiagnosticCount" data-authoring-message="diagnostics">Blocking diagnostics</summary>
+      <ul id="authoringDiagnostics"></ul>
+    </details>
+    <section id="workspacedialogue" role="tabpanel" aria-labelledby="workspaceTabdialogue" hidden tabindex="0">
+      <ol id="dialogueOverview"></ol>
+    </section>
+    <section id="workspacelogic" role="tabpanel" aria-labelledby="workspaceTablogic">
+      <div id="blocklyDiv"></div>
+    </section>
+    <section id="workspacetest" role="tabpanel" aria-labelledby="workspaceTabtest" hidden>
+      <p data-authoring-message="simulationUnavailable">Simulation is not available yet. No Lua or game code is executed here.</p>
+    </section>
+    <p id="authoringStatus" role="status" aria-live="polite"></p>
+  </section>
 
   <div class="output-panel">
+    <details id="authoringInspector" open>
+      <summary data-authoring-message="inspector">Property inspector</summary>
+      <label for="inspectorWidth" data-authoring-message="inspectorWidth">Inspector width</label>
+      <input id="inspectorWidth" type="range" min="240" max="600" step="10" value="340" />
+      <p id="authoringSelection"></p>
+      <p id="authoringPermission"></p>
+      <p data-authoring-message="scopeWarning">Progression addresses are read-only here. Use the explicit duplication/remapping workflow.</p>
+      <button id="authoringShowLogic" class="btn btn-secondary" type="button" data-authoring-message="showLogic">Show in Logic</button>
+      <label><input id="authoringEnabled" type="checkbox" /> <span data-authoring-message="enabled">Block enabled</span></label>
+      <fieldset><legend data-authoring-message="properties">Block fields</legend><div id="authoringFields"></div></fieldset>
+      <details><summary data-authoring-message="references">Declared cross-references</summary><div id="authoringReferences"></div></details>
+      <details><summary data-authoring-message="contextHelp">Contextual block help</summary><p id="authoringContextHelp"></p></details>
+      <details id="authoringCommands"><summary data-authoring-message="addBlock">Add block</summary>
+        <label for="authoringBlockType" data-authoring-message="blockType">Block type</label><select id="authoringBlockType"></select>
+        <label for="authoringPort" data-authoring-message="attachment">Attach to socket</label><select id="authoringPort"></select>
+        <button id="authoringAdd" type="button" class="btn btn-secondary" data-authoring-message="addBlock">Add block</button>
+      </details>
+    </details>
+    <details id="codeTools">
+      <summary data-authoring-message="codeHelp">Generated code and help</summary>
     <div class="output-tabs">
-      <div class="tab active" onclick="showTab('lua')" data-i18n="Lua Output">Lua Output</div>
-      <div class="tab"       onclick="showTab('help')" data-i18n="Help">Help</div>
+      <button type="button" class="tab active" onclick="showTab('lua')" data-i18n="Lua Output">Lua Output</button>
+      <button type="button" class="tab" onclick="showTab('help')" data-i18n="Help">Help</button>
     </div>
 
     <div class="tab-content active" id="tab-lua">
@@ -90,6 +145,7 @@
     <div class="tab-content" id="tab-help">
       <div id="helpOutput" class="help-doc"></div>
     </div>
+    </details>
 
     <div id="statusBar" data-i18n="Ready — drag blocks from the toolbox.">Ready — drag blocks from the toolbox.</div>
     <details id="projectControls" open>
@@ -143,7 +199,7 @@
       <button class="btn btn-secondary" onclick="exportSavedRecovery()" data-i18n="Export saved recovery">Export saved recovery</button>
     </details>
   </div>
-</div>
+</main>
 
 <div id="copyBadge" data-i18n="✓ Copied!">✓ Copied!</div>
 <!-- Toolbox is provided by ui/src/toolbox.js -->

@@ -72,6 +72,14 @@ export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
   if (!candidate.supported || projectSemanticSnapshot(candidate.project) !== projectSemanticSnapshot(project)) {
     throw new Error('WORKSPACE_STALE_PRESENTATION: The project remains unchanged; this cache cannot become the business document.');
   }
+  // A matching graph alone does not prove the presentation's business/block
+  // addresses. Recompute those addresses through the same checked migration.
+  const owners = new Set(project.semantics.nodes.filter(node => node.dialogueRef === selectedDialogueId).map(node => node.id));
+  const bound = [...owners, ...project.semantics.choices.filter(choice => owners.has(choice.ownerNodeRef)).map(choice => choice.id),
+    ...project.semantics.drafts.filter(draft => draft.dialogueRef === selectedDialogueId).map(draft => draft.id)];
+  if (bound.some(id => candidate.project.presentation.bindings[id] !== project.presentation.bindings[id])) {
+    throw new Error('WORKSPACE_STALE_PRESENTATION: Unverified business/block addresses cannot enable editing.');
+  }
   return structuredClone(source);
 }
 

@@ -17,6 +17,15 @@ the final migration/security boundaries. The historical intermediate receipts
 below do not supersede this final result. L09–L16, new-feature live acceptance
 and publication remain open; the package version and hosted interface are unchanged.
 
+- Add L09 A–C local project explorer, typed reference search, read-only dialogue
+  overview, keyboard authoring through real Blockly fields/connections, collapsible
+  inspector/code panels and responsive primary diagnostics in six languages.
+  Verify business/block bindings, reject stale same-ID block controls and include
+  projection refusals in the primary diagnostic summary. Add a blocking per-file
+  authoring coverage gate and real-browser merchant/branch/reference, focus/scroll,
+  view recovery and 1280/768/320 px receipts. L09 D and L10 remain open; the disabled
+  Test tab is explicitly not a working simulator. No release or hosted update.
+
 - Begin L08 durable business documents with independent identity, namespace,
   dialogue/text/choice/variable/quest references and versioned preservation.
   Add real AST text-graph import, lossless unsupported-source retention,

@@ -9,6 +9,16 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
 ## Hosted development preview
 
+The local `Update3.0.0` editor now includes the L09 A–C authoring work:
+typed project search, a read-only dialogue overview linked to Blockly, an
+inspector using actual block validators/connections, keyboard navigation and
+progressive narrow-screen panels. Generated code/help are collapsed on demand;
+blocking model and projection diagnostics stay visible. The **Test** tab is
+explicitly unavailable until L10 supplies the deterministic simulator. This
+does not close L09/G4 or change the hosted preview. See the
+[authoring qualification boundary](docs/SHARED_CORE_QUALIFICATION.md#l09-ac-authoring-boundary--2026-10-03)
+and [editor controls](docs/GUIDE.md#development-authoring-navigation).
+
 L08 is qualified on `Update3.0.0`: versioned business documents,
 stable typed references, original-preserving migration, semantic disabled drafts,
 project-keyed recovery, a business-authoritative browser controller and data-only

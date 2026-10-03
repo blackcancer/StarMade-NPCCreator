@@ -67,6 +67,39 @@ are never progression migration. Programmatic tools use `forkNpcProject` with
 an explicit identity, mode and acknowledgement; internal IDs remain project-local,
 so do not merge the two documents by concatenating their collections.
 
+#### Development authoring navigation
+
+The local `Update3.0.0` interface adds a searchable typed project explorer,
+**Dialogue** overview, **Logic** workspace and property inspector. The overview
+is read-only: select a business entity there or in the explorer to inspect its
+owning dialogue and verified Blockly block. Selecting an NPC definition is not
+selecting a deployed game entity. Reserved quests/modules/catalogs/scenarios
+remain retained data; listing them does not implement their future runtime.
+
+Use Ctrl+K (Cmd+K on macOS) to search names, stable IDs and declared references;
+Alt+1/Alt+2 select Dialogue/Logic. Primary tabs support arrow keys, Home and End.
+The inspector edits native Blockly fields with their existing validators and
+options; normal Blockly events capture the edit into the business document.
+**Add block** attaches only to an explicitly selected empty socket or creates
+a detached draft; it never replaces an occupied child. HSQLDB progression
+addresses are locked here: duplication/remapping remains a separate acknowledged
+workflow. No catalog or arbitrary source is interpreted to invent commands.
+
+Expand cross-references, contextual help and generated code only when needed.
+The inspector can be collapsed/resized. Narrow screens stack the overview/logic,
+explorer and inspector; blocking model/projection diagnostics remain in the
+primary workspace. Compilation does not change the active tab or acknowledge
+uncommitted inspector text. A replaced block instance invalidates its old field
+controls even when its ID is reused; the refused pending text remains visible
+in the authoring status for copying. Cross-dialogue navigation protects unapplied
+project JSON through the same explicit backup/cancel route as the selector.
+
+**Test is unavailable until L10 is functional.** The current interface executes
+neither imported Lua/Java nor simulated/live game effects. The authoring gate is
+`npm run test:coverage:authoring` (all new modules and their assertion drivers,
+blocking per-file 100% lines/branches/functions/statements). Browser task/layout
+receipts do not replace independent native effect qualification.
+
 #### Legacy workspace importer
 
 The browser importer recognizes a subset of generated dialogue Lua; it is not a

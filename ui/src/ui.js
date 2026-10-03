@@ -48,6 +48,8 @@ export function showTab(id) {
 
 /** Render generated Lua or a blocking diagnostic; return success explicitly. */
 export function generateAndShow(generateLua) {
+  const output = element('luaOutput'), top = output.scrollTop, left = output.scrollLeft;
+  let success;
   try {
     const lua = generateLua(scriptName());
     element('luaOutput').innerHTML = highlight(lua);
@@ -56,12 +58,16 @@ export function generateAndShow(generateLua) {
       hooks: window._npcState?.hooks?.size ?? 0,
       lines: lua.split('\n').length,
     }));
-    return true;
+    success = true;
   } catch (error) {
     element('luaOutput').textContent = t('-- ERROR: {message}', { message: localizeDiagnostic(String(error.message)) });
     errorStatus(error);
-    return false;
+    success = false;
+  } finally {
+    // Regeneration is not a navigation request: retain the current code view.
+    output.scrollTop = top; output.scrollLeft = left;
   }
+  return success;
 }
 
 /** Copy validated Lua; unavailable/denied clipboard uses a checked fallback. */

@@ -842,6 +842,12 @@ describe("Editor safety with Blockly 10.4.3", () => {
     for (const load of loads) load();
     while (frames.length) await frames.shift()();
     assert.ok(workspace.getAllBlocks(false).length > 0);
+    assert.equal(app._npcAuthoring.showView('dialogue'), true);
+    assert.equal(app._npcAuthoring.showView('logic'), true);
+    assert.equal(app._npcAuthoring.selection().view, 'logic');
+    const activeBlock = workspace.getBlocksByType('npc_greeting', false)[0];
+    changed({ type: Blockly.Events.SELECTED, isUiEvent: true, newElementId: activeBlock.id });
+    assert.equal(app._npcAuthoring.selection().blockId, activeBlock.id);
     const safeUnload = { preventDefault: fail };
     for (const unload of unloads) unload(safeUnload);
     assert.equal(safeUnload.returnValue, undefined);

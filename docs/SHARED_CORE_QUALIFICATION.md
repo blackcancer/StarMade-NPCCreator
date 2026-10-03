@@ -6,13 +6,63 @@ The corrective `v2.0.0` release and hosted preview are unchanged. User decisions
 override the historical plan: principal-developer integration, HSQLDB only,
 no external Java source distribution, coherent whole-world restores.
 
+## L09 A–C authoring boundary — 2026-10-03
+
+This local authoring increment follows accepted L08 commit
+`1fa60daf7114938b14881745f4d3893bc69bf114` on `Update3.0.0`. It does not close
+L09 D, L10, G4, live-game acceptance or publication. The Test tab is disabled
+with an explicit translated unavailable notice; no simulator/custom-source/game
+execution is hidden behind it. Package version/main/hosted preview remain unchanged.
+
+Scope: typed explorer and declared-reference search; read-only narrative overview;
+single protected dialogue-selection route; actual Blockly validator/connection
+inspector and grouped add command; keyboard tabs/search/view shortcuts; narrow
+progressive panels; focused input, code-scroll and selected-view preservation;
+combined model/projection diagnostics and all six UI languages. Reserved project
+collections remain unsupported data, not invented L11/L12 implementations.
+
+Three independently reproduced cross-boundary defects now have active regressions:
+falsified presentation bindings are recalculated before enabling edits; a replaced
+block instance cannot reuse an old same-ID field handler (pending text stays
+available to copy); valid IR cannot hide a refused authoring projection. Ordinary
+autosave never acknowledges an uncommitted field. HSQLDB namespace controls remain
+locked and existing explicit backup/duplication/remapping authority is unchanged.
+
+| Gate | Current receipt | Boundary |
+| --- | --- | --- |
+| TypeScript + browser bundle | PASS | Real build, no new runtime dependency |
+| New authoring modules and assertion drivers | PASS | 26 assertions, 9 files, 1,285 lines/638 branches/59 functions, all four per-file metrics 100% |
+| Project authority regression | PASS | 360 assertions, 31 files, 5,856 lines/2,531 branches/269 functions, all four per-file metrics 100% |
+| Real offline Chromium | PASS | 15/15, 0 skipped; 4 drivers, 814 lines/125 branches/28 functions, all four per-file metrics 100% |
+| Complete application regression | PASS | 1,517 assertions, 212 files, 45,935 lines/13,417 branches/1,250 functions, all four per-file metrics 100% |
+| Documentation examples/commands | PASS | 25 assertions, including installed LuaJ compilation |
+| Distribution inspection | PASS | 162 expected entries, bundled parser license, no Java/JAR/class or release/version change |
+| Independent review | ACCEPT for A–C | Three reproduced defects resolved; required integrated application/project/authoring/browser gates now pass |
+| L09 D / L10 deterministic replay | OPEN | Disabled Test view is not an accepted working simulator |
+| Fresh full native/contract campaign | NOT RUN for this increment | L08 frozen receipts below remain historical; L16 requires a fresh same-SHA full campaign |
+
+The final rebuilt working source fingerprint is **328** unique files under the
+same `src/ui/test/runtime/examples/package/lock/tsconfig` inventory used by L08:
+`7142e1650b5a8d4c575dd79c14a2b6dea6e539d6cc778d30764092903ab15b82`.
+Documentation prose is outside this hash. Local logs retain initial failures
+as well as the new successful receipts; no failing stage is relabeled PASS.
+The first application gate correctly refused two uncovered paths despite passing
+assertions; its replacement now exits zero. Restricted-process Java attempts
+are environment failures, not successful native receipts; the documentation and
+project gates were rerun with the required local process permission. The 360
+project and 26 authoring assertions also run inside the 1,517-test application
+campaign; separate gate counts must not be added as distinct tests.
+The authoring gate is now mandatory in the sequential qualification alias and
+has no excludes or reduced threshold. Browser-driver coverage is not production
+JavaScript coverage, and simulator/native/world-save evidence remains separate.
+
 ## Whole-plan boundaries
 
 | Consumer | Current shared contract | Work remaining in that lot |
 | --- | --- | --- |
 | L01/L06 native correctness | Independent native outcomes and LuaJ/HSQLDB assertions | Requalify affected behavior; doubles are not live effects |
 | L08 projects | Qualified durable business schema, stable IDs, original-backed migrations and conflict-safe storage | No L08 acceptance gap; later authoring/simulation/content semantics remain separate |
-| L09 authoring | All 99 editor blocks, historical profiles, sockets, owned diagnostics | Project-aware navigation, workflows and accessibility |
+| L09 authoring | Typed explorer/overview, verified Blockly inspector, keyboard controls, responsive diagnostics | Complete integrated A–C receipt below; D waits for real L10 simulator |
 | L10 simulation | Closed semantic contracts, ports, clocks, explicit custom boundaries | Deterministic execution, declared stubs, independent traces |
 | L11/L12 scenarios/content | Scopes, quest contracts, distinct catalogue requirements | Multi-NPC ownership, reusable services, verified content, dialogue locales |
 | L13/L14 sequences/performance | Declared custom sequences, isolated compilation | Qualified sequence capabilities and measured optimization |

@@ -15,7 +15,7 @@ import { projectMessage as message } from './projectMessages.js';
 const LAST_PROJECT = 'starmade-npc-project.last-v1';
 const targets = Object.freeze({ engine: '0.304.7', lua: '5.2', runtimeAbi: 'native/v1', provider: 'hsqldb-world/v1', sqlSchema: 1 });
 
-export function createProjectUI({ Blockly, workspace, regenerate, browser = window, document = browser.document }) {
+export function createProjectUI({ Blockly, workspace, regenerate, browser = window, document = browser.document, onView = () => {} }) {
   const element = id => document.getElementById(id);
   const allocate = () => 'business-' + browser.crypto.randomUUID();
   const store = createProjectStore(browser.indexedDB), legacyStore = createRecoveryStore(browser.indexedDB);
@@ -80,6 +80,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     element('projectDiagnostics').textContent = JSON.stringify(controller.diagnostics(), null, 2);
     try { browser.localStorage.setItem(LAST_PROJECT, JSON.stringify({ projectId: project.project.id, dialogueId: selected })); }
     catch { /* Metadata is optional; the authoritative project export remains usable. */ }
+    onView();
   };
   const save = async checkpoint => { status('saving'); try { await controller.save(checkpoint); } finally { refreshView(); } };
   const finish = async result => {
@@ -121,6 +122,12 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     if (!savedRows.length) status('noSaved');
   };
   const run = action => async (...args) => { try { return await action(...args); } catch (error) { failure(error); return false; } };
+  // One selection route for explorer, graph, references and the legacy selector.
+  const selectDialogue = run(async dialogueId => {
+    if (!protectJson()) { element('projectDialogue').value = controller.dialogueId(); return false; }
+    await controller.select(dialogueId); jsonDirty = false; legacy = false; epoch++; refreshView(true); regenerate();
+    return true;
+  });
   const exportOriginal = () => {
     if (jsonDirty) { download(element('projectJson').value, 'unapplied-project-draft.json'); return true; }
     if (originals) { download(originals, 'retained-original'); return true; }
@@ -143,10 +150,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   });
 
   element('projectFile').addEventListener('change', event => void onFileLoad(event));
-  element('projectDialogue').addEventListener('change', run(async () => {
-    if (!protectJson()) { element('projectDialogue').value = controller.dialogueId(); return; }
-    await controller.select(element('projectDialogue').value); jsonDirty = false; legacy = false; epoch++; refreshView(true); regenerate();
-  }));
+  element('projectDialogue').addEventListener('change', () => void selectDialogue(element('projectDialogue').value));
   element('pendingOpen').addEventListener('click', run(async () => {
     if (!pending || !element('pendingDialogue').value) throw new Error('PROJECT_EDITOR_DIALOGUE_SELECTION_REQUIRED');
     if (await open(pending.raw, element('pendingDialogue').value, confirmation, false, pending.originalBlob)) element('pendingProject').hidden = true;
@@ -215,7 +219,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   }
 
   return {
-    duplicate,
+    duplicate, selectDialogue,
     controller, loadExample: run(() => loadExample(element('exampleSelect').value)),
     loadNamedExample: key => run(() => loadExample(key))(),
     import: () => element('projectFile').click(), onFileLoad,
@@ -228,8 +232,16 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     changed() {
       epoch++;
       if (!controller.project() || !controller.editable()) return;
-      legacy = false;
-      try { controller.capture(name()); refreshView(); void save(false).catch(failure); }
+      try {
+        const project = controller.project(), selected = controller.dialogueId();
+        // Grouped Blockly events observe the same completed user edit. Compare
+        // against the verified business cache, not an async-refresh fingerprint
+        // that could acknowledge an edit before it reached the business model.
+        if (project.semantics.dialogues.find(dialogue => dialogue.id === selected).name === name()
+            && JSON.stringify(project.presentation.workspaces[selected]) === JSON.stringify(Blockly.serialization.workspaces.save(workspace))) return;
+        legacy = false;
+        controller.capture(name()); refreshView(); void save(false).catch(failure);
+      }
       catch (error) { failure(error); }
     },
     compile() {

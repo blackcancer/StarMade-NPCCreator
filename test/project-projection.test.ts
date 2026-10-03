@@ -18,6 +18,21 @@ const node = (id: string, text: string, choices: { label: string; target: string
 const ir: DialogueIR = { version: 1, name: 'Project', root: 'root', nodes: [node('root', 'Hello', [{ label: 'Go', target: 'leaf' }]), node('leaf', 'Goodbye')] };
 
 describe('Business IR to checked Blockly projection', () => {
+  it('recalculates falsified business/block bindings before enabling a matching cached graph', () => {
+    const allocate = ids(), first = projectFromDialogue(ir, targets, allocate), dialogueId = first.semantics.dialogues[0].id;
+    const checked = projectBlocklyProjection(Blockly, first, dialogueId, allocate), root = checked.project.semantics.nodes[0], leaf = checked.project.semantics.nodes[1];
+    const changed = { ...checked.project, presentation: { ...checked.project.presentation,
+      bindings: { ...checked.project.presentation.bindings, [root.id]: checked.project.presentation.bindings[leaf.id] } } };
+    const result = projectBlocklyProjection(Blockly, changed, dialogueId, allocate);
+    assert.equal(result.editable, true); assert.equal(projectSemanticSnapshot(result.project), projectSemanticSnapshot(first));
+    assert.notEqual(result.project.presentation.bindings[root.id], result.project.presentation.bindings[leaf.id]);
+    const workspace = new Blockly.Workspace();
+    try {
+      Blockly.serialization.workspaces.load(result.state, workspace);
+      assert.equal(workspace.getBlockById(result.project.presentation.bindings[root.id]).getFieldValue('TEXT'), 'Hello');
+      assert.equal(workspace.getBlockById(result.project.presentation.bindings[leaf.id]).getFieldValue('TEXT'), 'Goodbye');
+    } finally { workspace.dispose(); }
+  });
   it('matches identities by complete graph structure, preserving ordered choices and shared nodes', () => {
     const actual: DialogueIR = { ...ir, root: 'view-root', nodes: [node('view-leaf', 'Goodbye'), node('view-root', 'Hello', [{ label: 'Go', target: 'view-leaf' }])] };
     assert.deepEqual([...matchProjectProjection(ir, actual)], [['view-root', 'root'], ['view-leaf', 'leaf']]);

@@ -7,6 +7,7 @@ import { syncVariableDisplays,
 import { showTab, generateAndShow, copyLua, downloadLua,
          showImportConversion, exportOriginalSource } from './ui.js';
 import { createProjectUI }                            from './projectUi.js';
+import { createAuthoringUI }                          from './authoringUi.js';
 import { projectMessage }                             from './projectMessages.js';
 import { initHelpPanel }                              from './help.js';
 import { createToolboxElement }                       from './toolbox.js';
@@ -58,7 +59,10 @@ function generateLua() {
 // ── Expose to HTML onclick attributes ────────────────────────────────────────
 
 document.querySelectorAll('[data-project-message]').forEach(element => { element.textContent = projectMessage(element.dataset.projectMessage); });
-const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua) });
+const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua), onView: () => authoring.refresh() });
+// Project construction registers handlers only; no view callback runs before this binding exists.
+const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document,
+  resize: () => window.dispatchEvent(new window.Event('resize')) });
 document.querySelector('#recoveryControls summary').textContent = projectMessage('legacyRecovery');
 document.getElementById('recoveryStatus').textContent = projectMessage('legacyRecovery');
 
@@ -74,10 +78,12 @@ window.restoreWorkspace = previous => projectUI.restoreLegacy(previous);
 window.exportSavedRecovery = () => projectUI.exportLegacyRecovery();
 window.exportOriginalSource = () => exportOriginalSource(workspace);
 window._npcProject = projectUI.controller;
+window._npcAuthoring = authoring;
 
 // ── Auto-generate on change ───────────────────────────────────────────────────
 
 workspace.addChangeListener(event => {
+  authoring.handleBlocklyEvent(event);
   syncVariableDisplays(workspace);
   updateVariableReferenceWarnings(workspace);
   if (!event?.isUiEvent) projectUI.changed();

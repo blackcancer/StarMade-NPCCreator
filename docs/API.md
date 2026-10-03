@@ -253,6 +253,18 @@ includes every project module, browser project adapter and project test under
 blocking `--per-file --100 --exclude=''`; the full qualification alias requires
 this gate without replacing or weakening existing native/browser/contract gates.
 
+The local authoring UI uses `createAuthoringUI` over this controller, not another
+business editor. Typed entity/search/reference records and the read-only overview
+are derived from project IDs; only checked node/choice/draft mappings expose
+Blockly edits. Cached business/block addresses are recalculated through migration
+before an editable view is reused. Model and projection diagnostics are combined
+without treating a valid IR as proof that its view is editable. Native validators,
+connections and undo/event grouping remain authoritative for keyboard edits.
+The separate `test:coverage:authoring` gate covers every `ui/src/authoring*.js`
+and `test/authoring-*.test.ts` file at blocking per-file 100%, without exclusions.
+The qualification alias now requires it. L09 D and L10 remain open: the disabled
+Test view is not a simulator, execution receipt or capability-admission claim.
+
 ## Installation
 
 ```bash
