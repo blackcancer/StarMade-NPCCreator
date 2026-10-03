@@ -106,6 +106,19 @@ export { validateProjectBundle, projectBackup, projectDigest, PROJECT_BUNDLE_LIM
 export type { ProjectBundle, ProjectBundleEntry, ProjectDigest } from './project/ProjectBundle.js';
 export { runProjectCli, PROJECT_CLI_USAGE } from './cli/ProjectCommand.js';
 
+// Deterministic simulation owns fake state only; no authored Lua, Java or SQL is executed.
+export { DialogueSimulator } from './simulation/DialogueSimulator.js';
+export type { SimulationOrigins, SimulationReport, SimulationAssertion } from './simulation/DialogueSimulator.js';
+export { decodeSimulationScenario, decodeSimulationStep, SIMULATION_LIMITS, persistenceKey } from './simulation/ScenarioInput.js';
+export { createProjectSimulator } from './simulation/ProjectSimulation.js';
+export { createIsolatedSimulationScenario } from './simulation/SimulationDefaults.js';
+export { simulationAddress } from './simulation/SimulationWorld.js';
+export { SimulationError } from './simulation/SimulationTypes.js';
+export type { SimulationScenario, SimulationActor, SimulationPorts, SimulationPlayer, SimulationNpc, SimulationBlock,
+  SimulationStep, SimulationExpectation, SimulationStub, SimulationStubChange, SimulationFaultPort, SimulationFaultMode,
+  SimulationConversation, SimulationDelta, SimulationTrace, SimulationInspection, SimulationPendingRequest } from './simulation/SimulationTypes.js';
+export { runSimulationCli, SIMULATION_CLI_USAGE } from './cli/SimulationCommand.js';
+
 // Emitter
 export { LuaEmitter } from './emitter/LuaEmitter.js';
 

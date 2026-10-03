@@ -1,0 +1,188 @@
+/** Real project/Blockly/JSDOM workflow; no simulation host or persistence authority is mocked. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import Blockly from 'blockly';
+import { IDBFactory } from 'fake-indexeddb';
+import { createProjectUI } from '../ui/src/projectUi.js';
+import { createAuthoringUI } from '../ui/src/authoringUi.js';
+import { createSimulationUI } from '../ui/src/simulationUi.js';
+import { simulationEnglish, simulationMessage } from '../ui/src/simulationMessages.js';
+import { simulationTranslations } from '../ui/src/simulationTranslations.js';
+import { registerAllBlocks } from '../ui/src/blocks/index.js';
+import { projectFromDialogue, serializeNpcProject, projectSemanticSnapshot } from '../src/project/NpcProject.js';
+import { simulationIr, simulationNode } from './simulation-fixtures.js';
+import { DialogueSimulator } from '../src/simulation/DialogueSimulator.js';
+
+registerAllBlocks(Blockly);
+const shell = readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8');
+describe('Source-mapped Test panel and complete interface locales', () => {
+  const windows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
+  beforeEach(() => Blockly.Events.disable());
+  afterEach(() => { for (const workspace of workspaces.splice(0)) workspace.dispose(); for (const dom of windows.splice(0)) dom.window.close(); Blockly.Events.enable(); });
+  function setup() {
+    const dom = new JSDOM(shell, { url: 'https://simulation.test/' }); windows.push(dom);
+    const browser = dom.window, document = browser.document, downloads: { name: string; blob: Blob }[] = [];
+    Object.defineProperty(browser, 'indexedDB', { value: new IDBFactory() }); Object.defineProperty(browser, 'Blob', { value: Blob });
+    let blob: Blob, accept = true;
+    browser.URL.createObjectURL = value => { blob = value; return 'blob:simulation-test'; }; browser.URL.revokeObjectURL = () => {};
+    browser.HTMLAnchorElement.prototype.click = function () { downloads.push({ name: this.download, blob }); };
+    browser.confirm = () => accept;
+    const workspace = new Blockly.Workspace(); workspaces.push(workspace);
+    let authoring, simulation;
+    const project = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => { authoring.refresh(); simulation.refresh(); } });
+    authoring = createAuthoringUI({ Blockly, workspace, projectUI: project, document, simulationAvailable: true });
+    simulation = createSimulationUI({ projectUI: project, authoring, document, browser });
+    const element = (id: string) => document.getElementById(id), event = (id: string, type = 'click') => element(id).dispatchEvent(new browser.Event(type, { bubbles: true }));
+    const load = async (raw: string) => project.onFileLoad({ target: { value: 'selected', files: [{ name: 'test.npc-project.json', size: Buffer.byteLength(raw), arrayBuffer: async () => new TextEncoder().encode(raw) }] } });
+    return { browser, document, project, authoring, simulation, workspace, element, event, load, downloads, accept: (value: boolean) => { accept = value; } };
+  }
+  async function settle(condition: () => boolean) {
+    for (let i = 0; i < 100; i++) { if (condition()) return; await new Promise(resolve => setTimeout(resolve, 5)); }
+    assert.fail('Simulation UI did not reach the independently asserted state');
+  }
+  function merchant() {
+    let next = 0;
+    return projectFromDialogue(simulationIr([
+      simulationNode('hello', { choices: [{ label: '<script>not executable</script> Buy', target: 'pay' }] }),
+      simulationNode('pay', { action: { kind: 'adjust-credits', amount: -25 }, reactions: [{ code: 0, target: 'done' }, { code: -1, target: 'done' }] }), simulationNode('done'),
+    ]), { engine: 'simulation-fixture', lua: '5.2', runtimeAbi: 'native/v1', provider: 'hsqldb-world/v1', sqlSchema: 1 }, () => 'sim-ui-' + ++next);
+  }
+  it('has every simulation key in every interface language and refuses inherited/unknown keys', () => {
+    const keys = Object.keys(simulationEnglish).sort();
+    for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
+      if (locale !== 'en') assert.deepEqual(Object.keys(simulationTranslations[locale]).sort(), keys);
+      for (const key of keys) assert.equal(typeof simulationMessage(key, locale), 'string');
+    }
+    assert.equal(simulationMessage('step', 'unknown'), simulationEnglish.step);
+    assert.equal(typeof simulationMessage('step'), 'string');
+    assert.throws(() => simulationMessage('toString'), /MESSAGE_UNKNOWN/); assert.throws(() => simulationMessage('missing'), /MESSAGE_UNKNOWN/);
+  });
+  it('records two-player commands, saves through the real project authority and exports reloadable fixture/report data', async () => {
+    const test = setup(), document = merchant(); assert.equal(await test.load(serializeNpcProject(document)), true);
+    assert.equal(test.element('workspaceTabtest').disabled, false); assert.equal(test.authoring.showView('test'), true);
+    assert.equal(await test.simulation.newScenario(), true);
+    test.event('simulationStart'); test.event('simulationPlay');
+    assert.equal(test.element('simulationChoices').querySelectorAll('script').length, 0);
+    test.element('simulationChoices').querySelector('button').click(); test.event('simulationPlay');
+    assert.equal(test.simulation.report().inspection.ports.players[0].credits, 75);
+    test.element('simulationActor').value = 'bob'; test.event('simulationActor', 'change'); test.event('simulationStart'); test.event('simulationPlay');
+    test.element('simulationChoices').querySelector('button').click(); test.event('simulationPlay');
+    assert.equal(test.simulation.report().inspection.ports.players[1].credits, 75);
+    const value = await test.simulation.record();
+    assert.ok(value.steps.some(step => step.kind === 'choose')); assert.deepEqual(value.expected, []);
+    assert.equal(test.simulation.report().verdict, 'unasserted');
+    const recordedTrace = test.simulation.report().inspection.trace;
+    test.event('simulationRun');
+    assert.deepEqual(test.simulation.report().inspection.ports.players.map(player => player.credits), [75, 75]);
+    assert.deepEqual(test.simulation.report().inspection.trace, recordedTrace);
+    assert.equal(test.element('simulationReport').dataset.stale, 'false');
+    test.event('simulationRun');
+    assert.deepEqual(test.simulation.report().inspection.trace, recordedTrace);
+    const before = test.project.controller.export(); assert.equal(await test.simulation.saveScenario(), true);
+    assert.notEqual(test.project.controller.export(), before);
+    assert.equal(test.project.controller.project().semantics.scenarios[0].id, value.id);
+    assert.equal(test.element('simulationReport').dataset.stale, 'true');
+    assert.equal(await test.simulation.record(), false);
+    assert.equal(await test.simulation.load(), true);
+    test.event('simulationExport'); test.event('simulationExportReport');
+    const exported = JSON.parse(await test.downloads[0].blob.text()), report = JSON.parse(await test.downloads[1].blob.text());
+    assert.deepEqual(exported.expected, []); assert.equal(report.stale, false); assert.equal(report.report.nativeQualified, false);
+    const ir = simulationIr([simulationNode('done')]);
+    // A reload using its actual project proves that export does not require any UI-owned session or closures.
+    assert.equal(typeof new DialogueSimulator({ [exported.dialogueRef]: ir }, { ...exported, steps: [] }).report(), 'object');
+    test.event('simulationRun');
+    assert.deepEqual(test.simulation.report().inspection.ports.players.map(player => player.credits), [75, 75]);
+    // Imported invocation IDs need not be sequential; a new UI entry must never reuse an executed attachment.
+    const imported = JSON.parse(test.element('simulationFixture').value);
+    imported.steps[0].invocationId = 'ui-invocation-1';
+    imported.steps.find(step => step.kind === 'enter' && step.actor === 'bob').invocationId = 'external-entry';
+    test.element('simulationFixture').value = JSON.stringify(imported); await test.simulation.load(); test.event('simulationRun');
+    test.element('simulationActor').value = 'alice'; test.event('simulationStart');
+    assert.equal((await test.simulation.record()).steps.at(-1).invocationId, 'ui-invocation-2');
+    const saved = test.project.controller.project().semantics.scenarios[0];
+    test.element('simulationSaved').value = saved.id; test.event('simulationSaved', 'change');
+    assert.equal(JSON.parse(test.element('simulationFixture').value).id, saved.id);
+    assert.equal(await test.simulation.load(), true);
+    test.event('simulationRestart'); assert.equal(test.simulation.report().inspection.trace.length, 0);
+  });
+  it('preserves drafts and makes reports stale on fixture edits, unapplied project JSON and business changes', async () => {
+    const test = setup(); await test.load(serializeNpcProject(merchant())); await test.simulation.newScenario();
+    test.event('simulationStart'); test.event('simulationPlay'); const trace = test.simulation.report().inspection.trace.length;
+    const original = test.element('simulationFixture').value;
+    test.element('simulationFixture').value = original + ' '; test.event('simulationFixture', 'input');
+    assert.equal(test.element('simulationPlay').disabled, true); assert.equal(test.element('simulationReport').dataset.stale, 'true');
+    assert.equal(await test.simulation.record(), false); assert.equal(test.simulation.report().inspection.trace.length, trace);
+    test.accept(false); assert.equal(await test.simulation.newScenario(), false); assert.equal(test.element('simulationFixture').value, original + ' ');
+    test.accept(true); assert.equal(await test.simulation.newScenario(), true);
+    assert.equal(test.downloads[0].name, 'unapplied-simulation-fixture.json');
+    test.event('projectJson', 'input'); assert.equal(test.element('simulationPlay').disabled, true); assert.equal(await test.simulation.load(), false);
+    test.event('simulationExportReport'); assert.equal(JSON.parse(await test.downloads.at(-1).blob.text()).stale, true);
+    assert.equal(await test.simulation.newScenario(), false);
+    // Importing a backed-up project is the existing protected route, not a simulator bypass of its draft guard.
+    await test.load(serializeNpcProject(merchant())); await test.simulation.newScenario();
+    const changed = test.project.controller.project();
+    changed.semantics.texts[0].values.en = 'Business edit';
+    await test.load(serializeNpcProject(changed));
+    await settle(() => !test.project.controller.hasUnsavedWork());
+    assert.equal(test.element('simulationReport').dataset.stale, 'true');
+  });
+  it('uses bounded admissions, clock/fault commands and source navigation without evaluating source', async () => {
+    const test = setup(); assert.equal(test.simulation.report(), null); assert.equal(await test.simulation.record(), false);
+    assert.equal(await test.simulation.load(), false); assert.equal(await test.simulation.newScenario(), false);
+    test.event('simulationExportReport'); assert.match(test.element('simulationStatus').textContent, /first/);
+    await test.load(serializeNpcProject(merchant())); await test.simulation.newScenario();
+    const validFixture = JSON.parse(test.element('simulationFixture').value);
+    test.event('simulationStart'); test.event('simulationStep');
+    test.element('simulationMilliseconds').value = '1.5'; test.event('simulationAdvance'); assert.match(test.element('simulationStatus').textContent, /INVALID_CLOCK_ADVANCE/);
+    test.element('simulationMilliseconds').value = '1000'; test.event('simulationAdvance'); assert.equal(test.simulation.report().inspection.monotonicMs, 1000);
+    test.element('simulationFaultPort').value = 'credits'; test.event('simulationInject');
+    test.element('simulationChoices').querySelector('button').click(); test.event('simulationPlay');
+    assert.equal(test.simulation.report().verdict, 'failed'); test.event('simulationClearFault');
+    test.element('simulationTrace').querySelector('[data-simulation-replay]').click();
+    const link = test.element('simulationTrace').querySelector('button'); link.click();
+    await settle(() => test.authoring.selection().view === 'logic');
+    test.element('simulationFixture').value = 'invalid JSON'; assert.equal(await test.simulation.load(), false);
+    test.element('simulationFixture').value = 'x'.repeat(8 * 1024 * 1024 + 1); assert.equal(await test.simulation.load(), false);
+    assert.match(test.element('simulationStatus').textContent, /BYTE_LIMIT/);
+    const stamp = JSON.stringify([test.project.controller.dialogueId(), projectSemanticSnapshot(test.project.controller.project())]);
+    assert.equal(await test.project.saveScenario({}, stamp), false); assert.equal(await test.project.saveScenario(validFixture, 'wrong-stamp'), false);
+  });
+  it('keeps disabled choices inert, replaces a saved fixture atomically and refuses unsaved/stale fixture execution', async () => {
+    const test = setup(), document = merchant();
+    const node = document.semantics.nodes[0], choice = document.semantics.choices[0];
+    document.semantics.choices.unshift({ ...choice, id: 'disabled-choice', enabled: false });
+    node.choiceRefs.unshift('disabled-choice');
+    await test.load(serializeNpcProject(document)); await test.simulation.newScenario();
+    test.event('simulationStart'); test.event('simulationPlay');
+    assert.equal(test.element('simulationChoices').children.length, 1);
+    test.element('simulationChoices').querySelector('button').click(); test.event('simulationPlay');
+    assert.equal(test.simulation.report().inspection.ports.players[0].credits, 75);
+    await test.simulation.record(); assert.equal(await test.simulation.saveScenario(), true);
+    const saved = test.project.controller.project().semantics.scenarios[0];
+    test.element('simulationSaved').value = ''; test.event('simulationSaved', 'change');
+    assert.equal(JSON.parse(test.element('simulationFixture').value).id, saved.id);
+    test.element('simulationFixture').value = JSON.stringify({ ...saved, name: 'Replaced scenario', expected: [{ kind: 'credits', actor: 'alice', value: 75 }] });
+    test.element('simulationSaved').value = saved.id;
+    test.event('simulationFixture', 'input');
+    test.event('simulationExportReport'); assert.equal(JSON.parse(await test.downloads.at(-1).blob.text()).stale, true);
+    assert.equal(await test.simulation.saveScenario(), true);
+    assert.equal(test.project.controller.project().semantics.scenarios.length, 1);
+    assert.equal(test.project.controller.project().semantics.scenarios[0].name, 'Replaced scenario');
+    assert.equal(await test.simulation.load(), true); test.event('simulationRun');
+    assert.equal(test.simulation.report().verdict, 'passed');
+    const history = test.project.controller.export();
+    test.element('simulationFixture').value = JSON.stringify({ ...saved, dialogueRef: 'missing-dialogue' });
+    assert.equal(await test.simulation.saveScenario(), false); assert.equal(test.project.controller.export(), history);
+    const noActors = { ...saved, actors: {}, steps: [], expected: [] };
+    test.element('simulationFixture').value = JSON.stringify(noActors); assert.equal(await test.simulation.load(), true);
+    assert.equal(test.element('simulationActor').children.length, 0);
+    assert.equal(test.simulation.report().verdict, 'unasserted');
+    test.event('simulationStart'); assert.match(test.element('simulationStatus').textContent, /SIMULATION_/);
+    assert.equal(await test.project.loadNamedExample('delivery_quest'), true);
+    test.event('projectCompatibility'); assert.equal(test.project.simulationInputState().legacy, true);
+    assert.equal(await test.simulation.load(), false);
+    test.event('simulationExportReport'); assert.equal(JSON.parse(await test.downloads.at(-1).blob.text()).stale, true);
+    await assert.rejects(settle(() => false), /independently asserted state/);
+  });
+});

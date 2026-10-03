@@ -8,7 +8,7 @@ import { authoringTranslations } from '../../ui/src/authoringTranslations.js';
 
 const editor = new URL('../../ui/index.html', import.meta.url).href;
 const blockly = fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url));
-const ready = page => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+const ready = page => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork() && window._npcAuthoring?.selection().projectId === window._npcProject.project().project.id');
 const project = page => page.evaluate('window._npcProject.project()');
 const selection = page => page.evaluate('window._npcAuthoring.selection()');
 const field = (page, name) => page.locator('#authoringFields [data-field-name="' + name + '"]');
@@ -73,9 +73,9 @@ test('authoring browser: keyboard merchant task, typed references, graph selecti
     await page.locator('#authoringReferences').locator('..').locator('summary').focus(); await page.keyboard.press('Enter');
     assert.match(await page.locator('#authoringReferences').textContent(), /choiceRefs/);
     await page.locator('#workspaceTabdialogue').focus(); await page.keyboard.press('End');
-    assert.equal(await page.evaluate('document.activeElement.id'), 'workspaceTablogic');
+    assert.equal(await page.evaluate('document.activeElement.id'), 'workspaceTabtest');
     await page.keyboard.press('Home'); assert.equal(await page.evaluate('document.activeElement.id'), 'workspaceTabdialogue');
-    assert.equal(await page.locator('#workspaceTabtest').isDisabled(), true); assert.deepEqual(errors, []);
+    assert.equal(await page.locator('#workspaceTabtest').isDisabled(), false); assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 

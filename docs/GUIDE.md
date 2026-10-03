@@ -94,8 +94,10 @@ controls even when its ID is reused; the refused pending text remains visible
 in the authoring status for copying. Cross-dialogue navigation protects unapplied
 project JSON through the same explicit backup/cancel route as the selector.
 
-**Test is unavailable until L10 is functional.** The current interface executes
-neither imported Lua/Java nor simulated/live game effects. The authoring gate is
+**Test now runs isolated deterministic scenarios.** See [simulation controls](SIMULATION.md#local-editor-controls)
+for initial fixtures, assertions, command recording and protected project save/reload.
+Its reports never certify native execution or world-save atomicity. The interface executes
+neither imported Lua/Java nor live game effects. The authoring gate is
 `npm run test:coverage:authoring` (all new modules and their assertion drivers,
 blocking per-file 100% lines/branches/functions/statements). Browser task/layout
 receipts do not replace independent native effect qualification.

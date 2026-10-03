@@ -262,8 +262,48 @@ without treating a valid IR as proof that its view is editable. Native validator
 connections and undo/event grouping remain authoritative for keyboard edits.
 The separate `test:coverage:authoring` gate covers every `ui/src/authoring*.js`
 and `test/authoring-*.test.ts` file at blocking per-file 100%, without exclusions.
-The qualification alias now requires it. L09 D and L10 remain open: the disabled
-Test view is not a simulator, execution receipt or capability-admission claim.
+The qualification alias now requires it. The working Test view uses the shared
+deterministic simulator below; its report is not a native execution receipt or
+host capability-admission claim.
+
+### Deterministic simulation — development branch
+
+`createProjectSimulator(project, scenarioIdOrFixture)` snapshots a validated
+business document and admits a bounded scenario. It projects only required
+dialogues, verifies actor/NPC-definition ownership, and maps trace nodes to
+available business/Blockly source origins. No Java, SQL connection or authored
+Lua executes. Inputs are closed data-only snapshots, not callbacks or live
+project references. Invalid projects/scenarios/IR are rejected before execution.
+
+`DialogueSimulator(dialogues, scenario, origins?, owners?)` is the lower-level IR
+adapter. `run()` restarts and replays recorded commands; `execute(command)`,
+`step(actor)` and `play(actor)` extend the current session. `restart()` resets
+ports, clock, seed, invocation identities and trace to the original fixture.
+`inspect()`, `record()`, `assertions()` and `report()` return caller-owned data.
+Recording preserves independently authored expectations, never observed-output
+oracles. Reports distinguish passed/failed/unasserted, mark declared custom
+stubs, and always state `nativeQualified: false`, `worldSaveAtomic: false`.
+
+`createIsolatedSimulationScenario(id, dialogueRef, npcDefinitionId, name)` makes
+an explicit Alice/Bob demo fixture without expectations or a game catalog.
+`decodeSimulationScenario(input)` admits the same durable `ProjectScenario`
+envelope with an 8 MiB data budget, at most 64 actors and 4,096 commands;
+execution is bounded to 10,000 node transitions. Custom sources require exact
+declared data stubs and cannot execute. Unsupported ports/schemas fail closed.
+
+```ts
+import { createProjectSimulator } from 'starmade-npccreator';
+// project is an already-loaded NpcProject containing an independently authored scenario.
+const simulator = createProjectSimulator(project, 'merchant-regression');
+const report = simulator.run();
+// A simulation pass is not permission to deploy or evidence of native world-save atomicity.
+if (report.verdict !== 'passed') throw new Error('Scenario refused or invariant failed');
+```
+
+The headless command is `scenario-test PROJECT --scenario ID [--out NEW_REPORT]`.
+Exit statuses: 0 asserted simulation pass, 1 invalid/failed/unasserted, 2 usage
+or I/O error. Output creation is exclusive. See [simulation documentation](SIMULATION.md)
+for Test controls, supported numeric SQL domains and separate qualification gates.
 
 ## Installation
 
@@ -731,8 +771,8 @@ are streamed correctly and invalid sequences are not silently repaired.
 stdout/stderr. It defaults to the canonical compiler; an explicitly supplied
 compiler remains responsible for its capability qualification. A refusal from
 that compiler stays an error even in JSON mode. The decoder/compiler themselves
-perform no I/O. Headless scenario execution is still part of L10, not implemented
-by these compilation commands.
+perform no I/O. Headless scenario execution uses the separate `scenario-test`
+command; compilation commands do not run scenarios or contact a game server.
 
 ### Runtime port contracts — development branch
 

@@ -2,6 +2,7 @@
 import { compileDialogue, type DialogueDiagnostic } from '../core/DialogueIR.js';
 import { decodeDialogueInput, DIALOGUE_INPUT_LIMITS, DialogueInputError } from '../core/DialogueInput.js';
 import { runProjectCli, PROJECT_CLI_USAGE } from './ProjectCommand.js';
+import { runSimulationCli, SIMULATION_CLI_USAGE } from './SimulationCommand.js';
 
 /** Host adapters own streams/files; neither compiler nor decoder performs I/O. */
 export interface DialogueCliIO {
@@ -15,6 +16,7 @@ export interface DialogueCliIO {
 export const DIALOGUE_CLI_USAGE = 'Usage: starmade-npc validate INPUT\n'
   + '       starmade-npc compile INPUT [--json] [--out NEW_OUTPUT]\n'
   + PROJECT_CLI_USAGE
+  + SIMULATION_CLI_USAGE
   + 'INPUT may be - for stdin. Compilation IR or versioned business projects; no source execution.\n';
 
 interface Options { command: 'validate' | 'compile'; input: string; json: boolean; output: string | null }
@@ -46,6 +48,7 @@ export async function runDialogueCli(argv: readonly string[], io: DialogueCliIO,
     await io.stdout(DIALOGUE_CLI_USAGE); return 0;
   }
   if (argv[0]?.startsWith('project-')) return runProjectCli(argv, io);
+  if (argv[0] === 'scenario-test') return runSimulationCli(argv, io);
   const parsed = options(argv);
   if (!parsed) { await io.stderr(DIALOGUE_CLI_USAGE); return 2; }
   const emitDiagnostics = (diagnostics: readonly DialogueDiagnostic[]) => io.stderr(JSON.stringify({ diagnostics }, null, 2) + '\n');

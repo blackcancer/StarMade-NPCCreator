@@ -8,6 +8,7 @@ import { showTab, generateAndShow, copyLua, downloadLua,
          showImportConversion, exportOriginalSource } from './ui.js';
 import { createProjectUI }                            from './projectUi.js';
 import { createAuthoringUI }                          from './authoringUi.js';
+import { createSimulationUI }                         from './simulationUi.js';
 import { projectMessage }                             from './projectMessages.js';
 import { initHelpPanel }                              from './help.js';
 import { createToolboxElement }                       from './toolbox.js';
@@ -59,10 +60,11 @@ function generateLua() {
 // ── Expose to HTML onclick attributes ────────────────────────────────────────
 
 document.querySelectorAll('[data-project-message]').forEach(element => { element.textContent = projectMessage(element.dataset.projectMessage); });
-const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua), onView: () => authoring.refresh() });
+const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua), onView: () => { authoring.refresh(); simulation.refresh(); } });
 // Project construction registers handlers only; no view callback runs before this binding exists.
-const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document,
+const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true,
   resize: () => window.dispatchEvent(new window.Event('resize')) });
+const simulation = createSimulationUI({ projectUI, authoring, document });
 document.querySelector('#recoveryControls summary').textContent = projectMessage('legacyRecovery');
 document.getElementById('recoveryStatus').textContent = projectMessage('legacyRecovery');
 
@@ -79,6 +81,7 @@ window.exportSavedRecovery = () => projectUI.exportLegacyRecovery();
 window.exportOriginalSource = () => exportOriginalSource(workspace);
 window._npcProject = projectUI.controller;
 window._npcAuthoring = authoring;
+window._npcSimulation = simulation;
 
 // ── Auto-generate on change ───────────────────────────────────────────────────
 

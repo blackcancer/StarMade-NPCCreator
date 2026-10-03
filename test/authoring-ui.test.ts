@@ -25,7 +25,7 @@ describe('Single-authority accessible authoring UI', () => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     Blockly.Events.enable();
   });
-  function setup(svg = false) {
+  function setup(svg = false, simulationAvailable = false) {
     const dom = new JSDOM(shell, { url: 'https://authoring.test/', pretendToBeVisual: true }); windows.push(dom);
     const browser = dom.window, document = browser.document, downloads: Blob[] = [];
     Object.defineProperty(browser, 'indexedDB', { value: new IDBFactory() });
@@ -45,7 +45,7 @@ describe('Single-authority accessible authoring UI', () => {
     }
     const workspace = svg ? Blockly.inject(document.getElementById('blocklyDiv'), { toolbox: null, scrollbars: true }) : new Blockly.Workspace(); workspaces.push(workspace);
     const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => authoring.refresh() });
-    authoring = createAuthoringUI({ Blockly, workspace, projectUI: ui, document, resize: () => { resizes++; } });
+    authoring = createAuthoringUI({ Blockly, workspace, projectUI: ui, document, simulationAvailable, resize: () => { resizes++; } });
     const element = (id: string) => document.getElementById(id);
     const event = (id: string, type = 'change') => element(id).dispatchEvent(new browser.Event(type, { bubbles: true }));
     const load = async (raw: string, name = 'test.json') => ui.onFileLoad({ target: { value: 'selected', files: [
@@ -68,6 +68,20 @@ describe('Single-authority accessible authoring UI', () => {
       { id: 'sale', kind: 'text', text: 'Sold', duration: 0, choices: [] },
     ] }, targets, () => 'ui-author-' + ++id);
   }
+
+  it('enables the admitted Test host, wraps all three keyboard tabs and restores only its matching navigation', async () => {
+    const test = setup(false, true); await test.importWorkspace();
+    assert.equal(test.element('workspaceTabtest').disabled, false); assert.equal(test.authoring.showView('test'), true);
+    const key = value => test.element('workspaceTabs').dispatchEvent(new test.browser.KeyboardEvent('keydown', { key: value, bubbles: true }));
+    test.element('workspaceTabdialogue').focus(); key('End'); assert.equal(test.document.activeElement.id, 'workspaceTabtest');
+    key('ArrowRight'); assert.equal(test.document.activeElement.id, 'workspaceTabdialogue');
+    key('ArrowLeft'); assert.equal(test.document.activeElement.id, 'workspaceTabtest');
+    test.event('workspaceTabtest', 'click');
+    const projectId = test.ui.controller.project().project.id, dialogueId = test.ui.controller.dialogueId();
+    test.browser.localStorage.setItem(navigationKey, JSON.stringify({ version: 1, projectId, dialogueId, view: 'test', width: '340', selected: null }));
+    const next = createAuthoringUI({ Blockly, workspace: test.workspace, projectUI: test.ui, document: test.document, simulationAvailable: true });
+    assert.equal(next.selection().view, 'test');
+  });
 
   it('renders an inert empty view and semantic tabs without presenting an unavailable simulator as a pass', () => {
     const test = setup();

@@ -22,6 +22,7 @@
     "docs/EXAMPLES.md",
     "docs/GUIDE.md",
     "docs/LIVE_AUTOMATION.md",
+    "docs/SIMULATION.md",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
@@ -45,11 +46,13 @@
     "test:quick": "npm run test:live:unit && npm run test:coverage:runtime",
     "test:coverage:projects": "c8 --all --src=src/project --src=ui/src --src=test --exclude='' --include='src/project/*.ts' --include='ui/src/project*.js' --include='test/project-*.test.ts' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/projects node --import tsx/esm --no-warnings node_modules/.bin/mocha 'test/project-*.test.ts'",
     "test:coverage:authoring": "c8 --all --src=ui/src --src=test --exclude='' --include='ui/src/authoring*.js' --include='test/authoring-*.test.ts' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/authoring node --import tsx/esm --no-warnings node_modules/.bin/mocha 'test/authoring-*.test.ts'",
-    "test:qualification": "npm run test:live:unit && npm run test:security && npm run build && npm run test:coverage:runtime && npm run test:coverage:projects && npm run test:coverage:authoring && npm run test:example && npm run test:browser && npm run test:examples:native && npm run test:runtime:native && npm run test:contracts:all",
+    "test:coverage:simulation": "c8 --all --src=src/simulation --src=test --src=src/cli --src=ui/src --exclude='' --include='src/simulation/*.ts' --include='src/cli/SimulationCommand.ts' --include='ui/src/simulation*.js' --include='test/simulation-*.ts' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/simulation node --import tsx/esm --no-warnings node_modules/.bin/mocha 'test/simulation-*.test.ts'",
+    "test:qualification": "npm run test:live:unit && npm run test:security && npm run build && npm run test:coverage:runtime && npm run test:coverage:projects && npm run test:coverage:authoring && npm run test:coverage:simulation && npm run test:example && npm run test:browser && npm run test:examples:native && npm run test:simulation:native && npm run test:runtime:native && npm run test:contracts:all",
     "build-lib": "tsc -p tsconfig.json",
     "test:live:unit": "c8 --all --src=test/live --exclude='' --include='test/live/*.mjs' --per-file --100 --reporter=text --reporter=json-summary --reports-dir=coverage/live-runner node --test test/live/*.test.mjs",
     "test:live": "node --input-type=module -e \"import {runFile} from './test/live/command.mjs'; import {readFile,writeFile} from 'node:fs/promises'; import {execFile} from 'node:child_process'; import {promisify} from 'node:util'; process.exitCode=await runFile(process.argv.slice(1),{readFile,writeFile,execute:promisify(execFile)});\" --",
-    "test:examples:native": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/examples-native.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/examples-native node --import tsx/esm --test test/runtime/examples-native.qualification.mjs"
+    "test:examples:native": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/examples-native.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/examples-native node --import tsx/esm --test test/runtime/examples-native.qualification.mjs",
+    "test:simulation:native": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/simulation-native.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/simulation-native-node node --import tsx/esm --test test/runtime/simulation-native.qualification.mjs"
   },
   "devDependencies": {
     "@types/chai": "^4.3.20",

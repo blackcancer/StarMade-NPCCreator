@@ -19,8 +19,8 @@ describe('Automated qualification commands', () => {
   it('keeps every release gate sequential and stops on the first failure', () => {
     assert.equal(scripts['test:qualification'], [
       'test:live:unit', 'test:security', 'build', 'test:coverage:runtime',
-      'test:coverage:projects', 'test:coverage:authoring',
-      'test:example', 'test:browser', 'test:examples:native',
+      'test:coverage:projects', 'test:coverage:authoring', 'test:coverage:simulation',
+      'test:example', 'test:browser', 'test:examples:native', 'test:simulation:native',
       'test:runtime:native', 'test:contracts:all',
     ].map(name => `npm run ${name}`).join(' && '));
   });
@@ -38,6 +38,15 @@ describe('Automated qualification commands', () => {
     assert.match(scripts['test:coverage:authoring'], /--include='test\/authoring-\*\.test\.ts'/);
     assert.match(scripts['test:coverage:authoring'], /--per-file --100/);
     assert.match(scripts['test:coverage:authoring'], /--exclude=''/);
+  });
+
+  it('blocks simulation independently on every interpreter/UI/assertion file and the installed-runtime differential', () => {
+    for (const scope of ['src/simulation/*.ts', 'src/cli/SimulationCommand.ts', 'ui/src/simulation*.js', 'test/simulation-*.ts'])
+      assert.ok(scripts['test:coverage:simulation'].includes("--include='" + scope + "'"));
+    for (const gate of ['test:coverage:simulation', 'test:simulation:native']) {
+      assert.match(scripts[gate], /--per-file --100/); assert.match(scripts[gate], /--exclude=''/);
+    }
+    assert.match(scripts['test:simulation:native'], /--include='test\/runtime\/simulation-native\.qualification\.mjs'/);
   });
 });
 

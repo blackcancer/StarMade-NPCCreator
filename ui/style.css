@@ -455,6 +455,16 @@ pre#luaOutput::-webkit-scrollbar-thumb:hover { background: var(--border-focus); 
 }
 .help-grid .help-card { margin-bottom: 0; }
 
+/* The Test panel uses the central workspace; it never owns a second editable graph. */
+#workspacetest { min-width: 0; overflow: auto; padding: 12px; }
+.simulation-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.simulation-controls select, .simulation-controls input { min-width: 0; max-width: 100%; }
+#simulationFixture { box-sizing: border-box; width: 100%; min-height: 260px; resize: vertical; font-family: monospace; }
+#simulationTrace { padding-left: 24px; }
+#simulationTrace button { max-width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#simulationReport pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+#simulationReport[data-stale="true"] { opacity: .65; }
+
 .help-card ul,
 .help-card ol {
   padding-left: 18px;

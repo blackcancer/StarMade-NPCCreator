@@ -13,9 +13,13 @@ The local `Update3.0.0` editor now includes the L09 A–C authoring work:
 typed project search, a read-only dialogue overview linked to Blockly, an
 inspector using actual block validators/connections, keyboard navigation and
 progressive narrow-screen panels. Generated code/help are collapsed on demand;
-blocking model and projection diagnostics stay visible. The **Test** tab is
-explicitly unavailable until L10 supplies the deterministic simulator. This
-does not close L09/G4 or change the hosted preview. See the
+blocking model and projection diagnostics stay visible. The **Test** tab now
+supports isolated deterministic scenarios, step/play/restart, fault injection,
+state/delta inspection, source links and protected fixture save/reload. It never
+executes imported Lua/Java or contacts a live server. Integrated L09 D/L10
+qualification passes the complete sequential gate and is recorded separately;
+this does not change the hosted preview. See the
+[simulation controls and evidence boundaries](docs/SIMULATION.md),
 [authoring qualification boundary](docs/SHARED_CORE_QUALIFICATION.md#l09-ac-authoring-boundary--2026-10-03)
 and [editor controls](docs/GUIDE.md#development-authoring-navigation).
 
@@ -41,7 +45,7 @@ review: 1,129 application tests, seven browser tests, seven native examples,
 248 native runtime scenarios and the complete contract gates pass. Required
 line/branch coverage is 100% per file, including first-party Java and Bash gates.
 This receipt supersedes the historical incremental qualification statuses below.
-L09–L16, live acceptance of new features and publication remain open; the hosted
+L11–L16, live acceptance of new features and publication remain open; the hosted
 preview has not been updated. See the [whole-plan qualification report](docs/SHARED_CORE_QUALIFICATION.md).
 
 The development branch also provides a data-only compiler CLI after
@@ -310,6 +314,7 @@ the persistence API break, not delivery of the later feature roadmap.
 | [docs/API.md](docs/API.md) | Full API reference — DialogBuilder, NodeBuilder, LuaEmitter, Hooks, HOOK_RESULT, HsqlState, DialogObject |
 | [docs/GUIDE.md](docs/GUIDE.md) | Developer guide — concepts, patterns, HSQLDB state, best practices |
 | [docs/EXAMPLES.md](docs/EXAMPLES.md) | 10 worked examples from minimal NPC to full faction hub |
+| [docs/SIMULATION.md](docs/SIMULATION.md) | Local Test panel, headless scenarios and separate native evidence |
 
 ---
 

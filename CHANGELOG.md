@@ -14,8 +14,27 @@ the separate 359-test project gate, 12 real-browser scenarios, seven native
 examples, 248 runtime scenarios and all contracts pass, with all required
 per-file metrics at 100% and no browser/native skips. Independent review accepts
 the final migration/security boundaries. The historical intermediate receipts
-below do not supersede this final result. L09–L16, new-feature live acceptance
+below do not supersede this final result. L09 D/L10 are qualified by the newer
+receipt below; L11–L16, new-feature live acceptance
 and publication remain open; the package version and hosted interface are unchanged.
+
+- Add the L10 shared deterministic interpreter, closed durable scenario admission,
+  explicit fake ports/clock, journal/quest receipts, scoped two-player contexts,
+  declared custom stubs, source-mapped traces and headless `scenario-test` command.
+  Connect L09 D's local Test panel with step/play/restart, choices, fault injection,
+  state/delta/assertion inspection, recording/export, protected scenario save/reload
+  and stale-project refusal in all six locales. Preserve independent expectations;
+  unasserted or stubbed execution is never native certification. Qualify selected
+  installed LuaJ/HSQLDB/player-save differentials independently, including partial
+  delivery, INTEGER overflow and committed reconciliation barriers. Add blocking
+  per-file simulation and native-driver gates without weakening existing gates.
+  SQL/world-save atomicity, live acceptance, L11–L16 and publication remain separate.
+  No game Java sources, JARs or classes are redistributed; main and hosted preview
+  are unchanged. The frozen complete sequential gate passes 1,573 application
+  tests, the project/authoring/simulation gates, all 16 browser tests, seven native
+  examples, four differentials, 248 runtime scenarios and all contracts at every
+  required per-file 100% threshold. See [simulation boundaries](docs/SIMULATION.md)
+  and [the separate qualification receipt](docs/SHARED_CORE_QUALIFICATION.md).
 
 - Add L09 A–C local project explorer, typed reference search, read-only dialogue
   overview, keyboard authoring through real Blockly fields/connections, collapsible

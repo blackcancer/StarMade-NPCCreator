@@ -1,7 +1,7 @@
 /**
  * @fileoverview Task-oriented navigation and inspector over the single project authority.
  * The overview is read-only; field/connection edits use real Blockly events.
- * Test remains unavailable until L10 supplies an admitted simulator.
+ * Test is enabled only when the host supplies the admitted simulation panel.
  */
 import { AUTHORING_KINDS, authoringIndex, searchAuthoring, authoringReferences } from './authoringModel.js';
 import { authoringBlockFields, authoringBlockPorts, editAuthoringField, addAuthoringBlock } from './authoringBlocks.js';
@@ -10,7 +10,7 @@ import { authoringMessage as message } from './authoringMessages.js';
 const NAVIGATION_KEY = 'starmade-npc-authoring.view-v1';
 
 /** Attach accessible authoring controls; all rendering uses inert DOM text. */
-export function createAuthoringUI({ Blockly, workspace, projectUI, document, browser = document.defaultView, resize = () => {} }) {
+export function createAuthoringUI({ Blockly, workspace, projectUI, document, browser = document.defaultView, resize = () => {}, simulationAvailable = false }) {
   const element = id => document.getElementById(id), controller = projectUI.controller;
   let index = authoringIndex(null, null), projectId = null, selected = null, blockId = null, activeView = 'logic', token = 0;
   let explorerStamp = '', graphStamp = '', diagnosticStamp = '', inspectorStamp = '', inspectorOwner = '';
@@ -26,6 +26,8 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   const failure = error => status(message('failure') + ': ' + String(error.message));
   const run = action => async (...args) => { try { return await action(...args); } catch (error) { failure(error); return false; } };
   const navigation = () => {
+    // Startup Blockly selection events have no project owner yet; never erase the last project's recovery hint.
+    if (projectId === null) return;
     try { browser.localStorage.setItem(NAVIGATION_KEY, JSON.stringify({ version: 1, projectId,
       dialogueId: controller.dialogueId(), selected, view: activeView, width: element('inspectorWidth').value })); }
     catch { /* Optional presentation hints are never an autosave or backup. */ }
@@ -171,7 +173,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     element('authoringAdd').disabled = !controller.editable() || Boolean(record && record.dialogueId === null);
   };
   const showView = view => {
-    if (!['dialogue', 'logic'].includes(view)) { status(message('simulationUnavailable')); return false; }
+    if (!['dialogue', 'logic', ...(simulationAvailable ? ['test'] : [])].includes(view)) { status(message('simulationUnavailable')); return false; }
     activeView = view;
     for (const name of ['dialogue', 'logic', 'test']) {
       const tab = element('workspaceTab' + name), panel = element('workspace' + name);
@@ -188,7 +190,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
       const saved = JSON.parse(raw);
       if (saved?.version !== 1 || saved.projectId !== projectId || saved.dialogueId !== controller.dialogueId()) return;
       if (index.lookup(saved.selected)) selected = saved.selected;
-      if (['dialogue', 'logic'].includes(saved.view)) activeView = saved.view;
+      if (['dialogue', 'logic', ...(simulationAvailable ? ['test'] : [])].includes(saved.view)) activeView = saved.view;
       if (typeof saved.width === 'string' && /^\d{3}$/.test(saved.width) && Number(saved.width) >= 240 && Number(saved.width) <= 600) element('inspectorWidth').value = saved.width;
     } catch { /* Untrusted optional navigation hints cannot select a project or execute source. */ }
   };
@@ -241,11 +243,14 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   for (const type of Object.keys(Blockly.Blocks).sort()) types.append(create('option', type, { value: type }));
   element('authoringSearch').addEventListener('input', renderExplorer);
   kinds.addEventListener('change', renderExplorer);
-  for (const view of ['dialogue', 'logic']) element('workspaceTab' + view).addEventListener('click', () => showView(view));
+  element('workspaceTabtest').disabled = !simulationAvailable;
+  element('workspaceTabtest').setAttribute('aria-disabled', String(!simulationAvailable));
+  for (const view of ['dialogue', 'logic', ...(simulationAvailable ? ['test'] : [])]) element('workspaceTab' + view).addEventListener('click', () => showView(view));
   element('workspaceTabs').addEventListener('keydown', event => {
-    const tabs = [element('workspaceTabdialogue'), element('workspaceTablogic')];
+    const tabs = ['dialogue', 'logic', ...(simulationAvailable ? ['test'] : [])].map(name => element('workspaceTab' + name));
     if (!tabs.includes(document.activeElement) || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[1] : tabs[1 - tabs.indexOf(document.activeElement)];
+    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)
+      : tabs[(tabs.indexOf(document.activeElement) + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
     event.preventDefault(); showView(next.dataset.authoringView); next.focus();
   });
   document.addEventListener('keydown', event => {

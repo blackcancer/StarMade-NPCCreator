@@ -1,10 +1,94 @@
 # Shared-foundation qualification checkpoint — 2026-10-03
 
-L07/L08 integrated qualification and independent review receipts. L09–L16 remain
-open; this is not feature-release, live-game or deployment acceptance.
+L07/L08 integrated qualification and independent review receipts. The L09 D/L10
+integrated qualification is described below; L11–L16 remain open. This is not feature-release,
+live-game or deployment acceptance.
 The corrective `v2.0.0` release and hosted preview are unchanged. User decisions
 override the historical plan: principal-developer integration, HSQLDB only,
 no external Java source distribution, coherent whole-world restores.
+
+## L09 D / L10 deterministic simulation qualification — 2026-10-03
+
+The working local Test panel supersedes the historical disabled-tab boundary in
+the L09 A–C receipt below. The candidate follows `789111a27be46a8bd53b569e23530acf424fba21`
+on `Update3.0.0`, without changing main, package version or hosted preview.
+
+Scope: closed data-only scenario admission, typed-IR interpreter, isolated fake
+world/ports/clock/seed, journal/quest receipts, scoped multi-player state,
+declared custom stubs, independent assertions, source-mapped trace/deltas,
+recording/project save/reload and headless `scenario-test`. The Test panel
+supports choices, step/play/restart/recorded run, callback replay, time/fault
+injection and stale-project refusal in all six interface languages. It never
+evaluates authored Lua/Java or contacts an active server. See [simulation
+boundaries](SIMULATION.md) for intentionally unsupported numeric DDL and explicit
+observations instead of invented world-effect completion.
+
+Independent targeted review reproduced and resolved incorrect INTEGER overflow
+acceptance, post-write equipment failure, JavaScript-only numeric coercion and
+Record→Run replay of the old immutable fixture. Active counter-tests retain
+their independent resource/trace assertions. Record→Run now reconstructs from
+the displayed admitted fixture; two consecutive JSDOM runs and all six Chromium
+locales assert the payment/identity trace without an intervening Save/Load.
+Final independent review accepts L09 D/L10 within these boundaries after reading
+the last SQL conversions, active native counter-tests and complete frozen
+receipts. It confirms no remaining concrete blocker in the reviewed scope;
+it does not claim a new independently executed live campaign.
+
+The separate simulation gate passes 53 tests and all required per-file metrics
+at 100%, without exclusions. Four selected installed-runtime differential cases
+pass with 100% on their complete Node assertion driver: payments/block
+delivery/refusal/partial effects/withdrawal, INTEGER overflow/strict LuaJ numbers,
+daily receipts/cooldowns/two saved players, stale terminal locks and committed
+pending-replay barriers. Native expectations are independent; installed methods
+execute in temporary isolated worlds, while capacity/notification/world-config
+boundaries remain explicit doubles. This is not universal Java/Lua coverage or
+atomic HSQLDB/world/player-save certification. Profile hashes and comparisons
+are recorded in `coverage/simulation-native-observations.json`.
+
+The complete sequential `npm run test:qualification` now exits zero on the frozen
+candidate. New mandatory simulation and differential gates supplement existing
+project/authoring/browser/native/contract gates; no gate was removed or relaxed.
+
+| Gate | Final receipt | Required scope |
+| --- | --- | --- |
+| Automated live-runner unit tests | PASS, 35 tests | Five driver files, all four per-file metrics 100%; not a live-world run |
+| Dependency audit / build | PASS | Zero reported vulnerabilities; TypeScript and browser bundle |
+| Application regression | PASS, 1,573 tests | 213 files, 46,000 lines / 13,458 branches / 1,252 functions, all four per-file metrics 100% |
+| Project authority | PASS, 361 tests | 31 files, 5,914 lines / 2,555 branches / 270 functions, all four metrics 100% |
+| Authoring | PASS, 27 tests | Nine files, 1,304 lines / 657 branches / 59 functions, all four metrics 100% |
+| Simulation / Test / CLI | PASS, 53 tests | 21 files, 2,820 lines / 1,343 branches / 148 functions, all four metrics 100% |
+| Generated TypeScript examples | PASS | Both assertion-driver files at all four metrics 100% |
+| Real offline Chromium | PASS, 16 tests, no skips | Five complete drivers at all four metrics 100%; Test payment/identity/recorded replay in all six locales |
+| Installed native examples | PASS, seven tests, no skips | Complete Node driver at all four metrics 100%; explicit doubles remain identified |
+| Selected simulation/native differential | PASS, four tests, no skips | Complete 252-line / 34-branch / four-function Node driver, all four metrics 100% |
+| Native hook/checkpoint/SQL harness | PASS, 248 tests, no skips | 15 Node files at all four metrics 100%; all seven original Java fixture files at JaCoCo 100% lines and branches |
+| Contract integrity / compatibility | PASS, seven tests, no skips | Block registry and authorized source ledger; all 16 Node files at all four metrics 100% |
+| Bash engine driver | PASS | 159/159 logical lines, 172/172 physical lines, 28/28 branches |
+| Distribution dry-run | PASS | 181 entries; simulation documentation included; zero Java/JAR/class files |
+
+The source inventory remains **351** unique files under
+`src/ui/test/runtime/examples`, plus `package.json`, `package-lock.json` and
+`tsconfig.json`. SHA256 of sorted relative path + NUL + file-content SHA256 + LF
+for every entry, including the terminal LF (unlike the historical L08 recipe):
+`9ebccf85bd06408ce19a71b09ec454bd2a03a565b3998ba4a32fb45b99038108`.
+Documentation prose is outside this executable inventory. Build output was
+regenerated before testing; no code changed during the successful sequential run.
+Local logs preserve the interrupted earlier candidate as well as successful
+receipts. The targeted project/authoring/simulation tests also run inside the
+application campaign; their counts must not be added as distinct tests.
+
+Installed differential profile: `starmade-0.304.7-luaj-3.0.2`, with immutable
+game/LuaJ hashes checked before execution. Authorized source-ledger revision:
+`e5a3b49d86943c4d618cea6512e28fa0b95901df`. Libraries and authorized Java sources
+remain development-only read references, never package content. Fixture coverage
+is not coverage of the proprietary game or all generated Lua. Stubbed hook-routing
+cases, real installed methods, fake simulation and live-game acceptance remain
+separate evidence categories. Neither report certifies atomic world/player/SQL
+saves or a completed asynchronous world effect. This closes L09 D/L10 and G4's
+local authoring/deterministic-replay acceptance, not live-game or deployment
+acceptance. L11–L16, new-feature live-game
+acceptance and publication remain open; package version/main/hosted preview are
+unchanged.
 
 ## L09 A–C authoring boundary — 2026-10-03
 
@@ -62,8 +146,8 @@ JavaScript coverage, and simulator/native/world-save evidence remains separate.
 | --- | --- | --- |
 | L01/L06 native correctness | Independent native outcomes and LuaJ/HSQLDB assertions | Requalify affected behavior; doubles are not live effects |
 | L08 projects | Qualified durable business schema, stable IDs, original-backed migrations and conflict-safe storage | No L08 acceptance gap; later authoring/simulation/content semantics remain separate |
-| L09 authoring | Typed explorer/overview, verified Blockly inspector, keyboard controls, responsive diagnostics | Complete integrated A–C receipt below; D waits for real L10 simulator |
-| L10 simulation | Closed semantic contracts, ports, clocks, explicit custom boundaries | Deterministic execution, declared stubs, independent traces |
+| L09 authoring | Typed explorer/overview, verified Blockly inspector, keyboard controls, responsive diagnostics and functional Test panel | A–C receipt below; D qualified above; later scenario/content authoring is separate |
+| L10 simulation | Deterministic execution, declared stubs, independent source-mapped traces and selected native differential | Frozen integrated acceptance above; no live-game or atomic-save claim |
 | L11/L12 scenarios/content | Scopes, quest contracts, distinct catalogue requirements | Multi-NPC ownership, reusable services, verified content, dialogue locales |
 | L13/L14 sequences/performance | Declared custom sequences, isolated compilation | Qualified sequence capabilities and measured optimization |
 | L15/L16 packaging/release | Runtime requirement declarations, CLI, source maps | Actual admission, offline packages, integrated review, release qualification |

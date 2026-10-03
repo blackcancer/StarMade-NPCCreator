@@ -78,7 +78,7 @@
   <button id="workspaceTabdialogue" type="button" role="tab" aria-controls="workspacedialogue" aria-selected="false" tabindex="-1" data-authoring-view="dialogue" data-authoring-message="dialogue">Dialogue</button>
   <button id="workspaceTablogic" type="button" role="tab" aria-controls="workspacelogic" aria-selected="true" tabindex="0" data-authoring-view="logic" data-authoring-message="logic">Logic</button>
   <button id="workspaceTabtest" type="button" role="tab" aria-controls="workspacetest" aria-selected="false" aria-disabled="true" aria-describedby="simulationAvailability" disabled tabindex="-1" data-authoring-message="test">Test</button>
-  <span id="simulationAvailability" data-authoring-message="simulationUnavailable">Simulation is not available yet. No Lua or game code is executed here.</span>
+  <span id="simulationAvailability" data-simulation-message="notice">Isolated fake-port simulation. No Lua, Java, SQL or game server is executed; this is not native qualification.</span>
 </nav>
 <p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
 
@@ -107,7 +107,44 @@
       <div id="blocklyDiv"></div>
     </section>
     <section id="workspacetest" role="tabpanel" aria-labelledby="workspaceTabtest" hidden>
-      <p data-authoring-message="simulationUnavailable">Simulation is not available yet. No Lua or game code is executed here.</p>
+      <div class="simulation-controls">
+        <label for="simulationSaved" data-simulation-message="scenario">Scenario fixture</label><select id="simulationSaved"></select>
+        <button id="simulationNew" type="button" data-simulation-message="newScenario">New isolated scenario</button>
+        <button id="simulationLoad" type="button" data-simulation-message="loadScenario">Load fixture</button>
+      </div>
+      <details id="simulationDefinition"><summary data-simulation-message="initialState">Initial state and authored expectations (JSON)</summary>
+        <label for="simulationFixture" data-simulation-message="initialState">Initial state and authored expectations (JSON)</label>
+        <textarea id="simulationFixture" spellcheck="false"></textarea>
+        <button id="simulationSave" type="button" data-simulation-message="saveScenario">Save fixture in project</button>
+        <button id="simulationExport" type="button" data-simulation-message="exportScenario">Export fixture</button>
+      </details>
+      <div class="simulation-controls">
+        <label for="simulationActor" data-simulation-message="actor">Player / conversation</label><select id="simulationActor"></select>
+        <button id="simulationStart" type="button" data-simulation-execute data-simulation-message="start">Enter dialogue</button>
+        <button id="simulationStep" type="button" data-simulation-execute data-simulation-message="step">Step</button>
+        <button id="simulationPlay" type="button" data-simulation-execute data-simulation-message="play">Play until choice</button>
+        <button id="simulationRun" type="button" data-simulation-execute data-simulation-message="runScenario">Replay recorded scenario</button>
+        <button id="simulationRestart" type="button" data-simulation-execute data-simulation-message="restart">Restart initial state</button>
+      </div>
+      <div class="simulation-controls">
+        <label for="simulationMilliseconds" data-simulation-message="milliseconds">Milliseconds</label><input id="simulationMilliseconds" type="number" min="0" step="1" value="1000" />
+        <button id="simulationAdvance" type="button" data-simulation-execute data-simulation-message="advance">Advance clock</button>
+        <label for="simulationFaultPort" data-simulation-message="faultPort">Failure port</label><select id="simulationFaultPort"></select>
+        <label for="simulationFaultMode" data-simulation-message="faultMode">Failure mode</label><select id="simulationFaultMode"></select>
+        <button id="simulationInject" type="button" data-simulation-execute data-simulation-message="enableFault">Inject failure</button>
+        <button id="simulationClearFault" type="button" data-simulation-execute data-simulation-message="disableFault">Clear failure</button>
+      </div>
+      <div class="simulation-controls">
+        <button id="simulationRecord" type="button" data-simulation-execute data-simulation-message="record">Record commands</button>
+        <button id="simulationExportReport" type="button" data-simulation-message="exportReport">Export report</button>
+      </div>
+      <p id="simulationStatus" role="status" aria-live="polite"></p>
+      <section id="simulationReport" data-stale="false">
+        <h3 data-simulation-message="choices">Player choices</h3><div id="simulationChoices"></div>
+        <details open><summary data-simulation-message="trace">Source-mapped trace</summary><ol id="simulationTrace"></ol></details>
+        <details><summary data-simulation-message="state">Observed fake state</summary><pre id="simulationState"></pre></details>
+        <details><summary data-simulation-message="assertions">Authored assertions</summary><pre id="simulationAssertions"></pre></details>
+      </section>
     </section>
     <p id="authoringStatus" role="status" aria-live="polite"></p>
   </section>

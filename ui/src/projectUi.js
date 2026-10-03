@@ -4,7 +4,8 @@ import { createProjectStore } from './projectStore.js';
 import { createRecoveryStore, validateRecoveryRecord } from './recoveryStore.js';
 import { importProjectWorkspace } from './projectWorkspace.js';
 import { importProjectLua } from '../../src/project/ProjectLuaImport.ts';
-import { loadNpcProject, serializeNpcProject, projectDialogueIR } from '../../src/project/NpcProject.ts';
+import { loadNpcProject, serializeNpcProject, projectDialogueIR, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
+import { decodeSimulationScenario } from '../../src/simulation/ScenarioInput.ts';
 import { forkNpcProject } from '../../src/project/ProjectFork.ts';
 import { PROJECT_LIMITS, assertProjectJson } from '../../src/project/ProjectSchema.ts';
 import { validateProjectCheckpoint } from '../../src/project/ProjectSession.ts';
@@ -182,13 +183,13 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     await open(raw, controller.dialogueId());
   }));
   element('projectJsonApply').addEventListener('click', run(() => chooseProject(element('projectJson').value)));
-  element('projectJson').addEventListener('input', () => { jsonDirty = true; epoch++; controller.invalidate(); });
+  element('projectJson').addEventListener('input', () => { jsonDirty = true; epoch++; controller.invalidate(); onView(); });
   element('projectExportLocale').addEventListener('change', run(async () => {
     const project = controller.project(), next = { ...project, semantics: { ...project.semantics, dialogueLocale: element('projectExportLocale').value } };
     await open(serializeNpcProject(next), controller.dialogueId());
   }));
   element('projectCompatibility').addEventListener('click', run(() => {
-    controller.compileLegacy(); legacy = true; status('compatibilityWarning'); regenerate();
+    controller.compileLegacy(); legacy = true; status('compatibilityWarning'); onView(); regenerate();
   }));
 
   async function onFileLoad(event) {
@@ -220,6 +221,18 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
 
   return {
     duplicate, selectDialogue,
+    simulationInputState: () => ({ jsonDirty, legacy }),
+    saveScenario: run(async (candidate, expectedStamp) => {
+      const project = controller.project(), scenario = decodeSimulationScenario(candidate);
+      if (!project || jsonDirty || legacy || JSON.stringify([controller.dialogueId(), projectSemanticSnapshot(project)]) !== expectedStamp)
+        throw new Error('SIMULATION_STALE_SESSION');
+      const rows = project.semantics.scenarios, exists = rows.some(row => row.id === scenario.id);
+      const next = { ...project, semantics: { ...project.semantics, scenarios: exists
+        ? rows.map(row => row.id === scenario.id ? scenario : row) : [...rows, scenario] } };
+      const raw = serializeNpcProject(next), loaded = loadNpcProject(raw);
+      if (loaded.diagnostics.length) throw new Error('SIMULATION_INVALID_PROJECT: ' + JSON.stringify(loaded.diagnostics));
+      return open(raw, controller.dialogueId(), () => true);
+    }),
     controller, loadExample: run(() => loadExample(element('exampleSelect').value)),
     loadNamedExample: key => run(() => loadExample(key))(),
     import: () => element('projectFile').click(), onFileLoad,
