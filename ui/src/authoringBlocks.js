@@ -67,6 +67,10 @@ export function addAuthoringBlock(Blockly, workspace, editable, type, attachment
   let block;
   try {
     block = workspace.newBlock(type, createdId);
+    // A new central attachment has no admitted reference pair yet. Keep it as
+    // an explicit disabled draft until the author chooses references and enables
+    // it; connecting placeholders must not replace a valid view by opaque data.
+    if (type === 'npc_campaign_transition') block.setEnabled(false);
     if (connection) {
       const candidate = block.outputConnection ?? block.previousConnection;
       if (!candidate || !workspace.connectionChecker.canConnect(connection, candidate, false)) throw new Error('AUTHORING_CONNECTION_INCOMPATIBLE');

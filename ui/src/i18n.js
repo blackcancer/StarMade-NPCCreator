@@ -3430,6 +3430,30 @@ const JA = {
 
 const DICTS = { en: {}, fr: FR, de: DE, es: ES, ru: RU, ja: JA };
 
+const campaignTooltip = 'CAMPAIGN TRANSITION\nReferences a central quest and transition by stable ID. Requires the complete business project.\n0 = committed or replay; 1 = refused before effects. Ambiguous effects stop for reconciliation.\nRules and storage owners are defined once in the central project, not copied into this block.';
+const campaignLabels = ['Campaign transition', 'Central quest reference', 'Transition reference',
+  'Committed / replay →', 'Refused before effects →', 'WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED', campaignTooltip];
+const campaignTranslations = {
+  fr: ['Transition de campagne', 'Référence de quête centrale', 'Référence de transition',
+    'Validé / déjà validé →', 'Refusé avant les effets →', 'WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED : ouvrez le projet métier complet.',
+    'TRANSITION DE CAMPAGNE\nRéférence une quête centrale et une transition par identifiant stable. Exige le projet métier complet.\n0 = validé ou déjà validé ; 1 = refusé avant les effets. Des effets ambigus imposent une réconciliation.\nLes règles et propriétaires du stockage sont définis une seule fois dans le projet central, sans copie dans ce bloc.'],
+  de: ['Kampagnenübergang', 'Zentrale Questreferenz', 'Übergangsreferenz',
+    'Bestätigt / bereits bestätigt →', 'Vor Auswirkungen abgelehnt →', 'WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED: Öffnen Sie das vollständige Projekt.',
+    'KAMPAGNENÜBERGANG\nReferenziert eine zentrale Quest und einen Übergang über stabile IDs. Erfordert das vollständige Projekt.\n0 = bestätigt oder bereits bestätigt; 1 = vor Auswirkungen abgelehnt. Unklare Auswirkungen erfordern einen Abgleich.\nRegeln und Speicherzuständigkeit werden einmal im zentralen Projekt definiert, nicht in diesen Block kopiert.'],
+  es: ['Transición de campaña', 'Referencia de misión central', 'Referencia de transición',
+    'Confirmada / ya confirmada →', 'Rechazada antes de los efectos →', 'WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED: abre el proyecto completo.',
+    'TRANSICIÓN DE CAMPAÑA\nReferencia una misión central y una transición por ID estable. Requiere el proyecto completo.\n0 = confirmada o ya confirmada; 1 = rechazada antes de los efectos. Los efectos ambiguos requieren reconciliación.\nLas reglas y los propietarios del almacenamiento se definen una vez en el proyecto central, no se copian en este bloque.'],
+  ru: ['Переход кампании', 'Ссылка на центральный квест', 'Ссылка на переход',
+    'Подтверждено / уже подтверждено →', 'Отказ до эффектов →', 'WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED: откройте полный проект.',
+    'ПЕРЕХОД КАМПАНИИ\nСсылается на центральный квест и переход по стабильным ID. Требуется полный проект.\n0 = подтверждено или уже подтверждено; 1 = отказ до эффектов. Неоднозначные эффекты требуют сверки.\nПравила и владельцы хранилища определяются один раз в центральном проекте, без копирования в этот блок.'],
+  ja: ['キャンペーン遷移', '中央クエスト参照', '遷移参照',
+    '確定 / 確定済み →', '効果適用前に拒否 →', 'WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED: 完全なプロジェクトを開いてください。',
+    'キャンペーン遷移\n安定したIDで中央クエストと遷移を参照します。完全なプロジェクトが必要です。\n0 = 確定または確定済み、1 = 効果適用前に拒否。不確かな効果には整合性確認が必要です。\nルールと保存領域の所有者は中央プロジェクトで一度だけ定義し、このブロックにはコピーしません。'],
+};
+for (const [locale, labels] of Object.entries(campaignTranslations)) {
+  Object.assign(DICTS[locale], Object.fromEntries(campaignLabels.map((key, index) => [key, labels[index]])));
+}
+
 // Manual terminology pass for high-visibility UI/block labels. The large locale
 // tables above are generated from the English source strings, then these
 // overrides keep game/editor vocabulary consistent.

@@ -7,6 +7,12 @@ export const currentContractVersion = 'L06-0.304.7-2026-09-23';
 
 const groups = [
   {
+    ids: ['npc_campaign_transition'], exportPolicy: 'guarded', layer: 'development-central-campaign',
+    behavior: 'L11 reference-only transition with complete project context, central owner scope and typed 0/1 routes; no copied SQL rules on blocks.',
+    evidence: ['test/campaign-compiler.test.ts', 'test/project-campaigns.test.ts', 'test/runtime/campaign-corpus.ts'],
+    limits: 'L11 is incomplete. Native stage cycles and extension events remain blocked. A lone workspace/Lua file cannot recreate other NPC dependencies. Targeted harness recipes are not full live/crash qualification.',
+  },
+  {
     ids: ['npc_daily_reward'], exportPolicy: 'guarded', layer: 'development-journaled-economy',
     behavior: 'L07 addition: typed attachment-owned credit reward with rolling per-player/module cooldown, literal milliseconds and exact replay semantics.',
     evidence: ['test/dialogue-journaled-actions.test.ts', 'test/daily-reward.test.ts'],

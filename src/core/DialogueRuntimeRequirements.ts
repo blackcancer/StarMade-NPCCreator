@@ -79,13 +79,37 @@ type AddCapability = (...capabilities: string[]) => void;
 type AddService = (...services: DialogueRuntimeServiceId[]) => void;
 
 /** A non-undefined completion value makes strict TypeScript reject any unhandled action variant. */
-function actionDependencies(action: DialogueAction, capability: AddCapability, use: AddService): null {
+function actionDependencies(action: DialogueAction, capability: AddCapability, use: AddService, ir: DialogueIR): null {
   const journal = () => use('effect-journal', 'invocation-identity');
   const inventory = () => capability('native.inventory.quantity.read');
   const credits = () => capability('native.player.credits.read');
   const grant = () => { inventory(); capability('native.inventory.grant-blocks'); use('element-catalog'); };
   const checkpoint = () => use('native-player-save');
   switch (action.kind) {
+    case 'campaign-transition': {
+      journal(); credits(); capability('native.wall-clock.read'); use('wall-clock');
+      const campaign = ir.campaigns!.campaigns.find(c => c.questRef === action.questId)!;
+      const transition = campaign.definition.transitions.find(t => t.id === action.transitionId)!;
+      const reward = campaign.definition.rewards.find(r => r.id === transition.rewardRef);
+      for (const objective of campaign.definition.objectives.filter(o => transition.objectiveRefs.includes(o.id))) {
+        switch (objective.kind) {
+          case 'deliver-items': inventory(); credits(); capability('native.inventory.withdraw'); use('element-catalog'); checkpoint(); break;
+          case 'hold-items': inventory(); use('element-catalog'); break;
+          case 'credits': credits(); break;
+          case 'at-block': capability('native.npc.block-position.read'); break;
+          case 'quest-status': capability('persistence.campaign.status.read'); break;
+        }
+        // Extension objectives are rejected by dialogue admission before this
+        // manifest is computed; they have no executable dependency branch.
+      }
+      if (reward) {
+        credits();
+        if (reward.credits > 0) { capability('native.player.credits.adjust'); checkpoint(); }
+        if (reward.count > 0) { grant(); checkpoint(); }
+        if (reward.reputationNpcRef !== null) capability('persistence.reputation.read', 'persistence.reputation-add');
+      }
+      return null;
+    }
     case 'gravity': case 'hire': case 'dismiss': case 'activate-block': case 'toggle-block': case 'move-to':
     case 'destroy-prefix': case 'set-conversation-state': case 'hud-message': return null;
     case 'adjust-credits': credits(); return null;
@@ -167,7 +191,7 @@ export function dialogueRuntimeRequirements(ir: DialogueIR): {
   const nodes: DialogueNodeRuntimeRequirements[] = [], customBoundaries: DialogueCustomRuntimeBoundary[] = [];
   if (ir.persistence) {
     services.add('world-hsqldb');
-    if (ir.persistence.features.some(feature => ['quest-effects', 'stock-purchases', 'paid-activation', 'daily-reward'].includes(feature))) services.add('effect-journal');
+    if (ir.persistence.features.some(feature => ['quest-effects', 'stock-purchases', 'paid-activation', 'daily-reward', 'campaigns'].includes(feature))) services.add('effect-journal');
   }
   for (const node of [...ir.nodes].sort((a, b) => a.id < b.id ? -1 : 1)) {
     const owned = new Set<string>(), dependencies = new Set<string>(), ownedServices = new Set<DialogueRuntimeServiceId>();
@@ -175,7 +199,7 @@ export function dialogueRuntimeRequirements(ir: DialogueIR): {
     const use = (...ids: DialogueRuntimeServiceId[]) => { for (const id of ids) ownedServices.add(id); };
     if (node.action) {
       owned.add(dialogueActionContract(node.action.kind).capability);
-      actionDependencies(node.action, capability, use);
+      actionDependencies(node.action, capability, use, ir);
       if (dependencies.has('native.wall-clock.read')) owned.add('native.wall-clock.read');
     }
     if (node.condition) for (const name of compileDialogueCondition(node.condition).capabilities) owned.add(name);

@@ -10,9 +10,11 @@ import { DIALOGUE_PERSISTENT_MUTATIONS, createDialoguePersistentMutationHook, ty
 import { DIALOGUE_JOURNALED_ACTIONS, createDialogueJournaledActionHook, type DialogueJournaledAction } from './DialogueJournaledActions.js';
 import { createDialogueCommunicationHook, type DialogueCommunicationAction } from './DialogueCommunication.js';
 import { createDialogueWithdrawalHook, type DialogueWithdrawalAction } from './DialogueInventory.js';
+import { DIALOGUE_CAMPAIGN_ACTIONS, createDialogueCampaignHook, type DialogueCampaignAction } from './DialogueCampaigns.js';
 
 /** Native integer actions are not delayed boolean conditions. */
 export type DialogueAction =
+  | DialogueCampaignAction
   | DialogueCommunicationAction
   | DialogueWithdrawalAction
   | DialogueQuestAction
@@ -77,6 +79,7 @@ const gravity = contract({
 
 /** One explicit registry; unmigrated actions are not implied by their Lua bodies. */
 export const DIALOGUE_ACTIONS = Object.freeze({
+  ...DIALOGUE_CAMPAIGN_ACTIONS,
   ...DIALOGUE_QUEST_ACTIONS,
   ...DIALOGUE_PERSISTENT_MUTATIONS,
   ...DIALOGUE_JOURNALED_ACTIONS,
@@ -170,6 +173,7 @@ export function createDialogueActionHook(action: DialogueAction): HookDefinition
   dialogueActionContract(action.kind);
   let hook: HookDefinition;
   switch (action.kind) {
+    case 'campaign-transition': return createDialogueCampaignHook(action);
     case 'set-conversation-state': case 'hud-message': return createDialogueCommunicationHook(action);
     case 'withdraw-blocks': return createDialogueWithdrawalHook(action);
     case 'stock-purchase': case 'daily-reward': case 'paid-block-activation':

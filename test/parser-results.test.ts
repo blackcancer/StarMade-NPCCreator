@@ -7,13 +7,14 @@ import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { compileWorkspace as compileForContext } from '../ui/src/compileWorkspace.js';
 import { parseLuaToBlocklyState } from '../ui/src/parser/lua-to-blocks.js';
+import { campaignProjectFixture } from './campaign-fixtures.js';
 
 
 import { BINARY_RESULT_TYPES, EXACT_RESULT_TYPES, explicitResultReactions, nativeResultCodes, resultInput, validateResultCodes } from '../ui/src/resultRoutes.js';
 import { createGenerator } from "../ui/src/generator/core.js";
 let generationContext = createGenerator();
-function generateWorkspaceLua(workspace, name) {
-  const { lua, state } = compileForContext(workspace, name);
+function generateWorkspaceLua(workspace, name, context?) {
+  const { lua, state } = compileForContext(workspace, name, context);
   generationContext = createGenerator(state);
   return lua;
 }
@@ -42,7 +43,7 @@ function fixture(definition: any, codes: readonly number[]) {
 const importedAction = (state: any) => state.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block;
 
 describe('Exact native and custom result import', () => {
-  it('preserves each present result subset across every mapped action and real Blockly reload', () => {
+  it('preserves historical result subsets, requires independent central authority and refuses partial central results', () => {
     registerAllBlocks(Blockly); const workspace = new Blockly.Workspace();
     try {
       for (const type of EXACT_RESULT_TYPES) {
@@ -57,6 +58,36 @@ describe('Exact native and custom result import', () => {
           CHOICES: { block: { type: 'npc_choice', fields: { LABEL: 'Run' }, inputs: { ACTIONS: { block: action } } } },
         } }] } }, workspace);
         const original = Blockly.serialization.workspaces.save(workspace);
+        if (type === 'npc_campaign_transition') {
+          // Unlike historical partial-result actions, this closed central
+          // contract requires both outcomes and the complete project. An
+          // standalone Lua receipt must not supply its own project authority.
+          assert.throws(() => generateWorkspaceLua(workspace, 'subset'), /WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED/);
+          const project = campaignProjectFixture(), context = { project, dialogueId: 'dialogue-recruiter' };
+          const greeting = workspace.getBlocksByType('npc_greeting', false)[0], central = workspace.getBlocksByType(type, false)[0];
+          greeting.setFieldValue('campaign', 'PROJECT_ID'); greeting.setFieldValue('recruiter', 'MODULE_ID');
+          central.setFieldValue('delivery-quest', 'QUEST_REF'); central.setFieldValue('accept', 'TRANSITION_REF');
+          const lua = generateWorkspaceLua(workspace, 'subset', context);
+          assert.deepEqual(generationContext.state.nodes.find(node => node.action).reactions.map(reaction => reaction.code), [0, 1]);
+          assert.throws(() => parseLuaToBlocklyState(lua), /WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED/);
+          const parsed = parseLuaToBlocklyState(lua, context);
+          assert.deepEqual(parsed.npcImport.issues, []);
+          assert.equal(importedAction(parsed).type, 'npc_campaign_transition');
+          assert.deepEqual(importedAction(parsed).fields, { QUEST_REF: 'delivery-quest', TRANSITION_REF: 'accept' });
+          assert.deepEqual(importedAction(parsed).extraState.resultCodes, [0, 1]);
+          const complete = Blockly.serialization.workspaces.save(workspace);
+          for (const code of [0, 1]) {
+            workspace.clear(); Blockly.serialization.workspaces.load(complete, workspace);
+            const block = workspace.getBlocksByType(type, false)[0]; block.loadExtraState({ resultCodes: [code] });
+            const child = workspace.newBlock('npc_say'); child.setFieldValue('Central result ' + code, 'TEXT');
+            block.getInput(resultInput(type, code)).connection.connect(child.previousConnection);
+            const json = Blockly.serialization.workspaces.save(workspace);
+            workspace.clear(); Blockly.serialization.workspaces.load(json, workspace);
+            assert.deepEqual(workspace.getBlocksByType(type, false)[0].getResultCodes(), [code]);
+            assert.throws(() => generateWorkspaceLua(workspace, 'subset', context), /INCOMPLETE_ACTION_RESULTS/);
+          }
+          continue;
+        }
         generateWorkspaceLua(workspace, 'subset');
         const originalNode = generationContext.state.nodes.find(node => node.varName === generationContext.state.nodes.find(node => node.varName === generationContext.state.rootVar).choices[0].targetVarName);
         const expected = BINARY_RESULT_TYPES.has(type) ? [0, -1]

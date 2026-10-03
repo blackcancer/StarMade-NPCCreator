@@ -7,6 +7,8 @@ import { decodeDialogueInput } from '../core/DialogueInput.js';
 import { decodeDialoguePersistence } from '../db/DialoguePersistence.js';
 import { decodeDialogueModuleVariables } from '../core/DialogueVariables.js';
 import { projectWorkspaceSemantics } from './ProjectWorkspaceData.js';
+import { indexProjectCampaigns, projectCampaignDependencies } from '../campaign/CampaignProject.js';
+import { resolveDialogueCampaign, type DialogueCampaignBundle, type DialogueCampaignDefinition } from '../core/DialogueCampaigns.js';
 
 export type ProjectIdFactory = () => string;
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -214,6 +216,7 @@ export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
   if (total > PROJECT_LIMITS.resourcesBytes) report('PROJECT_RESOURCES_LIMIT', null, 'resources');
   for (const [id] of Object.entries(project.presentation.workspaces)) ref(id, 'dialogues', project.project.id, 'presentation.workspaces');
   for (const [id] of Object.entries(project.presentation.bindings)) if (!ids.has(id)) report('PROJECT_INVALID_REFERENCE', id, 'presentation.bindings');
+  diagnostics.push(...indexProjectCampaigns(project).diagnostics);
   return diagnostics;
 }
 
@@ -221,6 +224,7 @@ export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
 function lowerEntry(value: ProjectJson, variables: ReadonlyMap<string, ProjectVariable>, project: NpcProject, namespaceRef: string | null): ProjectJson {
   if (Array.isArray(value)) return value.map(child => lowerEntry(child, variables, project, namespaceRef));
   if (!record(value)) return value;
+  if (value.kind === 'campaign-transition') return { kind: 'campaign-transition', questId: value.questRef, transitionId: value.transitionRef };
   const result: Record<string, ProjectJson> = {};
   for (const [key, child] of Object.entries(value)) {
     if (key === 'variableRef') {
@@ -271,18 +275,71 @@ export function projectDialogueIR(project: NpcProject, dialogueId: string, local
   if (!dialogue.rootNodeRef) report('PROJECT_ROOT_REQUIRED', dialogueId, 'rootNodeRef');
   if (diagnostics.length) return { ir: null, diagnostics };
   const namespace = project.semantics.namespaces.find(item => item.id === dialogue.namespaceRef);
+  const campaignIds = nodes.flatMap(node => record(node.action) && node.action.kind === 'campaign-transition' ? [node.action.questId as string] : []);
+  const bundle = campaignIds.length ? projectCampaignBundle(project, dialogueId, campaignIds) : undefined;
   const decoded = decodeDialogueInput({ version: 1, name: dialogue.name, root: dialogue.rootNodeRef, nodes,
+    ...(bundle ? { campaigns: bundle } : {}),
     variables: [...variables.values()].filter(item => item.scope === 'module').map(item => ({ name: item.symbol, scope: 'module', value: item.initialValue })),
     ...(dialogue.persistence && namespace ? { persistence: { ...dialogue.persistence, scope: { projectId: namespace.projectId, moduleId: namespace.moduleId } } } : {}) });
   for (const issue of decoded.diagnostics) report(issue.code, issue.nodeId, issue.property);
   return { ir: decoded.ir, diagnostics };
 }
 
+/**
+ * Resolve the closed central declarations required by a selected authoring view.
+ * References are business IDs, never display labels or per-dialogue SQL keys.
+ * @param project Complete project authority, including all participating NPCs.
+ * @param dialogueId Explicit dialogue selection.
+ * @param questRefs Referenced central quest IDs; duplicates are harmless.
+ * @returns Deterministic transitive bundle with the selected NPC definition ID.
+ * @throws {ProjectError} On invalid context, selection or central references.
+ * @example const bundle = projectCampaignBundle(project, dialogueId, ['delivery-quest']);
+ */
+export function projectCampaignBundle(project: NpcProject, dialogueId: string, questRefs: readonly string[]): DialogueCampaignBundle {
+  project = JSON.parse(serializeNpcProject(project));
+  assertProjectJson(questRefs);
+  const diagnostics = validateNpcProject(project);
+  if (diagnostics.length) throw new ProjectError('PROJECT_INVALID_CONTEXT', diagnostics[0].property);
+  const dialogue = project.semantics.dialogues.find(item => item.id === dialogueId);
+  if (!dialogue) throw new ProjectError('WORKSPACE_UNKNOWN_DIALOGUE', 'dialogueId');
+  const campaignIndex = indexProjectCampaigns(project).campaigns, campaignIds = [...questRefs];
+  const visited = new Set<string>(), campaigns: DialogueCampaignDefinition[] = [];
+  while (campaignIds.length) {
+    const id = campaignIds.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const campaign = campaignIndex.get(id);
+    if (!campaign) throw new ProjectError('CAMPAIGN_QUEST_REFERENCE', 'action.questId');
+    campaigns.push({ questRef: campaign.questRef, scope: campaign.scope, stages: campaign.stages, definition: campaign.definition });
+    campaignIds.push(...campaign.definition.prerequisites.map(p => p.questRef),
+      ...campaign.definition.objectives.filter(o => o.kind === 'quest-status').map(o => o.questRef));
+  }
+  return { version: 1, npcDefinitionId: dialogue.npcRef, campaigns: campaigns.sort((a, b) => a.questRef < b.questRef ? -1 : 1) };
+}
+
+/**
+ * Compile one explicitly selected dialogue from business data, never its view cache.
+ * Declared transitive requirements accompany the result; external requirements also
+ * appear in an appended JSON line comment without shifting either source map.
+ * Arbitrary custom Lua dependencies are not inspected, and this is not activation.
+ * @param project Validated version-one project; not mutated or evaluated.
+ * @param dialogueId Explicit immutable business selection.
+ * @param locale Optional authored-text locale, independent of editor chrome.
+ * @returns Lua and source maps, or null Lua and blocking diagnostics.
+ */
 export function compileProjectDialogue(project: NpcProject, dialogueId: string, locale?: string) {
   const projected = projectDialogueIR(project, dialogueId, locale);
-  if (!projected.ir) return { lua: null, sourceMap: [], declarationSourceMap: [], diagnostics: projected.diagnostics };
+  if (!projected.ir) return { lua: null, sourceMap: [], declarationSourceMap: [], diagnostics: projected.diagnostics,
+    dependencyInspection: 'declared-only' as const, dependencies: null };
+  const dialogue = project.semantics.dialogues.find(dialogue => dialogue.id === dialogueId)!;
+  const dependencies = projectCampaignDependencies(project, dialogue.npcRef);
   const compiled = compileDialogue(projected.ir);
-  return { ...compiled, diagnostics: compiled.diagnostics.map(issue => ({ severity: issue.severity, code: issue.code,
+  // Append only non-local requirements, after executable code: source maps stay exact.
+  // JSON escapes line breaks; this comment is informational, never an import authority.
+  const external = dependencies.requiresOtherNpcs || dependencies.modules.length || dependencies.resourceRefs.length || dependencies.extensionEvents.length;
+  const lua = compiled.lua !== null && external ? compiled.lua + '\n-- NPCC_PROJECT_DEPENDENCIES_V1 ' + JSON.stringify(dependencies) : compiled.lua;
+  return { ...compiled, lua, dependencyInspection: 'declared-only' as const, dependencies,
+    diagnostics: compiled.diagnostics.map(issue => ({ severity: issue.severity, code: issue.code,
     entityId: issue.nodeId, property: issue.property })) };
 }
 
@@ -321,14 +378,35 @@ export interface ProjectDialogueMigrationIdentity {
   readonly ids: Readonly<Record<string, string>>;
   readonly choiceKeys: Readonly<Record<string, readonly string[]>>;
 }
+/**
+ * Lift a complete dialogue into business references. Central campaigns require
+ * an existing complete project and an explicit selected-dialogue identity.
+ * That context is immutable authority for rules, owners and unrelated content;
+ * imported Lua/IR cannot create or remap central definitions implicitly.
+ * @param input Validated semantic dialogue, not executable imported source.
+ * @param targets Target profile for a new project, or the context's exact profile.
+ * @param allocate Factory used only after input and context admission.
+ * @param identity Stable migration identities, required with campaignContext.
+ * @param campaignContext Complete existing project for a selected-dialogue edit.
+ * @returns New project snapshot; neither input nor context is mutated.
+ * @throws {ProjectError} On invalid input, missing/mismatched context or references.
+ */
 export function projectFromDialogue(input: DialogueIR, targets: ProjectTargets, allocate: ProjectIdFactory,
-  identity?: ProjectDialogueMigrationIdentity): NpcProject {
+  identity?: ProjectDialogueMigrationIdentity, campaignContext?: NpcProject): NpcProject {
   const decoded = decodeDialogueInput(input);
   if (!decoded.ir) throw new ProjectError('PROJECT_INVALID_IR', decoded.diagnostics[0].property);
+  assertProjectJson(targets);
+  if (identity !== undefined) assertProjectJson(identity);
+  // A single dialogue does not supply the other NPC dialogues required by a
+  // central campaign. Never fabricate them or downgrade its rules to legacy keys.
+  if (decoded.ir.campaigns && !campaignContext) throw new ProjectError('PROJECT_CAMPAIGN_CONTEXT_REQUIRED', 'campaigns');
+  const context = campaignContext ? admittedDialogueContext(decoded.ir, targets, identity, campaignContext) : undefined;
   const originalSource = JSON.stringify(input);
   // Snapshot before invoking the caller's ID allocator: callbacks cannot change
   // admitted variable bindings or graph content midway through migration.
   const ir = clone(decoded.ir);
+  identity = identity ? clone(identity) : undefined;
+  targets = clone(targets);
   const project = createNpcProject(ir.name, targets, () => identity?.projectId ?? allocate()),
     npcId = identity?.npcId ?? allocate(), dialogueId = identity?.dialogueId ?? allocate();
   const ids: Record<string, string> = { ...identity?.ids };
@@ -344,6 +422,7 @@ export function projectFromDialogue(input: DialogueIR, targets: ProjectTargets, 
   const lift = (value: ProjectJson, path = ''): ProjectJson => {
     if (Array.isArray(value)) return value.map((child, i) => lift(child, path + '.' + i));
     if (!record(value)) return value;
+    if (value.kind === 'campaign-transition') return { kind: value.kind, questRef: value.questId, transitionRef: value.transitionId };
     const result: Record<string, ProjectJson> = {};
     for (const [key, child] of Object.entries(value)) {
       if (value.kind === 'variable' && key === 'name' || key === 'variable' && (path === 'runtimeRead' || /^bindings\.\d+$/.test(path))) {
@@ -383,7 +462,96 @@ export function projectFromDialogue(input: DialogueIR, targets: ProjectTargets, 
         tables: clone(ir.persistence.tables), features: clone(ir.persistence.features) } : null }], nodes, choices, texts, variables, quests },
     preservation: { originals: [{ id: originalId, kind: 'project', source: originalSource }], opaque: [],
       migrations: [{ version: 1, adapter: 'dialogue-ir/v1', originalRef: originalId, ids }] } };
-  const receipt = loadNpcProject(serializeNpcProject(result));
+  const complete = context ? mergeDialogueContext(context, result, dialogueId) : result;
+  const receipt = loadNpcProject(serializeNpcProject(complete));
   if (!receipt.project || receipt.diagnostics.length) throw new ProjectError('PROJECT_MIGRATION_FAILED', receipt.diagnostics[0]?.property);
-  return result;
+  return complete;
+}
+
+/** Context admission precedes all caller callbacks, including ID allocation. */
+function admittedDialogueContext(ir: DialogueIR, targets: ProjectTargets, identity: ProjectDialogueMigrationIdentity | undefined,
+  project: NpcProject): NpcProject {
+  // Serialization admits the exact bounded JSON shape. Validate the immutable
+  // snapshot directly, without an unreachable failed reparse of owned JSON.
+  const context: NpcProject = JSON.parse(serializeNpcProject(project));
+  const diagnostics = validateNpcProject(context);
+  if (diagnostics.length) throw new ProjectError('PROJECT_INVALID_CONTEXT', diagnostics[0].property);
+  const dialogue = context.semantics.dialogues.find(item => item.id === identity?.dialogueId);
+  const namespace = context.semantics.namespaces.find(item => item.id === dialogue?.namespaceRef);
+  if (!identity || !dialogue || identity.projectId !== context.project.id || identity.npcId !== dialogue.npcRef
+      || identity.namespaceId !== dialogue.namespaceRef || !sameTargets(targets, context.semantics.targets)
+      || (ir.campaigns && ir.campaigns.npcDefinitionId !== dialogue.npcRef)) {
+    throw new ProjectError('PROJECT_DIALOGUE_CONTEXT_MISMATCH', 'identity');
+  }
+  if (ir.persistence && (!namespace || ir.persistence.scope.projectId !== namespace.projectId
+      || ir.persistence.scope.moduleId !== namespace.moduleId)) throw new ProjectError('WORKSPACE_PERSISTENCE_SCOPE_CHANGED', 'persistence.scope');
+  for (const [key, reference] of Object.entries(identity.ids)) if (key.startsWith('quest:')) {
+    const existing = context.semantics.quests.find(item => item.id === reference);
+    if (existing && (existing.profile !== 'legacy-quest-key/v1' || existing.storageKey !== key.slice(6)
+        || existing.namespaceRef !== dialogue.namespaceRef)) throw new ProjectError('PROJECT_LEGACY_QUEST_CONTEXT_MISMATCH', key);
+  }
+  const campaigns = indexProjectCampaigns(context).campaigns;
+  for (const campaign of ir.campaigns?.campaigns ?? []) {
+    const existing = campaigns.get(campaign.questRef);
+    if (!existing || existing.descriptor !== resolveDialogueCampaign(campaign).descriptor) {
+      throw new ProjectError('PROJECT_CAMPAIGN_CONTEXT_MISMATCH', 'campaigns.' + campaign.questRef);
+    }
+  }
+  return context;
+}
+
+/** The closed target profile is flat; key order is not a semantic change. */
+function sameTargets(a: ProjectTargets, b: ProjectTargets): boolean {
+  const sorted = (value: ProjectTargets) => Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+}
+
+/** Replace only the selected dialogue; retain central owners and recovery receipts. */
+function mergeDialogueContext(context: NpcProject, incoming: NpcProject, dialogueId: string): NpcProject {
+  const before = context.semantics, after = incoming.semantics;
+  const removed = new Set([...before.nodes.filter(item => item.dialogueRef === dialogueId).map(item => item.id),
+    ...before.drafts.filter(item => item.dialogueRef === dialogueId).map(item => item.id)]);
+  const choices = before.choices.filter(item => removed.has(item.ownerNodeRef));
+  for (const choice of choices) removed.add(choice.id);
+  // Multiple nodes/choices may reference one business text. Keep that identity
+  // only for identical content and known context texts; allocator collisions on
+  // new identities must still fail, never be normalized into an apparent pass.
+  const texts = new Map<string, typeof after.texts[number]>();
+  for (const text of after.texts) {
+    const previous = texts.get(text.id);
+    if (previous) {
+      if (!before.texts.some(item => item.id === text.id)) throw new ProjectError('PROJECT_MIGRATION_FAILED', text.id);
+      if (previous.values.en !== text.values.en) throw new ProjectError('PROJECT_DIALOGUE_SHARED_TEXT_CHANGED', text.id);
+    } else texts.set(text.id, text);
+  }
+  const sharedTexts = new Set([...before.nodes.filter(item => item.dialogueRef !== dialogueId).map(item => item.textRef),
+    ...before.choices.filter(item => !removed.has(item.ownerNodeRef)).map(item => item.textRef)]);
+  for (const text of texts.values()) if (sharedTexts.has(text.id)
+      && before.texts.find(item => item.id === text.id)!.values[before.dialogueLocale] !== text.values.en) {
+    throw new ProjectError('PROJECT_DIALOGUE_SHARED_TEXT_CHANGED', text.id);
+  }
+  const merge = <T extends { readonly id: string }>(old: readonly T[], next: readonly T[]): T[] =>
+    [...old.filter(item => !next.some(other => other.id === item.id)), ...next];
+  const workspaces = { ...context.presentation.workspaces }; delete workspaces[dialogueId];
+  return { ...context, semantics: { ...before,
+    dialogues: before.dialogues.map(item => item.id === dialogueId ? { ...after.dialogues[0], namespaceRef: item.namespaceRef } : item),
+    nodes: [...before.nodes.filter(item => item.dialogueRef !== dialogueId), ...after.nodes],
+    choices: [...before.choices.filter(item => !removed.has(item.ownerNodeRef)), ...after.choices],
+    variables: [...before.variables.filter(item => item.dialogueRef !== dialogueId), ...after.variables.map(variable => ({ ...variable,
+      name: before.variables.find(item => item.id === variable.id)?.name ?? variable.name }))],
+    texts: merge(before.texts, [...texts.values()].map(text => {
+      const old = before.texts.find(item => item.id === text.id);
+      return { ...text, ...(old ? { key: old.key, placeholders: old.placeholders } : {}),
+        values: { ...old?.values, [before.dialogueLocale]: text.values.en } };
+    })),
+    // Only legacy references newly discovered in the edited dialogue are added.
+    // Every existing definition, including its owner namespace, stays authoritative.
+    quests: merge(after.quests, before.quests),
+    drafts: before.drafts.filter(item => item.dialogueRef !== dialogueId),
+  }, preservation: {
+    originals: [...context.preservation.originals, ...incoming.preservation.originals],
+    migrations: [...context.preservation.migrations, ...incoming.preservation.migrations],
+    opaque: context.preservation.opaque.map(item => removed.has(item.ownerRef!) ? { ...item, ownerRef: null } : item),
+  }, presentation: { ...context.presentation, workspaces,
+    bindings: Object.fromEntries(Object.entries(context.presentation.bindings).filter(([id]) => !removed.has(id))) } };
 }

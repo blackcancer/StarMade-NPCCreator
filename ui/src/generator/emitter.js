@@ -3,6 +3,8 @@
 import { luaLongComment, luaStringLiteral } from '../../../src/emitter/LuaText.ts';
 import { dialoguePersistenceFromVisual, emitDialoguePersistenceWithSourceMap } from '../../../src/db/DialoguePersistence.ts';
 import { DialoguePrefix } from '../../../src/emitter/DialoguePrefix.ts';
+import { decodeDialogueCampaignBundle } from '../../../src/core/DialogueCampaigns.ts';
+import { emitCampaignRuntime } from '../../../src/db/CampaignRuntime.ts';
 import { dialogueDeclarationOrigin, dialogueDiagnosticOrigin } from '../../../src/core/DialogueAuthoringContext.ts';
 
 import { compileNativeDialogue } from '../../../src/emitter/NativeDialogueEmitter.ts';
@@ -93,8 +95,20 @@ export function lowerGeneratorState(state, scriptName, persistenceScope, context
     const storage = emitDialoguePersistenceWithSourceMap(persistence, 'visual');
     declarations.compose(storage.lines, storage.fragments, context.declarationOrigins);
   }
+  let campaigns;
+  if (state.campaigns !== undefined) {
+    const decoded = decodeDialogueCampaignBundle(state.campaigns);
+    if (!decoded.bundle) {
+      const diagnostics = decoded.diagnostics.map(issue => dialogueDiagnosticOrigin({ ...issue, severity: 'error', nodeId: null,
+        property: 'campaigns' + (issue.property ? '.' + issue.property : '') }, context));
+      throw new Error('INVALID_CAMPAIGN_DECLARATIONS', { cause: { diagnostics } });
+    }
+    campaigns = decoded.bundle;
+    declarations.append([emitCampaignRuntime(campaigns), ''], ['campaigns'], dialogueDeclarationOrigin('campaigns', context.declarationOrigins));
+  }
 
   return { presentation: 'visual', ...declarations, rootVar: state.rootVar,
+    campaigns,
     nodes: state.nodes.slice(), runtimeVariables: new Set(state.runtimeVariables), moduleVariables, persistence: persistence ?? undefined, validateLiveValues: true,
     hooks: [...state.hooks].map(([funcName, hook]) => {
       const definition = { ...(Array.isArray(hook) ? { body: hook } : hook), funcName };

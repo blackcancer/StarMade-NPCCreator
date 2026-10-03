@@ -78,6 +78,7 @@ describe('Migrated native action families', () => {
       'memory-set', 'memory-increment', 'flag-set', 'reputation-set', 'reputation-add', 'reputation-reset',
       'cooldown-set', 'cooldown-clear', 'stock-initialize', 'stock-add', 'stock-set', 'world-set', 'table-set', 'table-increment',
       'stock-purchase', 'daily-reward', 'paid-block-activation',
+      'campaign-transition',
       'quest-start', 'quest-set-step', 'quest-fail', 'quest-handover', 'quest-complete', 'quest-reward', 'quest-offer-status'].sort());
     for (const contract of Object.values(DIALOGUE_ACTIONS)) {
       for (const layer of [contract, contract.results, contract.failures, contract.resultMeanings, contract.constraints, contract.signature, contract.ui]) {

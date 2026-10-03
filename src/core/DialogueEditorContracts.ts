@@ -110,6 +110,8 @@ const bindings: Readonly<Record<string, readonly DialogueEditorArgumentBinding[]
 const milliseconds = (field: string, property: DialogueEditorUnitConversion['property'], appliesWhen = 'active typed adapter'): DialogueEditorUnitConversion =>
   ({ field, property, conversion: 'decimal-seconds-to-exact-milliseconds', appliesWhen });
 
+row('npc_campaign_transition', 'typed-with-legacy-boundary', [variant('typed', 'stable central references; complete project context required', actionStage('campaign-transition'))]);
+
 for (const block of ['npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_confirm', 'npc_quest_objective'])
   row(block, 'structural', [variant('navigation', block === 'npc_quest_objective' ? 'objective marker; no quest transition'
     : 'text/menu/choice/confirmation/backlink; no business hook', navigation)]);

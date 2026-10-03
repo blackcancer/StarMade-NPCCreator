@@ -5,6 +5,7 @@ import { isDialogueQuestActionKind, decodeDialogueQuestAction } from './Dialogue
 import { isDialoguePersistentMutationKind, decodeDialoguePersistentMutation } from './DialoguePersistentMutations.js';
 import { isDialogueJournaledActionKind, decodeDialogueJournaledAction } from './DialogueJournaledActions.js';
 import { DIALOGUE_MESSAGE_TYPES } from './DialogueCommunication.js';
+import { decodeDialogueCampaignAction } from './DialogueCampaigns.js';
 
 export interface DialogueActionDiagnostic { readonly code: string; readonly property: string }
 
@@ -29,8 +30,9 @@ export function decodeDialogueAction(value: unknown, stringLimit: number): {
   if (!isDialogueActionKind(data.kind)) {
     report('UNSUPPORTED_ACTION', 'kind'); return { action: null, diagnostics };
   }
-  if (isDialogueQuestActionKind(data.kind) || isDialoguePersistentMutationKind(data.kind) || isDialogueJournaledActionKind(data.kind)) {
-    const decoded = isDialogueQuestActionKind(data.kind) ? decodeDialogueQuestAction(data)
+  if (data.kind === 'campaign-transition' || isDialogueQuestActionKind(data.kind) || isDialoguePersistentMutationKind(data.kind) || isDialogueJournaledActionKind(data.kind)) {
+    const decoded = data.kind === 'campaign-transition' ? decodeDialogueCampaignAction(data)
+      : isDialogueQuestActionKind(data.kind) ? decodeDialogueQuestAction(data)
       : isDialoguePersistentMutationKind(data.kind) ? decodeDialoguePersistentMutation(data) : decodeDialogueJournaledAction(data);
     for (const name of Object.keys(dialogueActionContract(data.kind).signature)) {
       if (typeof data[name] === 'string' && data[name].length > stringLimit) decoded.diagnostics.push({ code: 'INPUT_STRING_LIMIT', property: name });

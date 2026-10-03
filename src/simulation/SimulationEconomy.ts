@@ -4,7 +4,7 @@ import type { DialogueQuestAction } from '../core/DialogueQuestActions.js';
 import { SimulationWorld, simulationNumber, type SimulationEvaluationContext } from './SimulationWorld.js';
 import { SimulationError } from './SimulationTypes.js';
 
-interface Handle { id: string; payload: string; phase: string; context: SimulationEvaluationContext }
+export interface Handle { id: string; payload: string; phase: string; context: SimulationEvaluationContext }
 interface PaidSession { handle: Handle; before: number; target: string }
 const INT_MAX = 2147483647;
 export class SimulationEconomy {
@@ -16,7 +16,8 @@ export class SimulationEconomy {
   private put(context: SimulationEvaluationContext, area: string, keys: (string | number)[], value: null | string | number): void {
     this.world.write(context, this.world.address(context, area, ...keys), value);
   }
-  private claim(context: SimulationEvaluationContext, id: string, payload: string): Handle | null {
+  /** Shared fake journal admission; callers must finish or preserve the unresolved barrier. */
+  claim(context: SimulationEvaluationContext, id: string, payload: string): Handle | null {
     let unresolved = false;
     const handle = this.world.sql(() => {
       const previous = this.get(context, 'journal', [id, 'payload']), status = this.get(context, 'journal', [id, 'status']);
@@ -42,23 +43,23 @@ export class SimulationEconomy {
     if (unresolved) throw new SimulationError('SIMULATION_RECONCILIATION_REQUIRED', id);
     return handle;
   }
-  private stage(handle: Handle, phase: string): void {
+  stage(handle: Handle, phase: string): void {
     this.put(handle.context, 'journal', [handle.id, 'phase'], phase); handle.phase = phase;
   }
-  private finish(handle: Handle, status: 'committed' | 'failed', callback: () => void = () => {}): void {
+  finish(handle: Handle, status: 'committed' | 'failed', callback: () => void = () => {}): void {
     this.world.sql(() => {
       callback(); this.put(handle.context, 'journal', [handle.id, 'status'], status);
       this.world.remove(handle.context, this.world.address(handle.context, 'journal-lock'));
     });
   }
-  private fail(handle: Handle, error: unknown): never {
+  fail(handle: Handle, error: unknown): never {
     try {
       if (handle.phase === 'prepared') this.finish(handle, 'failed');
       else this.put(handle.context, 'journal', [handle.id, 'status'], 'reconciliation_required');
     } catch { /* A broken SQL port cannot erase the unresolved native-effect barrier. */ }
     throw error;
   }
-  private save(handle: Handle): void {
+  save(handle: Handle): void {
     this.stage(handle, 'native_save_pending');
     if (this.world.fault(handle.context.actorName, 'save')) throw new SimulationError('SIMULATION_NATIVE_SAVE_UNCONFIRMED');
     // This phase records an explicitly successful FAKE save port, not a real save/SQL atomicity claim.

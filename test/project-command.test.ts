@@ -5,6 +5,7 @@ import { projectFromDialogue, serializeNpcProject } from '../src/project/NpcProj
 import { readUtf8Source } from '../src/cli/NodeIO.js';
 import { PROJECT_LIMITS } from '../src/project/ProjectSchema.js';
 import type { NpcProject } from '../src/project/ProjectTypes.js';
+import { campaignProjectFixture } from './campaign-fixtures.js';
 
 const fixture = () => { let id = 0; return projectFromDialogue({ version: 1, name: 'Test', root: 'root', nodes: [
   { id: 'root', kind: 'text', text: 'Welcome', duration: 0, choices: [] },
@@ -19,6 +20,30 @@ const ioFor = (source: string) => {
 };
 
 describe('Versioned project CLI', () => {
+  it('packs the complete dependency closure through the public dispatcher and publishes no partial artifact', async () => {
+    const project = campaignProjectFixture();
+    for (const text of project.semantics.texts) text.values.fr = 'Bonjour';
+    const memory = ioFor(serializeNpcProject(project));
+    assert.equal(await runDialogueCli(['project-pack', 'input', '--dialogue', 'dialogue-recruiter'], memory.io), 0);
+    assert.equal(JSON.parse(memory.output[0]).scripts.length, 3);
+    assert.equal(await runProjectCli(['project-pack', 'input', '--dialogue', 'dialogue-recruiter', '--locale', 'fr', '--out', 'new.npc-native.json'], memory.io), 0);
+    const pack = JSON.parse(memory.writes[0].data);
+    assert.equal(pack.format, 'npc-native-package'); assert.equal(pack.locale, 'fr');
+    assert.ok(pack.scripts.every((script: { lua: string }) => script.lua.includes('Bonjour')));
+    project.semantics.dialogues[2].rootNodeRef = null;
+    const broken = ioFor(serializeNpcProject(project));
+    assert.equal(await runProjectCli(['project-pack', 'input', '--dialogue', 'dialogue-recruiter', '--out', 'never-written'], broken.io), 1);
+    assert.equal(broken.writes.length, 0); assert.equal(broken.output.length, 0);
+    assert.match(broken.errors[0], /PROJECT_ROOT_REQUIRED/);
+    const existing = ioFor(serializeNpcProject(fixture()));
+    existing.io.writeArtifact = async () => { throw new Error('Existing package must be retained'); };
+    assert.equal(await runProjectCli(['project-pack', 'input', '--dialogue', fixture().semantics.dialogues[0].id, '--out', 'existing'], existing.io), 2);
+    assert.match(existing.errors[0], /Existing package must be retained/);
+    for (const args of [['project-pack', 'input'], ['project-pack', 'input', '--dialogue', 'x', '--json']]) {
+      const denied = ioFor('not read');
+      assert.equal(await runProjectCli(args, denied.io), 2); assert.equal(denied.reads.length, 0);
+    }
+  });
   it('validates data-only business projects and compiles an explicitly selected dialogue through the public dispatcher', async () => {
     const project = fixture(), source = serializeNpcProject(project), memory = ioFor(source), dialogue = project.semantics.dialogues[0].id;
     assert.equal(await runDialogueCli(['project-validate', '-'], memory.io), 0);

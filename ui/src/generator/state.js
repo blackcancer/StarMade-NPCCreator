@@ -26,5 +26,6 @@ export function createState() {
     usesPaidActivations: false,
     usesDailyRewards: false,
     usesWorldState: false,
+    usesCampaigns: false,
   };
 }

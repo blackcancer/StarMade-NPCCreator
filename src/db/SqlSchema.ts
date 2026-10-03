@@ -15,10 +15,19 @@ export const QUEST_EFFECT_SCHEMAS = Object.freeze({
   NPC_QUEST_INVOCATIONS: 'player VARCHAR(255) NOT NULL, invocation_id VARCHAR(200) NOT NULL, quest_id VARCHAR(255) NOT NULL, instance_id VARCHAR(64) NOT NULL, PRIMARY KEY(player,invocation_id)',
 });
 
+/** Structured campaigns are a separate versioned store; legacy step rows are never reinterpreted. */
+export const CAMPAIGN_SCHEMAS = Object.freeze({
+  NPC_CAMPAIGN_CONTRACT: 'id INTEGER PRIMARY KEY, version INTEGER NOT NULL',
+  NPC_CAMPAIGN_DEFINITIONS: 'quest_id VARCHAR(255) PRIMARY KEY, rule_version VARCHAR(64) NOT NULL, descriptor LONGVARCHAR NOT NULL',
+  NPC_CAMPAIGN_STATES: 'player VARCHAR(255) NOT NULL, quest_id VARCHAR(255) NOT NULL, rule_version VARCHAR(64) NOT NULL, instance_id VARCHAR(64) NOT NULL, status VARCHAR(32) NOT NULL, stage_id VARCHAR(128), revision BIGINT NOT NULL, closed_at BIGINT, PRIMARY KEY(player,quest_id)',
+  NPC_CAMPAIGN_INVOCATIONS: 'player VARCHAR(255) NOT NULL, invocation_id VARCHAR(64) NOT NULL, quest_id VARCHAR(255) NOT NULL, npc_definition_id VARCHAR(128) NOT NULL, attached_instance VARCHAR(64), started_instance VARCHAR(64), PRIMARY KEY(player,invocation_id,quest_id)',
+});
+
 /** Reserved built-in tables share one declaration contract with the Lua importer. */
 export const PERSISTENCE_TABLE_SCHEMAS = Object.freeze({
   ...EFFECT_JOURNAL_SCHEMAS,
   ...QUEST_EFFECT_SCHEMAS,
+  ...CAMPAIGN_SCHEMAS,
   NPC_CREATOR_SCHEMA: 'id INTEGER PRIMARY KEY, version INTEGER NOT NULL, project_id VARCHAR(48) NOT NULL',
   NPC_QUESTS: 'player VARCHAR(255) NOT NULL, quest_id VARCHAR(255) NOT NULL, status VARCHAR(32) NOT NULL DEFAULT \'none\', step INTEGER NOT NULL DEFAULT 0, started_at BIGINT NOT NULL DEFAULT 0, completed_at BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (player, quest_id)',
   NPC_MEMORY: 'player VARCHAR(255) NOT NULL, k VARCHAR(255) NOT NULL, v LONGVARCHAR, PRIMARY KEY(player, k)',

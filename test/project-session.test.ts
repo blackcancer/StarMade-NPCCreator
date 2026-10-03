@@ -5,7 +5,7 @@ import { createProjectSession, validateProjectCheckpoint, type ProjectCheckpoint
 import type { NpcProject, ProjectTargets } from '../src/project/ProjectTypes.js';
 // Browser adapter is exercised with actual IndexedDB transactions, not an in-memory CAS imitation.
 // @ts-expect-error First-party browser JavaScript has no declaration file.
-import { createProjectStore, PROJECT_DATABASE } from '../ui/src/projectStore.js';
+import { createProjectStore, PROJECT_DATABASE, PROJECT_DATABASE_VERSION } from '../ui/src/projectStore.js';
 // @ts-expect-error First-party browser JavaScript has no declaration file.
 import { createRecoveryStore } from '../ui/src/recoveryStore.js';
 
@@ -151,7 +151,7 @@ describe('Whole-project revisioned recovery', () => {
     finally { IDBObjectStore.prototype.put = originalPut; }
     assert.equal((await store.read('project-a'))!.revision, 1);
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = factory.open(PROJECT_DATABASE, 1); request.onsuccess = () => resolve(request.result as unknown as IDBDatabase); request.onerror = reject;
+      const request = factory.open(PROJECT_DATABASE, PROJECT_DATABASE_VERSION); request.onsuccess = () => resolve(request.result as unknown as IDBDatabase); request.onerror = reject;
     });
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction('projects', 'readwrite'); transaction.objectStore('projects').put({ version: 17, original: 'retained' }, 'project-a');

@@ -2,6 +2,7 @@
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 import type { DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
+import { decodeDialogueCampaignBundle, type DialogueCampaignBundle } from './DialogueCampaigns.js';
 import { decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
 import { decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { decodeDialoguePersistence, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
@@ -60,7 +61,13 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
     return true;
   };
   if (!record(value)) { report('EXPECTED_OBJECT', null, ''); return { ir: null, diagnostics }; }
-  fields(value, ['version', 'name', 'root', 'nodes', 'persistence', 'variables'], null, '');
+  fields(value, ['version', 'name', 'root', 'nodes', 'persistence', 'variables', 'campaigns'], null, '');
+  let campaigns: DialogueCampaignBundle | undefined;
+  if (value.campaigns !== undefined) {
+    const decoded = decodeDialogueCampaignBundle(value.campaigns);
+    for (const issue of decoded.diagnostics) report(issue.code, null, 'campaigns' + (issue.property ? '.' + issue.property : ''));
+    if (decoded.bundle) campaigns = decoded.bundle;
+  }
   let variables: DialogueModuleVariable[] | undefined;
   if (value.variables !== undefined) {
     const decoded = decodeDialogueModuleVariables(value.variables);
@@ -184,6 +191,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
   if (validName === null || validRoot === null || diagnostics.length) return { ir: null, diagnostics };
   const ir: DialogueIR = { version: 1, name: validName, root: validRoot, nodes,
     ...(variables === undefined ? {} : { variables }),
+    ...(campaigns === undefined ? {} : { campaigns }),
     ...(persistence === undefined ? {} : { persistence }) };
   const semantic = validateDialogue(ir);
   return { ir: semantic.length ? null : ir, diagnostics: semantic };

@@ -18,6 +18,21 @@ const node = (id: string, text: string, choices: { label: string; target: string
 const ir: DialogueIR = { version: 1, name: 'Project', root: 'root', nodes: [node('root', 'Hello', [{ label: 'Go', target: 'leaf' }]), node('leaf', 'Goodbye')] };
 
 describe('Business IR to checked Blockly projection', () => {
+  it('detaches opaque authority before the first block-ID allocator callback and retains exact original source', () => {
+    const allocate = ids(), source = JSON.stringify({ blocks: { languageVersion: 0, blocks: [
+      { type: 'npc_greeting', fields: { TEXT: 'Original opaque' } },
+    ] } });
+    const project = projectFromOpaqueSource(source, 'workspace', 'Opaque', targets, allocate, 'WORKSPACE_UNSUPPORTED_SEMANTICS');
+    const before = structuredClone(project), dialogueId = project.semantics.dialogues[0].id;
+    const result = projectBlocklyProjection(Blockly, project, dialogueId, () => {
+      project.project.name = 'Injected opaque name'; project.semantics.targets.engine = 'Injected engine';
+      project.preservation.originals[0].source = 'return injected()';
+      return allocate();
+    });
+    assert.equal(result.editable, true); assert.notEqual(result.project, project);
+    assert.deepEqual(result.project, before); assert.equal(result.project.preservation.originals[0].source, source);
+    assert.equal(result.state.blocks.blocks[0].fields.TEXT, 'Original opaque');
+  });
   it('recalculates falsified business/block bindings before enabling a matching cached graph', () => {
     const allocate = ids(), first = projectFromDialogue(ir, targets, allocate), dialogueId = first.semantics.dialogues[0].id;
     const checked = projectBlocklyProjection(Blockly, first, dialogueId, allocate), root = checked.project.semantics.nodes[0], leaf = checked.project.semantics.nodes[1];
@@ -186,7 +201,8 @@ describe('Business IR to checked Blockly projection', () => {
     const project = projectFromOpaqueSource(source, 'workspace', 'Opaque', targets, allocate, 'WORKSPACE_UNSUPPORTED_SEMANTICS');
     const dialogueId = project.semantics.dialogues[0].id;
     const result = projectBlocklyProjection(Blockly, project, dialogueId, allocate);
-    assert.equal(result.editable, true); assert.equal(result.project, project); assert.equal(result.diagnostics[0].code, 'PROJECT_OPAQUE_SEMANTICS');
+    assert.equal(result.editable, true); assert.deepEqual(result.project, project); assert.notEqual(result.project, project);
+    assert.equal(result.diagnostics[0].code, 'PROJECT_OPAQUE_SEMANTICS');
     assert.equal(project.preservation.originals[0].source, source);
     assert.match(JSON.stringify(result.state), /return private_call\(\)/);
     const cached = structuredClone(result.state); cached.blocks.blocks[0].x = 321; cached.blocks.blocks[0].y = -15;

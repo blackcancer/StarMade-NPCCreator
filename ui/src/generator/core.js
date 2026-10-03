@@ -12,7 +12,7 @@
 
 import { createState } from './state.js';
 import { emitLua, emitLuaWithSourceMap } from './emitter.js';
-import { explicitResultReactions, makeResultNode } from '../resultRoutes.js';
+import { explicitResultReactions, makeResultNode, isDialogueRootBlock } from '../resultRoutes.js';
 import { assertDialogueConditionResults, createDialogueConditionAuthoringHook } from '../../../src/core/DialogueConditionAuthoring.ts';
 import { readPersistentBranchBlock } from './persistentConditions.js';
 import { readTypedCondition } from './typedConditions.js';
@@ -312,7 +312,10 @@ export function createGenerator(state = createState()) {
           } finally {
             _subtreeDisabled = prevSubtree;
           }
-          choices.push({ label, targetVarName: action || makeNode(label), disabled: choiceDisabled,
+          // A disabled first action has no executable destination. Retain this
+          // route as a draft as well, rather than emit an enabled dangling edge
+          // or invent a replacement no-op. Enabling the action restores it.
+          choices.push({ label, targetVarName: action || makeNode(label), disabled: choiceDisabled || Boolean(getNode(action)?.disabled),
             ...(typeof child.id === 'string' && child.id !== '' ? { blockId: child.id } : {}) });
         } else if (child.type === 'npc_goback') {
           const label = child.getFieldValue('LABEL');
@@ -415,7 +418,7 @@ export function createGenerator(state = createState()) {
         }
       }
       // Plain Say owns editable TEXT/MS fields; imported wait data must not mask edits.
-      if (node.hook && block.type !== 'npc_say') {
+      if (node.hook && block.type !== 'npc_say' && !isDialogueRootBlock(block)) {
         node.text = meta.waitText ?? node.text;
         node.ms = meta.waitMs ?? node.ms;
       }

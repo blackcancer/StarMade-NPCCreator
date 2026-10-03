@@ -18,7 +18,9 @@ const reservedWords = new Set([
 const economicRuntimeHelpers = new Set(['_dbTransaction', '_dailyInteger', '_dailyReward', '_effectText', '_effectEvent', '_effectClaim',
   '_effectSaveTarget', '_effectSavePlan', '_effectSaveNative', '_paidActivation', '_paidBlockActivation', '_paidActivationSessions',
   '_effectCheckCallback', '_effectStage', '_effectFinish', '_effectReconcile', '_purchaseInteger', '_stockPurchase',
-  '_questInteger', '_questPart', '_questCurrent', '_questBind', '_questHandle', '_questFailure', '_questChange', '_questReward', '_questTake']);
+  '_questInteger', '_questPart', '_questCurrent', '_questBind', '_questHandle', '_questFailure', '_questChange', '_questReward', '_questTake',
+  '_campaignRules', '_campaignInteger', '_campaignPart', '_campaignContains', '_campaignAtBlock', '_campaignUuid', '_campaignRead', '_campaignStatus',
+  '_campaignAttach', '_campaignSame', '_campaignWrite', '_campaignFailure', '_campaignTransition']);
 
 /** Reject names that would change Lua syntax rather than identify a symbol. */
 export function validateLuaIdentifier(name: unknown): asserts name is string {
@@ -32,7 +34,7 @@ export function validateHookDefinition(definition: HookFunctionShape): void {
   validateLuaIdentifier(definition.funcName);
   if (definition.funcName === 'create') throw new Error('Hook name create is reserved for the script entry point');
   if (economicRuntimeHelpers.has(definition.funcName)) throw new Error('Hook name is reserved for economic runtime: ' + definition.funcName);
-  if (/^__npc_(?:result_|live_instance_|context_instance_|values$|value$|text_)/.test(definition.funcName) || ['pcall', 'type', 'error', 'tostring'].includes(definition.funcName)) {
+  if (/^__npc_(?:result_|live_instance_|context_instance_|values$|value$|text_|campaign_session$)/.test(definition.funcName) || ['pcall', 'type', 'error', 'tostring'].includes(definition.funcName)) {
     throw new Error('Hook name is reserved for result validation: ' + definition.funcName);
   }
   if (!Array.isArray(definition.body) || definition.body.length === 0 || definition.body.some((line) => typeof line !== 'string')) {

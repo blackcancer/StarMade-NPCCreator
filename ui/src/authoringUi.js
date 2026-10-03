@@ -6,6 +6,9 @@
 import { AUTHORING_KINDS, authoringIndex, searchAuthoring, authoringReferences } from './authoringModel.js';
 import { authoringBlockFields, authoringBlockPorts, editAuthoringField, addAuthoringBlock } from './authoringBlocks.js';
 import { authoringMessage as message } from './authoringMessages.js';
+import { renderCampaignInspector } from './authoringCampaigns.js';
+import { createProjectCreationUI } from './authoringCreation.js';
+import { renderCampaignReference } from './authoringCampaignReferences.js';
 
 const NAVIGATION_KEY = 'starmade-npc-authoring.view-v1';
 
@@ -24,6 +27,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   const describe = record => message(record.kind) + ': ' + (record.label ?? message('missingText')) + ' [' + record.id + ']';
   const status = text => { element('authoringStatus').textContent = text; };
   const failure = error => status(message('failure') + ': ' + String(error.message));
+  const creation = createProjectCreationUI({ projectUI, document, report: failure });
   const run = action => async (...args) => { try { return await action(...args); } catch (error) { failure(error); return false; } };
   const navigation = () => {
     // Startup Blockly selection events have no project owner yet; never erase the last project's recovery hint.
@@ -121,7 +125,11 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   const renderInspector = () => {
     const container = element('authoringFields'), block = workspace.getBlockById(blockId);
     const fields = authoringBlockFields(Blockly, workspace, blockId), record = index.lookup(selected);
-    const stamp = JSON.stringify([projectId, selected, blockId, fields, controller.editable(), block?.isEnabled(), index.references]);
+    const questId = record?.kind === 'quest' ? record.id : record?.campaignRef;
+    const quest = controller.project()?.semantics.quests.find(item => item.id === questId);
+    const central = quest?.profile === 'structured-quest/v1';
+    const stamp = JSON.stringify([projectId, selected, blockId, fields, controller.editable(), block?.isEnabled(), index.references,
+      central ? quest : null, central ? document.getElementById('projectJson').value : null]);
     // A refresh is not permission to erase an uncommitted field edit or focus.
     const owner = JSON.stringify([projectId, controller.dialogueId(), selected, blockId]);
     if (block === inspectorBlock && (stamp === inspectorStamp || owner === inspectorOwner && container.contains(document.activeElement))) return;
@@ -137,8 +145,19 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     element('authoringContextHelp').textContent = block ? block.getTooltip() : '';
     element('authoringEnabled').disabled = !block || !controller.editable();
     element('authoringEnabled').checked = Boolean(block?.isEnabled());
+    if (central) {
+      element('authoringPermission').textContent = message('campaignDraft');
+      element('authoringContextHelp').textContent = message('campaignHelp');
+      element('authoringPort').replaceChildren(); element('authoringAdd').disabled = true;
+      try { renderCampaignInspector({ projectUI, questId, container, document, report: failure,
+        rebuild: () => { inspectorOwner = ''; renderInspector(); } }); }
+      catch (error) { failure(error); container.append(create('p', message('campaignRepair'))); }
+      renderReferences(); return;
+    }
     const fieldProjectId = projectId, fieldDialogueId = controller.dialogueId();
+    if (block?.type === 'npc_campaign_transition') renderCampaignReference({ Blockly, workspace, block, projectUI, container, document, report: failure });
     for (const field of fields) {
+      if (block.type === 'npc_campaign_transition' && ['QUEST_REF', 'TRANSITION_REF'].includes(field.name)) continue;
       const label = create('label', field.name), input = create(field.type === 'select' ? 'select' : 'input', null,
         { 'data-field-name': field.name, 'aria-label': field.name });
       if (field.type === 'select') {
@@ -228,6 +247,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     const dialogue = index.lookup(controller.dialogueId());
     element('authoringBreadcrumb').textContent = project ? project.project.name + ' / ' + (dialogue ? describe(dialogue) : message('noSelection')) : message('noProject');
     renderExplorer(); renderGraph(); renderDiagnostics(); renderInspector();
+    creation.refresh();
     // Preserve the current tab through compilation; only the user changes it.
     for (const view of ['dialogue', 'logic', 'test']) {
       element('workspace' + view).hidden = view !== activeView;
@@ -238,7 +258,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   };
   document.querySelectorAll('[data-authoring-message]').forEach(node => { node.textContent = message(node.dataset.authoringMessage); });
   const kinds = element('authoringKind');
-  for (const kind of ['all', ...Object.values(AUTHORING_KINDS), 'stage', 'original', 'opaque']) kinds.append(create('option', message(kind), { value: kind }));
+  for (const kind of ['all', ...Object.values(AUTHORING_KINDS), 'stage', 'objective', 'reward', 'transition', 'original', 'opaque']) kinds.append(create('option', message(kind), { value: kind }));
   const types = element('authoringBlockType');
   for (const type of Object.keys(Blockly.Blocks).sort()) types.append(create('option', type, { value: type }));
   element('authoringSearch').addEventListener('input', renderExplorer);

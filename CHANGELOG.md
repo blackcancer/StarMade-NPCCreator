@@ -15,8 +15,93 @@ examples, 248 runtime scenarios and all contracts pass, with all required
 per-file metrics at 100% and no browser/native skips. Independent review accepts
 the final migration/security boundaries. The historical intermediate receipts
 below do not supersede this final result. L09 D/L10 are qualified by the newer
-receipt below; L11–L16, new-feature live acceptance
+receipt below. L11's development/native-representative scope is now qualified:
+1,699 application tests, 410 project tests, 18 browser recipes repeated three
+times and 278 native runtime scenarios pass with required per-file 100% metrics.
+The navigation migration and complete save-receipt ordering are independently
+reviewed. L12–L16, new-feature live acceptance
 and publication remain open; the package version and hosted interface are unchanged.
+
+- Preserve the exact project/dialogue selection in a strict IndexedDB navigation
+  transaction instead of relying solely on localStorage. Upgrade browser storage
+  without rewriting existing checkpoints/history or legacy recovery. Serialize
+  complete save/navigation receipts; refuse malformed or dangling cursors and
+  retain unsaved status on navigation failure. Add migration, pending/failure,
+  stale-receipt and six-locale reload regressions with deliberately lost hints.
+  A standalone Chromium fixture reproduces hint loss while IndexedDB survives;
+  no timeout, expected business result or coverage threshold is relaxed.
+
+- Extend the native campaign qualification corpus as one lifecycle/objective/
+  concurrency/crash group. Assert all repeatability policies and exact controlled
+  cooldown thresholds, per-player prerequisites, aggregate item withdrawals,
+  held-item and credit thresholds, stable display-name changes and inert replay.
+  Exercise real Java threads at four durable journal boundaries and thirteen
+  abrupt JVM exits, then reopen HSQLDB and native player files in independent
+  processes. Reassert the complete progression/reputation/economy tuple and
+  durable reconciliation locks; an ambiguous operation never grants a second
+  reward automatically. Add actual partner/affinity geometry, rotated/translated
+  ships, rounding thresholds and invalid-context refusals, plus duplicate/fresh
+  racing starts and cross-quest admission with independent reopening. Keep live-
+  game acceptance explicitly separate. No engine Java source is copied or distributed.
+
+- Connect central dependency manifests to individual project Lua exports and
+  add all-or-nothing `compileProjectPackage` / `project-pack` / offline browser
+  script collection exports. Compile every required NPC dialogue from one snapshot
+  and locale; refuse unavailable modules/events and partial output. Preserve both
+  source maps and existing CLI files. Use case-folding-safe lowercase-base32 script
+  paths. Never include original backups, view metadata or resource bytes; explicitly
+  limit inspection to declared dependencies. Add six-language package chrome and
+  real download/CLI/installed-LuaJ syntax assertions. Not a deployment receipt,
+  L15 distribution archive or complete L11 native qualification.
+
+- Begin L11 with closed versioned campaign rules, explicit stages/objectives/
+  transitions, project-wide shared quest addresses and NPC-definition ownership.
+  Diagnose unreachable/terminal-free graphs, effect receipt cycles, broken
+  references, ambiguous addresses and prerequisite cycles without remapping
+  legacy quests. Add dependency manifests for other NPCs, pinned modules,
+  resources and extension events. Add pure effect-boundary plans with occurrence,
+  invocation and decision identities, replay/refusal guards, abandonment,
+  repeatability and cooldowns. The new per-file 100% campaign gate is mandatory;
+  pure plans remain data-only. Connect central declarations and typed transition
+  references to the shared IR/compiler, world-bound HSQLDB, the existing player
+  effect journal and native checkpoints. Reuse the existing simulator world and
+  journal rather than create a second interpreter. Preserve stable NPC reputation
+  reads and create-time occurrence attachment, refuse silent rule migrations and
+  keep ambiguous partial effects behind the common player barrier. Targeted
+  installed-engine recipes check construction, two players, cross-module handoff,
+  refusal/replay, lifecycle guards and coherent disk reopen. Native stage cycles
+  remain blocked without a qualified fresh-decision identity. A standalone
+  dialogue cannot invent missing campaign NPCs or legacy definitions.
+  Context-aware IR migration preserves central owners and other NPCs, retains
+  identical shared text identities, rejects conflicting aliases/inter-NPC text
+  changes and stale legacy reference maps, and snapshots input before allocators.
+  Mandatory same-project editing guards also protect quest owner addresses, keys and
+  legacy/structured profiles independently of dialogue namespaces. Per-file
+  campaign/runtime coverage gates supplement the existing gates. Add the
+  development Blockly central-transition reference block, shared project context,
+  all six interface translations, saved-view editing/reopening and undo/redo.
+  Keep invalid disabled references as recoverable drafts without runtime rules,
+  retain opaque recovery sources after repair and require both central outcomes
+  even at the native backend boundary. Add the central quest inspector for all
+  closed stage, prerequisite, objective, reward and transition properties, with
+  inert localized controls, qualified nested cross-references, explicit application
+  and shared recoverable JSON drafts. Reject detached/stale controls, uncaptured
+  Blockly changes and implicit draft rebasing without losing the current JSON.
+  Existing storage identities remain immutable; deleting components leaves visible
+  blocking references instead of rewriting progression. Add explicit append-only
+  NPC/quest commands and recoverable creation forms, with unused scopes/keys,
+  actor-scope checks and fresh stable identities. Searchable central reference
+  selectors change both attachment fields as one Blockly group, restore exact
+  values after validator refusal/exception and retain unresolved drafts. New
+  attached central blocks stay disabled until deliberately configured/enabled.
+  Capture retains the imported project's target profile, not the host defaults.
+  Regenerate cacheless central campaign views with complete independent project
+  authority, exact callback/session admission, full-source fidelity and preserved
+  business identities. Root transitions retain direct choices, result routes and
+  explicit menu returns through capture and reload. Snapshot the complete project
+  before invoking caller-owned ID allocators. Report uncaptured Blockly edits as
+  unsaved immediately, rather than acknowledging only the clean stored model.
+  Unrepresentable graphs remain diagnosed; complete L11 acceptance remains open.
 
 - Add the L10 shared deterministic interpreter, closed durable scenario admission,
   explicit fake ports/clock, journal/quest receipts, scoped two-player contexts,

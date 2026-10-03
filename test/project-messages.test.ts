@@ -12,6 +12,7 @@ const expectedKeys = [
   'noSaved', 'selectDialogue', 'choose', 'fileLimit', 'invalidUtf8', 'unavailable',
   'legacyRecovery', 'newProject', 'empty', 'jsonBackup',
   'forkPreserve', 'forkRemap', 'forkPreserveWarning', 'forkRemapWarning',
+  'exportPackage', 'dependencies', 'packageNotice',
 ].sort();
 
 describe('Project chrome localization contracts', () => {
@@ -31,8 +32,8 @@ describe('Project chrome localization contracts', () => {
     });
   }
 
-  it('defines exactly 40 English messages and complete nonempty translations in five locales', () => {
-    assert.equal(expectedKeys.length, 40);
+  it('defines exactly 43 English messages and complete nonempty translations in five locales', () => {
+    assert.equal(expectedKeys.length, 43);
     assert.deepEqual(Object.keys(projectEnglish).sort(), expectedKeys);
     assert.equal(Object.isFrozen(projectEnglish), true);
     assert.equal(Object.isFrozen(projectTranslations), true);
@@ -79,6 +80,8 @@ describe('Project chrome localization contracts', () => {
         ['label[for="projectExportLocale"]', 'exportLocale'],
         ['label[for="pendingDialogue"]', 'selectDialogue'],
         ['#pendingOpen', 'openSaved'], ['#projectExport', 'export'],
+        ['#projectExportPackage', 'exportPackage'], ['summary[data-project-message="dependencies"]', 'dependencies'],
+        ['p[data-project-message="packageNotice"]', 'packageNotice'],
         ['#projectOriginal', 'original'], ['#projectCheckpoint', 'checkpoint'],
         ['#projectForkPreserve', 'forkPreserve'], ['#projectForkRemap', 'forkRemap'],
         ['#projectUndo', 'undo'], ['#projectRedo', 'redo'],

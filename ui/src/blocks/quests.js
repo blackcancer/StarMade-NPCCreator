@@ -3,6 +3,40 @@ import { resultInputsMixin } from '../resultRoutes.js';
 
 export function registerQuestsBlocks(Blockly) {
 
+Blockly.Blocks['npc_campaign_transition'] = {
+  ...resultInputsMixin,
+  saveExtraState() {
+    const state = resultInputsMixin.saveExtraState.call(this);
+    return this.campaignRoot_ === true ? { ...state, campaignRoot: true } : state;
+  },
+  loadExtraState(state) {
+    if (state?.campaignRoot !== undefined && state.campaignRoot !== true) throw new Error('INVALID_CAMPAIGN_ROOT_PRESENTATION');
+    if (state?.campaignRoot === true && this.previousConnection?.isConnected()) throw new Error('CONNECTED_CAMPAIGN_ROOT');
+    resultInputsMixin.loadExtraState.call(this, state);
+    if (state.campaignRoot === true && this.campaignRoot_ !== true) {
+      this.setPreviousStatement(false);
+      this.appendDummyInput('ROOT_TEXT').appendField('💬 Greeting').appendField(new Blockly.FieldTextInput(''), 'TEXT');
+      this.appendDummyInput('ROOT_DURATION').appendField('Show for (ms)').appendField(new Blockly.FieldNumber(0, 0, Number.MAX_SAFE_INTEGER, 1), 'MS');
+      this.appendDummyInput('ROOT_SCOPE').appendField('Persistent project ID').appendField(new Blockly.FieldTextInput(''), 'PROJECT_ID')
+        .appendField('module ID').appendField(new Blockly.FieldTextInput(''), 'MODULE_ID');
+      this.appendStatementInput('CHOICES').setCheck(['npc_choice', 'npc_goback']).appendField('Choices');
+      this.campaignRoot_ = true;
+    }
+  },
+  init() {
+    this.appendDummyInput().appendField('Campaign transition');
+    this.appendDummyInput().appendField('Central quest reference')
+      .appendField(new Blockly.FieldTextInput('quest-reference'), 'QUEST_REF');
+    this.appendDummyInput().appendField('Transition reference')
+      .appendField(new Blockly.FieldTextInput('transition-reference'), 'TRANSITION_REF');
+    this.appendStatementInput('SUCCESS').setCheck(null).appendField('Committed / replay →');
+    this.appendStatementInput('FAIL').setCheck(null).appendField('Refused before effects →');
+    this.setPreviousStatement(true, null);
+    this.setColour('#b71c1c');
+    this.setTooltip('CAMPAIGN TRANSITION\nReferences a central quest and transition by stable ID. Requires the complete business project.\n0 = committed or replay; 1 = refused before effects. Ambiguous effects stop for reconciliation.\nRules and storage owners are defined once in the central project, not copied into this block.');
+  }
+};
+
 // ── QUESTS — mix simple + multi-result ─────────────────────────────────────────
 
 Blockly.Blocks['npc_quest_offer_advanced'] = {

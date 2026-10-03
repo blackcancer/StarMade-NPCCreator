@@ -6,6 +6,7 @@ import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringCon
 import { verifiedProjectWorkspace } from './projectWorkspace.js';
 import { validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
 import { projectWorkspaceSemantics } from '../../src/project/ProjectWorkspaceData.ts';
+import { isDialogueRootBlock } from './resultRoutes.js';
 export { projectWorkspaceSemantics } from '../../src/project/ProjectWorkspaceData.ts';
 
 const canonical = value => Array.isArray(value) ? value.map(canonical)
@@ -13,6 +14,8 @@ const canonical = value => Array.isArray(value) ? value.map(canonical)
 const equal = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
 
 function opaqueProjection(Blockly, project, dialogueId, allocate) {
+  // Opaque source has the same caller-owned allocation boundary as typed IR.
+  project = structuredClone(project);
   const dialogue = project.semantics.dialogues.find(item => item.id === dialogueId);
   const node = project.semantics.nodes.find(item => item.id === dialogue.rootNodeRef);
   const unit = project.preservation.opaque.find(item => item.id === node?.opaqueRef);
@@ -87,7 +90,8 @@ export function projectBlocklyProjection(Blockly, project, dialogueId, allocate)
     if (!['WORKSPACE_STALE_PRESENTATION', 'WORKSPACE_PROJECT_PROJECTION_UNAVAILABLE'].some(code => error.message.startsWith(code))) throw error;
   }
   const projected = projectDialogueIR(project, dialogueId), compiled = compileProjectDialogue(project, dialogueId);
-  const refused = diagnostics => ({ project, state: { blocks: { languageVersion: 0, blocks: [] } }, editable: false, diagnostics });
+  const inputProject = project;
+  const refused = diagnostics => ({ project: inputProject, state: { blocks: { languageVersion: 0, blocks: [] } }, editable: false, diagnostics });
   if (!projected.ir || compiled.lua === null) {
     try { return opaqueProjection(Blockly, project, dialogueId, allocate) ?? refused(compiled.diagnostics); }
     catch { return refused(compiled.diagnostics); }
@@ -100,8 +104,11 @@ export function projectBlocklyProjection(Blockly, project, dialogueId, allocate)
     return refused([{ severity: 'error', code: 'PROJECT_DRAFT_PROJECTION_UNAVAILABLE', entityId: dialogueId, property: 'drafts' }]);
   }
   let workspace, result;
+  // The allocator is caller-owned. Detach all business/presentation/recovery
+  // authority before its first invocation, not only the selected dialogue IR.
+  project = structuredClone(project);
   try {
-    const state = parseLuaToBlocklyState(compiled.lua);
+    const state = parseLuaToBlocklyState(compiled.lua, { project, dialogueId });
     if (state.npcImport.issues.length) throw new Error('PROJECT_PROJECTION_UNREPRESENTED_SOURCE');
     // This is generated owned source, not a new arbitrary-Lua import receipt.
     delete state.npcImport;
@@ -113,10 +120,10 @@ export function projectBlocklyProjection(Blockly, project, dialogueId, allocate)
     identify(state);
     const dialogue = project.semantics.dialogues.find(item => item.id === dialogueId);
     const namespace = project.semantics.namespaces.find(item => item.id === dialogue.namespaceRef);
-    const greeting = state.blocks.blocks.find(block => ['npc_greeting', 'npc_cond_greeting'].includes(block.type));
+    const greeting = state.blocks.blocks.find(block => isDialogueRootBlock({ type: block.type, campaignRoot_: block.extraState?.campaignRoot }));
     if (namespace) Object.assign(greeting.fields, { PROJECT_ID: namespace.projectId, MODULE_ID: namespace.moduleId });
     workspace = new Blockly.Workspace(); loadWorkspaceSilently(Blockly, state, workspace);
-    const visual = compileWorkspace(workspace, dialogue.name);
+    const visual = compileWorkspace(workspace, dialogue.name, { project, dialogueId });
     const adapted = dialogueFromVisualAuthoring(visual.state, dialogue.name,
       namespace ? { projectId: namespace.projectId, moduleId: namespace.moduleId } : undefined);
     if (!adapted.ir) throw new Error('PROJECT_PROJECTION_UNSUPPORTED_PROFILE');
@@ -136,7 +143,7 @@ export function projectBlocklyProjection(Blockly, project, dialogueId, allocate)
       });
     }
     for (const variable of project.semantics.variables.filter(item => item.dialogueRef === dialogueId)) ids[`variable:${variable.scope}:${variable.symbol}`] = variable.id;
-    for (const quest of project.semantics.quests) if (quest.namespaceRef === dialogue.namespaceRef) ids['quest:' + quest.storageKey] = quest.id;
+    for (const quest of project.semantics.quests) if (quest.profile === 'legacy-quest-key/v1' && quest.namespaceRef === dialogue.namespaceRef) ids['quest:' + quest.storageKey] = quest.id;
     const originalId = allocate(), next = { ...project,
       preservation: { ...project.preservation, originals: [...project.preservation.originals, { id: originalId, kind: 'project', source: JSON.stringify(projected.ir) }],
         migrations: [...project.preservation.migrations, { version: 1, adapter: 'blockly-authoring/v1', originalRef: originalId, ids }] },

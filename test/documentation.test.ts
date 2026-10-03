@@ -20,6 +20,7 @@ describe('Automated qualification commands', () => {
     assert.equal(scripts['test:qualification'], [
       'test:live:unit', 'test:security', 'build', 'test:coverage:runtime',
       'test:coverage:projects', 'test:coverage:authoring', 'test:coverage:simulation',
+      'test:coverage:campaigns', 'test:coverage:campaign-runtime',
       'test:example', 'test:browser', 'test:examples:native', 'test:simulation:native',
       'test:runtime:native', 'test:contracts:all',
     ].map(name => `npm run ${name}`).join(' && '));
@@ -47,6 +48,17 @@ describe('Automated qualification commands', () => {
       assert.match(scripts[gate], /--per-file --100/); assert.match(scripts[gate], /--exclude=''/);
     }
     assert.match(scripts['test:simulation:native'], /--include='test\/runtime\/simulation-native\.qualification\.mjs'/);
+  });
+
+  it('blocks campaigns on every owned rule/project/planner and assertion file without excluding helpers', () => {
+    for (const scope of ['src/campaign/*.ts', 'test/campaign-*.ts'])
+      assert.ok(scripts['test:coverage:campaigns'].includes("--include='" + scope + "'"));
+    assert.match(scripts['test:coverage:campaigns'], /--per-file --100/);
+    assert.match(scripts['test:coverage:campaigns'], /--exclude=''/);
+    for (const scope of ['src/core/DialogueCampaigns.ts', 'src/db/CampaignRuntime.ts', 'src/simulation/SimulationCampaigns.ts', 'test/campaign-*.ts'])
+      assert.ok(scripts['test:coverage:campaign-runtime'].includes("--include='" + scope + "'"));
+    assert.match(scripts['test:coverage:campaign-runtime'], /--per-file --100/);
+    assert.match(scripts['test:coverage:campaign-runtime'], /--exclude=''/);
   });
 });
 

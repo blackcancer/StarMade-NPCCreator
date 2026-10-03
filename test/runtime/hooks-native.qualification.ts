@@ -31,6 +31,10 @@ import { menuScript } from './menu-corpus.js';
 import { resultScript, sparseResultScript } from './result-corpus.js';
 import { questScript } from './quest-corpus.js';
 import { questCargoScript, questCompletionScript, questGuardScript, questRewardFaultScript } from './quest-effects-corpus.js';
+import { campaignNativeScript } from './campaign-corpus.js';
+import { campaignLifecycleScript, campaignCrashScripts, campaignConcurrencyScript,
+  campaignObjectivesScript, campaignPositionScript, campaignAdmissionConcurrencyScripts, campaignConcurrencyRecoveryScript,
+  CAMPAIGN_CRASH_POINTS, CAMPAIGN_CONCURRENCY_POINTS, CAMPAIGN_ADMISSION_MODES } from './campaign-qualification-corpus.js';
 import { runtimeVariablesScript } from './runtime-variables-corpus.js';
 import { hsqlApiScript, creditScript } from './api-persistence-corpus.js';
 import { nativeInventoryScript } from './native-economy-corpus.js';
@@ -491,6 +495,68 @@ describe('Generated hooks: installed-JAR qualification', function () {
     // plus coverage gates can certify completion of the complete suite.
     writeFileSync(join(reports, 'progress.json'), JSON.stringify(outcomes, null, 2));
   });
+
+  for (const fault of ['none', 'notification', 'construction', 'guards']) {
+    it('checks central multi-NPC campaigns, two players, replay, coherent disk reopen and fault=' + fault, () => {
+      const name = 'campaign-native-' + fault, path = join(reports, name + '.lua');
+      writeFileSync(path, campaignNativeScript(fault));
+      javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+
+  for (const mode of ['never', 'after-complete', 'after-terminal'] as const) {
+    it('qualifies campaign lifecycle matrix and exact controlled-clock thresholds: ' + mode, () => {
+      const name = 'campaign-lifecycle-' + mode, path = join(reports, name + '.lua');
+      writeFileSync(path, campaignLifecycleScript(mode));
+      javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  it('rejects unknown campaign qualification modes rather than constructing a vacuous native recipe', () => {
+    assert.throws(() => campaignLifecycleScript('unknown' as never), /UNKNOWN_CAMPAIGN_MODE/);
+    assert.throws(() => campaignCrashScripts('unknown' as never), /UNKNOWN_CAMPAIGN_CRASH_POINT/);
+    assert.throws(() => campaignConcurrencyScript('unknown' as never), /UNKNOWN_CAMPAIGN_CONCURRENCY_POINT/);
+    assert.throws(() => campaignConcurrencyRecoveryScript('unknown' as never), /UNKNOWN_CAMPAIGN_CONCURRENCY_POINT/);
+    assert.throws(() => campaignAdmissionConcurrencyScripts('unknown' as never), /UNKNOWN_CAMPAIGN_ADMISSION_MODE/);
+  });
+  it('qualifies campaign per-player prerequisites, objective aggregation, exact thresholds and stable display names', () => {
+    const name = 'campaign-objectives', path = join(reports, name + '.lua');
+    writeFileSync(path, campaignObjectivesScript());
+    javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  it('qualifies campaign native partner geometry, rounding thresholds and invalid-context guards', () => {
+    const path = join(reports, 'campaign-position.lua'); writeFileSync(path, campaignPositionScript());
+    javaCase('campaign-position', [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+  });
+  for (const mode of CAMPAIGN_ADMISSION_MODES) {
+    it('qualifies campaign genuine racing starts and cross-quest admission: ' + mode, () => {
+      const name = 'campaign-admission-' + mode, corpus = campaignAdmissionConcurrencyScripts(mode);
+      const path = join(reports, name + '.lua'), recover = join(reports, name + '-recover.lua');
+      writeFileSync(path, corpus.run); writeFileSync(recover, corpus.recover);
+      javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+      javaCase(name + '-recover', [recover], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  for (const point of CAMPAIGN_CONCURRENCY_POINTS) {
+    it('qualifies campaign concurrent economic callbacks across two NPCs: ' + point, () => {
+      const name = 'campaign-concurrency-' + point, path = join(reports, name + '.lua');
+      writeFileSync(path, campaignConcurrencyScript(point));
+      javaCase(name, [path], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+      const recover = join(reports, name + '-recover.lua');
+      writeFileSync(recover, campaignConcurrencyRecoveryScript(point));
+      javaCase(name + '-recover', [recover], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
+  for (const point of CAMPAIGN_CRASH_POINTS) {
+    it('qualifies campaign independent JVM crash and recovery: ' + point, () => {
+      const name = 'campaign-crash-' + point, crash = join(reports, name + '.lua'), recover = join(reports, name + '-recover.lua');
+      const corpus = campaignCrashScripts(point);
+      writeFileSync(crash, corpus.interrupt); writeFileSync(recover, corpus.recover);
+      const stopped = run('java', ['-ea', '-cp', classpath, 'NativeEconomyFixture', crash]);
+      writeFileSync(join(reports, name + '.stdout'), stopped.stdout); writeFileSync(join(reports, name + '.stderr'), stopped.stderr);
+      assert.equal(stopped.status, 73, stopped.stderr); assert.match(stopped.stdout, new RegExp('CAMPAIGN_HALT_' + point));
+      javaCase(name + '-recover', [recover], 0, /NATIVE_ECONOMY_FIXTURE_COMPLETE/, 'NativeEconomyFixture', 'NATIVE_ECONOMY_FIXTURE_COMPLETE');
+    });
+  }
 
   for (const roundtrip of [false,true]) for (const fault of ['none','player','cargo','metadata']) {
     it('checks complete cargo checkpoints; roundtrip=' + roundtrip + '; fault=' + fault, () => {

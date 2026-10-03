@@ -16,7 +16,7 @@ import { declaredDisplayFromBlock } from '../ui/src/generator/displays.js';
 registerAllBlocks(Blockly);
 function checkCatalogue(rows: readonly DialogueEditorContract[]) {
   const ids = rows.map(row => row.block).sort();
-  assert.equal(ids.length, 99);
+  assert.equal(ids.length, 100);
   assert.deepEqual(ids, currentBlockContracts.map(contract => contract.id).sort());
   assert.deepEqual(ids, Object.keys(Blockly.Blocks).filter(type => type.startsWith('npc_')).sort());
   const workspace = new Blockly.Workspace();
@@ -52,7 +52,7 @@ function attachedAction(generator: ReturnType<typeof createGenerator>, id: strin
 }
 
 describe('Complete editor presentation correspondence', () => {
-  it('covers all 99 real registered blocks, current export boundaries, sockets and independent native routes', () => {
+  it('covers all 100 real registered blocks, current export boundaries, sockets and independent native routes', () => {
     checkCatalogue(DIALOGUE_EDITOR_CONTRACTS);
     assert.equal(DIALOGUE_REGISTRY.editorContracts, DIALOGUE_EDITOR_CONTRACTS);
     assert.equal(dialogueEditorContract(null), null); assert.equal(dialogueEditorContract({}), null);

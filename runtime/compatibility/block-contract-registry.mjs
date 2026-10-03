@@ -4,7 +4,7 @@
  * Historical L01 downstream backlog, not current export policy or a production
  * dependency. Old behavior descriptions are retained as audit history, not
  * claims about current code. current-block-contracts.mjs supersedes this baseline
- * for corrective behavior/evidence. Explicit L07 additions are separately identified;
+ * for corrective behavior/evidence. Explicit development additions are separately identified;
  * the original 97 classification entries remain unchanged. No index alone is a runtime PASS.
  */
 import matrix from './capability-matrix.json' with { type: 'json' };
@@ -19,7 +19,7 @@ const SOURCE_FILES = {
   flags: ['npc_flag_set', 'npc_check_flag', 'npc_check_flag_db'],
   items: ['npc_give_credits', 'npc_check_inventory', 'npc_take_item', 'npc_sell_item', 'npc_give_type', 'npc_send_message', 'npc_give_meta_item'],
   persistence: ['npc_sqlite_table', 'npc_sqlite_get', 'npc_sqlite_set', 'npc_sqlite_increment', 'npc_memory_set', 'npc_memory_increment'],
-  quests: ['npc_quest_offer_advanced', 'npc_quest_offer', 'npc_quest_start', 'npc_quest_set_step', 'npc_quest_require_status', 'npc_quest_require_step', 'npc_quest_objective', 'npc_quest_reward', 'npc_quest_complete', 'npc_quest_fail'],
+  quests: ['npc_campaign_transition', 'npc_quest_offer_advanced', 'npc_quest_offer', 'npc_quest_start', 'npc_quest_set_step', 'npc_quest_require_status', 'npc_quest_require_step', 'npc_quest_objective', 'npc_quest_reward', 'npc_quest_complete', 'npc_quest_fail'],
   reputation: ['npc_rep_add', 'npc_rep_set', 'npc_rep_reset', 'npc_get_rep', 'npc_check_rep'],
   sequences: ['npc_auto_sequence', 'npc_wait_until', 'npc_delayed_followup'],
   stock: ['npc_stock_init', 'npc_stock_sell', 'npc_stock_add', 'npc_stock_reset', 'npc_get_stock', 'npc_check_stock'],
@@ -31,6 +31,10 @@ const sourceById = new Map(Object.entries(SOURCE_FILES).flatMap(([file, ids]) =>
 const classificationById = new Map([...Object.entries(matrix.exposedBuiltinBlocks), ...Object.entries(matrix.developmentBuiltinBlocks)]
   .flatMap(([classification, ids]) => ids.map((id) => [id, classification])));
 const exact = {
+  npc_campaign_transition: ['helper:campaign-provider', 'Owned _campaignTransition | HSQLDB JDBC | native player effects', 'player/world/project; central quest owner independent of NPC module',
+    'QUEST_REF and TRANSITION_REF stable business IDs; complete project context required',
+    'declared lifecycle/effects through the shared player journal; ambiguous partial effects stop',
+    'integer 0 committed/replay | 1 unchanged refusal; full L11 qualification pending', ['L11', 'L12', 'L13', 'L15', 'L16']],
   npc_daily_reward: ['helper:daily-reward-provider', 'PlayerState.setCredits | HSQLDB JDBC', 'player/project/module',
     'ACTION_ID UTF-8 identity; CREDITS nonnegative safe integer; duration 1000..2147483647000 ms',
     'journaled credit reward and rolling cooldown; no world-save atomicity', '0 confirmed/replay | 1 refused before delivery', ['L07']],
@@ -80,9 +84,10 @@ export function inferred(id, classification) {
   return ['native:none', 'No qualified native symbol', 'unqualified', 'Blockly schema only', 'generator-managed or unqualified', 'unverified', ['L02', 'L04']];
 }
 export const blockContracts = Object.freeze([...sourceById.keys()].sort().map((id) => {
-  const development = ['npc_cond_cooldown_remaining', 'npc_daily_reward'].includes(id);
+  const development = ['npc_cond_cooldown_remaining', 'npc_daily_reward', 'npc_campaign_transition'].includes(id);
   const classification = classificationById.get(id);
   const [primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, consumerLots] = inferred(id, classification);
-  return Object.freeze({ id, consumerLots, definitionSource: sourceById.get(id), generatorSource: 'ui/src/generator (anchor verified by source ledger)', primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, sourceStatus: 'SOURCE_ONLY', runtimeStatus: 'NOT_RUN', evidence: development ? 'L07 explicit development addition; test/dialogue-persistent-reads.test.ts and test/dialogue-persistent-conditions.test.ts; index is not runtime proof' : 'L01 source ledger and fixture slot; no native export proof', fixtureSlot: `${id}: target-specific native adapter fixture`, classification, exportBlocked: true, diagnosticId: `${development ? 'L07' : 'L01'}-BLOCK-${id.toUpperCase().replaceAll('_', '-')}` });
+  const milestone = id === 'npc_campaign_transition' ? 'L11' : development ? 'L07' : 'L01';
+  return Object.freeze({ id, consumerLots, definitionSource: sourceById.get(id), generatorSource: 'ui/src/generator (anchor verified by source ledger)', primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, sourceStatus: 'SOURCE_ONLY', runtimeStatus: 'NOT_RUN', evidence: development ? milestone + ' explicit development addition; owned tests are referenced by the current index; index is not runtime proof' : 'L01 source ledger and fixture slot; no native export proof', fixtureSlot: `${id}: target-specific native adapter fixture`, classification, exportBlocked: true, diagnosticId: `${milestone}-BLOCK-${id.toUpperCase().replaceAll('_', '-')}` });
 }));
 export const requiredContractFields = Object.freeze(['id', 'consumerLots', 'definitionSource', 'generatorSource', 'primitive', 'javaSymbol', 'targetEntity', 'argumentRanges', 'sideEffects', 'resultOutcomes', 'sourceStatus', 'runtimeStatus', 'evidence', 'fixtureSlot', 'classification', 'exportBlocked', 'diagnosticId']);

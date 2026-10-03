@@ -23,6 +23,53 @@ this does not change the hosted preview. See the
 [authoring qualification boundary](docs/SHARED_CORE_QUALIFICATION.md#l09-ac-authoring-boundary--2026-10-03)
 and [editor controls](docs/GUIDE.md#development-authoring-navigation).
 
+L11's development scope is qualified: the branch contains central campaign rules and dependency
+checks, shared compiler declarations, a world-bound HSQLDB/journal adapter and
+integration with the existing deterministic simulator. Targeted installed-engine
+recipes check multi-NPC handoff, two players, replay and coherent disk reopening.
+The native corpus now also exercises all three repeatability policies, per-player
+prerequisites, aggregate delivery/held-item thresholds, exact credits, four genuine
+thread-contention boundaries and thirteen abrupt JVM exits followed by independent
+recovery. Replays reassert complete business state, reputation and native files;
+ambiguous effects retain the durable player barrier, never an automatic second
+reward. Cooldown tests use an explicitly controlled clock, not the live engine
+clock. These bounded recipes do not certify valid creature-position objectives,
+live gameplay or complete L11 acceptance. See the separate
+[native campaign matrix receipt](docs/SHARED_CORE_QUALIFICATION.md#l11-native-lifecycleobjectivesconcurrencycrash-matrix--2026-10-03).
+The development Blockly transition block references central quest/transition IDs;
+context-aware workspace edits preserve central definitions and other NPCs,
+including saved-view reopening, drafts and undo/redo. The central quest inspector
+edits stages, prerequisites, every closed objective kind, rewards and transitions
+through the existing recoverable JSON draft, independently of Blockly permission.
+It keeps IDs/storage owners locked, exposes nested cross-references and requires
+explicit application. Creation controls append NPC definitions and central quests
+with explicit unused scopes/keys and preserve the selected dialogue. Searchable
+actor-bound transition selectors keep IDs stable; new attached transition blocks
+stay disabled until explicitly configured and enabled. Cacheless campaign views
+now reconstruct both root transitions and choice attachments against the complete
+project, with full Lua fidelity and a checked graph bijection. Root transitions
+retain both result routes, direct choices and explicit menu returns; no fake
+greeting or copied quest rules are introduced. Unrepresentable graphs remain
+diagnosed instead of being simplified. Pending Blockly edits count as unsaved
+before their asynchronous capture reaches the project store.
+The last acknowledged project/dialogue selection is now durable in IndexedDB,
+not dependent on an optional `localStorage` hint. The browser database upgrade
+adds navigation without rewriting project checkpoints or legacy recovery.
+Selection acknowledgement is serialized with saves; storage failures remain
+visible and do not count as saved work. Keep external project backups.
+Individual project Lua exports now flag non-local declared dependencies in an
+appended data-only comment without shifting source maps. `compileProjectPackage`
+and `project-pack` export all dialogues in the selected NPC's transitive closure;
+the Projects panel offers the same offline JSON script package. Any required
+dialogue failure, unavailable module or extension event blocks the entire package.
+Portable lowercase-base32 paths avoid case-folded filename collisions. Retained
+originals, editor metadata and resource bytes are not included; custom Lua's hidden
+dependencies are not inspected. Compiled packages are not deployment receipts.
+Standalone dialogue import cannot reconstruct missing NPC dependencies;
+arbitrary-Lua import and live-game release qualification remain unqualified.
+The [campaign API boundary](docs/API.md#structured-campaign-data--l11-qualified)
+keeps this work separate from the frozen L10 acceptance and hosted interface.
+
 L08 is qualified on `Update3.0.0`: versioned business documents,
 stable typed references, original-preserving migration, semantic disabled drafts,
 project-keyed recovery, a business-authoritative browser controller and data-only
@@ -45,7 +92,7 @@ review: 1,129 application tests, seven browser tests, seven native examples,
 248 native runtime scenarios and the complete contract gates pass. Required
 line/branch coverage is 100% per file, including first-party Java and Bash gates.
 This receipt supersedes the historical incremental qualification statuses below.
-L11–L16, live acceptance of new features and publication remain open; the hosted
+L12–L16, live acceptance of new features and publication remain open; the hosted
 preview has not been updated. See the [whole-plan qualification report](docs/SHARED_CORE_QUALIFICATION.md).
 
 The development branch also provides a data-only compiler CLI after

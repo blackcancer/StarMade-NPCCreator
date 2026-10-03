@@ -41,6 +41,18 @@ retain payloads, terminal receipts and unresolved-player barriers. Paid
 activation distinguishes request acknowledgement from an explicitly observed
 target state and player-triggered confirmation. Quest callbacks bind to their
 instance; operation receipts prevent duplicate reward or handover effects.
+The L11 development adapter also executes central `structured-quest/v1`
+transitions across NPC dialogues/modules. Conversation creation captures the
+occurrence, including terminal occurrences; stale conversations cannot attach
+themselves lazily to a newer quest. Definitions have one central owner namespace
+and immutable rule descriptor. Replays retain their own receipts, held-item and
+credit objectives do not consume inventory, and failure/abandonment have no player
+reward effects. It reuses the same fake world and player-wide journal barrier:
+a partial delivery stays blocked even if the changed inventory would now fail
+an ordinary quantity guard. Stored reputation is shared with existing typed reads.
+Snapshot reopening is still a fake interpreter restart, not a native process-crash
+proof. Native-unavailable extension objectives/stage cycles stay unavailable here
+as well; complete L11 authoring and native acceptance remain open.
 Selected protocols have independent installed-runtime differential comparisons;
 the remaining adapters are explicit simulation models, not universal native
 qualification or independent proof of HSQLDB/player-save atomicity. A pending

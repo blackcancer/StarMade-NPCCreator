@@ -9,6 +9,8 @@
 
 import { readBlockData } from '../helpers.js';
 import { QUEST_INVOCATION_BINDING, questIdentity, questInteger, questRewardAmounts } from '../../../../src/db/QuestEffects.ts';
+import { createDialogueCampaignHook } from '../../../../src/core/DialogueCampaigns.ts';
+import { makeResultNode, explicitResultReactions, isDialogueRootBlock } from '../../resultRoutes.js';
 
 // =============================================================================
 // ACTION GENERATOR
@@ -45,6 +47,25 @@ export function genQuestAction(block, ctx) {
   };
 
   switch (block.type) {
+    case 'npc_campaign_transition': {
+      // Incomplete disabled content belongs to the saved workspace draft, not
+      // the executable dependency graph. Never admit its references or hook.
+      if (ctx.disabled) return makeResultNode(block, 'Applying campaign transition...', makeNode);
+      const hook = createDialogueCampaignHook({ kind: 'campaign-transition', questId: block.getFieldValue('QUEST_REF'), transitionId: block.getFieldValue('TRANSITION_REF') });
+      ctx.registerHook(hook.funcName, hook.body, { parameterNames: hook.parameterNames });
+      const root = isDialogueRootBlock(block);
+      const wait = root ? makeNode(block.getFieldValue('TEXT'), Number(block.getFieldValue('MS')))
+        : makeResultNode(block, 'Applying campaign transition...', makeNode), node = getNode(wait);
+      if (root) generatorState.rootVar = wait;
+      node.hook = hook.funcName; node.hookArguments = hook.params; node.action = hook.action;
+      node.reactions = explicitResultReactions(block, wait, processActions) ?? [
+        { code: 0, target: processActions(block, 'SUCCESS', wait) || makeNode('Campaign transition committed.') },
+        { code: 1, target: processActions(block, 'FAIL', wait) || makeNode('Campaign transition refused.') },
+      ];
+      if (root) node.choices = ctx.processChoices(block, 'CHOICES', wait).map(choice => ({ ...choice,
+        targetVarName: choice.targetVarName.startsWith('__BACK__') ? choice.targetVarName.slice(8) : choice.targetVarName }));
+      return wait;
+    }
     case 'npc_quest_offer_advanced': {
       generatorState.usesQuestTable = true;
 

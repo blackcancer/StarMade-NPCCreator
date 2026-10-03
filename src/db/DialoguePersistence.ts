@@ -12,7 +12,7 @@ import { MEMORY_HELPERS, REP_HELPERS, COOLDOWN_HELPERS, STOCK_HELPERS, WORLD_HEL
 import type { NativeDeclarationFragment } from '../core/NativeDialogueProgram.js';
 
 export const DIALOGUE_PERSISTENCE_FEATURES = Object.freeze(['memory', 'quests', 'quest-effects',
-  'reputation', 'cooldowns', 'stock', 'stock-purchases', 'paid-activation', 'world-state', 'daily-reward'] as const);
+  'reputation', 'cooldowns', 'stock', 'stock-purchases', 'paid-activation', 'world-state', 'daily-reward', 'campaigns'] as const);
 export type DialoguePersistenceFeature = typeof DIALOGUE_PERSISTENCE_FEATURES[number];
 export interface DialoguePersistence {
   readonly profile: 'hsqldb-world/v1';
@@ -140,7 +140,7 @@ export function emitDialoguePersistenceWithSourceMap(value: DialoguePersistence,
   if (has('reputation')) feature('reputation', ...tableBlock('npc_reputation', PERSISTENCE_TABLE_SCHEMAS.NPC_REPUTATION), ...REP_HELPERS);
   if (has('cooldowns')) feature('cooldowns', ...tableBlock('npc_cooldowns', PERSISTENCE_TABLE_SCHEMAS.NPC_COOLDOWNS), ...COOLDOWN_HELPERS);
   if (has('stock')) feature('stock', ...tableBlock('npc_shop_stock', PERSISTENCE_TABLE_SCHEMAS.NPC_SHOP_STOCK), ...STOCK_HELPERS);
-  const journalFeatures = (['stock-purchases', 'quest-effects', 'paid-activation', 'daily-reward'] as const).filter(has);
+  const journalFeatures = (['stock-purchases', 'quest-effects', 'paid-activation', 'daily-reward', 'campaigns'] as const).filter(has);
   if (journalFeatures.length) push(journalFeatures.map(name => 'persistence.features.' + mappedDeclaration.features.indexOf(name)), emitEffectJournal());
   if (has('paid-activation')) feature('paid-activation', emitPaidActivationRuntime(), emitPaidBlockActivationAdapter());
   if (has('stock-purchases')) feature('stock-purchases', emitStockPurchaseRuntime());
@@ -152,7 +152,7 @@ export function emitDialoguePersistenceWithSourceMap(value: DialoguePersistence,
 
 const visualFeatures = Object.freeze({ usesHsqlMemory: 'memory', usesQuestTable: 'quests', usesQuestEffects: 'quest-effects',
   usesReputation: 'reputation', usesCooldowns: 'cooldowns', usesShopStock: 'stock', usesStockPurchases: 'stock-purchases',
-  usesPaidActivations: 'paid-activation', usesDailyRewards: 'daily-reward', usesWorldState: 'world-state' } as const);
+  usesPaidActivations: 'paid-activation', usesDailyRewards: 'daily-reward', usesWorldState: 'world-state', usesCampaigns: 'campaigns' } as const);
 export type DialoguePersistenceVisualSource = {
   readonly dbTables: ReadonlyMap<string, unknown>;
 } & { readonly [K in keyof typeof visualFeatures]?: boolean };

@@ -6,8 +6,10 @@ import { projectBlocklyProjection } from './projectProjection.js';
 import { prepareWorkspaceReplacement, validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
 import { compileWorkspace } from './compileWorkspace.js';
 
-export function createProjectEditor({ Blockly, workspace, store, targets, allocate, manualCheckpoint, report = () => {} }) {
+export function createProjectEditor({ Blockly, workspace, store, targets, allocate, manualCheckpoint, saveNavigation = async () => {}, report = () => {} }) {
   let active = null, generation = 0, pendingOriginal = null;
+  let pendingSaves = 0, navigationProblem = null;
+  let persistenceQueue = Promise.resolve();
   const manualSessions = new WeakSet();
   let undo = [], redo = [];
   const snapshot = () => active && { ...active, project: active.session.project() };
@@ -18,24 +20,35 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
       diagnostics: [{ severity: 'error', code: 'PROJECT_DIALOGUE_NOT_FOUND', entityId: null, property: 'dialogueId' }] }
     : projectBlocklyProjection(Blockly, project, dialogueId, allocate);
   // Publication follows activation; pre-open public operations never call it.
+  const unsaved = () => Boolean(active && (pendingSaves > 0 || navigationProblem !== null || active.session.hasUnsavedWork()));
   const publish = () => report({ projectId: active.session.project().project.id, dialogueId: active.dialogueId,
-    unsaved: active.session.hasUnsavedWork(), problem: active.session.problem() });
+    unsaved: unsaved(), problem: active.session.problem() ?? navigationProblem });
   const unavailable = error => ['SecurityError', 'QuotaExceededError'].includes(error.name)
     || error.message.startsWith('PROJECT_STORAGE_UNAVAILABLE');
-  const persist = async checkpoint => {
-    const session = active.session, current = session.export();
+  const persist = checkpoint => {
+    const session = active.session, current = session.export(), dialogueId = active.dialogueId;
+    pendingSaves++;
+    const execute = async () => {
     try {
       // Retry actual storage after denial; a newly available divergent or corrupt
       // recovery record is still blocking, never reclassified as manual mode.
       if (manualSessions.has(session)) { await session.start(); manualSessions.delete(session); }
       await session.save(checkpoint);
+      try { await saveNavigation(session.project().project.id, dialogueId); navigationProblem = null; }
+      catch (error) { navigationProblem = error; throw error; }
     } catch (error) {
       if (!checkpoint || !unavailable(error) || !manualCheckpoint) throw error;
       const receipt = await manualCheckpoint({ projectId: session.project().project.id, current });
       if (!receipt || receipt.confirmed !== true || receipt.current !== current) throw new Error('PROJECT_EDITOR_MANUAL_BACKUP_UNCONFIRMED');
       // This acknowledges an explicit user-owned backup, not an IndexedDB save.
       // The session remains unsaved and retains its storage problem.
-    } finally { publish(); }
+    } finally { pendingSaves--; publish(); }
+    };
+    // Serialize the complete receipt, not only the underlying project write:
+    // a delayed navigation commit must never replace a newer selection.
+    const result = persistenceQueue.then(execute);
+    persistenceQueue = result.catch(() => {});
+    return result;
   };
   const open = async (original, dialogueId, confirm = () => true, restoreSaved = false) => {
     const token = ++generation;
@@ -59,6 +72,17 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
         const next = loaded.project.semantics.dialogues.find(item => item.id === dialogue.id);
         // Editing project JSON is not a progression-cloning/migration authority.
         if (next && scope(current, dialogue) !== scope(loaded.project, next)) throw new Error('WORKSPACE_PERSISTENCE_SCOPE_CHANGED');
+      }
+      for (const quest of current.semantics.quests) {
+        const next = loaded.project.semantics.quests.find(item => item.id === quest.id);
+        // A campaign owner can differ from every dialogue namespace. Protect
+        // its stable address/profile independently; JSON editing is not a
+        // progression migration or implicit legacy-to-structured conversion.
+        if (next && (quest.profile === 'structured-quest/v1' || next.profile === 'structured-quest/v1')
+            && (scope(current, quest) !== scope(loaded.project, next)
+              || quest.storageKey !== next.storageKey || quest.profile !== next.profile)) {
+          throw new Error('WORKSPACE_PERSISTENCE_SCOPE_CHANGED');
+        }
       }
     }
     const session = sameIdentity ? active.session : createProjectSession(loaded.project, store);
@@ -106,7 +130,7 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
     diagnostics: () => active?.diagnostics ?? [],
     original: () => pendingOriginal,
     export: () => { if (!active) throw new Error('PROJECT_EDITOR_NO_PROJECT'); return active.session.export(); },
-    hasUnsavedWork: () => Boolean(active?.session.hasUnsavedWork()),
+    hasUnsavedWork: unsaved,
     /** Explicit conversion keeps the current workspace untouched until the complete model is staged. */
     async adopt(name, confirm = () => true) {
       const source = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
@@ -119,7 +143,9 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
       if (!active.editable) throw new Error('PROJECT_EDITOR_READ_ONLY_VIEW');
       const before = snapshot();
       const migrated = captureProjectWorkspace(Blockly, JSON.stringify(Blockly.serialization.workspaces.save(workspace)),
-        name, targets, allocate, active.session.project(), active.dialogueId);
+        // Editing an imported project retains its declared target profile. The
+        // host defaults apply only to new projects, not an implicit migration.
+        name, active.session.project().semantics.targets, allocate, active.session.project(), active.dialogueId);
       active.session.update(migrated.project); active.diagnostics = migrated.diagnostics; remember(before); generation++; publish();
       return migrated;
     },

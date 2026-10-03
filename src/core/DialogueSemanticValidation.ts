@@ -1,7 +1,8 @@
 /**
  * @fileoverview Shared data-only entry and dependency checks for semantic IR and native authoring.
  * Native result guards may reject an unmapped builtin outcome; semantic IR still
- * requires exhaustive routing. Declared custom effects always require all results.
+ * requires exhaustive routing. Declared custom effects and central campaign
+ * transitions always require all results, including native authoring.
  * Opaque legacy callbacks supply graph shape only and never gain inferred semantics.
  */
 import type { EntrySemantics } from './DialogueHookSemantics.js';
@@ -113,7 +114,8 @@ export function validateDialogueEntry(node: DialogueSemanticNode, persistence: D
       try {
         const contract: DialogueNativeActionContract = dialogueActionContract(node.action.kind);
         const codes = (node.reactions ?? []).map(reaction => reaction.code);
-        if ((routing === 'complete' && contract.results.some(code => !codes.includes(code))) || codes.some(code => !contract.results.includes(code))) {
+        if (((routing === 'complete' || node.action.kind === 'campaign-transition') && contract.results.some(code => !codes.includes(code)))
+            || codes.some(code => !contract.results.includes(code))) {
           report('INCOMPLETE_ACTION_RESULTS', node.id, 'reactions');
         }
       } catch { /* the data-only decoder already reports unsupported action kinds */ }
@@ -162,4 +164,3 @@ export function validateDialogueDependencies(nodes: readonly DialogueSemanticNod
   for (const node of nodes) if (node.display && owners.get(node.display.target)! > 1) report('SHARED_DISPLAY_TARGET', node.id, 'display.target');
   return { diagnostics, displayOwnerCount: owners.size };
 }
-

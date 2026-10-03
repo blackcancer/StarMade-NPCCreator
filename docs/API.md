@@ -205,6 +205,22 @@ requires a separate downloaded draft backup before replacement. Future/corrupt
 saved envelopes can be discovered/exported but never authorize writes. Legacy
 recovery is validated and copied without modifying recovery-v1. UI chrome has
 English plus five translated catalogues; it is separate from the dialogue export locale.
+The browser project database retains its name and upgrades to version 2 with a
+separate `navigation` store; it does not rewrite version-1 project checkpoints.
+`createProjectStore().remember(projectId, dialogueId)` validates the existing
+checkpoint and exact dialogue (or `null` for an empty project), then resolves
+only after a strict transaction commits. `navigation()` returns that cursor or
+`undefined`; malformed metadata is rejected, never silently replaced. The
+default UI prefers this authority to legacy optional localStorage metadata and
+refuses a dangling cursor with `PROJECT_NAVIGATION_MISSING_PROJECT`.
+`createProjectEditor` has an optional asynchronous
+`saveNavigation(projectId, dialogueId)` port. Its complete project/navigation
+receipts are serialized in invocation order, with the selected dialogue captured
+at invocation. `hasUnsavedWork()` stays true while a receipt is pending or its
+navigation commit has failed, even if the project checkpoint already committed.
+Retry clears the failure only after a successful receipt. These are two durable
+transactions, not an atomic project-plus-selection commit; a crash between them
+can retain the prior cursor, without rolling back or deleting either project.
 An empty project opens with explicit `null` dialogue selection and remains a
 complete exportable/recoverable document; it never fabricates a greeting or admits
 Lua output merely to fill the view. Multi-dialogue files require a selection
@@ -244,6 +260,7 @@ the original `MISSING_ROOT` diagnostic rather than inventing a namespace.
 ```text
 starmade-npc project-validate INPUT
 starmade-npc project-compile INPUT --dialogue ID [--locale LOCALE] [--json] [--out NEW_OUTPUT]
+starmade-npc project-pack INPUT --dialogue ID [--locale LOCALE] [--out NEW_OUTPUT]
 ```
 
 Project reads have a 32 MiB ceiling; existing IR commands retain 2 MiB. Output
@@ -588,7 +605,7 @@ are not promoted to simulated or typed built-in actions from their source.
 ### Editor correspondence and runtime admission declarations
 
 `DIALOGUE_REGISTRY.editorContracts` / `DIALOGUE_EDITOR_CONTRACTS` describe all
-99 registered editor types without importing Blockly. `dialogueEditorContract(type)`
+100 registered editor types without importing Blockly. `dialogueEditorContract(type)`
 returns an immutable descriptor or null. Each descriptor distinguishes its policy,
 consumed historical profile selectors, variants, callback stages, native action
 argument sockets and exact unit conversions. Boolean expressions are not integer
@@ -852,6 +869,7 @@ source-contract matrices remain the semantic oracle, not this generated table.
 <!-- DIALOGUE_ACTION_REGISTRY_START -->
 | Kind | Native method | Integer results | Scope | Completion boundary |
 | --- | --- | --- | --- | --- |
+| campaign-transition | _campaignTransition | 0, 1 | player | return-only |
 | quest-offer-status | _questStatus | 0, 1, 2 | player | return-only |
 | quest-start | _questChange | 0 | player | return-only |
 | quest-set-step | _questChange | 0 | player | return-only |
@@ -2650,3 +2668,239 @@ notification failure may follow a native mutation: no rollback, save confirmatio
 journal or automatic retry is claimed. Quest handover remains a separate journaled
 action. These candidate integrations and their prepared two-player/native
 counter-tests have not yet passed the grouped L07 qualification campaign.
+
+### Structured campaign data — L11 qualified
+
+The public `CAMPAIGN_PROFILE` is `structured-quest/v1`, distinct from
+`legacy-quest-key/v1`. `decodeCampaignDefinition` admits complete bounded data
+only: initial stage, prerequisites, typed objectives, explicit transitions,
+reward ownership, repeatability and cooldown. `validateCampaignStructure`
+checks stage/reference reachability, required outcomes and receipt-safe effect
+paths. It does not analyze termination of arbitrary Lua or shop/menu choices.
+
+`indexProjectCampaigns(project)` checks the definition against central project
+stages, NPC definitions and owner namespaces. It returns diagnostics and an
+all-or-nothing resolved map; invalid drafts remain preserved in the project.
+Different dialogue modules may share one campaign owner in the same persistent
+project; cross-project references are refused. Stable stage IDs determine
+progression, not numeric array positions. Semantic descriptors ignore display
+labels and ordering of set-like collections; changed rules or storage identity
+must not silently reinterpret existing occurrences or receipts.
+
+`projectCampaignDependencies(project, npcRef)` produces a versioned dependency
+manifest with NPC/dialogue references, resolved campaign descriptors, transitive
+resources, version-pinned modules and extension-event assumptions. Other NPCs
+must be included or explicitly provided by a later exporter. Module entries
+currently mark execution `unavailable`; a manifest is neither a deployment
+package nor a successful activation receipt. Whole-project validation remains
+mandatory in addition to this campaign inspection.
+
+`planCampaignTransition(campaign, request)` is a pure planner over a previously
+admitted resolved campaign, executor-owned observations and admitted receipt
+history for one world/player/address. It returns `refused`, `replay` or `apply`.
+An apply plan carries the expected state, next state, receipt identity and
+withdrawal/credit/item/reputation effects. It performs no SQL, game save, random
+allocation, clock read or mutation. Observed inventory/credits/position/quest
+guards are checked at planning time; extension-event objectives refuse with
+`extension-required`. Capacity admission is executor-owned, not a native
+geometry guarantee.
+
+The executor must durably bind an invocation to its occurrence, distinguish a
+fresh `decisionId` from a retry within that invocation, serialize/CAS the
+expected state, journal effects and handle native save/reconciliation before
+acknowledging a receipt. Old invocation replays never rebind to a later
+occurrence; reward/delivery claims use occurrence + stable operation rather
+than NPC identity. These executor responsibilities are **not implemented or
+qualified by the pure planner**.
+
+The development compiler now accepts a closed `DialogueIR.campaigns` bundle
+(`DialogueCampaignBundle`, version 1): the owning NPC definition and complete
+central declarations, each with stable quest reference, owner scope, stage IDs
+and admitted rules. An IR action is `{ kind: 'campaign-transition', questId,
+transitionId }`; its project entry uses `questRef` and `transitionRef` instead.
+Blocks must not copy objectives/rewards or choose storage addresses independently.
+The `campaigns` HSQLDB feature is required. `projectDialogueIR` includes transitive
+prerequisites/status objectives and preserves the central owner module even when
+the exported NPC dialogue has a different module. A standalone `projectFromDialogue`
+call refuses a campaign bundle with `PROJECT_CAMPAIGN_CONTEXT_REQUIRED`, before
+identity allocation: a single dialogue cannot reconstruct missing NPC dependencies.
+The development context-aware form is
+`projectFromDialogue(ir, targets, allocate, identity, completeProject)`. It returns
+the complete project with only the explicitly selected dialogue replaced. The
+identity's project/NPC/dialogue/namespace and exact target profile must agree with
+the admitted context. Central bundle rules/storage addresses must match existing
+definitions; context remains authority even when imported labels differ. Existing
+central definitions, unrelated NPCs, translated text, preserved originals and
+owner namespaces survive edits, including removal of the last transition.
+Incoming IR text updates the project's current `dialogueLocale`; other locale
+values are preserved, not implicitly translated or overwritten.
+Shared text IDs remain shared only for identical content; conflicting aliases or
+changes to another dialogue's shared text fail explicitly. New allocator collisions
+are not deduplicated. Stale legacy key/profile/namespace maps fail rather than
+silently retarget an action. Input, context, targets and identity maps are snapshotted
+before allocator callbacks. This remains distinct from arbitrary-Lua import.
+
+`projectCampaignBundle(project, dialogueId, questRefs)` snapshots and validates the
+complete project, resolves an explicitly selected NPC and exports a deterministic
+transitive closure of central prerequisites and quest-status objectives. Duplicate
+references are harmless; missing/legacy references and invalid context throw before
+returning a partial bundle. The returned declarations do not alias project data.
+The development `npc_campaign_transition` Blockly block stores only `QUEST_REF`
+and `TRANSITION_REF`, with committed/replay `0` and pre-effect refusal `1` sockets.
+Both outcomes are mandatory, including direct native lowering. Workspace compilation
+accepts `{ project, dialogueId }` as its third context argument; active references
+without that complete authority fail with `WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED`.
+Disabled/detached incomplete references remain saved drafts, never active declarations.
+Context-aware workspace capture retains central authority, other NPCs/locales and
+recoverable sources. Verified saved views reopen through the existing project editor
+with stable identities, IndexedDB save/reload and undo/redo. Reference fields are
+not translated with interface labels or tooltips. The inspector offers searchable
+actor-bound quest/transition pairs and retains missing references. Pair edits use
+one real Blockly event group with exact rollback after validator normalization or
+exception; they never alter central rules. New inspector-command attachments are
+disabled drafts until explicit reference selection and activation. Workspace
+capture retains the business project's declared target profile, not host defaults.
+A route to a disabled first action remains an inactive draft without changing
+the actual choice block or inventing a destination. Explicit activation restores
+the route. Dialogue selection saves any regenerated presentation/provenance via
+the existing session/store guards.
+Lua/parser campaign projection without a saved view and
+central arbitrary-Lua import remain unavailable; no simplified editable graph is
+manufactured from an unsupported helper.
+Same-project JSON editing protects central owner addresses, storage keys and
+legacy/structured profile changes independently of dialogue namespace guards;
+editing a label is not progression migration authority.
+
+The development central quest inspector exposes all closed stage/prerequisite/
+objective/reward/transition fields independently of Blockly view availability.
+Its field/add/remove commands operate on a bounded caller-owned project snapshot;
+only admitted descriptor paths are editable. New components receive new IDs,
+while existing IDs/profile/storage key/namespace remain locked. Removal does not
+silently repair incoming references or migrate persisted quest state. The typed
+navigation index qualifies nested objective/reward/transition identities by their
+owning quest and exposes explicit action/actor/stage/reward dependencies.
+
+The UI stages these edits in its existing project JSON draft and requires explicit
+application to the selected dialogue. It rejects stale controls, malformed/foreign
+drafts, uncaptured workspace changes and rebasing over a newer business snapshot.
+Invalid semantic drafts remain inspectable with complete-project diagnostics,
+never executable fallbacks. Unsupported/future rule shapes stay available for
+JSON repair without running imported code. All inspector chrome and enum labels
+are translated in the six interface locales; stable business IDs are unchanged.
+This UI is not a public runtime/store mutation API or an implicit rule migration.
+
+`appendProjectNpc(project, { name, dialogueName, text, scope }, allocate)` returns
+`{ project, npcId, dialogueId, namespaceId }`. The explicit scope must be valid and
+unused; it appends an NPC definition and storage-free greeting in the current
+dialogue locale. `appendProjectQuest(project, { name, namespaceRef, storageKey,
+npcRef }, allocate)` returns `{ project, questId }`. Owner/NPC references must be
+unambiguous, the NPC must own a dialogue in the same persistent project, and the
+storage address must be unused across namespace aliases. The initial quest has
+one stage, no effects and explicit start/complete transitions. Both commands
+snapshot bounded source/options before callbacks, reject fresh-ID collisions
+including retired migration/nested IDs, and preserve existing identities,
+collections, caches and recovery receipts. They do not deploy entities, read/reset
+world state, execute generated source or certify unrelated semantic drafts.
+
+The creation UI stores typed inputs under `presentation.navigation.creation`
+in the existing protected JSON draft. Creation explicitly applies the complete
+draft to the selected dialogue and clears only the submitted form. No automatic
+NPC selection occurs. Undo/Redo describe applied project snapshots, not a separate
+unapplied-keystroke history. Future/malformed creation metadata is retained for
+JSON repair instead of normalized away. All creation/reference chrome has six
+interface translations; business IDs and authored labels remain unchanged.
+
+The owned Lua adapter captures occurrence attachment at `create` and keeps the
+session in a Lua closure, never in Java hook argument arrays. Its versioned campaign
+definitions, states and invocations share the existing effect journal/player lock.
+Exact withdrawal/grant/credit readback and required native checkpoints precede
+the SQL-only state CAS/receipt commit. A confirmed unchanged refusal returns `1`;
+committed/replayed transitions return `0`; ambiguous partial effects stop for
+reconciliation. Reputation uses the existing `npc_reputation` store keyed by the
+stable NPC definition, without renaming legacy records. Rule changes require an
+explicit later migration; SQL/player/world saves are not a distributed atomic
+transaction, and restoration must be coherent for the whole world.
+
+The existing `DialogueSimulator` uses the same pure planner, fake world and global
+player journal; its save observations are not native certification. Targeted
+installed-library recipes cover two-player construction, handoff, result guards,
+replay, partial notification failure and coherent HSQLDB/player-file reopening
+within a process. No complete crash/process/live-world qualification is implied.
+Extension objectives and native stage cycles without a qualified fresh-decision
+token remain blocked. Ordinary dialogue/menu cycles are unchanged.
+An at-block objective observes the NPC, not the player. The runtime refuses an
+absent/non-creature/non-structure context before invoking `isAtBlock`, whose
+native invalid-context fallback must never confirm an objective. The independent
+missing-NPC guard/mutation case passes; complete valid-position qualification
+remains open.
+Cacheless campaign views reconstruct compiler-owned source with an independently
+validated complete project and an explicit dialogue selection. This context reaches
+the full Lua fidelity audit: helpers, session actor, callback body, formal arguments
+and create-time closure bindings are checked, not admitted by function name alone.
+Standalone source receipts do not carry that authority and remain blocked/recoverable.
+The final rooted IR bijection and ordinary recapture must preserve business IDs,
+shared terminals/texts, owner addresses and unrelated NPCs before editing is enabled.
+The complete project is snapshotted before caller-owned ID allocation can run.
+
+A root campaign action uses the existing `npc_campaign_transition` block with explicit
+`extraState.campaignRoot: true`, no previous statement connection, root text/duration,
+locked scope and direct `CHOICES`, in addition to its exact result sockets. A detached
+ordinary transition is not inferred to be a root. Multiple active roots, a nested
+root flag, a disabled sole root, malformed mode metadata and connected conversion
+are refused. Existing unrepresentable forms, including implicit non-root menus without
+their typed marker, remain diagnosed rather than simplified. No 101st block type,
+fabricated greeting, helper stripping or copied central rule definition is added.
+
+The UI unsaved-work predicate also compares the current editable workspace against
+its admitted presentation cache: asynchronous Blockly events cannot make an uncaptured
+edit look durably saved. This is not a claim of crash-safe in-memory draft storage.
+### Dependency-aware script exports — working L11 boundary
+
+`compileProjectDialogue(project, dialogueId, locale?)` now returns
+`dependencyInspection: 'declared-only'` and `dependencies` alongside its ordinary
+Lua/maps/diagnostics. If projection is refused, dependencies are null. Non-local
+NPC/module/resource/event requirements are also appended as one
+`-- NPCC_PROJECT_DEPENDENCIES_V1` JSON line comment after executable Lua. Neither
+source map shifts. The comment is informational: it is not authority to admit an
+import, reconstruct missing NPCs, or certify arbitrary custom Lua dependencies.
+
+`compileProjectPackage(project, dialogueId, locale?)` snapshots the entire bounded
+business document, resolves the selected NPC's transitive declared closure, and
+compiles every dialogue of every required NPC using the same locale. The result is
+`{ package, dependencies, diagnostics }`. Any required script failure, unavailable
+module or extension-event assumption returns a null package, never partial scripts.
+Malformed/over-budget shape throws `ProjectError`; semantic drafts return blocking
+diagnostics. No supplied source is evaluated and no external resource is read.
+
+The export-only `npc-native-package` version-one JSON contains `projectRef`,
+`selectedDialogueRef`, `locale`, requested `targets`, declared `dependencies`,
+`resourcePolicy: 'external-not-included'`, `dependencyInspection: 'declared-only'`
+and sorted `scripts`. Each script contains `dialogueRef`, `npcRef`, `path`, native
+`lua`, `sourceMap` and `declarationSourceMap`. Paths encode ASCII dialogue IDs using
+lowercase base32: they remain injective after case folding and below 255 filename
+bytes for admitted IDs. Labels do not name files. Required resources remain
+external requirements; bytes, private originals, workspace/history metadata and
+Java sources/libraries/classes are not included.
+
+The public CLI `project-pack` emits that JSON to stdout or an exclusively created
+`--out` file. It compiles the whole closure before writing; existing outputs remain
+untouched. `--dialogue` is mandatory; `--json` is not a package flag. Browser package
+export rejects unapplied JSON, uncaptured Blockly changes and legacy compilation,
+and displays the exact dependency manifest of its last compile attempt.
+
+This script collection is not `npc-project-backup`, an extraction/import format,
+an L15 distribution archive, a connector transaction or a deployment receipt.
+Targets remain requested metadata. The separate native campaign corpus covers
+all three repeatability policies and complete/fail/abandon outcomes, exact
+controlled-clock cooldown thresholds, per-player quest prerequisites/status,
+aggregate delivery plus held-item/credit thresholds and stable label changes.
+Four true thread-contention boundaries and thirteen abrupt JVM exit points are
+followed by independent-process HSQLDB/native-player-file recovery. Assertions
+check complete occurrence/status/stage/revision/closure and reputation after
+replay, not merely a successful callback result. Ambiguous operations remain
+behind durable reconciliation locks, while another player progresses independently.
+These are explicit fixture boundaries: controlled clocks are not native timing,
+and no emitted-Lua/private-engine branch percentage is inferred from template
+coverage. Positive creature-position, live gameplay and full L11 qualification
+remain open, as do L12–L16; L11 is not complete. See the separate native matrix
+receipt in `docs/SHARED_CORE_QUALIFICATION.md`.

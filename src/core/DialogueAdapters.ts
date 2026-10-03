@@ -11,6 +11,7 @@ import { assertCompatibleHookDefinitions } from './HookContract.js';
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
 import { decodeDialoguePersistence, dialoguePersistenceFromVisual, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
 import type { PersistenceScope } from '../db/PersistenceScope.js';
+import type { DialogueCampaignBundle } from './DialogueCampaigns.js';
 import { decodeDialogueDisplay, type DialogueDisplay } from './DialogueDisplays.js';
 import { decodeDialogueRuntimeRead,
   decodeDialogueActionBindings, decodeDialogueModuleVariables, dialogueModuleVariableFromVisual, type DialogueRuntimeRead, type DialogueActionBinding } from './DialogueVariables.js';
@@ -53,6 +54,8 @@ interface VisualNode {
 }
 /** Read-only structural port; importing this adapter needs neither DOM nor Blockly. */
 export interface DialogueGeneratorInput {
+  readonly campaigns?: DialogueCampaignBundle;
+  readonly usesCampaigns?: boolean;
   readonly rootVar: string;
   readonly nodes: readonly VisualNode[];
   readonly hooks: ReadonlyMap<string, VisualHook | readonly string[]>;
@@ -171,7 +174,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   for (const key of Object.keys(state)) {
     if (!['nodeCounter', 'hooks', 'nodes', 'rootVar', 'dbTables', 'luaVars', 'runtimeVariables',
       'menuStack', 'visitedBlocks', 'blockNodes', 'usesHsqlMemory', 'usesQuestTable', 'usesQuestEffects',
-      'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesPaidActivations', 'usesDailyRewards', 'usesWorldState'].includes(key)) reject(null, key);
+      'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesPaidActivations', 'usesDailyRewards', 'usesWorldState', 'usesCampaigns', 'campaigns'].includes(key)) reject(null, key);
   }
   const usedHooks = new Set<string>();
   const nodes = state.nodes.map(node => {
@@ -264,6 +267,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   });
   for (const hook of state.hooks.keys()) if (!usedHooks.has(hook)) reject(null, 'hooks.' + hook);
   const result = finish({ version: 1, name, root: state.rootVar, nodes,
+    ...(state.campaigns === undefined ? {} : { campaigns: state.campaigns }),
     ...(moduleVariables.variables?.length ? { variables: moduleVariables.variables } : {}),
     ...(persistence === undefined ? {} : { persistence }) }, diagnostics);
   const blocks = new Map(state.nodes.filter(node => typeof node.blockId === 'string' && node.blockId !== '')

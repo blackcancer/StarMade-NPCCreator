@@ -121,7 +121,7 @@ describe('Shared HSQLDB declaration pipeline', () => {
     for (const feature of ['quest-effects', 'stock-purchases']) {
       refused({ ...declaration(), features: [feature] }, 'PERSISTENCE_DEPENDENCY_REQUIRED', 'features');
     }
-    refused({ ...declaration(), features: Array(11).fill('memory') }, 'PERSISTENCE_DECLARATION_LIMIT', 'features');
+    refused({ ...declaration(), features: Array(DIALOGUE_PERSISTENCE_FEATURES.length + 1).fill('memory') }, 'PERSISTENCE_DECLARATION_LIMIT', 'features');
     const malformed = input(); Reflect.set(malformed, 'persistence', false);
     assert.equal(compileDialogue(malformed).lua, null);
     assert.ok(compileDialogue(malformed).diagnostics.some(d => d.property === 'persistence'));

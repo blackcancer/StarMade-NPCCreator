@@ -64,7 +64,7 @@ test('simulation browser: two players, fixture replay, source link, draft preser
       await page.waitForFunction('window._npcAuthoring.selection().view === "logic"');
       assert.ok(await page.evaluate('window._npcAuthoring.selection().entityId !== null'));
       await page.locator('#workspaceTabtest').click();
-      await page.locator('#projectControls details > summary').click();
+      await page.locator('#projectControls summary[data-project-message="inspect"]').click();
       await page.locator('#projectJson').fill('unapplied project draft');
       assert.equal(await page.locator('#simulationPlay').isDisabled(), true);
       assert.equal(await page.locator('#simulationReport').getAttribute('data-stale'), 'true');

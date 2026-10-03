@@ -8,6 +8,7 @@ import { assertProjectJson } from '../project/ProjectSchema.js';
 import { decodeSimulationScenario, decodeSimulationStep, persistenceKey, SIMULATION_LIMITS } from './ScenarioInput.js';
 import { SimulationWorld, simulationNumber, simulationValue, type SimulationEvaluationContext } from './SimulationWorld.js';
 import { SimulationEconomy } from './SimulationEconomy.js';
+import { SimulationCampaigns } from './SimulationCampaigns.js';
 import { SimulationError, type SimulationScenario, type SimulationStep, type SimulationTrace, type SimulationConversation,
   type SimulationInspection, type SimulationExpectation } from './SimulationTypes.js';
 
@@ -35,6 +36,7 @@ export class DialogueSimulator {
   private readonly owners: Readonly<Record<string, string>>;
   private world: SimulationWorld;
   private economy: SimulationEconomy;
+  private campaigns: SimulationCampaigns;
   private conversations: Record<string, SimulationConversation> = {};
   private trace: SimulationTrace[] = [];
   private recorded: SimulationStep[] = [];
@@ -67,6 +69,7 @@ export class DialogueSimulator {
     this.world = new SimulationWorld(this.initial.ports, this.initial.clock);
     this.randomState = this.initial.seed;
     this.economy = new SimulationEconomy(this.world, () => this.freshInstance());
+    this.campaigns = new SimulationCampaigns(this.world, this.economy, () => this.freshInstance());
   }
   /** Return caller-owned data; inspecting or exporting cannot alter execution state or its original snapshot. */
   inspect(): SimulationInspection {
@@ -80,6 +83,7 @@ export class DialogueSimulator {
     this.randomState = this.initial.seed; this.transitions = 0;
     this.instanceSequence = 0;
     this.economy = new SimulationEconomy(this.world, () => this.freshInstance());
+    this.campaigns = new SimulationCampaigns(this.world, this.economy, () => this.freshInstance());
   }
   /** Expectations remain authored oracles. Never replace them with the simulator's own observed result. */
   record(): SimulationScenario { return structuredClone({ ...this.initial, steps: this.recorded }); }
@@ -116,6 +120,7 @@ export class DialogueSimulator {
     const ir = this.dialogues[step.dialogueRef];
     this.conversations[step.actor] = { dialogueRef: step.dialogueRef, invocationId: step.invocationId, nodeId: ir.root,
       status: 'ready', variables: {}, displayText: null };
+    if (ir.campaigns) this.campaigns.attach(this.context(step.actor), step.invocationId);
     this.visited.set(step.actor, new Set());
     this.emit(step.actor, ir.nodes.find(n => n.id === ir.root)!, '', 'enter', { invocationId: step.invocationId });
   }
@@ -135,7 +140,8 @@ export class DialogueSimulator {
           Object.assign(action, { [binding.property]: simulationNumber(value) });
         }
         const attachment = JSON.stringify([conversation.invocationId, node.id]);
-        code = isDialogueJournaledActionKind(action.kind) ? this.economy.journal(action as DialogueJournaledAction, context, attachment)
+        code = action.kind === 'campaign-transition' ? this.campaigns.transition(action, context, conversation.invocationId, node.id)
+          : isDialogueJournaledActionKind(action.kind) ? this.economy.journal(action as DialogueJournaledAction, context, attachment)
           : isDialogueQuestActionKind(action.kind) ? this.economy.quest(action as DialogueQuestAction, context, attachment) : this.world.action(action, context);
         const contract = dialogueActionContract(action.kind);
         this.emit(actor, node, property, 'action', { code, meaning: (contract.resultMeanings as Readonly<Record<number, string>>)[code], completion: contract.completion });

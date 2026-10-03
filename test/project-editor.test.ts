@@ -10,6 +10,7 @@ import { createProjectEditor } from '../ui/src/projectEditor.js';
 // @ts-expect-error First-party browser modules are bundled with the browser application.
 import { createProjectStore } from '../ui/src/projectStore.js';
 import { examples } from '../ui/src/examples/index.js';
+import { campaignProjectFixture } from './campaign-fixtures.js';
 import { createNpcProject, projectFromDialogue, serializeNpcProject } from '../src/project/NpcProject.js';
 import { projectFromOpaqueSource } from '../src/project/ProjectLuaImport.js';
 import type { NpcProject, ProjectTargets } from '../src/project/ProjectTypes.js';
@@ -20,15 +21,57 @@ const targets: ProjectTargets = { engine: '0.304.7', lua: '5.2', runtimeAbi: 'na
 const ids = () => { let next = 0; return () => 'editor-' + ++next; };
 const source = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Initial greeting', PROJECT_ID: 'original', MODULE_ID: 'dialogue' } }] } };
 function setup(store: ProjectStore = createProjectStore(new IDBFactory()),
-  manualCheckpoint?: (snapshot: { projectId: string; current: string }) => Promise<{ current: string; confirmed: boolean } | null>) {
+  manualCheckpoint?: (snapshot: { projectId: string; current: string }) => Promise<{ current: string; confirmed: boolean } | null>,
+  saveNavigation?: (projectId: string, dialogueId: string | null) => Promise<unknown>) {
   const allocate = ids(), workspace = new Blockly.Workspace();
   Blockly.serialization.workspaces.load(source, workspace);
-  const editor = createProjectEditor({ Blockly, workspace, store, targets, allocate, manualCheckpoint });
+  const editor = createProjectEditor({ Blockly, workspace, store, targets, allocate, manualCheckpoint, saveNavigation });
   return { editor, workspace, store, allocate };
 }
 const greeting = (workspace: Blockly.Workspace) => workspace.getBlocksByType('npc_greeting', false)[0];
 
 describe('Business-authoritative browser project controller', () => {
+  it('serializes the entire project/navigation receipt so a delayed older selection cannot overwrite a newer one', async () => {
+    const store = createProjectStore(new IDBFactory()), workspace = new Blockly.Workspace();
+    const selections: string[] = []; let release: () => void;
+    const editor = createProjectEditor({ Blockly, workspace, store, targets, allocate: ids(), saveNavigation: async (projectId, dialogueId) => {
+      selections.push(dialogueId);
+      if (selections.length === 1) await new Promise<void>(resolve => { release = resolve; });
+      return store.remember(projectId, dialogueId);
+    } });
+    try {
+      const project = campaignProjectFixture(); await editor.open(serializeNpcProject(project), 'dialogue-trader');
+      const first = editor.save();
+      while (selections.length === 0) await new Promise(resolve => setImmediate(resolve));
+      await editor.select('dialogue-commander'); const second = editor.save();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(selections, ['dialogue-trader']); assert.equal(editor.hasUnsavedWork(), true);
+      release(); await Promise.all([first, second]);
+      assert.deepEqual(selections, ['dialogue-trader', 'dialogue-commander']);
+      assert.deepEqual(await store.navigation(), { projectId: project.project.id, dialogueId: 'dialogue-commander' });
+      assert.equal(editor.dialogueId(), 'dialogue-commander'); assert.equal(editor.hasUnsavedWork(), false);
+    } finally { workspace.dispose(); }
+  });
+  it('acknowledges navigation only after its commit and keeps navigation failures unsaved until retry', async () => {
+    const store = createProjectStore(new IDBFactory());
+    let release: () => void, calls = 0, fail = false;
+    const { editor, workspace } = setup(store, undefined, async (projectId, dialogueId) => {
+      calls++; assert.equal(projectId, editor.project().project.id); assert.equal(dialogueId, editor.dialogueId());
+      if (calls === 1) await new Promise<void>(resolve => { release = resolve; });
+      if (fail) throw new Error('NAVIGATION_COMMIT_FAILED');
+    });
+    try {
+      await editor.adopt('Durable navigation'); const expected = editor.export();
+      const saving = editor.save();
+      while (calls === 0) await new Promise(resolve => setImmediate(resolve));
+      assert.equal((await store.read(editor.project().project.id)).current, expected);
+      assert.equal(editor.hasUnsavedWork(), true, 'a committed project is not a committed navigation receipt');
+      release(); await saving; assert.equal(editor.hasUnsavedWork(), false);
+      fail = true; await assert.rejects(editor.save(), /NAVIGATION_COMMIT_FAILED/);
+      assert.equal(editor.hasUnsavedWork(), true); assert.equal(editor.export(), expected);
+      fail = false; await editor.save(); assert.equal(editor.hasUnsavedWork(), false);
+    } finally { workspace.dispose(); }
+  });
   it('exposes safe pre-open state and refuses every project-only operation before admission', async () => {
     const { editor, workspace } = setup();
     try {

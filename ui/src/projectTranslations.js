@@ -1,6 +1,8 @@
 /** Project chrome translations; authored dialogue and Lua remain untouched. */
 export const projectTranslations = Object.freeze({
   fr: {
+    exportPackage: 'Exporter le paquet de scripts natifs', dependencies: 'Dernière tentative de paquet : manifeste des dépendances déclarées',
+    packageNotice: 'Scripts compilés, sans preuve de déploiement. Les fichiers ressources ne sont pas inclus ; les dépendances du Lua personnalisé ne sont pas analysées.',
     forkPreserve: 'Dupliquer et partager la progression', forkRemap: 'Dupliquer avec d’autres identifiants de progression',
     forkPreserveWarning: 'Dupliquer ce projet en PARTAGEANT sa progression HSQLDB existante ? Le projet actuel sera sauvegardé. Aucune donnée du monde n’est copiée ni modifiée.',
     forkRemapWarning: 'Dupliquer ce projet avec d’autres identifiants de projet HSQLDB ? Le projet actuel sera sauvegardé. La progression existante n’est ni copiée ni effacée ; des espaces inutilisés dans le monde ne sont pas garantis. Une source non prise en charge ne peut pas être remappée.',
@@ -26,6 +28,8 @@ export const projectTranslations = Object.freeze({
     empty: 'Aucun dialogue sélectionné. Ajoutez une salutation ou ouvrez un projet.',
   },
   de: {
+    exportPackage: 'Natives Skriptpaket exportieren', dependencies: 'Letzter Paketversuch: Manifest der deklarierten Abhängigkeiten',
+    packageNotice: 'Kompilierte Skripte, kein Bereitstellungsnachweis. Ressourcendateien sind nicht enthalten; Abhängigkeiten von eigenem Lua werden nicht analysiert.',
     forkPreserve: 'Duplizieren und Fortschritt teilen', forkRemap: 'Mit anderen Fortschrittskennungen duplizieren',
     forkPreserveWarning: 'Dieses Projekt duplizieren und seinen bestehenden HSQLDB-Fortschritt TEILEN? Das aktuelle Projekt wird gesichert. Keine Weltdaten werden kopiert oder geändert.',
     forkRemapWarning: 'Dieses Projekt mit anderen HSQLDB-Projektkennungen duplizieren? Das aktuelle Projekt wird gesichert. Bestehender Fortschritt wird weder kopiert noch gelöscht; ungenutzte Namensräume in der Welt sind nicht garantiert. Nicht unterstützte Quellen können nicht neu zugeordnet werden.',
@@ -51,6 +55,8 @@ export const projectTranslations = Object.freeze({
     empty: 'Kein Dialog ausgewählt. Fügen Sie eine Begrüßung hinzu oder öffnen Sie ein Projekt.',
   },
   es: {
+    exportPackage: 'Exportar paquete de scripts nativos', dependencies: 'Último intento de paquete: manifiesto de dependencias declaradas',
+    packageNotice: 'Scripts compilados, sin certificado de despliegue. No incluye archivos de recursos; las dependencias de Lua personalizado no se analizan.',
     forkPreserve: 'Duplicar y compartir el progreso', forkRemap: 'Duplicar con otros identificadores de progreso',
     forkPreserveWarning: '¿Duplicar este proyecto COMPARTIENDO su progreso HSQLDB existente? Se guardará un punto de restauración del proyecto actual. No se copian ni cambian datos del mundo.',
     forkRemapWarning: '¿Duplicar este proyecto con otros identificadores de proyecto HSQLDB? Se guardará un punto de restauración del proyecto actual. El progreso existente no se copia ni se borra; no se garantizan espacios sin usar en el mundo. Las fuentes no compatibles no pueden reasignarse.',
@@ -76,6 +82,8 @@ export const projectTranslations = Object.freeze({
     empty: 'No hay ningún diálogo seleccionado. Añada un saludo o abra un proyecto.',
   },
   ru: {
+    exportPackage: 'Экспортировать пакет нативных скриптов', dependencies: 'Последняя попытка упаковки: манифест объявленных зависимостей',
+    packageNotice: 'Скомпилированные скрипты, не подтверждение развёртывания. Файлы ресурсов не включены; зависимости пользовательского Lua не анализируются.',
     forkPreserve: 'Дублировать с общей прогрессией', forkRemap: 'Дублировать с другими идентификаторами прогрессии',
     forkPreserveWarning: 'Дублировать проект с ОБЩЕЙ существующей прогрессией HSQLDB? Текущий проект будет сохранён в контрольной точке. Данные мира не копируются и не изменяются.',
     forkRemapWarning: 'Дублировать проект с другими идентификаторами проекта HSQLDB? Текущий проект будет сохранён в контрольной точке. Существующая прогрессия не копируется и не удаляется; незанятые пространства имён в мире не гарантируются. Неподдерживаемые источники нельзя переназначить.',
@@ -101,6 +109,8 @@ export const projectTranslations = Object.freeze({
     empty: 'Диалог не выбран. Добавьте приветствие или откройте проект.',
   },
   ja: {
+    exportPackage: 'ネイティブスクリプトパッケージをエクスポート', dependencies: '前回のパッケージ試行：宣言された依存関係のマニフェスト',
+    packageNotice: 'コンパイル済みスクリプトであり、配置の証明ではありません。リソースファイルは含まれず、カスタムLuaの依存関係は解析されません。',
     forkPreserve: '進行状況を共有して複製', forkRemap: '別の進行状況IDで複製',
     forkPreserveWarning: '既存のHSQLDB進行状況を共有してこのプロジェクトを複製しますか？現在のプロジェクトのチェックポイントを保存します。ワールドのデータはコピーも変更もされません。',
     forkRemapWarning: '別のHSQLDBプロジェクトIDでこのプロジェクトを複製しますか？現在のプロジェクトのチェックポイントを保存します。既存の進行状況はコピーも削除もされません。ワールド内で未使用の名前空間は保証されません。未対応のソースは再割り当てできません。',

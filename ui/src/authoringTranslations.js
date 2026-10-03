@@ -1,6 +1,10 @@
 /** Authoring interface labels only; authored dialogue content remains unchanged. */
+import { campaignTranslations } from './authoringCampaignMessages.js';
+import { creationTranslations } from './authoringCreationMessages.js';
 export const authoringTranslations = Object.freeze({
   fr: {
+    ...campaignTranslations.fr,
+    ...creationTranslations.fr,
     explorer: 'Explorateur du projet', search: 'Rechercher des noms, identifiants et références', all: 'Tous les types',
     dialogue: 'Dialogue', logic: 'Logique', test: 'Test',
     simulationUnavailable: 'La simulation n’est pas encore disponible. Aucun code Lua ni code du jeu n’est exécuté ici.',
@@ -27,6 +31,8 @@ export const authoringTranslations = Object.freeze({
     player: 'Joueur', faction: 'Faction', world: 'Monde', actorContext: 'Contexte de l’entité',
   },
   de: {
+    ...campaignTranslations.de,
+    ...creationTranslations.de,
     explorer: 'Projektübersicht', search: 'Namen, Kennungen und Referenzen suchen', all: 'Alle Typen',
     dialogue: 'Dialog', logic: 'Logik', test: 'Test',
     simulationUnavailable: 'Die Simulation ist noch nicht verfügbar. Hier wird weder Lua-Code noch Spielcode ausgeführt.',
@@ -53,6 +59,8 @@ export const authoringTranslations = Object.freeze({
     player: 'Spieler', faction: 'Fraktion', world: 'Welt', actorContext: 'Entitätskontext',
   },
   es: {
+    ...campaignTranslations.es,
+    ...creationTranslations.es,
     explorer: 'Explorador del proyecto', search: 'Buscar nombres, identificadores y referencias', all: 'Todos los tipos',
     dialogue: 'Diálogo', logic: 'Lógica', test: 'Prueba',
     simulationUnavailable: 'La simulación aún no está disponible. Aquí no se ejecuta código Lua ni código del juego.',
@@ -79,6 +87,8 @@ export const authoringTranslations = Object.freeze({
     player: 'Jugador', faction: 'Facción', world: 'Mundo', actorContext: 'Contexto de la entidad',
   },
   ru: {
+    ...campaignTranslations.ru,
+    ...creationTranslations.ru,
     explorer: 'Обозреватель проекта', search: 'Поиск имён, идентификаторов и ссылок', all: 'Все типы',
     dialogue: 'Диалог', logic: 'Логика', test: 'Тест',
     simulationUnavailable: 'Симуляция пока недоступна. Здесь не выполняется ни код Lua, ни код игры.',
@@ -105,6 +115,8 @@ export const authoringTranslations = Object.freeze({
     player: 'Игрок', faction: 'Фракция', world: 'Мир', actorContext: 'Контекст сущности',
   },
   ja: {
+    ...campaignTranslations.ja,
+    ...creationTranslations.ja,
     explorer: 'プロジェクトエクスプローラー', search: '名前・ID・参照を検索', all: 'すべての種類',
     dialogue: 'ダイアログ', logic: 'ロジック', test: 'テスト',
     simulationUnavailable: 'シミュレーションはまだ利用できません。ここではLuaコードもゲームのコードも実行されません。',

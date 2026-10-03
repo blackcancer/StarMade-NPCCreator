@@ -39,7 +39,7 @@ describe('UI helper boundaries and isolated generator state', () => {
     for (const key of ['hooks', 'nodes', 'dbTables', 'luaVars', 'visitedBlocks', 'runtimeVariables', 'menuStack', 'blockNodes']) assert.notEqual(left[key], right[key]);
     assert.deepEqual(left, {
       nodeCounter: 0, hooks: new Map(), nodes: [], rootVar: 'entry', dbTables: new Map(), luaVars: [], visitedBlocks: new Set(), runtimeVariables: new Set(), menuStack: [], blockNodes: new Map(),
-      usesHsqlMemory: false, usesQuestTable: false, usesQuestEffects: false, usesReputation: false,
+      usesHsqlMemory: false, usesQuestTable: false, usesQuestEffects: false, usesCampaigns: false, usesReputation: false,
       usesCooldowns: false, usesShopStock: false, usesStockPurchases: false, usesPaidActivations: false, usesDailyRewards: false, usesWorldState: false,
     });
     const previous = helperState;
@@ -52,7 +52,7 @@ describe('UI helper boundaries and isolated generator state', () => {
     previous.menuStack.push('oldMenu');
     previous.visitedBlocks.add({ type: 'old' });
     previous.blockNodes.set({ type: 'old' }, 'stale');
-    for (const flag of ['usesHsqlMemory', 'usesQuestTable', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesWorldState']) previous[flag] = true;
+    for (const flag of ['usesHsqlMemory', 'usesQuestTable', 'usesCampaigns', 'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesWorldState']) previous[flag] = true;
     resetHelpers();
     assert.notEqual(helperState, previous);
     assert.deepEqual(helperState, right);

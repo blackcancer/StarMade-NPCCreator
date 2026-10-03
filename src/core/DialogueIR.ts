@@ -23,6 +23,8 @@ import { createDialogueDisplayHook, type DialogueDisplay } from './DialogueDispl
 import { createDialogueRuntimeReadHook, createDialogueBoundActionHook, decodeDialogueModuleVariables,
   emitDialogueModuleVariables, type DialogueRuntimeRead, type DialogueActionBinding, type DialogueModuleVariable } from './DialogueVariables.js';
 import { validateDialogueEntry, validateDialogueDependencies } from './DialogueSemanticValidation.js';
+import { decodeDialogueCampaignBundle, validateDialogueCampaignContext, type DialogueCampaignBundle } from './DialogueCampaigns.js';
+import { emitCampaignRuntime } from '../db/CampaignRuntime.js';
 
 /** Stable business IDs are independent of emitted Lua variable names. */
 export interface DialogueIR {
@@ -32,6 +34,7 @@ export interface DialogueIR {
   readonly nodes: readonly DialogueIRNode[];
   readonly persistence?: DialoguePersistence;
   readonly variables?: readonly DialogueModuleVariable[];
+  readonly campaigns?: DialogueCampaignBundle;
 }
 
 /** Player choices preserve authored order; declaration order has no meaning. */
@@ -110,7 +113,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   const checkFields = (value: object, allowed: readonly string[], nodeId: string | null, prefix: string) => {
     for (const key of Object.keys(value)) if (!allowed.includes(key)) report('UNSUPPORTED_PROPERTY', nodeId, prefix + key);
   };
-  checkFields(ir, ['version', 'name', 'root', 'nodes', 'persistence', 'variables'], null, '');
+  checkFields(ir, ['version', 'name', 'root', 'nodes', 'persistence', 'variables', 'campaigns'], null, '');
   const moduleVariables = decodeDialogueModuleVariables(ir.variables ?? []);
   for (const diagnostic of moduleVariables.diagnostics) report(diagnostic.code, null, 'variables' + (diagnostic.property ? '.' + diagnostic.property : ''));
   let persistence: DialoguePersistence | null = null;
@@ -120,6 +123,12 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
     for (const diagnostic of decoded.diagnostics) report(diagnostic.code, null,
       dialoguePersistenceProperty(diagnostic.property));
   }
+  const campaignActions = ir.nodes.flatMap(node => node.action?.kind === 'campaign-transition' ? [{ nodeId: node.id, action: node.action }] : []);
+  if (ir.campaigns !== undefined) {
+    const decoded = decodeDialogueCampaignBundle(ir.campaigns);
+    for (const issue of decoded.diagnostics) report(issue.code, null, 'campaigns' + (issue.property ? '.' + issue.property : ''));
+    if (decoded.bundle) for (const issue of validateDialogueCampaignContext(decoded.bundle, persistence, campaignActions)) report(issue.code, issue.nodeId, issue.property);
+  } else for (const { nodeId } of campaignActions) report('CAMPAIGN_DECLARATION_REQUIRED', nodeId, 'action.questId');
   if (ir.version !== 1) report('UNSUPPORTED_IR_VERSION', null, 'version');
   if (typeof ir.name !== 'string' || ir.name.length === 0) report('INVALID_SCRIPT_NAME', null, 'name');
   const nodes = new Map<string, DialogueIRNode>();
@@ -160,7 +169,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   const moduleNames = new Set((moduleVariables.variables ?? []).map(variable => variable.name));
   const dependencies = validateDialogueDependencies(ir.nodes, variables, moduleNames);
   diagnostics.push(...dependencies.diagnostics);
-  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.customEffect || node.display || node.runtimeRead).length + dependencies.displayOwnerCount + Number(variables.size > 0) > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
+  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.customEffect || node.display || node.runtimeRead).length + dependencies.displayOwnerCount + Number(variables.size > 0) + Number(ir.campaigns !== undefined) > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
   if (diagnostics.length) return diagnostics;
   // Custom source can refer to authored global function names; never silently
   // rename it. Check cross-family collisions before the native emitter runs.
@@ -271,10 +280,11 @@ export function compileDialogue(ir: DialogueIR, context: DialogueCompilationCont
     declarations.compose(storage.lines, storage.fragments, origins);
     declarations.append(['']);
   }
+  if (ir.campaigns) declarations.append([emitCampaignRuntime(ir.campaigns), ''], ['campaigns'], dialogueDeclarationOrigin('campaigns', context.declarationOrigins));
   const liveTargets = new Set(sorted.filter(node => node.display).map(node => node.display!.target));
   const program: NativeDialogueProgram = { presentation: 'fluent', ...declarations, rootVar: ids.get(ir.root)!,
     runtimeVariables: new Set(sorted.filter(node => node.runtimeRead).map(node => node.runtimeRead!.variable)),
-    persistence: ir.persistence, moduleVariables: new Set((ir.variables ?? []).map(variable => variable.name)),
+    persistence: ir.persistence, campaigns: ir.campaigns, moduleVariables: new Set((ir.variables ?? []).map(variable => variable.name)),
     validateLiveValues: liveTargets.size > 0,
     hooks: ordered.flatMap(node => {
       const hook = hooks.get(node.id);

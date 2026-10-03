@@ -14,6 +14,7 @@ export const BINARY_RESULT_TYPES = new Set([
   'npc_check_stock', 'npc_check_flag_db', 'npc_check_world',
 ]);
 const MAPPED_RESULT_INPUTS = {
+  npc_campaign_transition: { 0: 'SUCCESS', 1: 'FAIL' },
   ...Object.fromEntries([...BINARY_RESULT_TYPES].map(type => [type, { 0: 'THEN', '-1': 'ELSE' }])),
   npc_give_type: { 0: 'GIVEN', '-1': 'INV_FULL' },
   npc_give_meta_item: { 0: 'GIVEN', '-1': 'NO_CREDITS', '-2': 'INV_FULL' },
@@ -27,6 +28,12 @@ const MAPPED_RESULT_INPUTS = {
   npc_set_conv_state: { 0: 'SUCCESS', '-1': 'FAIL' },
 };
 export const EXACT_RESULT_TYPES = new Set([...WORLD_RESULT_TYPES, ...Object.keys(MAPPED_RESULT_INPUTS), 'npc_custom_hook']);
+
+/** Root campaign mode is explicit presentation, never inferred from a detached action. */
+export function isDialogueRootBlock(block) {
+  return block.type === 'npc_greeting' || block.type === 'npc_cond_greeting'
+    || block.type === 'npc_campaign_transition' && block.campaignRoot_ === true;
+}
 
 /**
  * Validate and clone a bounded ordered set. Empty sets are editable, not exportable.

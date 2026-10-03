@@ -72,6 +72,7 @@ export const TOOLBOX_XML = String.raw`
 
   <!-- ── QUESTS ───────────────────────────────────────────────────────────── -->
   <category name="📜 Quests" colour="#b71c1c">
+    <block type="npc_campaign_transition"></block>
     <block type="npc_quest_offer_advanced"></block>
     <block type="npc_quest_offer"></block>
     <block type="npc_quest_start"></block>

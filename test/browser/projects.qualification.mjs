@@ -35,7 +35,7 @@ test('real project browser: explicit duplication shares or remaps progression wi
     await page.goto(editor); await ready(page); await importWorkspace(page);
     const project = JSON.parse(await draft(page));
     project.semantics.dialogues[0].persistence = { profile: 'hsqldb-world/v1', tables: [], features: ['memory'] };
-    await page.locator('#projectControls details summary').click();
+    await page.locator('#projectControls summary[data-project-message="inspect"]').click();
     await page.locator('#projectJson').fill(JSON.stringify(project)); await page.locator('#projectJsonApply').click();
     await page.waitForFunction('window._npcProject.project().semantics.dialogues[0].persistence?.features.includes("memory") && !window._npcProject.hasUnsavedWork()');
     const original = await draft(page), originalId = JSON.parse(original).project.id;
@@ -71,7 +71,7 @@ test('real project browser: explicit duplication shares or remaps progression wi
     assert.equal(await draft(page), advanced);
     const broken = JSON.parse(advanced); broken.project.id = 'browser-invalid-namespace';
     broken.semantics.dialogues[0].namespaceRef = 'missing-namespace';
-    await page.locator('#projectControls details summary').click();
+    await page.locator('#projectControls summary[data-project-message="inspect"]').click();
     await page.locator('#projectJson').fill(JSON.stringify(broken)); await page.locator('#projectJsonApply').click();
     await page.waitForFunction('window._npcProject.project().project.id === "browser-invalid-namespace" && !window._npcProject.hasUnsavedWork()');
     assert.match(await page.locator('#projectDiagnostics').textContent(), /PROJECT_INVALID_REFERENCE/);
@@ -102,7 +102,7 @@ test('real project browser: autosave/close recovery, complete backups, JSON edit
     page.on('pageerror', errors.push.bind(errors)); page.on('dialog', dialog => dialog.accept());
     await page.goto(editor); await ready(page); assert.equal(await draft(page), saved);
     const project = JSON.parse(saved); project.semantics.texts[0].values.en = 'JSON authoritative edit';
-    await page.locator('#projectControls details summary').click();
+    await page.locator('#projectControls summary[data-project-message="inspect"]').click();
     await page.locator('#projectJson').fill(JSON.stringify(project)); await page.locator('#projectJsonApply').click();
     await page.waitForFunction('window._npcProject.project().semantics.texts[0].values.en === "JSON authoritative edit" && !window._npcProject.hasUnsavedWork()');
     assert.match(await page.locator('#luaOutput').textContent(), /JSON authoritative edit/);

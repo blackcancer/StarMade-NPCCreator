@@ -5,6 +5,7 @@ import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringCon
 import { projectFromDialogue, serializeNpcProject, loadNpcProject, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
 import { projectFromOpaqueSource } from '../../src/project/ProjectLuaImport.ts';
 import { validatePersistenceScope } from '../../src/db/PersistenceScope.ts';
+import { isDialogueRootBlock } from './resultRoutes.js';
 
 /** IDs are allocated before Blockly can invent IDs, then saved with the migration. */
 function identifiedWorkspace(Blockly, parsed, allocate) {
@@ -40,8 +41,10 @@ export function captureProjectWorkspace(Blockly, original, name, targets, alloca
     .map(item => item === latest ? { ...item, adapter: 'blockly-authoring/v1' } : item);
   // Explicit imported originals remain immutable. Only superseded autosave edit receipts
   // are removed; any receipt still owning an opaque unit remains recoverable.
-  const liveOpaque = new Set(result.project.semantics.nodes.map(item => item.opaqueRef));
-  const opaque = result.project.preservation.opaque.filter(item => !discarded.has(item.originalRef) || liveOpaque.has(item.id));
+  // Repairing an opaque node or draft can leave its retained unit unowned.
+  // That unit still needs its exact source for recovery; only sources with no
+  // remaining migration or opaque unit may be pruned as superseded autosaves.
+  const opaque = result.project.preservation.opaque;
   const retained = new Set([...migrations.map(item => item.originalRef), ...opaque.map(item => item.originalRef)]);
   const originals = result.project.preservation.originals.filter(item => !discarded.has(item.id) || retained.has(item.id));
   const loaded = loadNpcProject(serializeNpcProject({ ...result.project, preservation: { ...result.project.preservation, originals, opaque, migrations } }));
@@ -98,7 +101,7 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
     state = identifiedWorkspace(Blockly, JSON.parse(original), allocate);
     workspace = new Blockly.Workspace();
     loadWorkspaceSilently(Blockly, state, workspace);
-    const root = workspace.getTopBlocks(false).find(block => ['npc_greeting', 'npc_cond_greeting'].includes(block.type) && block.isEnabled());
+    const root = workspace.getTopBlocks(false).find(block => isDialogueRootBlock(block) && block.isEnabled());
     if (root) {
       const declaredScope = previous && oldDialogue.namespaceRef === null ? undefined
         : validatePersistenceScope({ projectId: root.getFieldValue('PROJECT_ID'), moduleId: root.getFieldValue('MODULE_ID') });
@@ -108,7 +111,7 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
       // compile. Never adopt a changed old scope on an error-preservation path.
       scope = declaredScope;
     }
-    compiled = compileWorkspace(workspace, name);
+    compiled = compileWorkspace(workspace, name, previous ? { project: previous, dialogueId: oldDialogue.id } : undefined);
     // The L07 adapter intentionally refuses editor-only disabled/comment data.
     // L08 retains drafts separately before projecting only the runtime-active
     // graph; it never relabels an active unsupported hook as a typed effect.
@@ -132,8 +135,9 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
       : { projectId: allocate(), npcId: allocate(), dialogueId: allocate(), namespaceId: allocate(),
         ids: {}, choiceKeys };
     // Even the first migration uses choice-block identities, not mutable choice order.
-    const draft = projectFromDialogue(adapted.ir, targets, allocate, identity);
-    const dialogue = draft.semantics.dialogues[0], ids = draft.preservation.migrations[0].ids, bindings = {};
+    const centralContext = previous?.semantics.quests.some(quest => quest.profile === 'structured-quest/v1');
+    const draft = projectFromDialogue(adapted.ir, targets, allocate, identity, centralContext ? previous : undefined);
+    const dialogue = draft.semantics.dialogues.find(item => item.id === identity.dialogueId), ids = draft.preservation.migrations.at(-1).ids, bindings = {};
     for (const [oldId, origin] of adapted.context.origins) {
       const businessId = ids['node:' + oldId]; bindings[businessId] = origin.blockId;
       origin.choices.forEach((blockId, index) => {
@@ -144,13 +148,22 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
     const drafts = workspaceDrafts(Blockly, workspace, compiled.state, dialogue.id, ids, allocate);
     for (const draft of drafts) bindings[draft.id] = draft.blockId;
     const originalId = allocate();
-    const project = mergePrevious(previous, oldDialogue, { ...draft, project: { ...draft.project, name: nameOf },
+    const receipt = { originals: [{ id: originalId, kind: 'workspace', source: original }], opaque: [],
+      migrations: [{ version: 1, adapter: 'legacy-workspace/v1', originalRef: originalId, ids }] };
+    const project = centralContext ? { ...draft, semantics: { ...draft.semantics,
+      drafts: [...draft.semantics.drafts, ...drafts] },
+      // Replace only the just-created internal IR receipt by the exact authored
+      // workspace. Earlier recovery sources remain immutable.
+      preservation: { ...draft.preservation, originals: [...draft.preservation.originals.slice(0, -1), ...receipt.originals],
+        migrations: [...draft.preservation.migrations.slice(0, -1), ...receipt.migrations] },
+      presentation: { ...draft.presentation, workspaces: { ...draft.presentation.workspaces, [dialogue.id]: Blockly.serialization.workspaces.save(workspace) },
+        bindings: { ...draft.presentation.bindings, ...bindings } },
+    } : mergePrevious(previous, oldDialogue, { ...draft, project: { ...draft.project, name: nameOf },
       semantics: { ...draft.semantics, namespaces: identity.namespaceId ? [{ id: identity.namespaceId, ...scope }] : [],
         drafts,
         quests: draft.semantics.quests.map(quest => ({ ...quest, namespaceRef: identity.namespaceId })),
         dialogues: draft.semantics.dialogues.map(dialogue => ({ ...dialogue, namespaceRef: identity.namespaceId })) },
-      preservation: { originals: [{ id: originalId, kind: 'workspace', source: original }], opaque: [],
-        migrations: [{ version: 1, adapter: 'legacy-workspace/v1', originalRef: originalId, ids }] },
+      preservation: receipt,
       presentation: { ...draft.presentation, workspaces: { [dialogue.id]: Blockly.serialization.workspaces.save(workspace) }, bindings } });
     const loaded = loadNpcProject(serializeNpcProject(project));
     if (loaded.diagnostics.length) throw new Error('WORKSPACE_PROJECT_MIGRATION_FAILED: ' + JSON.stringify(loaded.diagnostics));

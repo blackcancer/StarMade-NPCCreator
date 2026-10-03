@@ -177,7 +177,7 @@ test('real browser: opaque Lua stays read-only and exact across project editing,
     await blocked(page); assert.equal(await page.evaluate('window._npcProject.editable()'), false);
     assert.equal(await page.locator('#blocklyDiv').getAttribute('aria-disabled'), 'true'); assert.equal(await download(page, '#projectOriginal'), original);
     const edited = JSON.parse(await draft(page)); edited.project.name = 'Edited opaque project';
-    await page.locator('#projectControls details summary').click();
+    await page.locator('#projectControls summary[data-project-message="inspect"]').click();
     await page.locator('#projectJson').fill(JSON.stringify(edited)); await page.locator('#projectJsonApply').click();
     await page.waitForFunction('window._npcProject.project().project.name === "Edited opaque project" && !window._npcProject.hasUnsavedWork()');
     const saved = await draft(page); assert.equal(await download(page, '#projectExport'), saved);

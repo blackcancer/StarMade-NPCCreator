@@ -55,7 +55,15 @@ importer and its limits below remain a separate compatibility boundary. See the
 [project API contract](API.md#durable-project-format--development-worktree).
 
 Use **Export project backup** for a user-owned complete project file; local
-autosave is not that backup. **Duplicate and share progression** explicitly keeps
+autosave is not that backup. The last acknowledged project and selected dialogue
+are saved in IndexedDB. Losing or denying the optional localStorage navigation
+hint does not select a new default project over that committed selection. The
+browser database `starmade-npc-projects-v1` upgrades internally to version 2 by
+adding a navigation store; existing project envelopes, history and legacy
+recovery are not rewritten. An invalid cursor or missing referenced checkpoint
+blocks automatic reopening rather than guessing another project. Storage remains
+browser/profile-local and can still be erased by the browser or user.
+**Duplicate and share progression** explicitly keeps
 the same HSQLDB addresses. **Duplicate with other progression IDs** generates
 other project addresses while preserving project-shared custom tables and
 module aliases. Confirm the relevant warning: neither option copies, erases or
@@ -73,8 +81,9 @@ The local `Update3.0.0` interface adds a searchable typed project explorer,
 **Dialogue** overview, **Logic** workspace and property inspector. The overview
 is read-only: select a business entity there or in the explorer to inspect its
 owning dialogue and verified Blockly block. Selecting an NPC definition is not
-selecting a deployed game entity. Reserved quests/modules/catalogs/scenarios
-remain retained data; listing them does not implement their future runtime.
+selecting a deployed game entity. Closed `structured-quest/v1` definitions have
+the central inspector below. Other reserved profiles/modules/catalogs remain
+retained data; listing them does not implement their future runtime.
 
 Use Ctrl+K (Cmd+K on macOS) to search names, stable IDs and declared references;
 Alt+1/Alt+2 select Dialogue/Logic. Primary tabs support arrow keys, Home and End.
@@ -84,6 +93,94 @@ options; normal Blockly events capture the edit into the business document.
 a detached draft; it never replaces an occupied child. HSQLDB progression
 addresses are locked here: duplication/remapping remains a separate acknowledged
 workflow. No catalog or arbitrary source is interpreted to invent commands.
+
+Select a structured quest, its stage, objective, reward or transition in the
+explorer to edit the complete central rule set. This inspector is available even
+when no verified Blockly projection exists. It edits labels, stages, prerequisites,
+all six objective kinds, reward fields and all lifecycle transition fields.
+Reference selectors show stable IDs alongside labels, and retain missing references
+as explicit unresolved options. IDs, profile, storage key and existing namespace
+owner are read-only; changing a label is not a progression migration.
+
+Quest inputs stage the **existing Business project JSON draft**, not a second
+autosave authority. Empty/invalid numbers remain diagnosable data rather than
+being coerced to zero; item-type defaults require an explicitly verified game
+catalog ID. Extension-event objectives remain unsupported on the native profile.
+Component removal leaves dangling references visible until deliberately repaired.
+**Apply quest draft** applies the complete draft to the explicitly selected dialogue
+through the normal project scope/backup/CAS workflow, with project undo/redo.
+Cross-reference navigation shows the applied project; draft diagnostics show the
+whole staged project. Neither view executes imported source or native effects.
+
+Campaign projects do not need a previously saved Blockly cache to open supported
+central transition views. The editor reconstructs them from the complete business
+project and checks the entire generated source and inverse graph before enabling
+editing. A campaign action at the dialogue root keeps its text, duration, locked
+scope, both outcomes and direct choices; an ordinary detached action never becomes
+a root automatically. Shared terminals and stable IDs survive capture and reload.
+Unrepresentable shapes remain diagnosed, with the business document retained for
+repair, rather than being converted into a simplified graph. An uncaptured Blockly
+edit is reported as unsaved immediately, even before its queued change event runs.
+
+Do not combine an unapplied quest/JSON draft with independent Blockly edits: the
+inspector refuses uncaptured workspace changes and implicit rebasing over a newer
+business snapshot. Keep or export the JSON draft before replacing/navigating.
+Malformed/future definitions are retained for repair in the JSON editor rather
+than reconstructed as a different executable quest. No-cache campaign projection
+and complete native L11 acceptance remain unqualified development work.
+
+In **Projects**, **Export native script package** downloads one offline JSON
+collection containing every dialogue required by the selected NPC's declared
+campaign closure. A failed required dialogue, unavailable module or extension
+event blocks the whole download. Apply JSON drafts and capture pending Blockly
+edits first; legacy compilation is not a typed package export. **Last package
+attempt: declared dependency manifest** shows the exact attempt's requirements,
+not a live deployment state. Script paths are case-insensitive-safe and stable
+business-ID encodings. Individual Lua export also flags non-local dependencies.
+Backups remain separate: script packages contain no retained originals, resource
+bytes, editor history or Java artifacts. They do not inspect custom Lua's hidden
+dependencies, activate NPCs or certify native compatibility.
+
+Native campaign regression recipes use disposable world-bound HSQLDB files and
+actual engine inventory, credits and player saves. Their restart checks launch a
+different JVM, not merely a new Lua closure. A committed callback can acknowledge
+its old receipt without changing a newer quest occurrence. An interrupted or
+concurrent ambiguous economic callback retains the shared player reconciliation
+barrier; do not retry it as a fresh reward or restore only one player's file.
+Restore the complete coherent world, including its HSQLDB and player files.
+Controlled-clock cooldown tests and fixture network boundaries are explicit test
+ports, not proof of live timing/network behavior. Positive partner/affinity position
+and L11's representative native corpus are qualified; live L16 acceptance remains
+open. Consult the qualification receipt before
+treating these development scripts as release-qualified.
+
+Expand **Create project definitions** to append an NPC or central quest. NPC
+creation requires explicit persistent project and unused module IDs, plus greeting
+text; it creates a definition, not a recruited crew member or deployed game entity.
+The greeting is initially storage-free. Quest creation requires an existing owner
+namespace, unused storage key and an NPC with a dialogue in the same persistent
+project. It starts with one stage and no-effect start/complete transitions; use
+the central inspector to add the actual objectives and rewards. Existing world
+progress is never copied or reset. Labels do not determine storage addresses.
+
+Each input shares the protected JSON draft. **Create** applies the whole draft
+to the currently selected dialogue, saves normally and clears only its own form.
+It does not select the new NPC automatically. Project Undo restores the prior
+applied document; Redo restores the complete created definition, not a separate
+history of unapplied input keystrokes. Navigation/replacement retains the normal
+draft backup/cancel guard. Unapplied memory drafts are not crash-recovery claims.
+
+Select a central transition block to search quest/transition labels and IDs in
+the inspector. Only transitions authorized for the selected NPC are offered;
+missing references remain visible. Choosing a pair changes both real Blockly
+fields in one event group, without rewriting the central rules. New blocks added
+through the inspector command start disabled, even when connected: choose an
+admitted pair, then explicitly enable the block. A reference edit never implicitly
+activates a draft. Invalid JSON, stale controls or unavailable projections refuse
+the operation. A choice leading to a disabled first action remains an inactive
+recoverable route until that action is enabled; no substitute action is invented.
+Editing an imported project retains its declared target profile. A regenerated
+view is saved through the normal project store when selecting its dialogue.
 
 Expand cross-references, contextual help and generated code only when needed.
 The inspector can be collapsed/resized. Narrow screens stack the overview/logic,

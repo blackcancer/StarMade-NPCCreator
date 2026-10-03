@@ -4,6 +4,8 @@
  * collections remain data: this module neither executes Lua nor implements them.
  */
 import { projectDialogueIR } from '../../src/project/NpcProject.ts';
+import { decodeCampaignDefinition, CAMPAIGN_PROFILE } from '../../src/campaign/CampaignDefinition.ts';
+import { campaignComponentId } from './authoringCampaigns.js';
 
 export const AUTHORING_KINDS = Object.freeze({
   npcs: 'npc', dialogues: 'dialogue', nodes: 'node', choices: 'choice', variables: 'variable',
@@ -86,9 +88,37 @@ export function authoringIndex(project, dialogueId) {
   for (const draft of semantics.drafts) ref(draft.id, 'dialogueRef', draft.dialogueRef, 'dialogue');
   for (const quest of semantics.quests) {
     ref(quest.id, 'namespaceRef', quest.namespaceRef, 'namespace');
-    for (const stage of quest.stages) add({ id: stage.id, kind: 'stage', label: stage.name, dialogueId: null,
+    for (const stage of quest.stages) add({ id: stage.id, kind: 'stage', label: stage.name, dialogueId: null, campaignRef: quest.id,
       blockId: null, enabled: false, contentKind: null, search: stage.id + ' ' + stage.name });
     quest.stageRefs.forEach((id, index) => ref(quest.id, 'stageRefs.' + index, id, 'stage'));
+    if (quest.profile !== CAMPAIGN_PROFILE) continue;
+    const definition = decodeCampaignDefinition(quest.definition).definition;
+    if (!definition) continue;
+    ref(quest.id, 'definition.initialStageRef', definition.initialStageRef, 'stage');
+    definition.prerequisites.forEach((row, i) => ref(quest.id, 'definition.prerequisites.' + i + '.questRef', row.questRef, 'quest'));
+    for (const [collection, kind] of [['objectives', 'objective'], ['rewards', 'reward'], ['transitions', 'transition']]) {
+      for (const row of definition[collection]) {
+        const id = campaignComponentId(quest.id, kind, row.id);
+        add({ id, kind, label: row.name, dialogueId: null, campaignRef: quest.id, blockId: null,
+          enabled: true, contentKind: null, search: row.id + ' ' + row.name + ' ' + quest.id });
+        ref(quest.id, 'definition.' + collection, id, kind);
+        ref(id, 'questRef', quest.id, 'quest');
+        if (kind === 'objective') {
+          ref(id, 'stageRef', row.stageRef, 'stage');
+          if (row.kind === 'quest-status') ref(id, 'questRef', row.questRef, 'quest');
+        } else if (kind === 'reward') ref(id, 'reputationNpcRef', row.reputationNpcRef, 'npc');
+        else {
+          row.npcRefs.forEach((target, i) => ref(id, 'npcRefs.' + i, target, 'npc'));
+          ref(id, 'fromStageRef', row.fromStageRef, 'stage'); ref(id, 'toStageRef', row.toStageRef, 'stage');
+          row.objectiveRefs.forEach((target, i) => ref(id, 'objectiveRefs.' + i, campaignComponentId(quest.id, 'objective', target), 'objective'));
+          if (row.rewardRef !== null) ref(id, 'rewardRef', campaignComponentId(quest.id, 'reward', row.rewardRef), 'reward');
+        }
+      }
+    }
+  }
+  for (const node of semantics.nodes) if (node.entry.action?.kind === 'campaign-transition'
+    && typeof node.entry.action.questRef === 'string' && typeof node.entry.action.transitionRef === 'string') {
+    ref(node.id, 'entry.action.transitionRef', campaignComponentId(node.entry.action.questRef, 'transition', node.entry.action.transitionRef), 'transition');
   }
   for (const instance of semantics.moduleInstances) {
     ref(instance.id, 'moduleRef', instance.moduleRef, 'module'); ref(instance.id, 'npcRef', instance.npcRef, 'npc');

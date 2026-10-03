@@ -92,11 +92,13 @@ export type { DialogueCliIO } from './cli/DialogueCommand.js';
 // Durable business projects; not host admission, simulation or arbitrary Lua execution.
 export type * from './project/ProjectTypes.js';
 export { PROJECT_LIMITS, ProjectError, assertProjectJson, projectSchema } from './project/ProjectSchema.js';
-export { createNpcProject, loadNpcProject, serializeNpcProject, validateNpcProject, projectFromDialogue,
+export { createNpcProject, loadNpcProject, serializeNpcProject, validateNpcProject, projectFromDialogue, projectCampaignBundle,
   projectDialogueIR, compileProjectDialogue, projectSemanticSnapshot, assertProjectResourcePath } from './project/NpcProject.js';
 export type { ProjectIdFactory, ProjectDialogueMigrationIdentity } from './project/NpcProject.js';
 export { forkNpcProject } from './project/ProjectFork.js';
 export type { ProjectForkOptions } from './project/ProjectFork.js';
+export { appendProjectNpc, appendProjectQuest } from './project/ProjectCreation.js';
+export type { ProjectNpcCreation, ProjectQuestCreation } from './project/ProjectCreation.js';
 export { projectWorkspaceSemantics } from './project/ProjectWorkspaceData.js';
 export { createProjectSession, validateProjectCheckpoint } from './project/ProjectSession.js';
 export type { ProjectStore, ProjectCheckpoint } from './project/ProjectSession.js';
@@ -104,7 +106,23 @@ export { importProjectLua, projectFromOpaqueSource } from './project/ProjectLuaI
 export type { ProjectLuaImportResult } from './project/ProjectLuaImport.js';
 export { validateProjectBundle, projectBackup, projectDigest, PROJECT_BUNDLE_LIMITS } from './project/ProjectBundle.js';
 export type { ProjectBundle, ProjectBundleEntry, ProjectDigest } from './project/ProjectBundle.js';
+export { compileProjectPackage } from './project/ProjectPackage.js';
+export type { ProjectNativePackage, ProjectPackageScript, ProjectPackageCompilation } from './project/ProjectPackage.js';
 export { runProjectCli, PROJECT_CLI_USAGE } from './cli/ProjectCommand.js';
+
+// Structured campaign compiler and pure plans. Full L11 authoring/native qualification remains open.
+export { decodeDialogueCampaignBundle } from './core/DialogueCampaigns.js';
+export type { DialogueCampaignBundle, DialogueCampaignDefinition, DialogueCampaignAction,
+  DialogueCampaignDiagnostic } from './core/DialogueCampaigns.js';
+export { CAMPAIGN_PROFILE, CAMPAIGN_LIMITS, decodeCampaignDefinition, validateCampaignStructure,
+  campaignSemanticDescriptor } from './campaign/CampaignDefinition.js';
+export type { CampaignDefinition, CampaignStatus, CampaignDiagnostic, CampaignPrerequisite,
+  CampaignObjective, CampaignReward, CampaignTransition } from './campaign/CampaignDefinition.js';
+export { indexProjectCampaigns, projectCampaignDependencies } from './campaign/CampaignProject.js';
+export type { ResolvedCampaign, CampaignProjectIndex, CampaignDependencyManifest } from './campaign/CampaignProject.js';
+export { planCampaignTransition } from './campaign/CampaignTransition.js';
+export type { CampaignState, CampaignReceipt, CampaignObservation, CampaignTransitionRequest,
+  CampaignEffectPlan, CampaignTransitionPlan } from './campaign/CampaignTransition.js';
 
 // Deterministic simulation owns fake state only; no authored Lua, Java or SQL is executed.
 export { DialogueSimulator } from './simulation/DialogueSimulator.js';

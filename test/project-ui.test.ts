@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import Blockly from 'blockly';
 import { IDBFactory } from 'fake-indexeddb';
 import { createProjectUI } from '../ui/src/projectUi.js';
-import { createProjectStore, PROJECT_DATABASE } from '../ui/src/projectStore.js';
+import { createProjectStore, PROJECT_DATABASE, PROJECT_DATABASE_VERSION } from '../ui/src/projectStore.js';
 import { createRecoveryStore, RECOVERY_DATABASE } from '../ui/src/recoveryStore.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { serializeNpcProject, projectFromDialogue, createNpcProject, projectSemanticSnapshot } from '../src/project/NpcProject.js';
@@ -12,6 +12,7 @@ import { createIsolatedSimulationScenario } from '../src/simulation/SimulationDe
 import { projectFromOpaqueSource } from '../src/project/ProjectLuaImport.js';
 import { PROJECT_LIMITS } from '../src/project/ProjectSchema.js';
 import { setLocale } from '../ui/src/i18n.js';
+import { campaignProjectFixture } from './campaign-fixtures.js';
 
 registerAllBlocks(Blockly);
 const shell = readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8');
@@ -21,6 +22,92 @@ const workspaceSource = (text = 'Hello') => JSON.stringify({ blocks: { languageV
 ] } });
 
 describe('Default durable project browser workflow', () => {
+  it('restores the exact last project and dialogue after localStorage navigation is lost', async () => {
+    const indexedDB = new IDBFactory(), first = setup(indexedDB);
+    await first.file(serializeNpcProject(campaignProjectFixture()));
+    first.element('pendingDialogue').value = 'dialogue-trader'; first.element('pendingOpen').click();
+    await settle(() => first.ui.controller.dialogueId() === 'dialogue-trader' && !first.ui.hasUnsavedWork());
+    await first.ui.selectDialogue('dialogue-commander');
+    const expected = first.ui.controller.export(), reopened = setup(indexedDB);
+    assert.equal(reopened.browser.localStorage.getItem(lastKey), null);
+    assert.equal(await reopened.ui.startup(), true);
+    assert.equal(reopened.ui.controller.export(), expected);
+    assert.equal(reopened.ui.controller.dialogueId(), 'dialogue-commander');
+    assert.equal(reopened.ui.hasUnsavedWork(), false);
+  });
+  it('does not let a stale localStorage hint replace the committed navigation or manufacture a missing saved project', async () => {
+    const indexedDB = new IDBFactory(), first = setup(indexedDB);
+    await first.file(workspaceSource('Restore this authority'));
+    const expected = first.ui.controller.export(), project = first.ui.controller.project();
+    const reopened = setup(indexedDB);
+    reopened.browser.localStorage.setItem(lastKey, JSON.stringify({ projectId: 'stale', dialogueId: 'stale' }));
+    assert.equal(await reopened.ui.startup(), true); assert.equal(reopened.ui.controller.export(), expected);
+    await new Promise<void>(resolve => {
+      const opening = indexedDB.open(PROJECT_DATABASE, PROJECT_DATABASE_VERSION);
+      opening.onsuccess = () => {
+        const db = opening.result, tx = db.transaction('projects', 'readwrite'); tx.objectStore('projects').delete(project.project.id);
+        tx.oncomplete = () => { db.close(); resolve(); };
+      };
+    });
+    const missing = setup(indexedDB); assert.equal(await missing.ui.startup(), false);
+    assert.equal(missing.ui.controller.project(), null); assert.equal(missing.workspace.getAllBlocks(false).length, 0);
+    assert.match(missing.element('projectStatus').textContent, /PROJECT_NAVIGATION_MISSING_PROJECT/);
+    assert.equal((await createProjectStore(indexedDB).list()).length, 0, 'no welcome project may overwrite a dangling durable cursor');
+  });
+  it('downloads one complete native script snapshot and refuses unapplied or uncaptured edits', async () => {
+    const test = setup();
+    assert.equal(await test.ui.exportPackage(), false);
+    assert.equal(test.downloads.length, 0);
+    const project = campaignProjectFixture();
+    await test.file(serializeNpcProject(project));
+    test.element('pendingDialogue').value = 'dialogue-recruiter'; test.element('pendingOpen').click();
+    await settle(() => test.ui.controller.dialogueId() === 'dialogue-recruiter');
+    await test.ui.controller.save();
+    const before = test.ui.controller.export();
+    test.element('projectExportPackage').click();
+    await settle(() => test.downloads.length === 1);
+    const pack = JSON.parse(await test.downloads[0].text());
+    assert.equal(pack.scripts.length, 3); assert.equal(pack.selectedDialogueRef, 'dialogue-recruiter');
+    assert.deepEqual(JSON.parse(test.element('projectDependencies').textContent), pack.dependencies);
+    assert.equal(test.ui.controller.export(), before); assert.equal(test.element('projectDependencies').childElementCount, 0);
+    test.element('projectJson').value = '{unapplied'; test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
+    assert.equal(await test.ui.exportPackage(), false); assert.equal(test.downloads.length, 1);
+    assert.match(test.element('projectStatus').textContent, /PROJECT_PACKAGE_UNAPPLIED_JSON/);
+    assert.equal(test.element('projectJson').value, '{unapplied');
+    const other = setup(); await other.file(workspaceSource());
+    other.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Not captured', 'TEXT');
+    assert.equal(await other.ui.exportPackage(), false); assert.equal(other.downloads.length, 0);
+    assert.match(other.element('projectStatus').textContent, /AUTHORING_UNCAPTURED_WORKSPACE/);
+    other.ui.changed(); await other.ui.controller.save();
+    assert.equal(await other.ui.exportPackage(), true);
+    assert.match(JSON.parse(await other.downloads[0].text()).scripts[0].lua, /Not captured/);
+    assert.equal(await other.ui.loadNamedExample('delivery_quest'), true);
+    other.element('projectCompatibility').click(); await settle(() => other.ui.simulationInputState().legacy);
+    assert.equal(await other.ui.exportPackage(), false); assert.equal(other.downloads.length, 1);
+    assert.match(other.element('projectStatus').textContent, /AUTHORING_BUSINESS_UNAVAILABLE/);
+  });
+
+  it('shows the failed dependency manifest without downloading a partly compilable package', async () => {
+    const test = setup(), project = campaignProjectFixture();
+    project.semantics.dialogues[2].rootNodeRef = null;
+    await test.file(serializeNpcProject(project));
+    test.element('pendingDialogue').value = 'dialogue-recruiter'; test.element('pendingOpen').click();
+    await settle(() => test.ui.controller.dialogueId() === 'dialogue-recruiter');
+    assert.equal(await test.ui.exportPackage(), false); assert.equal(test.downloads.length, 0);
+    assert.deepEqual(JSON.parse(test.element('projectDependencies').textContent).npcRefs, ['commander', 'recruiter', 'trader']);
+    assert.match(test.element('projectDiagnostics').textContent, /PROJECT_ROOT_REQUIRED/);
+  });
+  it('reports an uncaptured Blockly edit as unsaved before its queued event reaches the project store', async () => {
+    const test = setup(); await test.file(workspaceSource());
+    assert.equal(test.ui.hasUnsavedWork(), false);
+    const before = test.ui.controller.export(), root = test.workspace.getBlocksByType('npc_greeting', false)[0];
+    root.setFieldValue('Queued edit must not be lost', 'TEXT');
+    assert.equal(test.ui.controller.export(), before, 'Blockly events are deliberately disabled in this fixture');
+    assert.equal(test.ui.hasUnsavedWork(), true, 'a clean stored model does not prove the live workspace is captured');
+    test.ui.changed(); await settle(() => !test.ui.hasUnsavedWork());
+    assert.match(test.ui.controller.export(), /Queued edit must not be lost/);
+    assert.equal(test.ui.hasUnsavedWork(), false);
+  });
   const openWindows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
   beforeEach(() => Blockly.Events.disable());
   afterEach(() => {
@@ -60,9 +147,9 @@ describe('Default durable project browser workflow', () => {
     }
     assert.fail('Project UI action did not reach its asserted state');
   }
-  async function seed(indexedDB: IDBFactory, database: string, storeName: string, key: string, record: unknown) {
+  async function seed(indexedDB: IDBFactory, database: string, storeName: string, key: string, record: unknown, version?: number) {
     await new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open(database, 1);
+      const request = indexedDB.open(database, version);
       request.onupgradeneeded = () => request.result.createObjectStore(storeName);
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -96,6 +183,54 @@ describe('Default durable project browser workflow', () => {
     assert.equal(second.ui.controller.export(), saved); assert.equal(second.ui.hasUnsavedWork(), false);
     assert.match(second.ui.compile(), /Uncaptured view/);
     assert.equal(await second.ui.startup(), false);
+  });
+
+  it('shares inspector edits with the recoverable JSON draft and refuses stale, foreign and malformed replacements', async () => {
+    const test = setup();
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_BUSINESS_UNAVAILABLE/);
+    test.element('projectJson').value = '{initial-draft'; test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_BUSINESS_UNAVAILABLE/);
+    await test.file(workspaceSource());
+    const before = test.ui.controller.export(), draft = test.ui.businessDraft();
+    assert.equal(draft.dirty, false); assert.deepEqual(draft.diagnostics, []);
+    const next = structuredClone(draft.project); next.project.name = 'Draft name';
+    const staged = test.ui.stageBusinessEdit(next, draft.stamp);
+    assert.equal(staged.dirty, true); assert.equal(staged.project.project.name, 'Draft name');
+    assert.equal(test.ui.controller.export(), before); assert.equal(test.ui.hasUnsavedWork(), true);
+    assert.throws(() => test.ui.stageBusinessEdit(next, draft.stamp), /AUTHORING_STALE_BUSINESS_DRAFT/);
+    const foreign = structuredClone(next); foreign.project.id = 'foreign';
+    assert.throws(() => test.ui.stageBusinessEdit(foreign, staged.stamp), /AUTHORING_STALE_BUSINESS_DRAFT/);
+    const invalid = structuredClone(next); invalid.semantics.dialogues = 'wrong';
+    assert.throws(() => test.ui.stageBusinessEdit(invalid, staged.stamp), /PROJECT_INVALID_SHAPE/);
+    assert.equal(test.ui.businessDraft().project.project.name, 'Draft name');
+    assert.equal(await test.ui.applyBusinessDraft(draft.stamp), false); assert.match(test.element('projectStatus').textContent, /AUTHORING_STALE_BUSINESS_DRAFT/);
+    assert.equal(await test.ui.applyBusinessDraft(staged.stamp), true); assert.equal(test.ui.hasUnsavedWork(), false);
+    assert.equal(test.ui.controller.project().project.name, 'Draft name');
+    const saved = test.ui.controller.export(), stamp = test.ui.businessDraft();
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Uncaptured', 'TEXT');
+    assert.throws(() => test.ui.stageBusinessEdit(stamp.project, stamp.stamp), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    assert.equal(test.ui.controller.export(), saved);
+    test.ui.changed(); await test.ui.controller.save();
+    test.element('projectJson').value = '{malformed'; test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_INVALID_BUSINESS_DRAFT/);
+    assert.equal(test.element('projectJson').value, '{malformed'); assert.match(test.ui.controller.export(), /Uncaptured/);
+    test.element('projectJson').value = serializeNpcProject(foreign); test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_INVALID_BUSINESS_DRAFT/);
+    assert.equal(test.element('projectJson').value, serializeNpcProject(foreign));
+  });
+
+  it('refuses inspector rebasing after a Blockly capture or legacy switch while keeping exact unapplied JSON', async () => {
+    const test = setup(); await test.file(workspaceSource());
+    const draft = test.ui.businessDraft(); draft.project.project.name = 'JSON draft';
+    test.ui.stageBusinessEdit(draft.project, draft.stamp);
+    const retained = test.element('projectJson').value;
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Newer Blockly', 'TEXT'); test.ui.changed(); await test.ui.controller.save();
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_STALE_BUSINESS_DRAFT/);
+    assert.equal(test.element('projectJson').value, retained); assert.match(test.ui.controller.export(), /Newer Blockly/);
+    assert.equal(await test.ui.loadNamedExample('delivery_quest'), true);
+    test.element('projectCompatibility').click(); await settle(() => test.ui.simulationInputState().legacy);
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_BUSINESS_UNAVAILABLE/);
   });
 
   it('preserves unapplied JSON after blur/autosave, warns on unload and requires a draft backup before replacement', async () => {
@@ -488,8 +623,8 @@ describe('Default durable project browser workflow', () => {
 
   it('captures storage fixture failures and restores the host after actual open and transaction errors', async () => {
     const factory = new IDBFactory();
-    const future = await new Promise<IDBDatabase>(resolve => { const request = factory.open(PROJECT_DATABASE, 2); request.onsuccess = () => resolve(request.result); });
-    future.close(); await assert.rejects(seed(factory, PROJECT_DATABASE, 'projects', 'bad', {}), { name: 'VersionError' });
+    const future = await new Promise<IDBDatabase>(resolve => { const request = factory.open(PROJECT_DATABASE, PROJECT_DATABASE_VERSION + 1); request.onsuccess = () => resolve(request.result); });
+    future.close(); await assert.rejects(seed(factory, PROJECT_DATABASE, 'projects', 'bad', {}, 1), { name: 'VersionError' });
     const other = new IDBFactory(), interrupted = { open(database, version) {
       const request = other.open(database, version);
       request.addEventListener('success', () => {
@@ -532,6 +667,34 @@ describe('Default durable project browser workflow', () => {
     const saved = files.ui.controller.export(); release(new TextEncoder().encode(workspaceSource('Slow file')));
     assert.equal(await reading, false); assert.equal(files.ui.controller.export(), saved);
     assert.match(files.ui.compile(), /Later file/); assert.match(files.element('projectStatus').textContent, /PROJECT_EDITOR_STALE_OPERATION/);
+  });
+  it('also abandons recovery when a user edit arrives during the project or legacy record read', async () => {
+    for (const phase of ['project', 'legacy']) for (const mutation of ['workspace', 'epoch']) {
+      const factory = new IDBFactory();
+      if (phase === 'project') {
+        const first = setup(factory); await first.file(workspaceSource('Preserve saved authority'));
+      } else {
+        await seed(factory, RECOVERY_DATABASE, 'checkpoints', 'editor', { version: 1, revision: 1,
+          current: JSON.stringify({ state: JSON.parse(workspaceSource('Preserve legacy archive')), name: 'Archive' }), previous: null });
+      }
+      const store = createProjectStore(factory), before = await store.list();
+      let test, projectOpens = 0, interrupted = false;
+      const host = { open(database, version) {
+        const request = factory.open(database, version);
+        request.addEventListener('success', () => {
+          if (database === PROJECT_DATABASE) projectOpens++;
+          if (phase === 'project' && projectOpens === 2 || phase === 'legacy' && database === RECOVERY_DATABASE) {
+            interrupted = true;
+            if (mutation === 'workspace') test.workspace.newBlock('npc_greeting');
+            else test.ui.changed();
+          }
+        });
+        return request;
+      } };
+      test = setup(host); assert.equal(await test.ui.startup(), false); assert.equal(interrupted, true);
+      assert.equal(test.ui.controller.project(), null); assert.deepEqual(await store.list(), before);
+      assert.equal(test.workspace.getAllBlocks(false).length, mutation === 'workspace' ? 1 : 0);
+    }
   });
 
   it('admits isolated scenarios through project history without duplicate authority or loss of stale drafts', async () => {

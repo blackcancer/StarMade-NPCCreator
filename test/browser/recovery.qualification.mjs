@@ -10,10 +10,11 @@ import { tmpdir } from 'node:os';
 const url = new URL('../../ui/index.html', import.meta.url).href;
 const workspace = 'Blockly.getMainWorkspace()';
 const readRecord = `new Promise((resolve,reject)=>{
-  const open=indexedDB.open('starmade-npc-projects-v1',1);
+  const open=indexedDB.open('starmade-npc-projects-v1');
   open.onerror=()=>reject(open.error);
-  open.onsuccess=()=>{const db=open.result, tx=db.transaction('projects','readonly'), get=tx.objectStore('projects').get(JSON.parse(localStorage.getItem('starmade-npc-project.last-v1')).projectId);
-    tx.oncomplete=()=>{db.close();resolve(get.result)};tx.onabort=()=>{db.close();reject(tx.error)};};
+  open.onsuccess=()=>{const db=open.result, tx=db.transaction(['projects','navigation'],'readonly'), cursor=tx.objectStore('navigation').get('last');let record;
+    cursor.onsuccess=()=>{const get=tx.objectStore('projects').get(cursor.result.projectId);get.onsuccess=()=>{record=get.result}};
+    tx.oncomplete=()=>{db.close();resolve(record)};tx.onabort=()=>{db.close();reject(tx.error)};};
 })`;
 const read = page => page.evaluate(readRecord);
 const legacyRecord = `new Promise(resolve=>{const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
@@ -23,6 +24,11 @@ async function installLegacy(page, record) {
   await page.evaluate(`new Promise(resolve=>{const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
     open.onsuccess=()=>{const db=open.result,tx=db.transaction('checkpoints','readwrite');tx.objectStore('checkpoints').put(${JSON.stringify(record)},'editor');
       tx.oncomplete=()=>{db.close();localStorage.removeItem('starmade-npc-project.last-v1');resolve()}}})`);
+  // An old editor has no durable project-selection cursor. Preserve project
+  // records while deliberately constructing that legacy-only startup fixture.
+  await page.evaluate(`new Promise((resolve,reject)=>{const open=indexedDB.open('starmade-npc-projects-v1');
+    open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,tx=db.transaction('navigation','readwrite');
+      tx.objectStore('navigation').delete('last');tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error)}}})`);
 }
 async function openPage(context) {
   const page = await context.newPage();
@@ -59,7 +65,7 @@ test('real browser: durable reload, empty drafts, replacement backup and transac
     await saved(page, 'Imported replacement');
     const replacement = await read(page);
     assert.notEqual(replacement.projectId, authoredId);
-    const authored = await page.evaluate(`new Promise(resolve=>{const open=indexedDB.open('starmade-npc-projects-v1',1);open.onsuccess=()=>{const db=open.result,tx=db.transaction('projects'),get=tx.objectStore('projects').get(${JSON.stringify(authoredId)});tx.oncomplete=()=>{db.close();resolve(get.result)}}})`);
+    const authored = await page.evaluate(`new Promise(resolve=>{const open=indexedDB.open('starmade-npc-projects-v1');open.onsuccess=()=>{const db=open.result,tx=db.transaction('projects'),get=tx.objectStore('projects').get(${JSON.stringify(authoredId)});tx.oncomplete=()=>{db.close();resolve(get.result)}}})`);
     assert.ok(authored.history.some(raw => raw.includes('Authored durable draft')));
     await page.evaluate('window.clearWorkspace()');
     await page.waitForFunction('window._npcProject.project().project.name === "my-npc" && !window._npcProject.hasUnsavedWork()');
@@ -127,9 +133,10 @@ test('real browser: durable reload, empty drafts, replacement backup and transac
     assert.match((await read(other)).current, /Winning tab/);
 
     // Corrupt storage remains exportable and is never replaced by the startup example.
-    await other.evaluate(`new Promise((resolve,reject)=>{const open=indexedDB.open('starmade-npc-projects-v1',1);
+    const corruptProjectId = await other.evaluate('window._npcProject.project().project.id');
+    await other.evaluate(`new Promise((resolve,reject)=>{const open=indexedDB.open('starmade-npc-projects-v1');
       open.onsuccess=()=>{const db=open.result,tx=db.transaction('projects','readwrite');
-        tx.objectStore('projects').put({version:999,retained:'raw recovery'},JSON.parse(localStorage.getItem('starmade-npc-project.last-v1')).projectId);
+        tx.objectStore('projects').put({version:999,retained:'raw recovery'},${JSON.stringify(corruptProjectId)});
         tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>reject(tx.error)};})`);
     await other.reload();
     await other.waitForFunction('document.getElementById("projectStatus").textContent.includes("PROJECT_INVALID_CHECKPOINT")');

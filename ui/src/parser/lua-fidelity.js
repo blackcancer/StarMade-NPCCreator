@@ -11,6 +11,7 @@ import { readDialogueDisplayHook } from '../../../src/core/DialogueDisplays.ts';
 import { readLiveValueContract, LIVE_VALUE_MARKER } from '../../../src/emitter/LiveValue.ts';
 import { CUSTOM_HOOK_MARKER } from '../../../src/core/HookContract.ts';
 import { dialoguePersistenceFromVisual, decodeDialoguePersistence, emitDialoguePersistence } from '../../../src/db/DialoguePersistence.ts';
+import { isDialogueRootBlock } from '../resultRoutes.js';
 
 export const LUA_FIDELITY_WORK_LIMIT = 8 * 1024 * 1024;
 
@@ -24,6 +25,7 @@ function auditWorkspace(state) {
     const [data, parent] = pending.pop();
     const block = {
       type: data.type, data: data.data,
+      campaignRoot_: data.extraState?.campaignRoot === true,
       getFieldValue: key => data.fields?.[key],
       getParent: () => parent,
       isEnabled: () => data.enabled !== false,
@@ -85,14 +87,14 @@ function preamble(source, functions) {
  * Compare original executable tokens with the existing compiler's reconstruction.
  * This is a bounded subset check, not a Lua interpreter or arbitrary equivalence proof.
  */
-export function auditLuaFidelity(source, state, functions, actions, helpers, guards) {
+export function auditLuaFidelity(source, state, functions, actions, helpers, guards, context = {}) {
   const issues = [];
   const budget = { remaining: LUA_FIDELITY_WORK_LIMIT };
   const issue = (code, text) => issues.push({ code, statement: 1, text: text.slice(0, 200) });
   let expected;
   try {
     const { adapters, workspace } = auditWorkspace(state);
-    const { lua, state: generated } = compileWorkspace(workspace, 'Import fidelity');
+    const { lua, state: generated } = compileWorkspace(workspace, 'Import fidelity', context);
     expected = { lua, adapters, generated };
   } catch (error) {
     issue('UNQUALIFIED_IMPORT_MODEL', String(error.message));
@@ -165,7 +167,7 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
     // Canonical IR and legacy visual declarations have two exact, qualified
     // initialization orders. Compare the complete canonical reconstruction too;
     // never waive unknown module statements or reorder arbitrary user code.
-    const root = state.blocks.blocks.find(block => ['npc_greeting', 'npc_cond_greeting'].includes(block.type));
+    const root = state.blocks.blocks.find(block => isDialogueRootBlock({ type: block.type, campaignRoot_: block.extraState?.campaignRoot }));
     const declaration = dialoguePersistenceFromVisual(expected.generated, {
       projectId: root.fields.PROJECT_ID, moduleId: root.fields.MODULE_ID,
     });

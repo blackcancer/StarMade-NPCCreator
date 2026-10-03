@@ -32,6 +32,8 @@ import { PERSISTENT_MUTATION_BLOCKS, persistentMutationBlock } from '../generato
 import { DIALOGUE_WITHDRAWAL_MARKER, readDialogueWithdrawalHook } from '../../../src/core/DialogueInventory.ts';
 import { readDialogueVariableHook, DIALOGUE_BOUND_ACTION_MARKER } from '../../../src/core/DialogueVariables.ts';
 import { boundActionBlock } from '../generator/variables.js';
+import { readDialogueCampaignHook } from '../../../src/core/DialogueCampaigns.ts';
+import { projectCampaignBundle } from '../../../src/project/NpcProject.ts';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -44,7 +46,7 @@ export const LUA_IMPORT_LIMITS = Object.freeze({
   graphDepth: 128,
 });
 
-function parseLuaToBlocklyState(lua) {
+function parseLuaToBlocklyState(lua, context = {}) {
   if (typeof lua !== 'string') throw new Error('Lua import must be a string');
   if (lua.length > LUA_IMPORT_LIMITS.sourceCharacters) throw new Error('Lua import exceeds the source character limit');
 
@@ -130,6 +132,7 @@ function parseLuaToBlocklyState(lua) {
   const capturedArguments = new Map();
   let   rootVar     = null;
   let declaredNodes = 0;
+  let campaignSession = false;
 
   function toLogicalLines(body) {
     const lines = [];
@@ -276,6 +279,21 @@ function parseLuaToBlocklyState(lua) {
       continue;
     }
 
+    const session = /^local __npc_campaign_session = _campaignAttach\(([\s\S]*)\)$/.exec(line);
+    if (session) {
+      if (!context.project) throw new Error('WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED');
+      const authority = projectCampaignBundle(context.project, context.dialogueId, []), args = readCallArguments('(' + session[1] + ')');
+      if (campaignSession || args.length !== 2 || args[0] !== 'dialogObject'
+          || args[1] !== JSON.stringify(authority.npcDefinitionId)) throw new Error('INVALID_IMPORTED_CAMPAIGN_SESSION');
+      campaignSession = true; _pendingComment = null; _pendingDisabled = false; continue;
+    }
+    const campaignBinding = /^bindings:put\("(__npc_live_instance_\d+)", function\(_liveDialog\) return (\w+)\(_liveDialog, (__npc_campaign_session, [\s\S]*)\) end\)$/.exec(line);
+    if (campaignBinding) {
+      if (!campaignSession || liveBindings.has(campaignBinding[1]) || Object.hasOwn(hookBodies, campaignBinding[1])
+          || !Object.hasOwn(hookBodies, campaignBinding[2])) throw new Error('INVALID_IMPORTED_CAMPAIGN_BINDING');
+      liveBindings.set(campaignBinding[1], { funcName: campaignBinding[2], params: readCallArguments('(' + campaignBinding[3] + ')'), contextual: false });
+      _pendingComment = null; _pendingDisabled = false; continue;
+    }
     const liveBinding = /^bindings:put\("(__npc_live_instance_\d+)", function\(_liveDialog\) return (\w+)\(_liveDialog, (__npc_text_\w+)\) end\)$/.exec(line);
     if (liveBinding) {
       if (liveBindings.has(liveBinding[1]) || Object.hasOwn(hookBodies, liveBinding[1])) throw new Error('Duplicate imported live binding');
@@ -481,6 +499,8 @@ function parseLuaToBlocklyState(lua) {
     if (hook.funcName.startsWith('liveValueHook_') && !isCustomSourceProfile(hookBodies[hook.funcName])
         && hook.liveBindingName === undefined) throw new Error('IMPORTED_LIVE_VALUE_REQUIRES_CLOSURE');
     if (contextualHooks.has(hook.funcName) !== !!liveBindings.get(hook.liveBindingName)?.contextual) throw new Error('IMPORTED_CONTEXT_REQUIRES_CLOSURE');
+    if (readDialogueCampaignHook(hookBodies[hook.funcName], hookArgDefs[hook.funcName], hook.params)
+        && (!campaignSession || hook.liveBindingName === undefined)) throw new Error('IMPORTED_CAMPAIGN_REQUIRES_CLOSURE');
   }
   for (const count of bindingOwners.values()) if (count !== 1) throw new Error('SHARED_OR_UNUSED_IMPORTED_LIVE_BINDING');
 
@@ -508,35 +528,45 @@ function parseLuaToBlocklyState(lua) {
   if (hookOf[rootVar]) {
     const instance = hookInsts[hookOf[rootVar]];
     const source = hookBodies[instance.funcName], parameters = hookArgDefs[instance.funcName];
-    const typed = readDialogueConditionAuthoringHook(source);
-    if (!typed || typed.origin !== 'greeting' || parameters.length || instance.params.length
-        || choiceMap[rootVar]?.length || rootNode.messageArray !== undefined) {
-      throw new Error('UNSUPPORTED_ROOT_HOOK: A greeting cannot preserve this root action; keep the original Lua.');
+    const campaign = readDialogueCampaignHook(source, parameters, instance.params);
+    if (campaign) {
+      greetingBlock = buildActionBlock(instance.funcName, source, instance.params, parameters, constVals,
+        reactionMap[rootVar] || [], nodes, rootVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap,
+        { choices: 0, actions: 0, menus: [], importedActions });
+      greetingBlock.extraState.campaignRoot = true;
+      Object.assign(greetingBlock, { x: 30, y: 40 });
+      Object.assign(greetingBlock.fields, { TEXT: rootNode.text, MS: rootNode.ms });
+    } else {
+      const typed = readDialogueConditionAuthoringHook(source);
+      if (!typed || typed.origin !== 'greeting' || parameters.length || instance.params.length
+          || choiceMap[rootVar]?.length || rootNode.messageArray !== undefined) {
+        throw new Error('UNSUPPORTED_ROOT_HOOK: A greeting cannot preserve this root action; keep the original Lua.');
+      }
+      const routes = reactionMap[rootVar] || [];
+      assertDialogueConditionResults(routes.map(route => route.code));
+      const thenVar = routes.find(route => route.code === 0).targetVar;
+      const elseVar = routes.find(route => route.code === -1).targetVar;
+      const branches = [thenVar, elseVar];
+      if (thenVar === elseVar || branches.includes(rootVar) || branches.some(id => hookOf[id]
+          || nodes[id].messageArray !== undefined || nodes[id].menuKind
+          || nodes[id].objectiveQuestId !== undefined || nodes[id].comment || nodes[id].disabled)) {
+        throw new Error('UNSUPPORTED_CONDITIONAL_GREETING_SHAPE: preserve the original Lua.');
+      }
+      greetingBlock = enrichSerializedBlock({ ...greetingBlock, type: 'npc_cond_greeting', fields: {
+        TEXT_THEN: nodes[thenVar].text, MS_THEN: nodes[thenVar].ms,
+        TEXT_ELSE: nodes[elseVar].text, MS_ELSE: nodes[elseVar].ms,
+      }, inputs: { COND: { block: typedConditionBlock(typed.condition) } } }, {
+        waitText: rootNode.text, waitMs: rootNode.ms,
+      });
+      const budget = { choices: 0, actions: 0, menus: [], importedActions };
+      for (const [index, id] of branches.entries()) {
+        const choices = choiceMap[id] || [];
+        if (choices.length) greetingBlock.inputs[index === 0 ? 'CHOICES_THEN' : 'CHOICES_ELSE'] = { block:
+          buildChoiceChain(choices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap,
+            new Set([rootVar, id]), constVals, budget) };
+      }
+      importedActions.set(greetingBlock, { name: instance.funcName, body: source, parameters, arguments: instance.params });
     }
-    const routes = reactionMap[rootVar] || [];
-    assertDialogueConditionResults(routes.map(route => route.code));
-    const thenVar = routes.find(route => route.code === 0).targetVar;
-    const elseVar = routes.find(route => route.code === -1).targetVar;
-    const branches = [thenVar, elseVar];
-    if (thenVar === elseVar || branches.includes(rootVar) || branches.some(id => hookOf[id]
-        || nodes[id].messageArray !== undefined || nodes[id].menuKind
-        || nodes[id].objectiveQuestId !== undefined || nodes[id].comment || nodes[id].disabled)) {
-      throw new Error('UNSUPPORTED_CONDITIONAL_GREETING_SHAPE: preserve the original Lua.');
-    }
-    greetingBlock = enrichSerializedBlock({ ...greetingBlock, type: 'npc_cond_greeting', fields: {
-      TEXT_THEN: nodes[thenVar].text, MS_THEN: nodes[thenVar].ms,
-      TEXT_ELSE: nodes[elseVar].text, MS_ELSE: nodes[elseVar].ms,
-    }, inputs: { COND: { block: typedConditionBlock(typed.condition) } } }, {
-      waitText: rootNode.text, waitMs: rootNode.ms,
-    });
-    const budget = { choices: 0, actions: 0, menus: [], importedActions };
-    for (const [index, id] of branches.entries()) {
-      const choices = choiceMap[id] || [];
-      if (choices.length) greetingBlock.inputs[index === 0 ? 'CHOICES_THEN' : 'CHOICES_ELSE'] = { block:
-        buildChoiceChain(choices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap,
-          new Set([rootVar, id]), constVals, budget) };
-    }
-    importedActions.set(greetingBlock, { name: instance.funcName, body: source, parameters, arguments: instance.params });
   }
   applyNodeMetadata(greetingBlock, rootNode);
   const scopes = [...beforeCreate.matchAll(/^-- NPCC_PERSISTENCE_SCOPE_V1 ([^\r\n]*)$/gm)];
@@ -552,11 +582,11 @@ function parseLuaToBlocklyState(lua) {
   const rootChoices = choiceMap[rootVar] || [];
   if (rootChoices.length > 0) {
     const chain = buildChoiceChain(rootChoices, nodes, hookOf, hookInsts, hookBodies, hookArgDefs, choiceMap, reactionMap, new Set([rootVar]), constVals, { choices: 0, actions: 0, menus: [], importedActions });
-    greetingBlock.inputs = { CHOICES: { block: chain } };
+    greetingBlock.inputs = { ...greetingBlock.inputs, CHOICES: { block: chain } };
   }
 
   const state = { blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock, ...importCustomTables(beforeCreateNoFns)] } };
-  issues.push(...auditLuaFidelity(lua, state, functions, importedActions, expandedHelpers, validatedGuards));
+  issues.push(...auditLuaFidelity(lua, state, functions, importedActions, expandedHelpers, validatedGuards, context));
   return { npcImport: { version: 1, source: lua, issues }, ...state };
 }
 
@@ -1108,6 +1138,8 @@ function isCustomSourceProfile(body) {
 }
 
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
+  const campaign = readDialogueCampaignHook(body, argDefs, boundParams);
+  if (campaign) return { type: 'npc_campaign_transition', fields: { QUEST_REF: campaign.questId, TRANSITION_REF: campaign.transitionId } };
   const declared = readDialogueCustomEffectHook(body, funcName, argDefs, boundParams);
   if (declared) return enrichSerializedBlock({ type: declared.presentation === 'sequence' ? 'npc_auto_sequence' : 'npc_custom_hook', fields: {
     NAME: declared.name, BODY: declared.body.join('\n'), SOURCE_MODE: 'declared',

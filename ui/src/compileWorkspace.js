@@ -7,15 +7,18 @@ import { PERSISTENCE_TABLE_SCHEMAS, sqlIdentifier } from '../../src/db/SqlSchema
 import { runtimeVariableName } from '../../src/emitter/RuntimeVariables.ts';
 import { assertImportConversion } from './importConversion.js';
 import { compileDialogueValueRead } from '../../src/core/DialogueDisplays.ts';
+import { projectCampaignBundle } from '../../src/project/NpcProject.ts';
+import { isDialogueRootBlock } from './resultRoutes.js';
 
 /**
  * Compile a Blockly workspace; invalid graphs throw, never return success text.
  * @param {import('blockly').Workspace} workspace Source workspace.
  * @param {string} scriptName Header name.
+ * @param {{project?:import('../../src/project/ProjectTypes.ts').NpcProject,dialogueId?:string}} [context] Complete business authority and explicit dialogue selection for central quest references.
  * @returns {{lua:string,state:Object,sourceMap:Array,declarationSourceMap:Array}} Validated Lua, isolated state and separate node/document source spans.
  * @throws {Error} If the entry point, references or generated graph are invalid.
  */
-export function compileWorkspace(workspace, scriptName) {
+export function compileWorkspace(workspace, scriptName, context = {}) {
   if (getFailedRecovery(workspace)) {
     throw new Error('WORKSPACE_RECOVERY_REQUIRED: Export the recovery workspace before generating Lua.');
   }
@@ -25,8 +28,7 @@ export function compileWorkspace(workspace, scriptName) {
 
   const allBlocks = workspace.getAllBlocks(false);
 
-  const roots = workspace.getTopBlocks(false).filter(b =>
-    b.type === 'npc_greeting' || b.type === 'npc_cond_greeting');
+  const roots = workspace.getTopBlocks(false).filter(isDialogueRootBlock);
   const activeRoots = roots.filter(b => b.isEnabled());
   if (activeRoots.length !== 1) {
     throw new Error(activeRoots.length > 1
@@ -38,6 +40,9 @@ export function compileWorkspace(workspace, scriptName) {
   const declarationError = (error, block, property) => {
     Object.assign(error, { blockId: block.id, property }); throw error;
   };
+  for (const block of enabledBlocks) if (block.type === 'npc_campaign_transition' && isDialogueRootBlock(block) && block.getParent()) {
+    declarationError(new Error('NESTED_CAMPAIGN_ROOT'), block, 'campaignRoot');
+  }
   const rootOf = block => {
     let root = block;
     while (root.getParent()) root = root.getParent();
@@ -113,6 +118,14 @@ export function compileWorkspace(workspace, scriptName) {
   const rewards = usedBlocks.filter(b => b.type === 'npc_quest_reward');
   state.usesPaidActivations = uses('npc_paid_activate');
   state.usesDailyRewards = uses('npc_daily_reward');
+  const campaignBlocks = usedBlocks.filter(block => block.type === 'npc_campaign_transition');
+  state.usesCampaigns = campaignBlocks.length > 0;
+  if (state.usesCampaigns) {
+    try {
+      if (!context.project) throw new Error('WORKSPACE_CAMPAIGN_CONTEXT_REQUIRED');
+      state.campaigns = projectCampaignBundle(context.project, context.dialogueId, campaignBlocks.map(block => block.getFieldValue('QUEST_REF')));
+    } catch (error) { declarationError(error, campaignBlocks[0], 'action.questId'); }
+  }
 
   state.usesHsqlMemory = uses('npc_memory_set','npc_memory_increment','npc_cond_memory_number','npc_cond_memory_text',
     'npc_cond_memory_exists','npc_flag_set','npc_check_flag_db','npc_cond_flag_db') ||
@@ -143,6 +156,7 @@ export function compileWorkspace(workspace, scriptName) {
     for (const feature of compileDialogueValueRead(node.display.read).features) state[displayFlags[feature]] = true;
   }
   const declarationOrigins = new Map([['persistence', activeRoots[0].id]]);
+  if (state.usesCampaigns) declarationOrigins.set('campaigns', campaignBlocks[0].id);
   let variableIndex = 0, tableIndex = 0;
   for (const block of enabledBlocks) {
     if (block.type === 'npc_lua_var' && String(block.getFieldValue('NAME') || '').trim()) {
@@ -163,8 +177,8 @@ export function compileWorkspace(workspace, scriptName) {
  * Source block IDs are editor provenance, not the durable project schema.
  * @returns {{lua:string|null,state:Object|null,sourceMap:Array,declarationSourceMap:Array,diagnostics:Array}}
  */
-export function validateAndCompileWorkspace(workspace, scriptName) {
-  try { return { ...compileWorkspace(workspace, scriptName), diagnostics: [] }; }
+export function validateAndCompileWorkspace(workspace, scriptName, context = {}) {
+  try { return { ...compileWorkspace(workspace, scriptName, context), diagnostics: [] }; }
   catch (error) {
     const nodeId = typeof error?.nodeId === 'string' ? error.nodeId : null;
     const origin = typeof error?.blockId === 'string' && error.blockId !== '' ? { blockId: error.blockId } : {};
@@ -185,6 +199,6 @@ export function validateAndCompileWorkspace(workspace, scriptName) {
 }
 
 /** Compatibility string API; every call still allocates its own context. */
-export function generateWorkspaceLua(workspace, scriptName) {
-  return compileWorkspace(workspace, scriptName).lua;
+export function generateWorkspaceLua(workspace, scriptName, context = {}) {
+  return compileWorkspace(workspace, scriptName, context).lua;
 }

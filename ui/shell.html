@@ -167,6 +167,7 @@
         <label for="authoringPort" data-authoring-message="attachment">Attach to socket</label><select id="authoringPort"></select>
         <button id="authoringAdd" type="button" class="btn btn-secondary" data-authoring-message="addBlock">Add block</button>
       </details>
+      <details id="authoringCreationPanel"><summary data-authoring-message="creationTitle">Create project definitions</summary><div id="authoringCreation"></div></details>
     </details>
     <details id="codeTools">
       <summary data-authoring-message="codeHelp">Generated code and help</summary>
@@ -198,6 +199,7 @@
         <button id="pendingOpen" class="btn btn-secondary" data-project-message="openSaved">Open selected saved project</button>
       </div>
       <button id="projectExport" class="btn btn-secondary" data-project-message="export">Export project backup</button>
+      <button id="projectExportPackage" class="btn btn-secondary" data-project-message="exportPackage">Export native script package</button>
       <button id="projectOriginal" class="btn btn-secondary" data-project-message="original">Export retained original</button>
       <button id="projectCheckpoint" class="btn btn-secondary" data-project-message="checkpoint">Save checkpoint</button>
       <button id="projectForkPreserve" class="btn btn-secondary" data-project-message="forkPreserve">Duplicate and share progression</button>
@@ -216,6 +218,11 @@
       <p id="projectViewWarning" hidden data-project-message="readOnly">This dialogue cannot be represented safely in Blockly. Its business data and original source remain available.</p>
       <div id="projectStatus" role="status" aria-live="polite"></div>
       <pre id="projectDiagnostics"></pre>
+      <details>
+        <summary data-project-message="dependencies">Last package attempt: declared dependency manifest</summary>
+        <p data-project-message="packageNotice">Compiled scripts, not a deployment receipt. Resource bytes are not included; custom Lua dependencies are not inspected.</p>
+        <pre id="projectDependencies"></pre>
+      </details>
       <details>
         <summary data-project-message="inspect">Business project JSON</summary>
         <label for="projectJson" data-project-message="inspect">Business project JSON</label>

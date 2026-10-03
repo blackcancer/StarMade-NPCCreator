@@ -9,6 +9,8 @@ export const projectEnglish = Object.freeze({
   forkRemapWarning: 'Duplicate this project with other HSQLDB project IDs? The current project will be checkpointed. Existing progression is not copied or erased; unused world namespaces are not guaranteed. Unsupported source cannot be remapped.',
   openSaved: 'Open selected saved project', refresh: 'Refresh saved projects',
   export: 'Export project backup', original: 'Export retained original', checkpoint: 'Save checkpoint',
+  exportPackage: 'Export native script package', dependencies: 'Last package attempt: declared dependency manifest',
+  packageNotice: 'Compiled scripts, not a deployment receipt. Resource bytes are not included; custom Lua dependencies are not inspected.',
   undo: 'Undo project change', redo: 'Redo project change', history: 'Version history',
   restore: 'Restore selected checkpoint', inspect: 'Business project JSON', apply: 'Apply edited project JSON',
   exportLocale: 'Dialogue export locale', compatibility: 'Compile retained legacy workspace',

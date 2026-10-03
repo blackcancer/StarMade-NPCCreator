@@ -6,12 +6,15 @@ import { dialogueRequiredCapabilities } from '../src/core/DialogueRegistry.js';
 import type { DialogueIR, DialogueIRNode } from '../src/core/DialogueIR.js';
 import type { DialoguePersistence } from '../src/db/DialoguePersistence.js';
 import type { DialogueCustomEffect } from '../src/core/DialogueCustomEffects.js';
+import { projectDialogueIR } from '../src/project/NpcProject.js';
+import { campaignProjectFixture } from './campaign-fixtures.js';
 
 const persistence: DialoguePersistence = { profile: 'hsqldb-world/v1', scope: { projectId: 'admission', moduleId: 'main' },
   features: ['memory', 'reputation', 'stock', 'cooldowns', 'world-state', 'quests', 'quest-effects', 'stock-purchases', 'daily-reward', 'paid-activation'],
   tables: [{ name: 'VISITS', columns: 'PLAYER VARCHAR(255) PRIMARY KEY, COUNT DOUBLE, TEXT VARCHAR(255), DONE BOOLEAN' }] };
 const text = (id: string): DialogueIRNode => ({ id, kind: 'text', text: 'Ready', duration: 0, choices: [] });
 function program(action?: DialogueAction): DialogueIR {
+  if (action?.kind === 'campaign-transition') return projectDialogueIR(campaignProjectFixture(), 'dialogue-recruiter').ir!;
   const node = { ...text('root'), ...(action ? { action,
     reactions: DIALOGUE_ACTIONS[action.kind].results.map(code => ({ code, target: code === 2 && action.kind === 'paid-block-activation' ? 'confirm' : 'done' })) } : {}) };
   return { version: 1, name: 'Admission', root: 'root', nodes: action ? [node, text('done'),
@@ -27,6 +30,7 @@ function manifest(ir: DialogueIR): DialogueRuntimeRequirements {
 const services = (value: DialogueRuntimeRequirements) => value.services.map(service => service.id);
 
 const actions: readonly DialogueAction[] = [
+  { kind: 'campaign-transition', questId: 'delivery-quest', transitionId: 'accept' },
   { kind: 'gravity', active: true }, { kind: 'hire' }, { kind: 'dismiss' },
   { kind: 'activate-block', x: 0, y: 0, z: 0, active: true }, { kind: 'toggle-block', x: 0, y: 0, z: 0 },
   { kind: 'move-to', x: 0, y: 0, z: 0 }, { kind: 'destroy-prefix', uidPrefix: 'target' },

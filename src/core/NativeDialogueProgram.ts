@@ -7,6 +7,7 @@
 import type { HookFunctionShape } from './HookContract.js';
 import type { EntrySemantics } from './DialogueHookSemantics.js';
 import type { DialoguePersistence } from '../db/DialoguePersistence.js';
+import type { DialogueCampaignBundle } from './DialogueCampaigns.js';
 
 export interface NativeDialogueHook extends HookFunctionShape, EntrySemantics {
   /** Entry callbacks use integer results; boolean delayed conditions are separate. */
@@ -54,6 +55,7 @@ export interface NativeDialogueProgram {
   readonly runtimeVariables: ReadonlySet<string>;
   /** Explicit declaration context, never inferred by parsing prefix Lua. */
   readonly persistence?: DialoguePersistence;
+  readonly campaigns?: DialogueCampaignBundle;
   readonly moduleVariables?: ReadonlySet<string>;
   /** Existing fluent raw hooks do not opt into the visual live-reader protocol. */
   readonly validateLiveValues: boolean;

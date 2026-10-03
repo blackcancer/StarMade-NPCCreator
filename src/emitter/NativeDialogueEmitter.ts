@@ -18,6 +18,8 @@ import { semanticsForHook } from '../core/DialogueHookSemantics.js';
 import type { DialogueDiagnostic } from '../core/DialogueIR.js';
 import { validateDialogueEntry, validateDialogueDependencies, type DialogueSemanticNode } from '../core/DialogueSemanticValidation.js';
 import type { EntrySemantics } from '../core/DialogueHookSemantics.js';
+import { decodeDialogueCampaignBundle, validateDialogueCampaignContext, DIALOGUE_CAMPAIGN_SESSION } from '../core/DialogueCampaigns.js';
+import { emitCampaignRuntime } from '../db/CampaignRuntime.js';
 
 /** Emit native statements and construction spans from an explicit lowering model. */
 export function compileNativeDialogue(program: NativeDialogueProgram): {
@@ -156,10 +158,19 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   }));
   const semanticDiagnostics = validateDialogueDependencies(semanticNodes, program.runtimeVariables,
     program.moduleVariables ?? new Set<string>()).diagnostics;
+  const campaignActions = semanticNodes.flatMap(node => node.action?.kind === 'campaign-transition' ? [{ nodeId: node.id, action: node.action }] : []);
+  if (program.campaigns !== undefined) {
+    const decoded = decodeDialogueCampaignBundle(program.campaigns);
+    for (const issue of decoded.diagnostics) semanticDiagnostics.push({ severity: 'error', code: issue.code, nodeId: null, property: 'campaigns' + (issue.property ? '.' + issue.property : '') });
+    if (decoded.bundle) {
+      for (const issue of validateDialogueCampaignContext(decoded.bundle, program.persistence ?? null, campaignActions)) semanticDiagnostics.push({ ...issue, severity: 'error' });
+      if (!program.prefix.includes(emitCampaignRuntime(decoded.bundle))) semanticDiagnostics.push({ severity: 'error', code: 'CAMPAIGN_RUNTIME_REQUIRED', nodeId: null, property: 'campaigns' });
+    }
+  } else for (const { nodeId } of campaignActions) semanticDiagnostics.push({ severity: 'error', code: 'CAMPAIGN_DECLARATION_REQUIRED', nodeId, property: 'action.questId' });
   if (semanticDiagnostics.length) rejectSemantics(semanticDiagnostics);
   // Two parameters plus dSys/factory/TextEntry/HookLua; comments allocate no locals.
   validateCreateLocalCount((fluent ? 4 : 6) + program.nodes.filter(node => !node.disabled).length
-    + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues));
+    + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues) + Number(program.campaigns !== undefined));
   const lines: string[] = [];
   const sourceMap: NativeDialogueSourceSpan[] = [];
   const declarationSourceMap: DialogueDeclarationSourceSpan[] = [];
@@ -253,6 +264,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   append('function create(dialogObject, bindings)');
   append('');
   if (runtimeValues) append('  ' + RUNTIME_VALUE_CONTEXT);
+  if (program.campaigns) append('  local ' + DIALOGUE_CAMPAIGN_SESSION + ' = _campaignAttach(dialogObject, ' + luaStringLiteral(program.campaigns.npcDefinitionId) + ')');
   if (fluent) append('  -- Bind Java dialog classes');
   append('  local dSys = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogSystem", dialogObject)');
   append('  local factory = dSys:getFactory(bindings)');
@@ -278,6 +290,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       const attachment = attachments.get(node)!;
       const target = node.disabled ? node.hook : attachment.guard;
       const live = node.liveDisplay !== undefined;
+      const campaignBound = declaredEntries.get(node)?.action?.kind === 'campaign-transition';
       const contextual = runtimeValues;
       const bindingName = contextual ? `__npc_context_instance_${attachment.name.slice('hook_instance_'.length)}` : attachment.binding;
       if (contextual) {
@@ -296,13 +309,13 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
         }
         const binding = `bindings:put("${bindingName}", function(_contextDialog) return ${target}(_contextDialog, __npc_values${args.length ? ', ' + args.join(', ') : ''}) end)`;
         append(node.disabled ? disabledLine(binding) : `  ${binding}`);
-      } else if (live) {
+      } else if (live || campaignBound) {
         // Native hook arguments accept scalars only. The bound Lua closure owns
         // the message reference; constructing another dialog cannot replace it.
         const binding = `bindings:put("${attachment.binding}", function(_liveDialog) return ${target}(_liveDialog, ${attachment.args.join(', ')}) end)`;
         append(node.disabled ? disabledLine(binding) : `  ${binding}`);
       }
-      const captured = live || contextual;
+      const captured = live || contextual || campaignBound;
       const line = `local ${attachment.name} = luajava.newInstance(${fluent ? '"' + JAVA_CLASSES.DialogTextEntryHookLua + '"' : 'HookLua'}, "${captured ? bindingName : target}", {${captured ? '' : attachment.args.join(', ')}})`;
       if (node.disabled || isHookDisabled(node.hook!)) append(disabledLine(line));
       else append(`  ${line}`);

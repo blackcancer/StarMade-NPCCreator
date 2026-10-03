@@ -99,6 +99,18 @@ describe('Authoring through native Blockly controls', () => {
     } finally { workspace.newBlock = create; }
   });
 
+  it('connects new central transitions as disabled drafts until explicit references and activation', () => {
+    const choice = workspace.newBlock('npc_choice');
+    Blockly.Events.setGroup('outer-command');
+    const block = addAuthoringBlock(Blockly, workspace, true, 'npc_campaign_transition', { blockId: choice.id, port: 'ACTIONS' });
+    assert.equal(choice.getInputTargetBlock('ACTIONS'), block); assert.equal(block.isEnabled(), false);
+    assert.equal(block.getFieldValue('QUEST_REF'), 'quest-reference'); assert.equal(block.getFieldValue('TRANSITION_REF'), 'transition-reference');
+    assert.equal(Blockly.Events.getGroup(), 'outer-command');
+    block.setFieldValue('stable-quest', 'QUEST_REF'); block.setFieldValue('start', 'TRANSITION_REF');
+    assert.equal(block.isEnabled(), false, 'choosing references never implicitly enables a draft');
+    block.setEnabled(true); assert.equal(block.isEnabled(), true);
+  });
+
   it('initializes and renders an actual SVG block, not a synthetic headless rendering callback', () => {
     const dom = new JSDOM('<div id="editor"></div>', { pretendToBeVisual: true });
     const keys = ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node'];
