@@ -1,4 +1,4 @@
-# Shared-foundation qualification checkpoint — 2026-10-03
+# Shared-foundation qualification checkpoint — 2026-10-07
 
 L07/L08 integrated qualification and independent review receipts. The L09 D/L10
 integrated qualification is described below. L11's development/native-representative
@@ -7,6 +7,907 @@ live-game or deployment acceptance.
 The corrective `v2.0.0` release and hosted preview are unchanged. User decisions
 override the historical plan: principal-developer integration, HSQLDB only,
 no external Java source distribution, coherent whole-world restores.
+
+## L12 integrated development receipt — 2026-10-07
+
+The complete sequential `npm run test:qualification` ended at status **0**, without
+a signal, from 06:09:00 to 06:43:19 UTC. Its durable receipt is
+`/tmp/npcc-l12-integrated-20261007.receipt.json`; the matching log is
+`/tmp/npcc-l12-integrated-20261007.log`. Before and after the entire run, the same
+**432-file** executable/fixture cohort has SHA-256
+`c11694f631f20e0e8cce3fd1086d5ffc55a0598ef772637bf7fe150381055de3`.
+No executable source was changed during that campaign.
+
+The independently reviewed development boundary covers L12 A–D: five typed
+service families and explicit selected-instance migrations; structured commerce
+with scoped stock/cooldown/refusal and reconciliation; verified catalogue formats,
+literal IDs and target provenance; centralized typed placeholders, chosen export
+locales and the two versioned samples. Earlier scoped economic review remains
+applicable to the unchanged implementation; the final read-only requirement review
+found no remaining blocking defect inside this representative development scope.
+
+The integrated receipts include 1,858 application tests, 533 project tests,
+73 authoring tests, 64 simulation tests, 58 campaign tests, 58 campaign-runtime
+tests, 22 browser cases, seven native-example cases, four differential simulation
+cases, **279 native runtime cases**, one catalogue case, two native text cases,
+one trade driver and five service cases. All mandatory per-file coverage gates
+passed at **100% lines and branches** (also statements/functions for Node).
+Shared Java JaCoCo has seven original fixtures with zero missed LINE/BRANCH
+counters, including cargo **125/125 lines, 14/14 branches**; the dedicated physical
+toll fixture has **84/84 lines, 6/6 branches**. Bash has **159/159 executable lines,
+172/172 physical lines and 28/28 branches**. Test counts overlap across gates and
+must not be summed as unique scenarios.
+
+This is not full live-game, G5 or release acceptance. The two new localized
+samples have executable six-locale scenarios, and five service families have
+simulated/native representative matrices. The eleven historical UI examples
+have mandatory EN/FR compilation inventory; a complete executable scenario
+inventory for each historical file has **not** been established by this review.
+That acceptance gap remains explicit, not a global PASS. Full Ship ticks,
+grouped-door physics, network lifecycle, L13–L16 and same-revision live release
+qualification remain open. Main, the hosted preview and the release version are
+unchanged; no release artifact is published by this gate.
+
+## L12 physical toll — bounded development receipt
+
+Principal-developer changes remain on `Update3.0.0`, after unchanged L11 HEAD
+`862bc9e901fda3183fe0a8862ade07365418a15d`. No commit, push, tag, release,
+hosted-preview change or active-world mutation accompanies this receipt.
+
+The mandatory service driver now has five tests. The added original first-party
+`NativeTollFixture.java` uses installed APIs only; no proprietary Java source is
+copied, compiled into the project or distributed. Production artifacts do not
+require any Java source. The shared cargo bootstrap initializes a private native
+IO buffer, world write map and segment directory for generated saves.
+
+Two concrete affinity structures contain an actual installed door cell, type
+122. Alice and Bob enter separately compiled, pinned toll instances through real
+`State:onEnter` hooks with prices 25/40 and exact saved credits 75/60. Pending
+confirmation is the native `DIALOG_AWNSER,0` edge to the same Java hook identity;
+repeat callbacks do not repeat debit or enqueue. The installed consuming handler
+processes the actual encoded activation queues, after which the generated adapter
+alone saves the target. The disk oracle constructs a new Ship and blank segment
+container, reads the native files and checks exact type/active state. It never
+writes, repairs missing saves or copies in-memory active bits.
+
+Cross-player/structure calls preserve balances and leave four committed receipts
+without locks. File HSQLDB is shut down and reopened. After a later real native
+deactivation, old callbacks cannot debit or enqueue; memory stays inactive while
+the read-only disk oracle still sees the earlier generated active save. This is
+not grouped-door physics, a complete Ship tick, creature spawning, socket delivery,
+server scheduling or live two-player acceptance.
+
+Independent negatives run in separate fresh worlds: suppressing only the generated
+target writer must fail with `generated adapter did not save target tag`; clock
+zero must fail the unchanged strict positive-clock assertion; missing main args
+must fail with the argument diagnostic. All terminate nonzero as expected, without
+`System.exit` or an oracle-created save. Cleanup closes only the decoder executor
+actually opened on the fixture worker; it does not initialize new engine workers
+from main after an early failure.
+
+Evidence: `/tmp/npcc-l12-physical-toll-fifth-20261007.log`, observed terminal 0,
+five tests, zero skipped/cancelled, Node four metrics 100% per file. Dedicated
+JaCoCo: **84/84 lines, 6/6 branches** for the new Java fixture. Every other owned
+Java fixture remains in the unchanged mandatory shared gate; an inventory test
+accounts for all eight files. `/tmp/npcc-l12-physical-toll-docs-native-20261007.log`
+is terminal 0 with 31 assertions. Independent read-only review accepts this
+bounded physical toll scope without a remaining finding, not L12 global/live/G5.
+
+The current source/fixture cohort is **432 files**, SHA-256
+`c11694f631f20e0e8cce3fd1086d5ffc55a0598ef772637bf7fe150381055de3`, using the
+path/NUL/file-SHA256/LF convention below. The full sequential gate passed on that
+exact cohort, as recorded above. Its terminal receipt establishes integrated
+development qualification, not L12 global/live/release closure.
+
+Failed attempts remain failures: an incorrect all-transitions confirmation oracle,
+early cleanup initializing an otherwise-unused engine thread, and one uncovered
+positive-clock rejection branch. The fifth run supersedes them with the exact
+native response edge, owned resource cleanup and a genuine negative clock case;
+no coverage threshold or expected engine result was weakened.
+
+The previous 431-file integrated log reached the final Bash gate, but its original
+process handle was missing at this reprise, so no reconstructed process exit is
+claimed. `test:contracts:all` was separately replayed at terminal 0 in
+`/tmp/npcc-l12-services-contracts-recheck-20261007.log`: Node per-file 100%, Bash
+159/159 executable lines, 172/172 physical lines and 28/28 branches. Those receipts
+do not replace the current cohort's integrated gate. L13–L16 remain open.
+
+## L13 delayed adapter investigation — not feature acceptance
+
+An original temporary API-only probe against the installed binaries completed
+with terminal 0 in `/tmp/npcc-l13-installed-sequence-b7lXilaJ/probe.log` and
+`probe-resume-initialized.log`. It reuses only owned bootstrap fixtures, never
+compiles or copies game Java source, and changes no repository executable file,
+game world or deployment. This is investigation, not an integrated fixture's
+coverage receipt or a delivered native sequence capability.
+
+Observed installed behavior:
+
+- Two delayed jobs on one AI are FIFO; a false head prevents evaluating the
+  second. After the first becomes true, only that first job executes/removes on
+  that tick; the second waits for another tick. Another AI's queue is independent.
+- A condition returning a number rather than boolean throws. A condition raising
+  a Lua error also throws; in either case the head remains queued.
+- A follow-up raising a Lua error or returning boolean instead of integer is
+  caught by the installed hook. Its queue entry is nevertheless removed. Queue
+  disappearance therefore does not establish successful effect execution.
+- A normal integer follow-up does not itself issue `DIALOG_HOOK`. Explicitly
+  issuing a declared transition from a follow-up **does** move a real
+  `DialogStateMachine` from the waiting to the completed `DialogTextState`, using
+  the real program/FSM and native PlayerState; the next machine update enters the
+  completed state. No transition recorder substitutes for this last assertion.
+- A subsequent original lifecycle probe completed at terminal 0 in
+  `/tmp/npcc-l13-installed-sequence-b7lXilaJ/probe-lifecycle-ready.log`. The real
+  `PlayerConversationManager.cancelCurrentConversationOnServer` enqueues one
+  native end notification but retains partner ownership and the pending AI job.
+  Its next real manager tick still executes that follow-up. Calling the real
+  `removeConversation` detaches the conversation and prevents the next manager
+  tick from executing another queued job; the old AI's queue itself is not
+  explicitly cleared. The outgoing buffer is observed, not transmitted. The
+  probe holds the already-displayed state equal to the actual FSM state, so it
+  does not qualify native text rendering, translation startup or client closure.
+
+The first resume probe failed because it reused an Unsafe-allocated player in a
+real logging path; the next failed a missing element-category bootstrap. These
+are fixture initialization failures, not successful navigation evidence. The
+terminal initialized probe constructs the real player/catalog context and keeps
+those earlier failed logs. It has no physical conversation partner and does not
+prove lifecycle cleanup, pathfinding, timing bounds or live navigation.
+
+Consequences for the whole L13 implementation: retain one typed contract for
+action results versus boolean observations, interval/deadline, invocation owner
+and success/timeout/failure/cancel outcomes across IR/project/Blockly/import/CLI,
+native emission, simulator and package capabilities. Capture condition/follow-up
+failures explicitly instead of trusting queue removal. Qualify an explicit
+completion transition, including owner/state identity and complete declared
+edges, before enabling native export. Source inspection also shows `State.equals`
+compares classes, not object identity: owner-state checks must use Java identity,
+as the L12 oracles do. Existing generic waits remain blocked until qualified.
+Native restart continuation/durable background events remain unproven; the
+optional bridge needs actual lifecycle/threading/permission evidence in L15-B.
+Native end-notification and script-requested cancellation must remain distinct
+in the authoring/runtime/simulator contracts. Do not infer automatic cancellation
+from a native goodbye notification, or silently wrap/replace network observers
+to manufacture an unqualified close event. A close-cancelling profile cannot be
+advertised before such a surface is actually verified.
+L14 measurements must count evaluation rate, FIFO depth and retained jobs before
+optimization. None of L13–L16 is marked complete by these probes.
+
+## Historical L12 installed service reuse — 2026-10-04 native-effect checkpoint
+
+Principal-developer implementation on `Update3.0.0` after unchanged L11 HEAD
+`862bc9e901fda3183fe0a8862ade07365418a15d`. This is concrete progress beyond the
+simulated matrix below, **not** complete L12, physical toll, live-game, G5 or
+release acceptance. No code commit, push, tag or active-world change occurred.
+
+`test/runtime/services-native.qualification.mjs` constructs an actual project
+with one versioned definition per family and two pinned instances, distinct
+NPC/dialogue/node IDs and deliberately equal display labels. Four native hook
+descriptors per family are independently checked, with all declared routes to
+non-self destinations. Java identity is checked through `IdentityHashMap`, not
+LuaJ userdata equality. Each script receives its own environment and bindings;
+compiler hooks are neither renamed nor replaced by the last loaded script.
+
+Executed cases use the installed graph's `State:onEnter` and recorded native
+`DIALOG_HOOK` result, not a test-chosen transition:
+
+- Merchant: real credits, inventory arithmetic, player file saves and file
+  HSQLDB; prices 25/40 give exact saved balances, two instance stocks are separate
+  but shared by players, four player/offer cooldown rows, callbacks replay without
+  effects, empty stock stays empty after reopen. A generated price mutation
+  40→25 in a separate fresh database must fail the saved 35/observed 50 oracle.
+- Recruitment: two original synthetic `AICharacter`/`AICharacterPlayer` pairs
+  with distinct UIDs, native conversation partners and native outgoing network
+  queue observers. No `hireConverationPartner` or `PlayerAiManager` override.
+  Installed code mutates exact crossed Alice/Bob rosters; wrong faction returns
+  -3, repeated hire and a full roster with an absent candidate return -2 without
+  insertion. Credits/inventory stay unchanged. Native player tags restore exact
+  rosters after deliberate in-memory clearing. Creature spawn/persistence and
+  outgoing packet delivery are not exercised.
+- Delivery/reward: two authorized NPC definitions cross Alice A→B and Bob B→A.
+  One player's confirmed receipt cannot repeat an effect through another NPC or
+  change the other player's inventory/balance/occurrence. File HSQLDB reopen and
+  player checkpoints preserve receipts/occurrence IDs. Both families complete
+  Alice's old occurrence, start a fresh one and prove the old committed callback
+  leaves its delivery stage/economy intact; a fresh invalid action refuses.
+
+All generated input and output stays in owned fresh temporary directories; only
+installed binary APIs/libraries are read. No Java source was added or copied.
+Inventory capacity/notification remain the explicit existing economy-fixture
+boundaries. Merchant/campaign cases use compiled NPC definitions, not registered
+physical creatures. The toll case proves graph construction/routing only: no
+activatable voxel, native request processing or segment save/reload yet.
+
+Evidence: `/tmp/npcc-l12-services-native-symmetric.log`, terminal 0, four tests,
+zero skipped/cancelled, all driver metrics 100% per file. The gate is mandatory
+in `test:qualification`; `test/documentation.test.ts` checks that wiring and the
+unchanged blocking threshold. Its focused run passes 30 cases. The source/fixture
+cohort is 431 files, SHA-256
+`d0eaf9ee7c0369a095c5288cd12a62151c14f26ecc4b04609ad54a463a7783e4`
+with the path/NUL/file-SHA256/LF convention below. Whole sequential qualification
+has not yet completed for this cohort. The exact sequential command is now
+running in `/tmp/npcc-l12-services-qualification-frozen.log`; its native observer
+confirmed the live process while the applicative-runtime phase was progressing.
+Earlier live-runner unit/security/build stages completed, and the rebuilt source
+cohort retained the same fingerprint. No downstream result or full PASS is
+inferred before the corresponding terminal/footer evidence.
+
+The reused independent read-only reviewer executed the preceding four-case
+driver personally: terminal 0 and all per-file metrics 100%, no blocking finding
+in the bounded four-family effect/graph scope. The reviewer then reread the exact
+symmetric delivery/reward change and terminal receipt, and explicitly closed the
+delivery reserve and price-mutant isolation/oracle check. Approval remains bounded
+to those graph/four-family effects, not toll, live, L12 global or G5.
+The first graph run failed an invalid LuaJ userdata-identity oracle; the first
+recruitment run failed missing native network-buffer observers. Both remain
+failed attempts, superseded by actual API initialization/identity assertions,
+not disabled engine assertions or stubbed effects. The initial broad price-mutant
+failure check was replaced with a fresh database and the exact balance mismatch.
+
+Remaining native L12 closure: a physical toll fixture with distinct affinity
+structures, actual queue/observation/segment persistence and the whole integrated
+qualification/review. L13–L16 and same-revision live/release acceptance remain
+open. These results do not certify the game implementation's own coverage.
+
+## L12 inactive services and executed reuse matrix — bounded development acceptance
+
+Principal-developer work on `Update3.0.0`, after L11 HEAD
+`862bc9e901fda3183fe0a8862ade07365418a15d`; no L12 commit or release.
+This receipt supersedes the earlier unsupported-inactive-authoring limitation,
+not the remaining native/live/release gates. User-supplied planning files remain
+untouched. The unavailable installed workflow pack was not represented as loaded;
+direct development and one reused independent read-only reviewer were used.
+
+Implemented and exercised: all five families retain the former service node ID
+as an inert `blockly-draft/v1` row, including derived stock initializers. Closed
+reserved metadata comes only from admitted project authority and resolves against
+the current pin/owner/scope/family. Blockly bytes cannot invent that reference.
+Binding uniqueness, actual block presence/type and existing visual identity
+migration are required before capture. A disabled root has `rootNodeRef:null`
+and no executable nodes; export refuses it rather than inventing a no-op root.
+
+Disabled composite-action descendants and menu routes are retained as drafts,
+not leaked into an active graph. Checked retained-receipt recovery proves the
+complete semantic snapshot and bindings, including after cache loss/corruption.
+Reactivation compares current canonical terms and restores the central reference;
+old fields after a pin/input change fail `SERVICE_AUTHORING_OVERRIDE` until
+explicitly corrected. No effects, SQL initialization or world-data migration are
+performed during authoring/recovery. Draft-to-instance/campaign inspector links
+and actual offline disable/undo/redo/IndexedDB/reload/reactivate events are tested.
+
+The executed simulated reuse matrix covers recruitment, merchant, toll, delivery
+and reward claims across two NPC definitions/deployed test identities and two
+players. Identical labels do not merge ownership. It asserts independent crew,
+instance stocks/prices/cooldowns, NPC-affinity structures and per-player progress.
+Central delivery/reward receipts intentionally share player/occurrence/transition
+identity across authorized NPCs: recorded success never adds an economic effect.
+This is isolated fake-port simulation, **not** a complete native/live matrix.
+
+Independent read-only review of this bounded scope found no blocking defect:
+33 current targeted cases passed independently, followed by confirmed terminal
+projects 533/533 and all per-file metrics 100%. Approval covers only inert
+central-reference preservation/reactivation, not full L12, native economy
+acceptance, G5, release or live lifecycle.
+
+Current component evidence:
+
+- Projects: `/tmp/npcc-l12-dormant-projects-complete.log`, exit 0, 533 assertions,
+  every required file at 100% instructions/lines/functions/branches, including the
+  forged-metadata case. The preceding 526-pass run failed five branch thresholds
+  and remains a failure; its omissions were closed by real counter-tests.
+- Authoring: `/tmp/npcc-l12-dormant-authoring.log`, exit 0, 73 assertions and all
+  required per-file metrics 100%.
+- Offline Chromium: `/tmp/npcc-l12-dormant-browser.log`, exit 0, 22 cases,
+  zero skipped/cancelled, all nine driver files at 100%.
+- Build: `/tmp/npcc-l12-dormant-build-final.log`, exit 0, strict TypeScript and
+  browser bundle. Initial type-check failures are superseded, not PASS.
+- Installed catalogue/text/trade sequence: terminal 0; catalogue one case,
+  texts two cases over six languages, and trade one driver/six isolated modes;
+  each driver keeps its per-file 100% gate. Trade log:
+  `/tmp/npcc-l12-dormant-trade-native.log`. Catalogue/text outputs were captured
+  by the terminal tool, not redirected into that trade-only log.
+
+The source/fixture cohort is 430 files, SHA-256
+`4a84fe5d3dd94983c4360398e006761d3d4a8447da031a68408b9e7d73ad84b0`,
+using sorted unique tracked/untracked paths under `src`, `ui`, `test`, `runtime`,
+`examples` and the three package/TS manifests, then path/NUL/file-SHA256/LF.
+The applicative runtime gate `/tmp/npcc-l12-dormant-runtime.log` completed with
+terminal 0: 1,856 tests; 214 required files, 46,538 lines, 13,730 branches and
+1,259 functions, all metrics 100% per file. Dry package inspection completed
+with 242 entries and no `.java`, `.jar`, `.class` or private game artifacts.
+These are receipts for this earlier cohort, not later command/test changes.
+The whole sequential qualification has not completed for this cohort.
+
+Game/LuaJ fingerprints were reread and remain the values recorded below. No new
+Java source was added; installed libraries and source references remain external,
+read-only and excluded from the product. No commit, push, tag, version bump,
+deployment or active-world mutation occurred. L12 remains open for complete
+native template/reuse/scoping evidence and whole-lot acceptance; L13–L16 remain
+open for waits/lifecycle, measured performance, offline deployment/rollback and
+same-revision final live/release acceptance.
+
+## Historical L12 catalogue and initial central service integration — IN_PROGRESS
+
+Root-owned worktree after L11 commit
+`862bc9e901fda3183fe0a8862ade07365418a15d`, on `Update3.0.0`.
+This is a bounded development receipt, not complete L12/G5, live gameplay,
+independent economy approval, publication or a same-SHA final release campaign.
+No L12 commit, main update, tag, hosted-preview update or game-world mutation
+has occurred. User-supplied untracked planning files remain untouched.
+
+Implemented: private derived catalogue import/open/search/selection with exact
+source and derived-result fingerprints; strict source/installed-consumer XML
+runtime type port; all five closed service families with typed literal bindings,
+append-only revisions and explicit atomic instance migrations. Exclusive node
+service references now resolve through project validation/IR/compilation,
+campaign dependencies, native packages and authoring navigation. Actor, exact
+instance namespace and central delivery/reward purpose are checked; existing
+persistence/result/confirmation guards remain mandatory. Checked visual edits
+retain the original reference and pin, not a flattened independent action.
+Pending toll choices now carry their owning block's authoring identity.
+
+The independent read-only review reproduced a real P1: disable a service root,
+capture it as opaque, then repair it, and the service reference disappeared.
+Root now refuses inactive/unrepresentable service capture before opaque
+replacement. Real Blockly counter-tests exercise refusal, unchanged project
+serialization/reopening, reactivation and retained references; missing roots,
+raw/unrepresentable editing and action overrides are also refused. The reviewer
+accepts this bounded closure. Disabled-service draft capture remains unsupported
+and **open**, not a successful save or full authoring acceptance.
+
+Historical component receipts before the new edit/history/inspector integration
+below. The final export-guard application run did **not** pass: it reported 1,733
+passing / one failing in `editor-safety.test.mjs`, where an old assertion expected
+the saved kiosk's Lua after an uncaptured clear. Its corrected counter-test now
+asserts refusal plus unchanged controller authority and explicit view recovery;
+all 33 editor-safety tests pass. The current whole-application rerun is separately
+recorded below, never inferred from this historical receipt.
+
+| Gate | Result | Required coverage boundary |
+| --- | --- | --- |
+| `test:coverage:runtime` | 1,733 passing | 214 files; 46,421 lines / 13,661 branches / 1,256 functions, all four metrics 100% per file |
+| `test:coverage:projects` | 440 passing | 45 files; 8,962 lines / 3,957 branches / 450 functions, all four metrics 100% per file |
+| `test:coverage:authoring` | 48 passing | 18 files; 2,466 lines / 1,220 branches / 117 functions, all four metrics 100% per file |
+| `test:coverage:campaigns` | 57 passing | 12 files; 1,956 lines / 901 branches / 100 functions, all four metrics 100% per file |
+| `test:runtime:native` | 279 passing, zero pending/failures | 17 TypeScript drivers; 5,172 lines / 611 branches / 94 functions, all four metrics 100% per file; unchanged owned Java fixtures retain their blocking line/branch gates |
+| `build` | Exit zero | Strict TypeScript and browser bundle |
+| `test:security` | Zero vulnerabilities | Audit threshold remains low |
+| `npm pack --dry-run --json` | Exit zero | 230 entries; no `.java`, `.jar` or `.class` artifacts; no publication |
+
+The preceding project guard receipt is
+`/tmp/npcc-l12-service-integration-projects-complete.log`; its rebuilt browser
+comes from `/tmp/npcc-l12-service-integration-build-complete.log`. A real browser
+service counter-test exposed another cross-cutting refusal gap: the visual edit
+was rejected, but the export button could still compile the previous business
+snapshot while showing changed blocks. UI export now refuses an uncaptured
+workspace; the pure controller compiler still reads the unchanged business
+authority. Assertions retain that separation, preserve the previous saved
+project on refusal and accept an exact visual undo. Invalid/opaque business
+diagnostics still take precedence over the visual guard.
+
+The preceding unchanged complete Chromium rerun passes 19 recipes, zero skips, with all
+four metrics 100% per driver in
+`/tmp/npcc-l12-service-integration-browser-rerun.log`. Its new offline service
+recipe imports one merchant module on two NPCs sharing a declared SQL namespace,
+asserts distinct instance-prefixed shop keys, refuses a projected-price override
+and Lua download, then checks reversal, reload/navigation, retained central
+references and dependency-aware native-package download. No native economy is
+executed by that browser test.
+
+Two earlier browser receipts are not global PASS: the initial new service test
+exposed the stale export behavior; after correction, the service recipe passed
+but an existing focused-field/view-recovery recipe reopened the `logic` rather
+than `dialogue` tab once. The unchanged isolated view recipe and unchanged full
+rerun pass, but that does not establish a cause or a fix for the intermittent
+optional authoring-view hint. It remains a recorded qualification risk for L16,
+not an assertion waived, timeout extended or silent successful failing run.
+
+Logs: `/tmp/npcc-l12-service-integration-{runtime,projects-qualified,authoring,
+campaigns,native,build,security}.log`; dry-run manifest
+`/tmp/npcc-l12-service-integration-package.json`. Reports remain in the existing
+gate-specific `coverage/` directories. No exclusion or coverage threshold changed.
+The type declaration is non-executable; its strict source-consumer fixture
+requires `--skipLibCheck false` and tests the actual unchanged XML parser port.
+
+The added installed-runtime `fault=services` recipe constructs independent
+delivery and reward graph hooks for native player objects, asserts real inventory,
+credit/reputation effects and full-capacity refusal, checks replay isolation and
+reopens native checkpoints with HSQLDB. Existing controlled network/clock/world
+configuration boundaries remain explicit; no active server/client interaction,
+background event capability or private-engine branch percentage is inferred.
+The later toll provenance-only visual fix is covered by the fresh application/
+project gates; this is not a frozen same-SHA final-native acceptance receipt.
+
+The catalogue's separate read-only installed-config recipe passes on
+`0.304.7#20260628_193755`: 1,653 mappings, including 1,501 present, 15 deprecated
+and 137 removed entries. It independently joins all actual numeric IDs and checks
+source hashes before/after inspection. It neither executes the engine nor copies
+XML, assets or proprietary source into the repository. The independently captured
+derived-resource digest also refuses forged IDs/promoted availability after a
+saved catalogue is rewritten. The receipt is
+`/tmp/npcc-l12-catalog-runtime-port-native.log`; parser pilot metrics are 100%.
+
+Earlier failed receipts remain failures: initial missing-module TDD runs, the
+upstream strict XML declaration errors, incomplete paid-confirmation fixture,
+service-reference loss and unsupported visual root/shared graph shapes. The
+corrected fixtures use the existing explicit greeting/effect/result form; strict
+semantic bijection and unsupported-shape refusals are not waived. Valid malformed
+service/host-failure paths remain asserted rather than excluded.
+
+### Service editing/version/history integration — preceding bounded receipt
+
+The root developer added typed one-instance input forms, inert recoverable
+revision/migration inputs, semantic-diff preview and explicit selected-instance
+application. All six interface locales have the full service chrome; authored
+IDs/parameters/dialogue text remain untouched. New revisions leave old pins alone.
+Reload preserves migration input, never approval. The current Chromium recipe
+edits one merchant's local price, publishes a new input signature, reviews and
+migrates only that merchant, then reloads and exports its native dependency package;
+the other merchant remains on its original version/price and the central node
+reference is retained. It does not execute native commerce or change the game world.
+
+Whole-project/session/controller edits now reject published rule/version rewrites,
+unreviewed pins and owner/address reassignment. Independent read-only review
+reproduced two P1s: deleting an instance then recreating its ID for another owner,
+and a real cacheless saved-history restore that changed Blockly before rejecting
+the projected authority. Root corrected both in the same integration: retain
+retired instance IDs; prevalidate the recorded source and checked projection before
+replacement. Project rules/opaque data are unchanged, existing original/migration
+records remain exact prefixes, and only view receipts/presentation may be added.
+The review accepts these bounded corrections, not all L12/native economy.
+
+Terminal gates at that preceding checkpoint, unchanged blocking thresholds/exclusions:
+
+| Gate | Result | Per-file coverage |
+| --- | --- | --- |
+| `test:coverage:projects` | 449 passing | 47 files, 9,367 lines / 4,132 branches / 486 functions; all four metrics 100% |
+| `test:coverage:authoring` | 58 passing | 21 files, 3,063 lines / 1,487 branches / 148 functions; all four metrics 100% |
+| `test:browser` | 19 passing, zero skips/failures | Seven drivers, 1,191 lines / 181 branches / 30 functions; all four metrics 100% |
+| `build` | Exit zero | Strict TypeScript and rebuilt browser |
+| `test:coverage:runtime` | 1,753 passing, zero failures | 214 files, 46,426 lines / 13,661 branches / 1,256 functions; all four metrics 100% |
+| `test:coverage:campaigns` | 57 passing | 12 files, 1,956 lines / 901 branches / 100 functions; all four metrics 100% |
+| `test:coverage:campaign-runtime` | 57 passing | 12 files, 1,922 lines / 638 branches / 109 functions; all four metrics 100% |
+| `test:coverage:simulation` | 64 passing | 23 files, 3,215 lines / 1,525 branches / 164 functions; all four metrics 100% |
+| `test:security` | Exit zero, zero vulnerabilities | Unchanged low audit threshold |
+| `npm pack --dry-run --json` | Exit zero | 232 entries; no `.java`, `.jar`, `.class`, `.properties` or `BlockConfig.xml`; no publication |
+
+Receipts: `/tmp/npcc-l12-service-workflow-{projects-rerun,authoring-rerun,
+browser,build,runtime,security,campaigns,campaign-runtime,simulation}.log`; manifest
+`/tmp/npcc-l12-service-workflow-package.json`. The application/security/package
+chain and consumer reruns are terminal with exit zero. The old global startup
+failure is now closed by the full 1,753-test receipt, not only an isolated run.
+The resulting source/fixture cohort contains 401 files with SHA-256
+`9661a7fbc16621189a69c9eabe910b644712dff37588bc79d04f8fb3654cb687`:
+sorted unique `git ls-files --cached --others --exclude-standard` paths under
+`src`, `ui`, `test`, `runtime`, `examples`, plus `package.json`,
+`package-lock.json` and `tsconfig.json`; hash each file, then hash
+`path + NUL + file-SHA256 + LF`. Prose-only documentation is outside that cohort.
+Earlier failed TDD/coverage receipts remain
+failures; no expected native result, skip or coverage threshold was relaxed.
+The historical optional view-recovery intermittence remains a qualification risk
+despite this full browser pass; no causal fix for that separate issue is claimed.
+The 279-case installed-runtime receipt above predates the new edit/history guard,
+not a frozen final release receipt. No commit/publication/hosted deployment occurred.
+
+Outstanding at that checkpoint: inactive service draft representation;
+service/template creation/attachment and full executable reuse/scoping matrix; structured offers with
+conditions, stock initialization, cooldown/scope and failure consequences;
+catalogue UI/private-resource persistence and remaining modded-format admission;
+dialogue text/placeholder contracts, locale validation/export and versioned
+executable localized samples; final independent economy/native acceptance.
+L13 sequences, L14 measurements/scale, mandatory L15-A offline distribution and
+L16 live two-player/migration/rollback/release qualification remain open. The
+optional connector is a separately gated track, not a native-release dependency.
+
+### Initial service creation/attachment — preceding worktree qualification
+
+Root implemented the closed `appendProjectService` and `attachProjectService`
+commands, integrated six-locale recoverable forms, and added core/DOM/browser
+counter-tests. All five service families are checked through project admission,
+compilation, strict visual projection and dependency-aware packages. IDs are
+reserved against live/retired identities, typed parameters and every result text
+are explicit, and the selected menu/dialogue/namespace is never inferred.
+Missing persistence features require explicit consent; no stock initialization,
+engine operation or world/database migration occurs during creation.
+
+Non-root choice owners now record their explicit menu shape at attachment time,
+not implicitly during the inverse projection. Paid activation has an optional
+result-1 statement port so that success and already-active text remain distinct;
+old workspaces retain their existing fallback. Pending tolls still require exactly
+one explicit confirmation choice. Admitted HSQLDB declarations compare in the
+existing decoder's canonical order; differing features, schemas and scopes still
+refuse, while future/invalid declarations stay exact. Shared effectful graphs that
+cannot preserve identity remain read-only; the counter-test asserts unchanged
+business references and successful core compilation, not a flattened editable view.
+The persistence toolbox, table labels and four persistence tooltips name HSQLDB
+in all six interface locales. Historical `npc_sqlite_*` serialization IDs remain
+unchanged; no SQLite runtime/provider was introduced.
+
+The real-browser recipe publishes a recruitment service and toll, attaches them
+to different NPCs, preserves two existing merchant instances and selection, checks
+the separate toll result port, reloads pins and exports the selected dependency
+closure. It executes no native economy. The original browser failures remain
+failed receipts: undeclared non-root menu shape; semantic cache comparison of
+HSQLDB feature order; an incorrect `id` instead of `moduleRef` manifest assertion;
+and a field recipe observing its clean previous model before blur reached Blockly.
+The field recipe now acknowledges the actual field and then the captured project;
+its expected dialogue text/native result assertions are unchanged. A partially
+rebuilt locale dictionary also failed the full-tooltip recipe; all six dictionaries
+were completed and the browser rebuilt before the later pass.
+
+Independent read-only review accepted the bounded core/native-branch/projection
+contracts and found P2 recoverability loss after declined application: displayed
+form values remained, but stored metadata had already been cleared. Root restored
+the full form in the same guarded staged candidate after false/throwing apply.
+New tests exercise export, reconstruction and explicit ordinary draft application,
+preserving the already-allocated instance/module rather than creating another.
+Success still consumes only its submitted form. This is not whole-L12 approval.
+The reviewer then reproduced a pending-Apply race: restoring through a mutable
+form stamp overwrote a newer name. Root now captures the submitted candidate's
+stamp, passes it to Apply, and verifies that exact stamp plus the mounted form
+before restoration. A deferred real-component counter-test asserts unchanged
+complete serialization, stamp, newer visible/saved name and controller. The
+independent reviewer accepts this bounded correction, not whole-lot qualification.
+
+Verified component receipts for that preceding creation cohort:
+
+| Gate | Terminal result | Per-file coverage |
+| --- | --- | --- |
+| `test:coverage:projects` | 459 passing | 49 files; 9,743 lines / 4,329 branches / 509 functions, all four metrics 100% |
+| `test:coverage:authoring` | 65 passing | 24 files; 3,469 lines / 1,678 branches / 169 functions, all four metrics 100% |
+| `test:browser` | 19 passing, no skips/failures | Seven drivers; 1,241 lines / 199 branches / 31 functions, all four metrics 100% |
+| `test:coverage:campaigns` | 57 passing | All four metrics 100% per file |
+| `test:coverage:campaign-runtime` | 57 passing | All four metrics 100% per file |
+| `test:coverage:simulation` | 64 passing | All four metrics 100% per file |
+| `build` | Exit zero | Strict TypeScript and latest rebuilt browser |
+| `test:coverage:runtime` | 1,771 passing, zero failures | 214 files; 46,450 lines / 13,667 branches / 1,256 functions, all four metrics 100% |
+| `test:security` | Exit zero, zero vulnerabilities | Unchanged low audit threshold |
+| `test:live:unit` | 35 passing | All four metrics 100% per driver; not an active-server recipe |
+| `test:contracts:all` | Exit zero | Source/registry checks, seven JS cases with per-file 100%, Bash 159/159 executable lines and 28/28 branches (172/172 physical lines) |
+| `npm pack --dry-run --json` | Exit zero | 234 entries; no `.java`, `.jar`, `.class`, `.properties` or `BlockConfig.xml`; no publication |
+| `test:runtime:native` | 279 passing, zero pending/failures | 17 TypeScript drivers; 5,172 lines / 611 branches / 94 functions, all four metrics 100%; seven owned Java fixtures retain blocking 100% lines/branches |
+| `test:catalog:native` | One passing, zero skips/failures | One driver; 44 lines / 16 branches / two functions, all four metrics 100%; installed configuration read-only |
+
+Logs: `/tmp/npcc-l12-creation-{projects-complete,authoring-stale,
+browser-stale,campaigns,campaign-runtime,simulation,build-stale,security,
+live-runner,contracts}.log`.
+The preceding whole-application run has 1,769 passing assertions but exits one:
+the paid-result import refusal branch lacked coverage. It is **not** global PASS.
+New source-only counter-examples remove result 2 or substitute -3 for -2 and
+adjust their compiler guard consistently; both must still refuse with
+`UNSUPPORTED_PAID_ACTIVATION_RESULTS`. The parser/invariant is unchanged.
+The subsequent whole-application run is terminal with exit zero and all required
+per-file metrics 100% in `/tmp/npcc-l12-creation-runtime-complete.log`.
+The inspected dry-run manifest is `/tmp/npcc-l12-creation-package-final.json`.
+The complete installed-native/catalogue chain is terminal with exit zero in
+`/tmp/npcc-l12-creation-{native-qualified,catalog-qualified}.log`.
+`coverage/hooks-native-results.json` records 279 passes, no failures/pending;
+the seven owned Java fixtures each pass their blocking line/branch checks
+(549 executable lines and 110 branches in total). No StarMade/private-engine
+source coverage percentage is inferred. The read-only installed catalogue still
+matches `0.304.7#20260628_193755`: 1,653 entries, 1,501 present, 15 deprecated and
+137 removed, with the exact unchanged configuration hashes recorded in its log.
+These are isolated native/library boundaries, not active-server/two-client or
+the complete newly created five-template acceptance matrix. Examples/native
+simulation retain their preceding receipts; no fresh final sequential
+`test:qualification` or L16 release acceptance is claimed by this checkpoint.
+The preceding 401-file cohort is
+historical, not the current creation worktree or a final same-SHA release receipt.
+That preceding source/fixture cohort contains 406 files with SHA-256
+`755990a4b8d14429eb17e1dd50ff4d5a6652c314f8d2c00dbe7f70af05331da8`,
+using the same sorted-path/file-digest procedure documented above. Documentation
+and screenshots are outside that cohort. This is a bounded development cohort,
+not L16 same-SHA live-game/release acceptance.
+No coverage exclusion, blocking threshold or expected native result was relaxed.
+The optional-view recovery risk recorded above remains separate and open.
+
+Still required at that checkpoint for L12: inactive service draft representation; complete executable
+template/reuse/scoping matrix; structured trade conditions, stock initialization,
+cooldown/scope and failure consequences; catalogue UI/private resource persistence
+and remaining modded-format qualification; dialogue placeholder/locale contracts
+and versioned executable localized samples; final independent economy/native
+acceptance. L13–L16 and the separately gated optional connector are unchanged.
+No L12 commit, push, release, hosted-preview update or active-world mutation occurred.
+
+### Private catalogue UI and resource-backed backup integration — bounded qualification
+
+The root developer implemented the catalogue panel with explicit local source
+files/build/identities, inert name/key/exact-ID search, availability/shop filtering
+and a read-only verified selected ID. Engine mismatches are visible and refuse
+selection; target changes require the separate explicit checkbox. UTF-8 decoding
+preserves an XML BOM so provenance hashes bind the actual source bytes. Synthetic
+modded-catalogue tests preserve a configured ID of 30001 without treating it as an
+installed-game ID. Removed/deprecated/unknown entries remain visible but unusable.
+The read-only installed-config control separately verifies real game IDs.
+
+Private derived bodies persist in the separate content-addressed
+`starmade-npc-resources-v1` database. It does not upgrade/rewrite the existing
+project/history/navigation/recovery stores. SHA-256, sizes, closed records,
+base64 transport and aggregate resource admission are verified before writes and
+again on reads. Resource bytes and independently captured import fingerprints
+commit atomically. A backup stores resource bytes but never grants its catalogue
+independent source trust; another browser must reimport the authorized config.
+
+Private-byte export/import requires explicit consent. Complete resource backups
+use `.npc-backup.json`; only that suffix admits the larger pre-read envelope
+budget. Native packages still exclude resource bytes. Manual replacement
+checkpoints include all private bodies and refuse replacement if consent is
+denied or bytes are unavailable. Even a failed/untrusted backup's retained-original
+export asks for private-byte consent. Async reads, hashes, resource commits and
+exports retain immutable project/query stamps; older completions cannot overwrite
+a newer draft/query. Source configuration, textures, Java and game-world data are
+neither persisted nor modified by this functionality.
+
+The independent read-only review reproduced two real P2s: metadata-only import
+could declassify an already private hash; and differently classified aliases of
+one hash could race their queued reads/puts in one transaction. Root retains the
+local private classification, refuses implicit downgrade on reads/writes, and
+prevalidates/aggregates aliases by hash before any request. Contradictory aliases
+are refused; consistent aliases have one write. Counter-tests cover both orders,
+absent/previously-public hashes, malformed/future records and partial transaction
+failure. The focused reviewer accepts those closures, not all L12/native/release.
+
+The initial 19-case catalogue/resource pilot exposed a fixture using unsupported
+Italian/Portuguese UI locale names; production dictionaries and their completeness
+test now use the existing English/French/German/Spanish/Russian/Japanese set.
+The intermediate manual-clear test expected a boolean from an API that returns
+void on success; the qualified test asserts actual replacement only after the
+complete admitted backup, unchanged business authority on refusal, the exact
+private resource bytes and the resulting empty project. No economy assertion,
+coverage exclusion or threshold was relaxed.
+
+All relevant renewed development gates are terminal. The final complete project
+gate passes **483 cases**, and the complete application gate passes **1,795 cases**.
+The rebuilt Chromium campaign passes **20 cases, no skips or failures**; it adds
+actual file import, literal mod ID selection, reload, declined/accepted private
+export and a fresh-browser backup restore that cannot select an untrusted ID.
+The provenance display remains inside the inspector without hiding its hashes.
+All six catalogue dictionaries and private-input/export notices are checked.
+
+| Gate | Terminal result | Required coverage |
+| --- | --- | --- |
+| `test:coverage:projects` | 483 passing | 55 files; 10,692 lines / 4,704 branches / 574 functions; all four metrics 100% per file |
+| `test:coverage:runtime` | 1,795 passing | 214 files; 46,452 lines / 13,667 branches / 1,256 functions; all four metrics 100% per file |
+| `test:coverage:authoring` | 65 passing | 24 files; 3,469 lines / 1,678 branches / 169 functions; all four metrics 100% per file |
+| `test:coverage:simulation` | 64 passing | 23 files; 3,215 lines / 1,525 branches / 164 functions; all four metrics 100% per file |
+| `test:browser` | 20 passing, zero skips/failures | Eight drivers; 1,320 lines / 206 branches / 31 functions; all four metrics 100% per file |
+| `build` | Exit zero | Strict TypeScript and final rebuilt browser |
+| Documentation | 28 passing | Executable snippets and unchanged contract assertions |
+| `test:security` | Exit zero | Zero vulnerabilities at the unchanged low threshold |
+| `test:catalog:native` | One passing, zero skips/failures | Driver 44 lines / 16 branches / two functions, all four metrics 100%; installed inputs read-only |
+| `npm pack --dry-run --json` | Exit zero | 234 entries, version remains 2.0.0; no `.java`, `.jar`, `.class`, `.properties` or `BlockConfig.xml`; no publication |
+
+Logs: `/tmp/npcc-l12-catalog-ui-{projects-qualified,runtime-qualified,
+authoring,simulation,build-qualified,browser-qualified,docs,security,installed}.log`;
+dry-run manifest `/tmp/npcc-l12-catalog-ui-package.json`. Per-file reports remain
+in the normal gate-specific coverage directories. The earlier focused browser
+pilot passed only its new driver; the later full 20-case campaign is the integrated
+browser evidence. Earlier incomplete/failing fixture/coverage attempts remain
+failures, not mixed into a global passing claim. No coverage exclusion or blocking
+threshold changed. The inherited optional-view recovery intermittence remains
+recorded for L16 despite this fresh whole-browser pass.
+
+The final source/fixture cohort has **413 files**, SHA-256
+`2e0f5d9ca516e8c903494fff7995ca2dc48e1d8750ee6e07ad7694fbf1ffefbc`,
+using sorted unique source paths and `path + NUL + file-SHA256 + LF` as above.
+Documentation/screenshot prose is outside that cohort. The original 406-file
+creation/native cohort is historical, not a frozen final-release receipt for
+these added catalogue/storage controls. The native effect/economy matrix,
+campaigns, examples and full native simulation retain the preceding receipts;
+they were not requalified by a browser catalogue test. No final sequential
+`test:qualification`, actual two-client acceptance or L16 release is claimed.
+
+The read-only installed catalogue and actual local UI capture agree on
+`0.304.7#20260628_193755`, 1,653 mappings (1,501 present, 15 deprecated,
+137 removed, zero unknown), with unchanged XML/properties hashes. The captured
+selected ID is the installed `GREY_HULL=598`, not the synthetic mod ID.
+The screenshot/metadata log is `/tmp/npcc-l12-catalog-ui-preview-qualified.log`;
+sources were not copied and the game world was not touched. The owned-source
+diff check is clean; generated HTML retains the bundler's significant upstream
+template-literal whitespace, not hand-trimmed parser input tokens.
+
+L12 remains open for inactive service
+drafts, structured trade conditions/stock/cooldown/scope/failure consequences,
+the complete executable five-template reuse/scoping matrix, dialogue placeholder/
+locale contracts and versioned executable localized samples, and final independent
+economy/native acceptance. L13–L16 remain open. No commit, push, tag, version bump,
+hosted-preview update or active-world mutation occurred.
+
+### Central translations and localized live displays — bounded development qualification
+
+The root developer completed the central text API, typed placeholder inspection,
+missing-translation report and stamped recoverable editor. The UI locale never
+selects the authored export locale; there is no silent fallback or automatic
+per-player localization. Central text changes invalidate every consumer's cached
+workspace without changing graph IDs, data scopes, layout or retained originals.
+Malformed JSON, missing languages and semantic defects remain recoverable drafts,
+but selected-language compilation independently blocks invalid output.
+
+The report uses the actual emitter token grammars, including repeated native
+tokens, the native five-occurrence limit and literal `%%s` versus dynamic `%s`.
+Dynamic values use the admitted observation's number/boolean/text type. Inert
+usage inspection includes unused and disabled consumers without executing them.
+All six supported interface dictionaries are complete.
+
+Dynamic waiting/continuation text now uses the central node/choice translations.
+Direct IR may carry a closed optional `labels` declaration; omitted labels retain
+the legacy English graph. The forward emitter, native array initialization,
+exact-source inverse parser and real Blockly reconstruction preserve the chosen
+labels. The graph still requires one successful read reaction, an unhooked target
+and at most one explicit player continuation. Malformed label declarations are
+not canonicalized into executable content. Read, transform, duration and target
+changes remain meaningful in semantic-cache comparisons.
+
+Independent focused review reproduced and then accepted closure of three defects:
+inherited locale properties could enter reporting/compilation; a changed dynamic
+body could make its Blockly view read-only; and a disabled choice preceding the
+active continuation could select the wrong label. Root fixes use own-property
+reads, central-derived body/label snapshots and active-choice selection. A fourth
+integration regression, missing origin on the synthetic Continue choice, is fixed
+with the owning block ID. Counter-tests exercise both locales, actual projection
+and recapture, malformed/missing references, altered observations/graph fields,
+disabled choices before/after the active choice and refusal of two active choices.
+Review acceptance is scoped to texts/labels/cache/import, not all L12 or economy.
+
+First-party samples `localized-welcome` and `localized-balance`, each version
+1.0.0, retain all six authored languages. Their complete simulator scenarios
+assert unchanged independent player credits, explicit choices and completion.
+Native tests build twelve chosen-language packages with installed LuaJ/StarMade;
+they inspect exact formatted UTF-8 messages and invoke installed state hooks for
+100/75-credit balances, localized authored answers and independent message arrays.
+Routing remains the existing API fixture boundary. Its engine-owned Goodbye
+language table is not initialized, so that client-global answer is not claimed
+qualified. No native source implementation is copied, instrumented or packaged.
+
+Intermediate coverage failures, inverse-parser/fixture failures and the first
+whole-browser run's missing TS loader remain failures, not global PASS. The final
+browser driver imports the built distributed JS sample API, requiring no TS
+loader in ordinary browser qualification. The native fixture pilot's uninitialized
+Goodbye assertion was replaced by inspection of every authored answer, explicitly
+leaving engine-client localization outside this API fixture's claim. UI busy-state
+cleanup remains tested on accepted/refused/rejected commits and failing status
+reporting; no coverage exclusion, oracle for economy/native results or blocking
+threshold was relaxed.
+
+The source/fixture cohort contains **422 files**, SHA-256
+`d9b60cd8a09d66ba283b822f204d5626580da3063c33cfbbb34c6a63d97fbae9`,
+using the preceding sorted-path/file-digest procedure. The preceding 413-file
+catalogue cohort is historical. Documentation and screenshot artifacts are outside
+the cohort. The complete application renewal is terminal with exit zero; the
+source/fixture digest is unchanged before and after the final renewal. These are
+bounded development gates, not a final integrated commit or L16 release receipt.
+
+| Gate | Terminal result | Required coverage |
+| --- | --- | --- |
+| `test:coverage:runtime` | 1,822 passing | 214 files; 46,531 lines / 13,730 branches / 1,259 functions; all four metrics 100% per file |
+| `test:coverage:projects` | 509 passing | 62 files; 11,608 lines / 5,111 branches / 621 functions; all four metrics 100% per file |
+| `test:coverage:authoring` | 65 passing | 24 files; all four metrics 100% per file |
+| `test:coverage:simulation` | 64 passing | 23 files; all four metrics 100% per file |
+| `test:browser` | 22 passing, zero skips/failures | Nine drivers; 1,409 lines / 217 branches / 31 functions; all four metrics 100% per file |
+| `test:texts:native` | Two passing, zero skips/failures | Driver 134 lines / 11 branches / two functions; all four metrics 100% |
+| `test:catalog:native` | One passing, zero skips/failures | Existing driver and read-only installed configuration |
+| `build` | Exit zero | Strict TypeScript and final browser bundle |
+| Documentation | 28 passing | Executable API/guide snippets and unchanged contract assertions |
+| `test:security` | Exit zero | Zero vulnerabilities at the unchanged low threshold |
+| `npm pack --dry-run --json` | Exit zero | 238 entries, version 2.0.0; no `.java`, `.jar`, `.class`, `.properties`, `BlockConfig.xml` or external-source path |
+
+Logs: `/tmp/npcc-l12-controls-{projects-final,browser-second-full,authoring,
+simulation,native-final,catalog-final,build-final,docs,security}.log`; dry-run
+manifest `/tmp/npcc-l12-controls-package.json`. The complete terminal runtime renewal is
+`/tmp/npcc-l12-controls-runtime-final.log`; its preceding diagnostic run passes
+1,821 cases with required per-file metrics 100%, but predates the final disabled
+choice counter-test and is historical, not the final renewal's receipt.
+
+Installed build is `0.304.7#20260628_193755`. Read-only installed SHA-256 values are
+game `0aaac82a1ffd335d1dbcba9a6b13a08b333441603ad48f739285874a91728f6f`,
+LuaJ JSE `5af786ddacc35587eeaf9a82b7639e6d1259bfdaf9718ba2bd7be90601decfa5`
+and JME `5562b043ca79d81a6be4618387137767dded40b305530374441ac6deaf7735cf`.
+No engine-source coverage percentage is inferred from owned fixture coverage.
+
+L12 remains open for inactive service drafts, structured trade authoring,
+complete executable five-template reuse/scoping scenarios and independent
+economy/native acceptance. L13–L16, actual two-client/live lifecycle acceptance,
+performance, offline deployment/rollback and final sequential release gates
+remain separate and open. No commit, push, tag, version bump, hosted-preview
+deployment or active-world mutation occurred.
+
+## L12 structured trade composition — bounded economic review accepted
+
+Root is the sole implementation writer. The independent Sol economic reviewer
+accepts the structured-offer composition, not complete L12/G5, engine-source
+coverage or live lifecycle. The worktree remains based on
+`862bc9e901fda3183fe0a8862ade07365418a15d`, branch `Update3.0.0`.
+Earlier L12 receipts are historical cohorts, not an integrated release verdict.
+
+`attachProjectTradeOffer` composes an explicit menu choice, optional full typed
+condition, optional insert-if-absent stock initializer and the current pinned
+merchant purchase. Price/item/count/result/effect contracts come from the
+qualified service/action registry. Storage consent is explicit. Condition-false
+and ordinary purchase refusal retain distinct authored terminal text and optional
+enabled same-dialogue player choices. Storage/native ambiguity raises; no
+automatic refund/retry or guessed SQL refusal route is generated. Preconditions
+are explicitly observed before, not atomically locked with, purchase.
+
+The initializer is a central `serviceStockInstanceRef` plus authored count,
+not a copied shop/item action. Parameter edits and reviewed repins resolve both
+actions through the current instance. An existing stock row, including zero, is
+never reset. Saved world data is not implicitly migrated when keys/items change.
+The planned description includes terms, scope, pin, result meanings and the
+owning NPC's declared graph, expressly marked nonexclusive and not a receipt.
+
+Review found a scope leak: stock helpers are project-global, so raw namespace-mode
+shop literals could share rows across distinct namespaces. Root introduced
+injective `namespace:<length>:<namespace-id>:` prefixes, alongside existing
+`service:<length>:<instance-id>:` prefixes. Same namespace sharing remains
+deliberate; different references isolate identical shop literals. Native cooldown
+remains player/project/module-scoped with the selected owner prefix.
+
+The six-language trade form uses the existing stamped project draft/apply and
+history guards. It previews conditions, stock preparation, payment/delivery,
+refusals/results and preserves malformed JSON, unresolved targets, pending or
+declined application and newer drafts. Preview-only IDs avoid existing instances
+without allocating business IDs. Genuine Blockly edits/reload/undo retain both
+central references; altered derived initializer actions are refused.
+
+The compiler now gives every typed condition its canonical authoring marker,
+using the inventory-specific presentation where required. Exact inverse bodies
+remain checked, and semantic source-map offsets account for the single marker
+line. The dead marker-absent offset branch was removed, not excluded from coverage.
+The campaign dependency tests now distinguish resolver failure during indexing
+from failure during traversal and include derived merchant stock preparation.
+
+The installed-native trade driver executes six distinct scratch file-HSQLDB worlds:
+last-unit two-player purchase, committed replay/fresh cooldown; existing-zero
+stock; false condition without preparation/journal; notification failure after
+native inventory mutation with reconciliation and fresh busy refusal; initializer
+SQL rollback; and two NPCs sharing a namespace versus a third isolated namespace.
+Native successful/ordinary-refusal paths assert real hook transition codes and
+final balances/inventories. Raised failures use canonical Lua callbacks directly;
+Java error termination and deployed-world lifecycle are separate requirements.
+Synthetic item IDs belong to the owned fixture registry, not shipped catalogues.
+
+The initial runtime renewal failed on the outdated qualification-chain assertion
+and a TypeScript subprocess timeout; those are failures, not PASS. The chain
+assertion now requires the trade-native gate and its unweakened per-file coverage.
+The timeout was not enlarged or ignored. A subsequent terminal runtime pass
+has 1,842 tests and all required per-file metrics at 100%, but precedes the final
+campaign counter-test/build and is historical. An initial campaign gate passed
+57 assertions but failed its branch threshold; the traversal counter-test fixes
+that gap. The renewed campaign and campaign-runtime gates each pass 58 assertions
+with all required metrics at 100%; simulation passes 64 with the same thresholds.
+
+Focused review evidence: projects
+`/tmp/npcc-l12-trade-projects-final.log` (100% per file, including TradeOffer
+136/136 lines and 105/105 branches at that checkpoint); authoring
+`/tmp/npcc-l12-trade-authoring-second.log` (100% per file); native
+`/tmp/npcc-l12-trade-native-second.log` (one driver/six modes, no skips,
+100% driver coverage); targeted projection/trade 34/34; and the actual browser
+merchant scenario in `/tmp/npcc-l12-trade-browser.log`. These checkpoint logs do
+not substitute for the integrated renewal below. Public API JSDoc was subsequently
+expanded without changing the reviewed economic implementation.
+
+The historical source/fixture cohort was **428 files**, SHA-256
+`179efcca585b08472d62d7ec043ad9db032aed4ececc0d9b39300083a7d356d8`,
+using the sorted path/NUL/file-SHA256/LF procedure above. `test:qualification`
+was explicitly stopped before the inactive-service source changes, terminal
+exit 143, in `/tmp/npcc-l12-trade-qualification-frozen.log`. Completed components
+remain historical evidence; the interrupted runtime-native and downstream gates
+are not full-chain PASS. Its initial
+security gate reports zero vulnerabilities. Strict library/browser build passes.
+Dry-run package version remains 2.0.0 with 240 entries and no `.java`, `.jar`,
+`.class`, `.properties`, `BlockConfig.xml` or external game-source/install path.
+
+Read-only reference source is `e5a3b49d86943c4d618cea6512e28fa0b95901df`;
+the installed game/LuaJ fingerprints remain
+`0aaac82a1ffd335d1dbcba9a6b13a08b333441603ad48f739285874a91728f6f` and
+`5af786ddacc35587eeaf9a82b7639e6d1259bfdaf9718ba2bd7be90601decfa5`.
+No proprietary implementation was copied, decompiled, committed or packaged.
+
+L12 remains open for inactive service drafts, the complete executable five-family
+template/reuse/scoping matrix and whole-lot native acceptance. L13–L16 remain
+open, including waits/lifecycle, measured performance, offline deployment/rollback
+and final live/integrated release acceptance. No commit, push, tag, version bump,
+hosted-preview update or active-world mutation occurred in this checkpoint.
 
 ## L11 structured-campaign integration — IN_PROGRESS
 

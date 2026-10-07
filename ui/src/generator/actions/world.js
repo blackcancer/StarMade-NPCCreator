@@ -71,11 +71,11 @@ export function genWorldAction(block, ctx) {
       node.hookArguments = [PURCHASE_INTENT_BINDING];
       node.action = definition.action;
       const pending = makeNode(block.getFieldValue('PENDING_TEXT'), metadata.pendingMs ?? 2000);
-      getNode(pending).choices.push({ label: block.getFieldValue('CONFIRM_LABEL'), targetVarName: wait });
+      getNode(pending).choices.push({ label: block.getFieldValue('CONFIRM_LABEL'), targetVarName: wait, blockId: block.id });
       getNode(pending).comment = metadata.pendingComment;
       const success = processActions(block, 'SUCCESS', wait) || makeNode(t('Activation confirmed.'));
       node.reactions = [
-        { code: 0, target: success }, { code: 1, target: success },
+        { code: 0, target: success }, { code: 1, target: processActions(block, 'ALREADY_ACTIVE', wait) || success },
         { code: -1, target: processActions(block, 'REFUSED', wait) || makeNode(t('Activation refused. Payment refunded.')) },
         { code: -2, target: processActions(block, 'NO_CREDITS', wait) || makeNode(t('Not enough credits.')) },
         { code: 2, target: pending },

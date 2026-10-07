@@ -20,7 +20,7 @@ npm run test:qualification   # Complete sequential pre-publication gate
 The quick check runs the live runner's unit tests and application coverage with
 the same blocking 100% per-file thresholds. It is not release acceptance. Run
 the affected native/browser suite as well when changing those boundaries.
-The complete command runs all nine existing gates, stops at the first failure,
+The complete command runs the sequential gates declared in `package.json`, stops at the first failure,
 and is also invoked by `prepublishOnly`; it does not publish a package or operate
 the live server. Live-world acceptance remains the explicit opt-in command below.
 

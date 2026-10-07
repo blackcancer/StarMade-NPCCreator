@@ -168,6 +168,38 @@
         <button id="authoringAdd" type="button" class="btn btn-secondary" data-authoring-message="addBlock">Add block</button>
       </details>
       <details id="authoringCreationPanel"><summary data-authoring-message="creationTitle">Create project definitions</summary><div id="authoringCreation"></div></details>
+      <details id="projectCatalogPanel"><summary data-catalog-message="title">Private item catalogue</summary>
+        <p data-catalog-message="notice"></p>
+        <details><summary data-catalog-message="importTitle">Import authorized local configuration</summary>
+          <label for="catalogImport-id" data-catalog-message="id"></label><input id="catalogImport-id" type="text" maxlength="128" />
+          <label for="catalogImport-resourceId" data-catalog-message="resourceId"></label><input id="catalogImport-resourceId" type="text" maxlength="128" />
+          <label for="catalogImport-path" data-catalog-message="path"></label><input id="catalogImport-path" type="text" maxlength="1024" />
+          <label for="catalogImport-name" data-catalog-message="name"></label><input id="catalogImport-name" type="text" maxlength="1024" />
+          <label for="catalogImport-build" data-catalog-message="build"></label><input id="catalogImport-build" type="text" maxlength="1024" />
+          <label for="catalogConfig" data-catalog-message="config"></label><input id="catalogConfig" type="file" accept=".xml" />
+          <label for="catalogTypes" data-catalog-message="types"></label><input id="catalogTypes" type="file" accept=".properties" />
+          <label><input id="catalogSetTarget" type="checkbox" /><span data-catalog-message="setTarget"></span></label>
+          <button id="catalogImport" type="button" class="btn btn-secondary" data-catalog-message="import"></button>
+        </details>
+        <label for="catalogChoice" data-catalog-message="catalogue"></label><select id="catalogChoice"></select>
+        <label for="catalogQuery" data-catalog-message="query"></label><input id="catalogQuery" type="search" maxlength="1024" />
+        <label><input id="catalogShopOnly" type="checkbox" /><span data-catalog-message="shop"></span></label>
+        <div id="catalogStatus" role="status" aria-live="polite"></div><pre id="catalogProvenance"></pre>
+        <div id="catalogResults"></div>
+        <label for="catalogSelectedId" data-catalog-message="selected"></label><input id="catalogSelectedId" type="text" readonly />
+      </details>
+      <details id="projectTextsPanel"><summary data-text-message="title"></summary>
+        <p data-text-message="notice"></p>
+        <label for="textEdit-textRef" data-text-message="text"></label><select id="textEdit-textRef"></select>
+        <label for="textEdit-key" data-text-message="key"></label><input id="textEdit-key" type="text" maxlength="1024" />
+        <label for="textEdit-values" data-text-message="values"></label><textarea id="textEdit-values" spellcheck="false"></textarea>
+        <label for="textEdit-placeholders" data-text-message="placeholders"></label><textarea id="textEdit-placeholders" spellcheck="false"></textarea>
+        <button id="textApply" class="btn btn-secondary" type="button" data-text-message="apply"></button>
+        <label for="textEdit-locales" data-text-message="locales"></label><input id="textEdit-locales" type="text" />
+        <button id="textCheck" class="btn btn-secondary" type="button" data-text-message="check"></button>
+        <p id="textStatus" role="status" aria-live="polite"></p>
+        <details><summary data-text-message="report"></summary><pre id="textReport"></pre></details>
+      </details>
     </details>
     <details id="codeTools">
       <summary data-authoring-message="codeHelp">Generated code and help</summary>

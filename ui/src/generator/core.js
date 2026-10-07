@@ -187,7 +187,7 @@ export function createGenerator(state = createState()) {
     const descriptor = declared ? declaredDisplayFromBlock(block, 'display_target') : null;
     const contract = declared ? { text: descriptor.text, ms: descriptor.duration } : liveValueContract(block.type, fields,
       metadata.displayProfile === 'legacy-v1' || (_pendingBlockMeta.disabled && !canonical) ? 'legacy-v1' : 'shared-v1');
-    const waitVn = makeNode('Reading value...', 0);
+    const waitVn = makeNode(descriptor?.labels?.reading ?? 'Reading value...', 0);
     const wait = getNode(waitVn);
     const displayVn = makeNode(contract.text, contract.ms, { disabled: wait.disabled });
     const display = getNode(displayVn);
@@ -209,7 +209,7 @@ export function createGenerator(state = createState()) {
     if (next) {
       const target = processActionBlock(next, displayVn);
       if (!target) throw new Error('UNSUPPORTED_ACTION_CONTINUATION: ' + next.type);
-      display.choices.push({ label: 'Continue', targetVarName: target });
+      display.choices.push({ label: descriptor?.labels?.continue ?? 'Continue', targetVarName: target, blockId: display.blockId });
     }
     return waitVn;
   }

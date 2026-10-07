@@ -75,6 +75,8 @@ describe('Localization contracts', () => {
         assert.equal(toolbox.id, 'toolbox');
         assert.equal(toolbox.querySelectorAll('block[type="npc_paid_activate"]').length, 1);
         assert.equal(toolbox.querySelector('block[type="npc_paid_activate"]').parentElement.getAttribute('name'), i18n.t('⚡ World'));
+        assert.equal(toolbox.querySelector('block[type="npc_sqlite_table"]').parentElement.getAttribute('name'), '💾 HSQLDB');
+        assert.doesNotMatch(toolbox.textContent + [...toolbox.querySelectorAll('category')].map(node => node.getAttribute('name')).join(' '), /sqlite/i);
         assert.equal(toolbox.querySelectorAll('block').length, TOOLBOX_XML.match(/<block /g).length);
         assert.notEqual(toolbox, createToolboxElement(), 'each construction must have independent DOM ownership');
       }

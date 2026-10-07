@@ -6,13 +6,22 @@ import { projectFromDialogue, serializeNpcProject, loadNpcProject, projectSemant
 import { projectFromOpaqueSource } from '../../src/project/ProjectLuaImport.ts';
 import { validatePersistenceScope } from '../../src/db/PersistenceScope.ts';
 import { isDialogueRootBlock } from './resultRoutes.js';
+import { ProjectError } from '../../src/project/ProjectSchema.ts';
+import { resolveProjectServiceEntry } from '../../src/project/ServiceProject.ts';
+import { projectServiceAuthoringNodes } from '../../src/project/ServiceDrafts.ts';
+import { dialogueEditorContract } from '../../src/core/DialogueEditorContracts.ts';
 
 /** IDs are allocated before Blockly can invent IDs, then saved with the migration. */
 function identifiedWorkspace(Blockly, parsed, allocate) {
   const state = structuredClone(parsed);
   const walk = value => {
     if (!value || typeof value !== 'object') return;
-    if (!Array.isArray(value) && typeof value.type === 'string' && Blockly.Blocks[value.type] && !value.id) value.id = allocate();
+    if (!Array.isArray(value) && typeof value.type === 'string' && Blockly.Blocks[value.type]) {
+      // Reserved business metadata is joined from the project, never loaded
+      // from authored/imported Blockly bytes as a second source of authority.
+      delete value.serviceReference;
+      if (!value.id) value.id = allocate();
+    }
     Object.values(value).forEach(walk);
   };
   walk(state);
@@ -83,14 +92,55 @@ export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
   if (bound.some(id => candidate.project.presentation.bindings[id] !== project.presentation.bindings[id])) {
     throw new Error('WORKSPACE_STALE_PRESENTATION: Unverified business/block addresses cannot enable editing.');
   }
-  return structuredClone(source);
+  return identifiedWorkspace(Blockly, source, allocate);
+}
+
+/**
+ * Recover inert service authoring from a retained receipt only after a full
+ * semantic/binding recapture proof. This neither activates drafts nor revives
+ * old action literals after an explicit pin/input change.
+ * @internal
+ */
+export function retainedServiceDraftWorkspace(Blockly, project, dialogueId) {
+  if (!project.semantics.drafts.some(draft => draft.dialogueRef === dialogueId
+      && Object.hasOwn(draft.definition, 'serviceReference'))) return null;
+  const receipt = project.preservation.migrations.filter(row => ['legacy-workspace/v1', 'blockly-authoring/v1'].includes(row.adapter)
+    && row.ids.dialogue === dialogueId).at(-1);
+  const original = project.preservation.originals.find(row => row.id === receipt?.originalRef && row.kind === 'workspace');
+  if (!original) throw new ProjectError('SERVICE_DRAFT_RECOVERY_UNAVAILABLE', dialogueId);
+  const staging = { ...project, presentation: { ...project.presentation,
+    workspaces: { ...project.presentation.workspaces, [dialogueId]: JSON.parse(original.source) } } };
+  return verifiedProjectWorkspace(Blockly, staging, dialogueId);
+}
+
+/** A service/block and its stable visual migration must have exactly one owner. */
+function verifyServiceBlocks(project, serviceNodes, workspace, migration) {
+  const blocks = new Set();
+  for (const node of serviceNodes) {
+    if (typeof node.blockId !== 'string' || !node.blockId || blocks.has(node.blockId)
+        || project.presentation.bindings[node.id] !== node.blockId) throw new ProjectError('SERVICE_AUTHORING_BINDING', node.id);
+    blocks.add(node.blockId);
+    const block = workspace.getBlockById(node.blockId);
+    if (!block) throw new ProjectError('SERVICE_AUTHORING_UNREPRESENTED', node.id);
+    const keys = Object.entries(migration?.ids ?? {}).filter(([key, id]) => key.startsWith('node:block:' + block.id + '/') && id === node.id);
+    if (keys.length !== 1) throw new ProjectError('SERVICE_AUTHORING_IDENTITY', node.id);
+    const kind = resolveProjectServiceEntry(project, node).action.kind;
+    const contract = dialogueEditorContract(block.type);
+    if (!contract?.variants.some(variant => variant.stages.some(stage => stage.contracts.some(reference =>
+      reference.family === 'action' && reference.kind === kind)))) throw new ProjectError('SERVICE_AUTHORING_OVERRIDE', node.id);
+  }
 }
 
 function migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, repeat) {
+  // Receipt allocation is caller-owned too: it cannot change service authority
+  // or unrelated dialogues while an inert graph is being staged.
+  previous = previous && structuredClone(previous);
   if (previous && previous.semantics.dialogues.length !== 1 && !selectedDialogueId) throw new Error('WORKSPACE_DIALOGUE_SELECTION_REQUIRED: Use an explicitly selected project dialogue; no multi-NPC document is replaced implicitly.');
   const oldDialogue = previous?.semantics.dialogues.find(dialogue => dialogue.id === selectedDialogueId) ?? previous?.semantics.dialogues[0];
   if (previous && (!oldDialogue || selectedDialogueId && selectedDialogueId !== oldDialogue.id)) throw new Error('WORKSPACE_UNKNOWN_DIALOGUE');
   const nameOf = previous?.project.name ?? name;
+  const serviceNodes = previous ? projectServiceAuthoringNodes(previous, oldDialogue.id) : [];
+  const oldMigration = previous?.preservation.migrations.filter(item => ['legacy-workspace/v1', 'blockly-authoring/v1'].includes(item.adapter) && item.ids.dialogue === oldDialogue.id).at(-1);
   const previousOriginal = previous?.preservation.originals.find(item => item.kind === 'workspace' && item.source === original);
   if (repeat && previousOriginal && previous.preservation.migrations.some(item => item.originalRef === previousOriginal.id && item.adapter === 'legacy-workspace/v1' && item.ids.dialogue === oldDialogue.id)) {
     const loaded = loadNpcProject(serializeNpcProject(previous));
@@ -101,6 +151,7 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
     state = identifiedWorkspace(Blockly, JSON.parse(original), allocate);
     workspace = new Blockly.Workspace();
     loadWorkspaceSilently(Blockly, state, workspace);
+    verifyServiceBlocks(previous, serviceNodes, workspace, oldMigration);
     const root = workspace.getTopBlocks(false).find(block => isDialogueRootBlock(block) && block.isEnabled());
     if (root) {
       const declaredScope = previous && oldDialogue.namespaceRef === null ? undefined
@@ -111,31 +162,43 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
       // compile. Never adopt a changed old scope on an error-preservation path.
       scope = declaredScope;
     }
+    const roots = workspace.getTopBlocks(false).filter(isDialogueRootBlock);
+    if (!root && roots.length === 1 && !roots[0].isEnabled() && serviceNodes.length) {
+      return dormantServiceDialogue(previous, oldDialogue, original, workspace,
+        { nodes: [], visitedBlocks: new Set() }, oldMigration, serviceNodes, allocate, Blockly);
+    }
     compiled = compileWorkspace(workspace, name, previous ? { project: previous, dialogueId: oldDialogue.id } : undefined);
     // The L07 adapter intentionally refuses editor-only disabled/comment data.
     // L08 retains drafts separately before projecting only the runtime-active
     // graph; it never relabels an active unsupported hook as a typed effect.
-    const activeNodes = compiled.state.nodes.filter(node => !node.disabled)
-      .map(node => ({ ...node, comment: null, choices: node.choices.filter(choice => !choice.disabled) }));
+    const enabledNodes = compiled.state.nodes.filter(node => !node.disabled
+      && (!node.blockId || workspace.getBlockById(node.blockId).isEnabled() && !workspace.getBlockById(node.blockId).getInheritedDisabled()));
+    const enabledIds = new Set(enabledNodes.map(node => node.varName));
+    // Composite actions can own more than one synthetic node. A menu choice
+    // to any disabled stage is inert too; fixed action-result routes are not
+    // dropped and still must satisfy the ordinary complete-outcome compiler.
+    const activeNodes = enabledNodes.map(node => ({ ...node, comment: null,
+      choices: node.choices.filter(choice => !choice.disabled && enabledIds.has(choice.targetVarName)) }));
     const usedHooks = new Set(activeNodes.map(node => node.hook).filter(Boolean));
     const activeState = { ...compiled.state, nodes: activeNodes,
       hooks: new Map([...compiled.state.hooks].filter(([key]) => usedHooks.has(key)).map(([key, hook]) => [key, { ...hook, comment: null }])) };
     const adapted = dialogueFromVisualAuthoring(activeState, name, scope);
     if (!adapted.ir) {
+      if (serviceNodes.length) throw Object.assign(new ProjectError('SERVICE_AUTHORING_UNREPRESENTED', oldDialogue.id), { diagnostics: adapted.diagnostics });
       const project = mergePrevious(previous, oldDialogue, opaqueWorkspace(original, name, targets, allocate, state, 'WORKSPACE_UNSUPPORTED_SEMANTICS', scope, oldDialogue?.namespaceRef));
       return { project, supported: false, diagnostics: adapted.diagnostics };
     }
     // A missing business scope was passed as undefined above. The shared
     // adapter already refuses every persistent feature in that case.
     const oldNpc = previous?.semantics.npcs.find(npc => npc.id === oldDialogue?.npcRef);
-    const oldMigration = previous?.preservation.migrations.filter(item => ['legacy-workspace/v1', 'blockly-authoring/v1'].includes(item.adapter) && item.ids.dialogue === oldDialogue.id).at(-1);
     const choiceKeys = Object.fromEntries([...adapted.context.origins].map(([id, origin]) => [id, origin.choices.map((blockId, i) => blockId ?? 'ordinal-' + i)]));
     const identity = oldDialogue && oldNpc ? { projectId: previous.project.id, npcId: oldNpc.id, dialogueId: oldDialogue.id,
       namespaceId: oldDialogue.namespaceRef, ids: oldMigration?.ids ?? {}, choiceKeys }
       : { projectId: allocate(), npcId: allocate(), dialogueId: allocate(), namespaceId: allocate(),
         ids: {}, choiceKeys };
     // Even the first migration uses choice-block identities, not mutable choice order.
-    const centralContext = previous?.semantics.quests.some(quest => quest.profile === 'structured-quest/v1');
+    const centralContext = previous?.semantics.quests.some(quest => quest.profile === 'structured-quest/v1')
+      || serviceNodes.length > 0;
     const draft = projectFromDialogue(adapted.ir, targets, allocate, identity, centralContext ? previous : undefined);
     const dialogue = draft.semantics.dialogues.find(item => item.id === identity.dialogueId), ids = draft.preservation.migrations.at(-1).ids, bindings = {};
     for (const [oldId, origin] of adapted.context.origins) {
@@ -145,7 +208,7 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
         if (blockId) bindings[ids[`choice:${oldId}:${key}`]] = blockId;
       });
     }
-    const drafts = workspaceDrafts(Blockly, workspace, compiled.state, dialogue.id, ids, allocate);
+    const drafts = workspaceDrafts(Blockly, workspace, { ...compiled.state, nodes: activeNodes }, dialogue.id, ids, allocate, serviceNodes);
     for (const draft of drafts) bindings[draft.id] = draft.blockId;
     const originalId = allocate();
     const receipt = { originals: [{ id: originalId, kind: 'workspace', source: original }], opaque: [],
@@ -170,6 +233,10 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
     result = { project: loaded.project, supported: true, diagnostics: [] };
   } catch (error) {
     const code = typeof error.message === 'string' ? error.message.split(':')[0] : 'WORKSPACE_INVALID_LEGACY';
+    // A versioned service cannot be detached by an edit to its projected action.
+    // Propagate the refusal so the caller retains the existing business document.
+    if (code.startsWith('SERVICE_')) throw error;
+    if (serviceNodes.length) throw new ProjectError('SERVICE_AUTHORING_UNREPRESENTED', code);
     result = { project: mergePrevious(previous, oldDialogue, opaqueWorkspace(original, name, targets, allocate, state, code, scope, oldDialogue?.namespaceRef)), supported: false,
       diagnostics: [{ severity: 'error', code, entityId: null, property: 'original' }] };
   } finally { workspace?.dispose(); }
@@ -229,14 +296,16 @@ function mergePrevious(previous, oldDialogue, incoming) {
 }
 
 /** Flat descriptors avoid quadratic subtree serialization and contain no editor coordinates. */
-function workspaceDrafts(Blockly, workspace, state, dialogueRef, ids, allocate) {
+function workspaceDrafts(Blockly, workspace, state, dialogueRef, ids, allocate, serviceNodes) {
   const activeChoices = new Set(state.nodes.filter(node => !node.disabled).flatMap(node => node.choices.filter(choice => !choice.disabled).map(choice => choice.blockId)));
   return workspace.getAllBlocks(false).filter(block => !block.isEnabled() || block.getInheritedDisabled()
     || !state.visitedBlocks.has(block) && !activeChoices.has(block.id)
       && !(block.type === 'npc_var_ref' && state.visitedBlocks.has(block.getParent()))
       && !['npc_lua_var', 'npc_sqlite_table'].includes(block.type))
     .map(block => {
-      const key = 'draft:' + block.id, id = ids[key] ?? (ids[key] = allocate());
+      const service = serviceNodes.find(node => node.blockId === block.id);
+      const key = 'draft:' + block.id, id = service ? service.id : ids[key] ?? allocate();
+      ids[key] = id;
       const definition = Blockly.serialization.blocks.save(block, { addCoordinates: false, addInputBlocks: false, addNextBlocks: false });
       for (const field of ['id', 'collapsed', 'icons']) delete definition[field];
       definition.parent = block.getParent()?.id ?? null;
@@ -244,8 +313,35 @@ function workspaceDrafts(Blockly, workspace, state, dialogueRef, ids, allocate) 
       definition.inheritedDisabled = Boolean(block.getInheritedDisabled());
       definition.connections = Object.fromEntries(block.inputList.filter(input => input.connection)
         .map(input => [input.name, input.connection.targetBlock()?.id ?? null]));
+      if (service) definition.serviceReference = { entry: structuredClone(service.entry) };
       return { id, dialogueRef, profile: 'blockly-draft/v1', blockId: block.id, definition };
     });
+}
+
+/** A disabled root is authoring data, never an invented executable no-op root. */
+function dormantServiceDialogue(previous, dialogue, original, workspace, state, oldMigration, serviceNodes, allocate, Blockly) {
+  const ids = { ...oldMigration?.ids, npc: dialogue.npcRef, dialogue: dialogue.id };
+  const drafts = workspaceDrafts(Blockly, workspace, state, dialogue.id, ids, allocate, serviceNodes);
+  const removed = new Set([...previous.semantics.nodes.filter(row => row.dialogueRef === dialogue.id).map(row => row.id),
+    ...previous.semantics.drafts.filter(row => row.dialogueRef === dialogue.id).map(row => row.id)]);
+  for (const choice of previous.semantics.choices) if (removed.has(choice.ownerNodeRef)) removed.add(choice.id);
+  const originalId = allocate();
+  const project = { ...previous, semantics: { ...previous.semantics,
+    dialogues: previous.semantics.dialogues.map(row => row.id === dialogue.id ? { ...row, rootNodeRef: null } : row),
+    nodes: previous.semantics.nodes.filter(row => row.dialogueRef !== dialogue.id),
+    choices: previous.semantics.choices.filter(row => !removed.has(row.ownerNodeRef)),
+    drafts: [...previous.semantics.drafts.filter(row => row.dialogueRef !== dialogue.id), ...drafts] },
+    preservation: { ...previous.preservation,
+      originals: [...previous.preservation.originals, { id: originalId, kind: 'workspace', source: original }],
+      opaque: previous.preservation.opaque.map(row => removed.has(row.ownerRef) ? { ...row, ownerRef: null } : row),
+      migrations: [...previous.preservation.migrations, { version: 1, adapter: 'legacy-workspace/v1', originalRef: originalId, ids }] },
+    presentation: { ...previous.presentation,
+      bindings: { ...Object.fromEntries(Object.entries(previous.presentation.bindings).filter(([id]) => !removed.has(id))),
+        ...Object.fromEntries(drafts.map(row => [row.id, row.blockId])) },
+      workspaces: { ...previous.presentation.workspaces, [dialogue.id]: Blockly.serialization.workspaces.save(workspace) } } };
+  const loaded = loadNpcProject(serializeNpcProject(project));
+  if (loaded.diagnostics.length) throw new ProjectError('SERVICE_DRAFT_INVALID', loaded.diagnostics[0].property);
+  return { project: loaded.project, supported: true, diagnostics: [] };
 }
 
 function opaqueWorkspace(original, name, targets, allocate, state, code, scope, namespaceRef) {

@@ -21,7 +21,8 @@ const unique = <T extends { readonly id: string }>(rows: readonly T[], id: strin
   if (matches.length !== 1) throw new ProjectError('PROJECT_CREATION_REFERENCE', id);
   return matches[0];
 };
-function factory(project: NpcProject, allocate: ProjectIdFactory): ProjectIdFactory {
+/** @internal Reserve identities against business data and retained provenance before appending entities. */
+export function projectCreationIdFactory(project: NpcProject, allocate: ProjectIdFactory): ProjectIdFactory {
   const nested = project.semantics.quests.flatMap(quest => Object.values(quest.definition).filter(Array.isArray).flat())
     .filter((value): value is ProjectObject => value !== null && typeof value === 'object' && !Array.isArray(value));
   const used = new Set<ProjectJson>([project.project.id, ...Object.values(project.semantics).filter(Array.isArray).flat().map(row => row.id),
@@ -54,7 +55,7 @@ export function appendProjectNpc(source: NpcProject, options: ProjectNpcCreation
   options = JSON.parse(JSON.stringify(options));
   const scope = validatePersistenceScope(options.scope);
   if (project.semantics.namespaces.some(row => row.projectId === scope.projectId && row.moduleId === scope.moduleId)) throw new ProjectError('PROJECT_CREATION_SCOPE_REUSED');
-  const id = factory(project, allocate), npcId = id(), dialogueId = id(), namespaceId = id(), nodeId = id(), textId = id();
+  const id = projectCreationIdFactory(project, allocate), npcId = id(), dialogueId = id(), namespaceId = id(), nodeId = id(), textId = id();
   const result: NpcProject = { ...project, semantics: { ...project.semantics,
     npcs: [...project.semantics.npcs, { id: npcId, name: options.name, dialogueRefs: [dialogueId] }],
     dialogues: [...project.semantics.dialogues, { id: dialogueId, name: options.dialogueName, npcRef: npcId, namespaceRef: namespaceId,
@@ -94,7 +95,7 @@ export function appendProjectQuest(source: NpcProject, options: ProjectQuestCrea
     && project.semantics.namespaces.some(row => row.id === dialogue.namespaceRef && row.projectId === scope.projectId)))) throw new ProjectError('CAMPAIGN_ACTOR_SCOPE');
   if (project.semantics.quests.some(quest => quest.storageKey === options.storageKey && project.semantics.namespaces.some(row =>
     row.id === quest.namespaceRef && row.projectId === scope.projectId && row.moduleId === scope.moduleId))) throw new ProjectError('CAMPAIGN_STORAGE_COLLISION');
-  const id = factory(project, allocate), questId = id(), stageId = id(), startId = id(), completeId = id();
+  const id = projectCreationIdFactory(project, allocate), questId = id(), stageId = id(), startId = id(), completeId = id();
   const result: NpcProject = { ...project, semantics: { ...project.semantics, quests: [...project.semantics.quests,
     { id: questId, name: options.name, profile: 'structured-quest/v1', namespaceRef: namespace.id, storageKey: options.storageKey,
       stages: [{ id: stageId, name: 'Active', legacyStep: null }], stageRefs: [stageId], definition: {

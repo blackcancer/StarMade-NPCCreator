@@ -3,10 +3,11 @@ import { projectDialogueIR, compileProjectDialogue, loadNpcProject, serializeNpc
 import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
 import { compileWorkspace } from './compileWorkspace.js';
 import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringContext.ts';
-import { verifiedProjectWorkspace } from './projectWorkspace.js';
+import { verifiedProjectWorkspace, retainedServiceDraftWorkspace } from './projectWorkspace.js';
 import { validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
 import { projectWorkspaceSemantics } from '../../src/project/ProjectWorkspaceData.ts';
 import { isDialogueRootBlock } from './resultRoutes.js';
+import { ProjectError } from '../../src/project/ProjectSchema.ts';
 export { projectWorkspaceSemantics } from '../../src/project/ProjectWorkspaceData.ts';
 
 const canonical = value => Array.isArray(value) ? value.map(canonical)
@@ -87,11 +88,19 @@ export function projectBlocklyProjection(Blockly, project, dialogueId, allocate)
   if (invalid.length) return { project, state: { blocks: { languageVersion: 0, blocks: [] } }, editable: false, diagnostics: invalid };
   try { return { project, state: verifiedProjectWorkspace(Blockly, project, dialogueId), editable: true, diagnostics: [] }; }
   catch (error) {
-    if (!['WORKSPACE_STALE_PRESENTATION', 'WORKSPACE_PROJECT_PROJECTION_UNAVAILABLE'].some(code => error.message.startsWith(code))) throw error;
+    if (!(error instanceof ProjectError && error.code.startsWith('SERVICE_'))
+        && !['WORKSPACE_STALE_PRESENTATION', 'WORKSPACE_PROJECT_PROJECTION_UNAVAILABLE'].some(code => error.message.startsWith(code))) throw error;
   }
-  const projected = projectDialogueIR(project, dialogueId), compiled = compileProjectDialogue(project, dialogueId);
   const inputProject = project;
   const refused = diagnostics => ({ project: inputProject, state: { blocks: { languageVersion: 0, blocks: [] } }, editable: false, diagnostics });
+  try {
+    const state = retainedServiceDraftWorkspace(Blockly, project, dialogueId);
+    if (state) return { project: { ...project, presentation: { ...project.presentation,
+      workspaces: { ...project.presentation.workspaces, [dialogueId]: state } } }, state, editable: true, diagnostics: [] };
+  } catch (error) {
+    return refused([{ severity: 'error', code: error.message.split(':')[0], entityId: dialogueId, property: 'drafts' }]);
+  }
+  const projected = projectDialogueIR(project, dialogueId), compiled = compileProjectDialogue(project, dialogueId);
   if (!projected.ir || compiled.lua === null) {
     try { return opaqueProjection(Blockly, project, dialogueId, allocate) ?? refused(compiled.diagnostics); }
     catch { return refused(compiled.diagnostics); }

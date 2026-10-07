@@ -70,6 +70,77 @@ arbitrary-Lua import and live-game release qualification remain unqualified.
 The [campaign API boundary](docs/API.md#structured-campaign-data--l11-qualified)
 keeps this work separate from the frozen L10 acceptance and hosted interface.
 
+L12 is in progress. Its catalog API now joins an authorized `BlockConfig.xml`
+snapshot to `BlockTypes.properties`, preserving exact names/IDs, source hashes
+and the full build string. Removed, deprecated and unknown entries stay visible
+but cannot be selected as usable items. Saved metadata is a private, hashed
+project resource, not bundled game XML or textures. Reliable item selection
+requires an independently captured source/result fingerprint; a saved catalog's
+own declarations do not authenticate it. See the
+[catalog import contract](docs/API.md#verified-block-catalogs--l12-worktree).
+The property inspector now has a private catalogue panel: import two authorized
+local configuration files with an explicit exact build/identities, search by name,
+key or numeric ID, inspect availability/provenance, and copy a verified selected
+ID. A build mismatch disables selection; changing the project's engine target
+requires the separate explicit checkbox. Only derived metadata persists in a
+separate content-addressed browser resource store; source XML/properties and
+assets are never retained there. Existing project/history/recovery stores remain
+untouched. Private-resource backups use `.npc-backup.json` with explicit export
+and import consent, including the retained-original export route. Such a backup
+restores bytes, not independent catalogue trust: a different browser must reimport
+the authorized configuration before selecting an ID. Documents cannot declassify
+locally private content, including different paths referring to the same hash.
+The five service families also have typed bindings, semantic diffs,
+append-only revisions and all-or-nothing explicit instance migration. Existing
+pins, other NPCs and namespace identities stay unchanged. An exclusive node entry
+`{ serviceInstanceRef: 'instance-id' }` resolves the pinned central action through
+project compilation and native-package dependencies. Campaign services require
+authorized actors and real delivery/reward rules. Checked visual edits retain
+the service reference instead of saving an independent action copy; changing
+the projected action, disabling a service or an unrepresentable capture is refused
+without replacing the project. This is bounded integration, not complete service
+authoring/native acceptance. Structured trade authoring and chosen-language
+dialogue localization are described below. No hosted-preview update or release occurred.
+Lua export also refuses a live Blockly view not yet captured into the business
+project, including refused service overrides; reverting the exact view restores
+export without rewriting the central service.
+The service inspector now supports one-instance literal input edits, recoverable
+revision drafts, append-only publication and explicitly selected migrations after
+showing the semantic diff and old/new inputs. Its chrome is complete in all six
+interface languages. Migration selections/inputs survive project backup/reload,
+but approval never does: review is required again. JSON edits and autosave cannot
+rewrite a published rule/version, repin an instance without a verified migration,
+or reassign its owner/address. Disabled or detached service blocks now retain
+their central reference and former node ID as inert authoring drafts; retain the
+instance identity rather than delete/recreate it for another NPC. Actual project
+history can be restored through a history-bound checked projection, not through
+an arbitrary JSON-edit bypass. These controls change authored content only, not
+HSQLDB progression or installed scripts. The creation panel now publishes an
+initial versioned service and attaches a fresh pinned instance to an explicitly
+selected NPC dialogue, menu and namespace. Every result text and toll confirmation
+is authored explicitly; adding required persistence features needs explicit
+consent. New attachments leave old instances, menus and storage addresses intact.
+Malformed form text remains recoverable in the project draft. The toolbox and
+persistence tooltips now name HSQLDB in all six locales; legacy `npc_sqlite_*`
+block identifiers remain readable without adding a SQLite provider.
+Inactive services survive checked cache recovery, project history and reload.
+Reactivation must match the current pinned action; stale fields after a parameter
+or pin change are explicitly refused until corrected. A disabled root has no
+executable entry, and missing/ambiguous service bindings cannot become free actions.
+The five-family two-NPC/two-player simulated reuse matrix is executable, including
+instance stock isolation and intentionally shared central quest receipts.
+`npm run test:services:native` additionally executes installed hooks and native
+player saves for recruitment, merchant, delivery and reward reuse. Recruitment
+uses two concrete creature UIDs and the installed roster/faction APIs; merchant
+and campaign cases use distinct compiled NPC definitions and real effects/SQL.
+Both campaign families test old receipts against a fresh occurrence. The physical
+toll fixture additionally exercises native activation queues, exact local prices,
+explicit confirmation, generated segment saves and read-only disk reopening on
+two structures/two players. Its own Java line/branch gate is blocking. It does not
+qualify the full server tick, grouped-door physics or live creature/network
+lifecycle. Whole-L12 integrated acceptance remains open;
+see the bounded evidence in the checkpoint report.
+
 L08 is qualified on `Update3.0.0`: versioned business documents,
 stable typed references, original-preserving migration, semantic disabled drafts,
 project-keyed recovery, a business-authoritative browser controller and data-only
@@ -214,6 +285,31 @@ This is a development snapshot, not the stabilized corrective release. Editing,
 imports, Lua generation and draft recovery run in your browser; this static site
 does not upload projects or access game saves. Export workspace JSON backups:
 browser-local recovery is tied to this address and can be cleared by the browser.
+
+The current L12 worktree also has a central **Dialogue texts and translations**
+panel. It previews missing translations and native-bound typed placeholders,
+retains malformed form JSON for repair, and applies one shared text without
+changing consumer IDs or progression. UI language and dialogue/export language
+remain separate; export has no implicit translation fallback. A versioned
+six-language welcome sample and live-balance sample are available through
+`createLocalizedDialogueSample` and `createLocalizedDisplaySample`, with
+executable simulator and installed-runtime fixtures. Dynamic bodies, waiting
+texts and explicit continuation labels retain their Blockly projection after
+central editing. Complete L12 acceptance is still open. The hosted preview remains unchanged. See the
+[text-localization contract](docs/API.md#central-dialogue-translations--development-branch).
+
+The worktree's **structured trade offer** form composes explicit conditions,
+insert-if-absent stock preparation, a pinned merchant purchase and authored
+refusal consequences. It previews credits paid, item type/count received,
+cooldown and scope without executing world effects. Stock preparation never
+resets an existing zero row; parameter edits and reviewed repins re-derive both
+actions from the same instance. Same-namespace stock sharing is explicit, while
+different instances/namespaces have injective key prefixes. Preconditions are
+not atomically locked with purchase. Ambiguous effects retain reconciliation
+locks, not automatic refunds/retries; result zero can be an inert committed replay.
+Six isolated installed-runtime scenarios and independent Sol review qualify
+this economic composition, not the full service-template matrix or live lifecycle.
+See the [trade contract](docs/API.md#structured-trade-offers--l12-worktree).
 
 ## Version 2.0.0 — corrective stabilization
 

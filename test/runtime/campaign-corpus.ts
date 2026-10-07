@@ -4,6 +4,7 @@ import { compileProjectDialogue } from '../../src/project/NpcProject.js';
 import { luaStringLiteral } from '../../src/emitter/LuaText.js';
 import { campaignProjectFixture } from '../campaign-fixtures.js';
 import { compileDialoguePersistentRead } from '../../src/core/DialoguePersistentReads.js';
+import { createServiceModule } from '../../src/project/ServiceModule.js';
 
 /** The independent installed-API fixture owns block 424; this is not a copied game catalog. */
 export function campaignNativeScript(fault: string): string {
@@ -12,6 +13,17 @@ export function campaignNativeScript(fault: string): string {
   project.semantics.quests[0].definition.cooldownMs = 0;
   const reward = project.semantics.quests[0].definition.rewards[0];
   reward.typeId = 424; reward.count = 2; reward.reputationNpcRef = 'trader'; reward.reputationDelta = 3;
+  if (fault === 'services') {
+    for (const [service, npcRef, transition] of [['delivery', 'trader', 'handover'], ['reward-claim', 'commander', 'claim-reward']] as const) {
+      const module = createServiceModule({ id: 'module-' + service, name: 'Native service fixture', version: '1.0.0', service,
+        keyScope: 'none', bindings: { questId: { parameter: 'quest' }, transitionId: { parameter: 'transition' } } });
+      project.semantics.modules.push(structuredClone(module));
+      const instanceRef = 'instance-' + service;
+      project.semantics.moduleInstances.push({ id: instanceRef, name: 'Native instance fixture', moduleRef: module.id, version: module.version,
+        npcRef, namespaceRef: 'ns-' + npcRef, parameters: { quest: 'delivery-quest', transition } });
+      project.semantics.nodes.find(node => node.id === 'root-' + npcRef)!.entry = { serviceInstanceRef: instanceRef };
+    }
+  }
   if (fault === 'guards') {
     const rules = project.semantics.quests[0].definition;
     rules.objectives[0].kind = 'hold-items';
@@ -43,6 +55,13 @@ local function run(owner,dialog,session,transition) return owner.run(dialog,sess
 local function refuses(callback,diagnostic)
   local ok,err=pcall(callback)
   assert(not ok and tostring(err):find(diagnostic,1,true),"Expected campaign error: " .. diagnostic .. "; " .. tostring(err))
+end
+local function serviceEntry(owner,dialog)
+  local bindings=luajava.newInstance("javax.script.SimpleBindings")
+  for key,value in pairs(_G) do if type(value)=="function" then bindings:put(key,value) end end
+  local graph=owner.create(dialog,bindings)
+  local Transition=luajava.bindClass("org.schema.schine.ai.stateMachines.Transition")
+  return graph:getFromState():getStateData():getOutput(Transition.NEXT,0):getStateData():getOutput(Transition.NEXT,0)
 end
 if fault=="guards" then
   local early=trader.attach(native,"trader")
@@ -124,14 +143,35 @@ if fault=="notification" then
   assert(trader.get("SELECT COUNT(*) FROM npc_effect_locks WHERE player=?",a)==1)
   assert(bob:getInventory():getOverallQuantity(424)==3)
 else
+  if fault=="services" then
+    local probe=luajava.bindClass("GeneratedLuaTextFixture")
+    local first,second=serviceEntry(trader,native),serviceEntry(trader,nativeOther)
+    probe:assertIndependentHooks(first,second)
+    probe:enterAndAssert(first,native,0)
+    probe:enterAndAssert(first,native,0)
+    probe:enterAndAssert(second,nativeOther,1)
+    assert(alice:getInventory():getOverallQuantity(424)==0 and bob:getInventory():getOverallQuantity(424)==3)
+  end
   assert(run(trader,native,delivery,"handover")==0)
   assert(run(trader,native,delivery,"handover")==0 and alice:getInventory():getOverallQuantity(424)==0)
   assert(trader.read(a,trader.rule).stage=="claim" and trader.read(a,trader.rule).revision==1)
   local claimed = commander.attach(native,"commander")
   native.boundary.capacity=0
+  local rewardEntry
+  if fault=="services" then
+    rewardEntry=serviceEntry(commander,native)
+    local probe=luajava.bindClass("GeneratedLuaTextFixture")
+    probe:assertIndependentHooks(rewardEntry,serviceEntry(commander,nativeOther))
+    probe:enterAndAssert(rewardEntry,native,1)
+  end
   assert(run(commander,native,claimed,"claim-reward")==1,"full reward inventory is a confirmed unchanged refusal")
   assert(alice:getCredits()==100 and commander.status(a,"delivery-quest")=="active")
   native.boundary.capacity=100
+  if fault=="services" then
+    local probe=luajava.bindClass("GeneratedLuaTextFixture")
+    probe:enterAndAssert(rewardEntry,native,0)
+    probe:enterAndAssert(rewardEntry,native,0)
+  end
   assert(run(commander,native,claimed,"claim-reward")==0)
   assert(run(commander,native,claimed,"claim-reward")==0)
   native:assertSaved(125,2)

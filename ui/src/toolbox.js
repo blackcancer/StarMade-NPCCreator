@@ -59,8 +59,8 @@ export const TOOLBOX_XML = String.raw`
     <block type="npc_wait_until"></block>
   </category>
 
-  <!-- ── SQLITE / MEMORY ──────────────────────────────────────────────────── -->
-  <category name="💾 SQLite" colour="#006064">
+  <!-- ── HSQLDB / MEMORY ──────────────────────────────────────────────────── -->
+  <category name="💾 HSQLDB" colour="#006064">
     <block type="npc_sqlite_table"></block>
     <block type="npc_sqlite_get"></block>
     <block type="npc_sqlite_set"></block>

@@ -3,10 +3,14 @@ import { getLocale } from './i18n.js';
 import { authoringTranslations } from './authoringTranslations.js';
 import { campaignEnglish } from './authoringCampaignMessages.js';
 import { creationEnglish } from './authoringCreationMessages.js';
+import { serviceEnglish } from './authoringServiceMessages.js';
+import { tradeEnglish } from './authoringTradeMessages.js';
 
 export const authoringEnglish = Object.freeze({
   ...campaignEnglish,
   ...creationEnglish,
+  ...serviceEnglish,
+  ...tradeEnglish,
   explorer: 'Project explorer', search: 'Search names, IDs and references', all: 'All types',
   dialogue: 'Dialogue', logic: 'Logic', test: 'Test',
   simulationUnavailable: 'Simulation is not available yet. No Lua or game code is executed here.',

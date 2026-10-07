@@ -58,6 +58,19 @@ describe('Public API paid activation', () => {
 });
 
 describe('Paid activation protocol emission', () => {
+  it('rejects incomplete or substituted native result sets even when their compiler guards are internally consistent', () => {
+    const script = new DialogBuilder({ name: 'paid_import', db: new HsqlState({ projectId: 'paid_import', moduleId: 'main' }) })
+      .greeting('Gate').addChoice('Pay', builder => builder.paidActivateBlock(10, 0, 0, 0)).build();
+    const lua = LuaEmitter.emit(script);
+    assert.equal(parseLuaToBlocklyState(lua).blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.type, 'npc_paid_activate');
+    const incomplete = lua.replace(/^.*:addReaction\([^\n]+, 2, [^\n]+\)\n/m, '').replace(' or _result == 2', '');
+    const substituted = lua.replace(/:addReaction\(([^\n]+), -2, /, ':addReaction($1, -3, ').replace('_result == -2', '_result == -3');
+    for (const source of [incomplete, substituted]) {
+      assert.notEqual(source, lua);
+      assert.throws(() => parseLuaToBlocklyState(source), /^Error: UNSUPPORTED_PAID_ACTIVATION_RESULTS$/);
+    }
+  });
+
   it('rejects malformed authoring and imported confirmation graphs rather than inventing a new intent', () => {
     const fields = { PRICE: 10, STATE: 'true', X: 0, Y: 0, Z: 0, PENDING_TEXT: 'Waiting', CONFIRM_LABEL: 'Check' };
     for (const [key, value, error] of [['PRICE', -1, /PAID_ACTIVATION_PRICE/], ['STATE', 'toggle', /PAID_ACTIVATION_STATE/]] as const) {
@@ -80,7 +93,7 @@ describe('Paid activation protocol emission', () => {
         (node, pending) => { generationContext.state.hooks.get(node.hook)!.body = ['return _paidBlockActivation(dialogObject, (...), 10, 0, 0, 0, toggle)']; },
         (node, pending) => { node.reactions.pop(); },
         (node, pending) => { node.reactions.find(r => r.code === -2).code = -3; },
-        (node, pending) => { node.reactions.find(r => r.code === 1).target = node.reactions.find(r => r.code === -1).target; },
+        (node, pending) => { pending.choices.push({ label: 'Ambiguous confirmation', targetVarName: node.varName }); },
         (node, pending) => { pending.choices = []; },
         (node, pending) => { pending.choices[0].targetVarName = generationContext.state.rootVar; },
         (node, pending) => {

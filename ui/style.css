@@ -606,6 +606,17 @@ pre#luaOutput::-webkit-scrollbar-thumb:hover { background: var(--border-focus); 
 #authoringInspector p { margin: 7px 0; }
 #authoringInspector fieldset { padding: 8px; margin-top: 8px; border: 1px solid var(--border-muted); }
 #authoringInspector input[type="checkbox"] { margin: 0 6px 0 0; }
+#catalogProvenance { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+#catalogResults > div { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#catalogResults span { min-width: 0; overflow-wrap: anywhere; }
+#catalogResults button {
+  padding: 4px 8px; border: 1px solid var(--border-muted); border-radius: var(--radius-md);
+  color: var(--text-secondary); background: transparent; font: inherit; cursor: pointer;
+  white-space: normal; max-width: 100%;
+}
+#catalogResults button:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-focus); color: var(--text-primary); }
+#catalogResults button:disabled { cursor: not-allowed; opacity: 0.55; }
+#catalogResults button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
 #authoringReferences ul { padding-left: 16px; }
 #authoringReferences li { margin: 6px 0; }
 #codeTools .output-tabs .tab { background: transparent; font: inherit; border: none; border-bottom: 2px solid transparent; }
@@ -635,3 +646,6 @@ pre#luaOutput::-webkit-scrollbar-thumb:hover { background: var(--border-focus); 
   #scriptName { width: min(140px, 60vw); }
   .workspace-tabs { padding: 8px; }
 }
+/* Reports and translation JSON stay within the resizable inspector. */
+#projectTextsPanel textarea { display: block; width: 100%; min-height: 100px; box-sizing: border-box; }
+#textReport, #textStatus { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -2,6 +2,8 @@
 import { loadNpcProject, serializeNpcProject } from './NpcProject.js';
 import { ProjectError } from './ProjectSchema.js';
 import type { NpcProject } from './ProjectTypes.js';
+import { assertServiceProjectUpdate, sameServiceHistorySnapshot, sameServiceHistoryProjection } from './ServiceUpdate.js';
+import type { ServiceMigrationRequest } from './ServiceRevision.js';
 
 export interface ProjectCheckpoint {
   readonly version: 1;
@@ -39,6 +41,7 @@ export function createProjectSession(initial: NpcProject, store: ProjectStore) {
   let current = serializeNpcProject(initial), revision = 0, generation = 0, ready = false, pending = 0;
   let saved: string | null = null, problem: unknown = null;
   let undo: string[] = [], redo: string[] = [], queue: Promise<unknown> = Promise.resolve();
+  let authorizedHistory: string | null = null;
   const projectId = initial.project.id;
   const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
     pending++;
@@ -53,6 +56,17 @@ export function createProjectSession(initial: NpcProject, store: ProjectStore) {
     if (project.project.id !== projectId) throw new ProjectError('PROJECT_SESSION_IDENTITY');
     if (recordHistory) { undo.push(current); if (undo.length > 20) undo.shift(); redo = []; }
     current = serializeNpcProject(project); generation++;
+  };
+  const prepareHistory = (source: NpcProject, projected: NpcProject, expectedGeneration: number) => {
+    if (generation !== expectedGeneration) throw new ProjectError('PROJECT_STALE_UPDATE');
+    const original = loadNpcProject(serializeNpcProject(source)).project!, raw = serializeNpcProject(projected), candidate = loadNpcProject(raw).project!;
+    if (![current, ...undo, ...redo, ...(authorizedHistory === null ? [] : [authorizedHistory])]
+        .some(previous => sameServiceHistorySnapshot(loadNpcProject(previous).project!, original))) throw new ProjectError('PROJECT_HISTORY_SNAPSHOT_UNAVAILABLE');
+    if (!sameServiceHistoryProjection(original, candidate)) throw new ProjectError('PROJECT_HISTORY_PROJECTION_CHANGED');
+    return () => {
+      if (generation !== expectedGeneration) throw new ProjectError('PROJECT_STALE_UPDATE');
+      adopt(raw, true); authorizedHistory = null;
+    };
   };
   return {
     project: () => loadNpcProject(current).project!,
@@ -76,9 +90,31 @@ export function createProjectSession(initial: NpcProject, store: ProjectStore) {
       } catch (error) { problem = error; throw error; }
     },
     /** Apply a complete draft only if the originating async computation is still current. */
-    update(project: NpcProject, expectedGeneration = generation) {
+    update(project: NpcProject, expectedGeneration = generation, migrations: readonly ServiceMigrationRequest[] = []) {
       if (generation !== expectedGeneration) throw new ProjectError('PROJECT_STALE_UPDATE');
-      adopt(serializeNpcProject(project), true);
+      const raw = serializeNpcProject(project);
+      assertServiceProjectUpdate(loadNpcProject(current).project!, loadNpcProject(raw).project!, migrations);
+      adopt(raw, true);
+    },
+    /** Restore only recorded history/current authority; a newly authored rule is not a rollback. */
+    restoreHistory(project: NpcProject, expectedGeneration = generation) {
+      prepareHistory(project, project, expectedGeneration)();
+    },
+    /** Validate the exact checked projection BEFORE any host workspace mutation. */
+    prepareHistoryRestore: (source: NpcProject, projected: NpcProject, expectedGeneration = generation) => prepareHistory(source, projected, expectedGeneration),
+    /** Read a real saved checkpoint before authorizing one explicit history replacement. */
+    async authorizeSavedHistory(project: NpcProject, expectedGeneration = generation) {
+      const raw = serializeNpcProject(project), candidate = loadNpcProject(raw).project!;
+      const record = await store.read(projectId);
+      if (generation !== expectedGeneration) throw new ProjectError('PROJECT_STALE_UPDATE');
+      if (!record) throw new ProjectError('PROJECT_HISTORY_SNAPSHOT_UNAVAILABLE');
+      validateProjectCheckpoint(record, projectId);
+      if (record.revision !== revision) throw new ProjectError('PROJECT_STALE_RECOVERY');
+      if (!record.history.some(previous => {
+        const loaded = loadNpcProject(previous);
+        return loaded.project !== null && sameServiceHistorySnapshot(loaded.project, candidate);
+      })) throw new ProjectError('PROJECT_HISTORY_SNAPSHOT_UNAVAILABLE');
+      authorizedHistory = raw;
     },
     undo() {
       const previous = undo.pop(); if (previous === undefined) return false;
@@ -103,6 +139,7 @@ export function createProjectSession(initial: NpcProject, store: ProjectStore) {
       const raw = serializeNpcProject(project), loaded = loadNpcProject(raw);
       if (!loaded.project || project.project.id !== projectId) throw new ProjectError('PROJECT_SESSION_IDENTITY');
       if (!confirm()) return false;
+      assertServiceProjectUpdate(loadNpcProject(current).project!, loaded.project);
       if (!ready) throw new ProjectError('PROJECT_RECOVERY_NOT_READY');
       const token = generation, before = current;
       const record = validateProjectCheckpoint(await store.write(projectId, revision, before, true), projectId);

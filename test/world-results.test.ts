@@ -59,7 +59,7 @@ describe('World action native result routing', () => {
     class Field { constructor(public value: unknown) {} }
     const Blockly = { Blocks: {} as Record<string, { init: Function }>, FieldNumber: Field, FieldDropdown: Field, FieldTextInput: Field };
     registerWorldBlocks(Blockly);
-    const expected = { npc_paid_activate: ['SUCCESS', 'REFUSED', 'NO_CREDITS'], npc_activate_block: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_move_to: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_destroy_ship: ['SUCCESS', 'FAIL'], npc_give_gravity: [], npc_call_tutorial: [] };
+    const expected = { npc_paid_activate: ['SUCCESS', 'ALREADY_ACTIVE', 'REFUSED', 'NO_CREDITS'], npc_activate_block: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_move_to: ['X_VAR', 'Y_VAR', 'Z_VAR'], npc_destroy_ship: ['SUCCESS', 'FAIL'], npc_give_gravity: [], npc_call_tutorial: [] };
     assert.deepEqual(Object.keys(Blockly.Blocks), Object.keys(expected));
     const tooltips: Record<string, string> = {};
     for (const [id, definition] of Object.entries(Blockly.Blocks)) {

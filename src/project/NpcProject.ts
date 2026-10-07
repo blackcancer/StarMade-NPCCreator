@@ -9,6 +9,11 @@ import { decodeDialogueModuleVariables } from '../core/DialogueVariables.js';
 import { projectWorkspaceSemantics } from './ProjectWorkspaceData.js';
 import { indexProjectCampaigns, projectCampaignDependencies } from '../campaign/CampaignProject.js';
 import { resolveDialogueCampaign, type DialogueCampaignBundle, type DialogueCampaignDefinition } from '../core/DialogueCampaigns.js';
+import { bindServiceModule, SERVICE_MODULE_PROFILE } from './ServiceModule.js';
+import { resolveProjectServiceEntry } from './ServiceProject.js';
+import { projectServiceAuthoringNodes, projectServiceDraftEntry } from './ServiceDrafts.js';
+import { projectTextTranslationIndex } from './ProjectTexts.js';
+import { dialogueDisplayLabelDiagnostics } from '../core/DialogueDisplays.js';
 
 export type ProjectIdFactory = () => string;
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -114,7 +119,7 @@ export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
     ref(node.opaqueRef, 'opaque', node.id, 'opaqueRef');
     if (node.kind === 'text' && (node.textRef === null || node.opaqueRef !== null)
         || node.kind === 'opaque' && node.opaqueRef === null) report('PROJECT_NODE_CONTENT', node.id, 'kind');
-    const entryFields = ['action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'marking', 'menuKind', 'objectiveQuestRef'];
+    const entryFields = ['action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'marking', 'menuKind', 'objectiveQuestRef', 'serviceInstanceRef', 'serviceStockInstanceRef', 'stockCount'];
     for (const field of Object.keys(node.entry)) if (!entryFields.includes(field)) report('PROJECT_ENTRY_PROPERTY', node.id, 'entry.' + field);
     for (const choiceRef of node.choiceRefs) {
       ref(choiceRef, 'choices', node.id, 'choiceRefs'); owners.set(choiceRef, (owners.get(choiceRef) ?? 0) + 1);
@@ -139,6 +144,8 @@ export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
       }
     };
     walk(node.entry, 'entry');
+    try { resolveProjectServiceEntry(project, node); }
+    catch (error) { if (!(error instanceof ProjectError)) throw error; report(error.code, node.id, error.property); }
   }
   for (const choice of project.semantics.choices) {
     ref(choice.ownerNodeRef, 'nodes', choice.id, 'ownerNodeRef'); ref(choice.nodeRef, 'nodes', choice.id, 'nodeRef'); ref(choice.textRef, 'texts', choice.id, 'textRef');
@@ -176,6 +183,9 @@ export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
   for (const instance of project.semantics.moduleInstances) {
     ref(instance.moduleRef, 'modules', instance.id, 'moduleRef'); ref(instance.npcRef, 'npcs', instance.id, 'npcRef'); ref(instance.namespaceRef, 'namespaces', instance.id, 'namespaceRef');
     if (project.semantics.modules.some(module => module.id === instance.moduleRef && module.version !== instance.version)) report('PROJECT_MODULE_VERSION', instance.id, 'version');
+    const module = project.semantics.modules.find(row => row.id === instance.moduleRef);
+    if (module?.profile === SERVICE_MODULE_PROFILE) try { bindServiceModule(module, instance); }
+    catch (error) { if (!(error instanceof ProjectError)) throw error; report(error.code, instance.id, error.property); }
   }
   for (const catalog of project.semantics.catalogs) ref(catalog.resourceRef, 'resources', catalog.id, 'resourceRef');
   for (const scenario of project.semantics.scenarios) ref(scenario.dialogueRef, 'dialogues', scenario.id, 'dialogueRef');
@@ -185,6 +195,10 @@ export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
     const key = JSON.stringify([draft.dialogueRef, draft.blockId]);
     if (draftBlocks.has(key)) report('PROJECT_DUPLICATE_DRAFT_BLOCK', draft.id, 'blockId');
     draftBlocks.add(key);
+    try {
+      const entry = projectServiceDraftEntry(draft);
+      if (entry) resolveProjectServiceEntry(project, { id: draft.id, dialogueRef: draft.dialogueRef, entry });
+    } catch (error) { if (!(error instanceof ProjectError)) throw error; report(error.code, draft.id, error.property); }
   }
   for (const opaque of project.preservation.opaque) {
     ref(opaque.originalRef, 'originals', opaque.id, 'originalRef');
@@ -243,6 +257,14 @@ function lowerEntry(value: ProjectJson, variables: ReadonlyMap<string, ProjectVa
   return result;
 }
 
+/** Pure reference lowering for an entry in its exact dialogue; the shared decoder still owns admission. */
+export function resolveProjectDialogueEntry(project: NpcProject, dialogueId: string, entry: ProjectObject): ProjectObject {
+  const dialogue = project.semantics.dialogues.find(row => row.id === dialogueId);
+  if (!dialogue) throw new ProjectError('PROJECT_DIALOGUE_NOT_FOUND', dialogueId);
+  const variables = new Map(project.semantics.variables.filter(row => row.dialogueRef === dialogueId).map(row => [row.id, row]));
+  return lowerEntry(entry, variables, project, dialogue.namespaceRef) as ProjectObject;
+}
+
 /** Produce complete validated IR or diagnostics; opaque draft nodes never become empty text/no-op effects. */
 export function projectDialogueIR(project: NpcProject, dialogueId: string, locale = project.semantics.dialogueLocale): {
   ir: DialogueIR | null; diagnostics: readonly ProjectDiagnostic[];
@@ -251,25 +273,51 @@ export function projectDialogueIR(project: NpcProject, dialogueId: string, local
   const report = (code: string, entityId: string | null, property: string) => diagnostics.push({ severity: 'error', code, entityId, property });
   const dialogue = project.semantics.dialogues.find(item => item.id === dialogueId);
   if (!dialogue) { report('PROJECT_DIALOGUE_NOT_FOUND', dialogueId, ''); return { ir: null, diagnostics }; }
-  for (const instance of project.semantics.moduleInstances) if (instance.npcRef === dialogue.npcRef) report('PROJECT_MODULE_IMPLEMENTATION_UNAVAILABLE', instance.id, 'moduleRef');
+  for (const instance of project.semantics.moduleInstances) if (instance.npcRef === dialogue.npcRef) {
+    const module = project.semantics.modules.find(item => item.id === instance.moduleRef);
+    if (module?.profile !== SERVICE_MODULE_PROFILE) report('PROJECT_MODULE_IMPLEMENTATION_UNAVAILABLE', instance.id, 'moduleRef');
+  }
   const variables = new Map(project.semantics.variables.filter(item => item.dialogueRef === dialogueId).map(item => [item.id, item]));
+  let textDiagnostics: ReadonlyMap<string, readonly ProjectDiagnostic[]>;
+  try { textDiagnostics = projectTextTranslationIndex(project, locale); }
+  catch (error) {
+    if (!(error instanceof ProjectError)) throw error;
+    report(error.code, dialogueId, 'locale'); return { ir: null, diagnostics };
+  }
   const text = (ref: string | null, owner: string) => {
-    const value = project.semantics.texts.find(item => item.id === ref)?.values[locale];
+    const translations = project.semantics.texts.find(item => item.id === ref)?.values;
+    const value = translations && Object.hasOwn(translations, locale) ? translations[locale] : undefined;
     if (value === undefined) report('PROJECT_MISSING_TRANSLATION', owner, 'textRef');
+    else diagnostics.push(...textDiagnostics.get(ref!)!);
     return value ?? '';
   };
   const nodes: ProjectObject[] = [];
   for (const node of project.semantics.nodes.filter(item => item.dialogueRef === dialogueId && item.enabled)) {
     if (node.kind === 'opaque') { report('PROJECT_OPAQUE_SEMANTICS', node.id, 'opaqueRef'); continue; }
     let entry: ProjectJson;
-    try { entry = lowerEntry(node.entry, variables, project, dialogue.namespaceRef); }
+    try { entry = lowerEntry(resolveProjectServiceEntry(project, node), variables, project, dialogue.namespaceRef); }
     catch (error) { if (!(error instanceof ProjectError)) throw error; report(error.code, node.id, error.property); continue; }
+    // A live display owns a central target text too. Rebuild its localized
+    // template rather than keeping the imported inline language as authority.
+    const nodeText = text(node.textRef, node.id);
+    const display = (entry as ProjectObject).display;
+    if (display && record(display)) {
+      const target = project.semantics.nodes.find(item => item.id === display.target);
+      if (target && dialogueDisplayLabelDiagnostics(display.labels).length === 0) {
+        const route = project.semantics.choices.find(item => target.choiceRefs.includes(item.id) && item.enabled);
+        const continueLabel = route ? text(route.textRef, route.id) : 'Continue';
+        const localized: Record<string, ProjectJson> = { ...display, text: text(target.textRef, target.id) };
+        if (nodeText === 'Reading value...' && continueLabel === 'Continue') delete localized.labels;
+        else localized.labels = { reading: nodeText, continue: continueLabel };
+        entry = { ...(entry as ProjectObject), display: localized };
+      }
+    }
     const choices: ProjectObject[] = [];
     for (const choiceRef of node.choiceRefs) {
       const choice = project.semantics.choices.find(item => item.id === choiceRef);
       if (choice?.enabled) choices.push({ label: text(choice.textRef, choice.id), target: choice.nodeRef });
     }
-    nodes.push({ ...(entry as ProjectObject), id: node.id, kind: 'text', text: text(node.textRef, node.id), duration: node.duration,
+    nodes.push({ ...(entry as ProjectObject), id: node.id, kind: 'text', text: nodeText, duration: node.duration,
       choices, ...(node.reactions.length ? { reactions: node.reactions.map(edge => ({ code: edge.code, target: edge.nodeRef })) } : {}) });
   }
   if (!dialogue.rootNodeRef) report('PROJECT_ROOT_REQUIRED', dialogueId, 'rootNodeRef');
@@ -347,6 +395,38 @@ export function compileProjectDialogue(project: NpcProject, dialogueId: string, 
 export function projectSemanticSnapshot(project: NpcProject): string {
   const semantics = { ...project.semantics, ...Object.fromEntries(collections.map(collection => [collection,
     [...project.semantics[collection]].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)])) };
+  // The shared persistence decoder treats feature/table declaration order as
+  // immaterial. Compare its admitted canonical value, not a visual generator's
+  // discovery order. Malformed/future declarations remain exact data, never
+  // acquire a permissive normalization or become executable through this port.
+  semantics.dialogues = semantics.dialogues.map(dialogue => {
+    const namespace = project.semantics.namespaces.find(row => row.id === dialogue.namespaceRef);
+    const decoded = dialogue.persistence && namespace ? decodeDialoguePersistence({ ...dialogue.persistence,
+      scope: { projectId: namespace.projectId, moduleId: namespace.moduleId } }).persistence : null;
+    if (!decoded) return dialogue;
+    const { scope, ...persistence } = decoded;
+    return { ...dialogue, persistence };
+  });
+  // The central target text is display-body authority. Its legacy inline copy
+  // is derived exactly as in IR projection; every read/transform/target/duration
+  // remains meaningful. Invalid references/missing locales are never normalized.
+  semantics.nodes = semantics.nodes.map(node => {
+    const display = node.entry.display;
+    if (!display || !record(display) || dialogueDisplayLabelDiagnostics(display.labels).length) return node;
+    const target = project.semantics.nodes.find(row => row.id === display.nodeRef && row.dialogueRef === node.dialogueRef && row.kind === 'text');
+    const values = project.semantics.texts.find(row => row.id === target?.textRef)?.values;
+    if (!values || !Object.hasOwn(values, project.semantics.dialogueLocale)) return node;
+    const reading = project.semantics.texts.find(row => row.id === node.textRef)?.values;
+    const route = project.semantics.choices.find(row => target!.choiceRefs.includes(row.id) && row.enabled);
+    const continuation = route ? project.semantics.texts.find(row => row.id === route.textRef)?.values : null;
+    if (!reading || !Object.hasOwn(reading, project.semantics.dialogueLocale)
+        || route && (!continuation || !Object.hasOwn(continuation, project.semantics.dialogueLocale))) return node;
+    const waitText = reading[project.semantics.dialogueLocale], continueLabel = route ? continuation![project.semantics.dialogueLocale] : 'Continue';
+    const localized: Record<string, ProjectJson> = { ...display, text: values[project.semantics.dialogueLocale] };
+    if (waitText === 'Reading value...' && continueLabel === 'Continue') delete localized.labels;
+    else localized.labels = { reading: waitText, continue: continueLabel };
+    return { ...node, entry: { ...node.entry, display: localized } };
+  });
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([key, child]) => [key, canonical(child)])) : value;
   const opaqueContent = project.preservation.opaque.filter(item => project.semantics.nodes.some(node => node.opaqueRef === item.id))
@@ -509,6 +589,7 @@ function sameTargets(a: ProjectTargets, b: ProjectTargets): boolean {
 /** Replace only the selected dialogue; retain central owners and recovery receipts. */
 function mergeDialogueContext(context: NpcProject, incoming: NpcProject, dialogueId: string): NpcProject {
   const before = context.semantics, after = incoming.semantics;
+  const serviceNodes = projectServiceAuthoringNodes(context, dialogueId);
   const removed = new Set([...before.nodes.filter(item => item.dialogueRef === dialogueId).map(item => item.id),
     ...before.drafts.filter(item => item.dialogueRef === dialogueId).map(item => item.id)]);
   const choices = before.choices.filter(item => removed.has(item.ownerNodeRef));
@@ -535,7 +616,14 @@ function mergeDialogueContext(context: NpcProject, incoming: NpcProject, dialogu
   const workspaces = { ...context.presentation.workspaces }; delete workspaces[dialogueId];
   return { ...context, semantics: { ...before,
     dialogues: before.dialogues.map(item => item.id === dialogueId ? { ...after.dialogues[0], namespaceRef: item.namespaceRef } : item),
-    nodes: [...before.nodes.filter(item => item.dialogueRef !== dialogueId), ...after.nodes],
+    nodes: [...before.nodes.filter(item => item.dialogueRef !== dialogueId), ...after.nodes.map(node => {
+      const previous = serviceNodes.find(item => item.id === node.id);
+      if (!previous) return node;
+      const canonical = (value: ProjectJson): string => record(value)
+        ? JSON.stringify(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : JSON.stringify(value);
+      if (canonical(node.entry) !== canonical(resolveProjectServiceEntry(context, previous))) throw new ProjectError('SERVICE_AUTHORING_OVERRIDE', node.id);
+      return { ...node, entry: clone(previous.entry) };
+    })],
     choices: [...before.choices.filter(item => !removed.has(item.ownerNodeRef)), ...after.choices],
     variables: [...before.variables.filter(item => item.dialogueRef !== dialogueId), ...after.variables.map(variable => ({ ...variable,
       name: before.variables.find(item => item.id === variable.id)?.name ?? variable.name }))],

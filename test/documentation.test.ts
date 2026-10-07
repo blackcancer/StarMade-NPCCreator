@@ -1,6 +1,6 @@
 /** Execute the published Markdown examples against the actual public API. */
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -22,7 +22,7 @@ describe('Automated qualification commands', () => {
       'test:coverage:projects', 'test:coverage:authoring', 'test:coverage:simulation',
       'test:coverage:campaigns', 'test:coverage:campaign-runtime',
       'test:example', 'test:browser', 'test:examples:native', 'test:simulation:native',
-      'test:runtime:native', 'test:contracts:all',
+      'test:runtime:native', 'test:catalog:native', 'test:texts:native', 'test:trade:native', 'test:services:native', 'test:contracts:all',
     ].map(name => `npm run ${name}`).join(' && '));
   });
 
@@ -32,6 +32,35 @@ describe('Automated qualification commands', () => {
     assert.match(scripts['test:coverage:projects'], /--include='test\/project-\*\.test\.ts'/);
     assert.match(scripts['test:coverage:projects'], /--per-file --100/);
     assert.match(scripts['test:coverage:projects'], /--exclude=''/);
+  });
+
+  it('requires composed offers to run on the installed native economy without weakening coverage', () => {
+    assert.match(scripts['test:trade:native'], /--include='test\/runtime\/trade-native\.qualification\.mjs'/);
+    assert.match(scripts['test:trade:native'], /--per-file --100/);
+    assert.match(scripts['test:trade:native'], /--exclude=''/);
+    assert.match(scripts['test:trade:native'], /--test test\/runtime\/trade-native\.qualification\.mjs$/);
+  });
+
+  it('requires native service reuse with an independent, fully covered driver in the sequential release chain', () => {
+    assert.match(scripts['test:services:native'], /--include='test\/runtime\/services-native\.qualification\.mjs'/);
+    assert.match(scripts['test:services:native'], /--per-file --100/);
+    assert.match(scripts['test:services:native'], /--exclude=''/);
+    assert.match(scripts['test:services:native'], /--test test\/runtime\/services-native\.qualification\.mjs$/);
+    assert.ok(scripts['test:qualification'].includes('npm run test:services:native &&'));
+  });
+
+  it('accounts for every owned native Java fixture across mandatory blocking coverage gates', () => {
+    const shared = ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java',
+      'WorldResultRoutingFixture.java', 'NativeEconomyFixture.java', 'NativePlayerSaveFixture.java', 'NativeCargoSaveFixture.java'];
+    assert.deepEqual(readdirSync(new URL('./runtime/java/', import.meta.url)).sort(), [...shared, 'NativeTollFixture.java'].sort());
+    const hooks = readFileSync(new URL('./runtime/hooks-native.qualification.ts', import.meta.url), 'utf8');
+    for (const name of shared) assert.ok(hooks.includes("'" + name + "'"), 'shared Java source missing from its gate');
+    const services = readFileSync(new URL('./runtime/services-native.qualification.mjs', import.meta.url), 'utf8');
+    assert.ok(services.includes("new URL('java/NativeTollFixture.java',import.meta.url)"));
+    assert.ok(services.includes("for(const type of ['LINE','BRANCH'])"));
+    assert.ok(services.includes("assert.equal(Number(counter[1]),0,type+' coverage must be 100%')"));
+    assert.ok(scripts['test:qualification'].includes('npm run test:runtime:native &&'));
+    assert.ok(scripts['test:qualification'].includes('npm run test:services:native &&'));
   });
 
   it('blocks authoring qualification on the complete interface and assertion scope without exclusions', () => {
@@ -59,6 +88,13 @@ describe('Automated qualification commands', () => {
       assert.ok(scripts['test:coverage:campaign-runtime'].includes("--include='" + scope + "'"));
     assert.match(scripts['test:coverage:campaign-runtime'], /--per-file --100/);
     assert.match(scripts['test:coverage:campaign-runtime'], /--exclude=''/);
+  });
+
+  it('requires read-only catalog qualification with complete driver coverage in the release chain', () => {
+    assert.match(scripts['test:catalog:native'], /--include='test\/runtime\/catalog-native\.qualification\.mjs'/);
+    assert.match(scripts['test:catalog:native'], /--per-file --100/);
+    assert.match(scripts['test:catalog:native'], /--exclude=''/);
+    assert.ok(scripts['test:qualification'].includes('npm run test:catalog:native &&'));
   });
 });
 

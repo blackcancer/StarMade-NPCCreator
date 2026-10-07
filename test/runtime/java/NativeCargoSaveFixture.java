@@ -66,6 +66,8 @@ public final class NativeCargoSaveFixture {
     Assert.assertTrue(directory.startsWith(Paths.get(System.getProperty("java.io.tmpdir"))));
     Files.createDirectories(directory.resolve("tmp"));
     GameServerState.ENTITY_DATABASE_PATH = directory.toString();
+    GameServerState.SEGMENT_DATA_DATABASE_PATH = directory.resolve("DATA").toString() + "/";
+    Files.createDirectories(directory.resolve("DATA"));
     System.load("/srv/StarMade/native/linux/libStarMadeNative64.so");
     Starter.registerSerializableFactories();
     ElementParser parser = new ElementParser();
@@ -90,12 +92,17 @@ public final class NativeCargoSaveFixture {
     try (Connection connection = DriverManager.getConnection("jdbc:hsqldb:mem:cargo_metadata", "SA", "")) {
       metadata = connection;
       server = NativePlayerSaveFixture.createState(connection);
+      NativePlayerSaveFixture.field(GameServerState.class, server, "udpateTime", System.currentTimeMillis());
+      var readBuffers = new it.unimi.dsi.fastutil.objects.ObjectArrayFIFOQueue<java.nio.ByteBuffer>();
+      readBuffers.enqueue(java.nio.ByteBuffer.allocate(1024 * 1024));
+      NativePlayerSaveFixture.field(GameServerState.class, server, "bufferPool", readBuffers);
       server.getDatabaseIndex().getTableManager().getEntityTable().createTable();
       server.getDatabaseIndex().getTableManager().getEntityEffectTable().createTable();
       server.getDatabaseIndex().getTableManager().getTradeNodeTable().createTable();
       NativePlayerSaveFixture.field(ServerState.class, server, "stateContainer", new NetworkStateContainer(false, server));
       Universe universe = NativePlayerSaveFixture.allocate(Universe.class);
       NativePlayerSaveFixture.field(Universe.class, universe, "sectors", new Int2ObjectOpenHashMap<>());
+      NativePlayerSaveFixture.field(Universe.class, universe, "writeMap", new it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<>());
       NativePlayerSaveFixture.field(GameServerState.class, server, "universe", universe);
       NativePlayerSaveFixture.field(GameServerState.class, server, "simulationManager", new SimulationManager(server));
       server.setBlockBehaviorConfig(DocumentBuilderFactory.newInstance().newDocumentBuilder().parse("/srv/StarMade/data/config/blockBehaviorConfig.xml"));
@@ -118,7 +125,7 @@ public final class NativeCargoSaveFixture {
     return ship;
   }
 
-  public static final class CargoDialog extends AICreatureDialogAI {
+  public static class CargoDialog extends AICreatureDialogAI {
     public final Ship owner;
     public StashInventory cargo;
     public CargoDialog(String name, long credits) throws Exception {

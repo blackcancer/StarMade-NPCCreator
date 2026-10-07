@@ -496,7 +496,7 @@ describe('Generated hooks: installed-JAR qualification', function () {
     writeFileSync(join(reports, 'progress.json'), JSON.stringify(outcomes, null, 2));
   });
 
-  for (const fault of ['none', 'notification', 'construction', 'guards']) {
+  for (const fault of ['none', 'notification', 'construction', 'guards', 'services']) {
     it('checks central multi-NPC campaigns, two players, replay, coherent disk reopen and fault=' + fault, () => {
       const name = 'campaign-native-' + fault, path = join(reports, name + '.lua');
       writeFileSync(path, campaignNativeScript(fault));
@@ -1342,7 +1342,7 @@ return {{native:format("bootstrap"), "bootstrap"}}`);
     writeFileSync(path, 'return { { native:format(tostring(native:moveTo(-1, 0, 1))), "-1" }, { native:format(tostring(native:activateBlockSwitch(-1, 0, 1))), "-1" } }');
     javaCase('world-no-partner', [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
   });
-  it('requires 100% lines and branches on every new Java source file', () => {
+  it('requires 100% lines and branches on every shared Java fixture; physical toll has its mandatory service gate', () => {
     const merged = join(scratch, 'merged.exec');
     const xml = join(reports, 'jacoco.xml');
     runOk('java', ['-jar', cli, 'merge', ...executions, '--destfile', merged]);

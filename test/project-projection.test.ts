@@ -6,7 +6,7 @@ import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { matchProjectProjection, projectBlocklyProjection } from '../ui/src/projectProjection.js';
 // @ts-expect-error First-party browser modules are bundled by the browser application.
 import { importProjectWorkspace, captureProjectWorkspace } from '../ui/src/projectWorkspace.js';
-import { compileProjectDialogue, projectFromDialogue, projectSemanticSnapshot, validateNpcProject } from '../src/project/NpcProject.js';
+import { compileProjectDialogue, projectDialogueIR, projectFromDialogue, projectSemanticSnapshot, validateNpcProject } from '../src/project/NpcProject.js';
 import { projectFromOpaqueSource } from '../src/project/ProjectLuaImport.js';
 import type { DialogueIR } from '../src/core/DialogueIR.js';
 import type { NpcProject, ProjectTargets } from '../src/project/ProjectTypes.js';
@@ -247,15 +247,32 @@ describe('Business IR to checked Blockly projection', () => {
     assert.equal(result.project, project); assert.equal(projectSemanticSnapshot(result.project), before);
   });
 
-  it('keeps valid native membership observations read-only when their restored legacy presentation lacks a typed profile', () => {
+  it('preserves valid native membership observations as editable typed conditions rather than opaque legacy expressions', () => {
     const allocate = ids(), membership: DialogueIR = { ...ir, nodes: [node('root', 'Hello', [{ label: 'Check', target: 'check' }]),
       { ...node('check', 'Checking'), condition: { kind: 'in-team', expected: true }, reactions: [{ code: 0, target: 'yes' }, { code: -1, target: 'no' }] },
       node('yes', 'Yes'), node('no', 'No')] };
     const project = projectFromDialogue(membership, targets, allocate), dialogueId = project.semantics.dialogues[0].id;
     assert.deepEqual(validateNpcProject(project), []); assert.ok(compileProjectDialogue(project, dialogueId).lua);
     const before = projectSemanticSnapshot(project), result = projectBlocklyProjection(Blockly, project, dialogueId, allocate);
-    assert.equal(result.editable, false); assert.equal(result.diagnostics[0].code, 'PROJECT_PROJECTION_UNSUPPORTED_PROFILE');
-    assert.equal(result.project, project); assert.equal(projectSemanticSnapshot(result.project), before);
+    assert.equal(result.editable, true); assert.deepEqual(result.diagnostics, []);
+    assert.equal(projectSemanticSnapshot(result.project), before);
+    const restored = projectDialogueIR(result.project, dialogueId).ir!;
+    assert.deepEqual(restored.nodes.find(row => row.condition)!.condition, { kind: 'in-team', expected: true });
+  });
+
+  it('refuses a host-altered opaque predicate instead of replacing a declared typed condition', () => {
+    const allocate = ids(), predicate: DialogueIR = { ...ir, nodes: [node('root', 'Hello', [{ label: 'Check', target: 'check' }]),
+      { ...node('check', 'Checking'), condition: { kind: 'constant', value: true }, reactions: [{ code: 0, target: 'yes' }, { code: -1, target: 'no' }] }, node('yes', 'Yes'), node('no', 'No')] };
+    const project = projectFromDialogue(predicate, targets, allocate), dialogueId = project.semantics.dialogues[0].id, before = projectSemanticSnapshot(project);
+    const original = Blockly.Block.prototype.getFieldValue;
+    Blockly.Block.prototype.getFieldValue = function (name: string) {
+      return this.type === 'npc_cond_custom' && name === 'EXPR' ? 'unowned_predicate()' : original.call(this, name);
+    };
+    try {
+      const result = projectBlocklyProjection(Blockly, project, dialogueId, allocate);
+      assert.equal(result.editable, false); assert.equal(result.diagnostics[0].code, 'PROJECT_PROJECTION_UNSUPPORTED_PROFILE');
+      assert.equal(result.project, project); assert.equal(projectSemanticSnapshot(result.project), before);
+    } finally { Blockly.Block.prototype.getFieldValue = original; }
   });
 
   it('refuses automatic Continue choices without authoring ownership rather than assigning arbitrary choice IDs', () => {

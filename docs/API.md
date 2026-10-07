@@ -283,6 +283,166 @@ The qualification alias now requires it. The working Test view uses the shared
 deterministic simulator below; its report is not a native execution receipt or
 host capability-admission claim.
 
+### Central dialogue translations — development branch
+
+`projectTextReport(project, ['en', 'fr'])` returns a version-one deterministic
+report containing central keys, typed contracts, enabled/draft consumers and
+precise missing-translation paths. Omitting the locale list inspects the project
+dialogue locale plus every saved translation key. It never invents a fallback.
+All reads require an own translation property; inherited JavaScript members
+such as `toString` cannot become authored text. Invalid locales/shapes throw
+`ProjectError`; unsupported or inconsistent substitutions are diagnostics.
+
+```ts
+import {
+  projectTextReport, updateProjectText, compileProjectPackage,
+  createLocalizedDialogueSample,
+} from 'starmade-npccreator';
+
+let nextId = 0;
+const project = createLocalizedDialogueSample({
+  engine: 'explicit-target', lua: '5.2', runtimeAbi: 'native/v1',
+  provider: 'hsqldb-world/v1', sqlSchema: 1,
+}, () => `sample-${++nextId}`, 'fr');
+const text = project.semantics.texts[0];
+const edited = updateProjectText(project, text.id, {
+  key: text.key,
+  values: { ...text.values, fr: 'Bonjour {name}, prêt à 100%.' },
+  placeholders: [{ name: 'name', type: 'text' }],
+});
+projectTextReport(edited, ['en', 'fr']);
+compileProjectPackage(edited, edited.semantics.dialogues[0].id, 'fr');
+```
+
+`updateProjectText` atomically replaces exactly `key`, `values` and
+`placeholders`, preserving the stable text identity, all node/choice references,
+progression scopes, layout and retained originals. It rejects extra fields,
+unknown IDs, malformed bounded JSON and duplicate keys. Missing translations or
+semantic placeholder defects remain recoverable authoring data; selected-text
+compilation and whole-package export independently block them. Every consuming
+dialogue's workspace cache is invalidated, including disabled consumers.
+
+The six supported native tokens are `{name}`, `{partner}`, `{faction}`, `{owner}`,
+`{self}` and `{entity}`, all of type `text`. Names follow the actual compiler
+tokenizer; unknown undeclared braces remain literal. Ordinary messages/choices
+retain the native maximum of five substitution occurrences, including repeats.
+An empty legacy placeholder declaration infers its contract from saved native
+tokens; a nonempty declaration is authoritative. Every requested translation
+must use exactly the declared/inferred names; reordering and repetitions are
+allowed within the actual rendering profile's limit.
+
+For an owned dynamic display, `%s` is the slot named `value`, typed by its actual
+observation as `number`, `boolean` or `text`. `%%s` stays literal and ordinary
+messages do not interpret `%s` as an observation. Mixed ordinary/dynamic uses of
+one value-bearing central text, incompatible observation types, unbound custom
+slots or wrong declared types are refused. The display's central target text is
+the authority for its body in compilation and semantic-cache comparisons;
+legacy inline copies do not override it. Read, transform, duration and target
+changes remain meaningful and are not hidden by this normalization.
+
+An owned dynamic display also derives its waiting text and continuation label
+from the corresponding central node/choice texts. An explicit optional
+`DialogueDisplay.labels = { reading, continue }` carries these complete bounded
+strings through direct IR/API emission and exact-source import; an omitted
+declaration retains the legacy English labels. Graph validation still requires
+exact declared text, one success reaction, an unhooked message destination and
+at most one explicit player continuation. The native array initially displays
+the chosen waiting text and is owned separately by every conversation. Invalid
+label declarations are blocked, not normalized into a valid project.
+
+The browser's **Dialogue texts and translations** panel preserves raw form JSON
+inside the existing stamped project draft. Its report previews a selected typed
+draft (`draftTextRef`) without applying it. Applying uses the existing project
+checkpoint/history boundary; stale, refused or failed operations claim no save.
+The interface has complete chrome in English, French, German, Spanish, Russian
+and Japanese. Interface language does not choose dialogue/export language.
+
+`LOCALIZED_DIALOGUE_SAMPLE` identifies `localized-welcome` version `1.0.0`.
+`createLocalizedDialogueSample` provides all six authored translations, explicit
+chosen language, a native text placeholder and a complete dialogue path. Its
+fixtures assert unchanged two-player credits, the selected localized choice and
+completion; `test:texts:native` additionally constructs every chosen-language
+package with installed LuaJ/StarMade and checks exact formatted UTF-8 messages.
+The conversation name is an explicit first-party fixture value, not a real
+player identity. No proprietary Java/configuration is copied or distributed.
+
+`LOCALIZED_DISPLAY_SAMPLE` identifies `localized-balance` version `1.0.0`.
+`createLocalizedDisplaySample(targets, allocate, 'fr')` provides an explicit
+menu, native credit observation, typed numeric value, translated waiting/continue
+controls and terminal text in all six languages. Its simulator fixtures keep
+both players at their independent choices until explicitly continued. Native
+fixtures invoke installed state hooks and check exact 100/75-credit displays,
+literal percent signs, localized authored answers and unchanged first-player
+arrays after the second conversation. The native fixture's routing and uninitialized
+engine-owned Goodbye localization are explicit test boundaries, not live-server
+or engine-client-language acceptance. Source/formatting/graph invariants remain
+independently checked; per-player automatic localization is not implemented.
+
+**Remaining L12 work:** integrated physical toll qualification/review and whole-lot
+native acceptance. The five-family two-NPC/two-player simulated matrix and inactive
+service authoring have bounded development receipts. `test:services:native`
+constructs all five families and executes recruitment, merchant, delivery and
+reward reuse through installed state hooks. Recruitment uses distinct native
+creature UIDs, faction/roster APIs and player-tag reload. The other executed
+families retain the inventory-capacity/network boundaries of the owned economy
+fixture; they do not claim live deployed NPC/sector or socket lifecycle coverage.
+Both central campaign families cross authorized NPC definitions and verify that
+old committed callbacks cannot change a fresh occurrence. The driver requires
+100% per-file coverage and is part of sequential qualification. The added original
+physical toll fixture consumes the installed activation handler, rather than
+setting active bits itself; the generated adapter performs the native player and
+segment saves. Its oracle reads those files into a new Ship/new segment container,
+never saves or copies memory to repair the generated result. The fixture's Java
+lines and branches have a dedicated blocking gate in the same service command.
+This scope does not include the full Ship tick, grouped-door physics or live
+network/scheduler acceptance; consult the checkpoint for actual terminal results.
+Structured trade authoring
+and its bounded economic/native review are documented below; neither that review
+nor localized examples constitute complete L12 or release acceptance.
+
+### Inactive central service authoring — development branch
+
+An inactive service uses the existing `blockly-draft/v1` profile, without making
+new fields mandatory for ordinary v1 drafts. Its `id` is the former business node
+ID and its flat `definition` optionally contains the reserved closed marker
+`serviceReference: {entry: {serviceInstanceRef: 'instance'}}`. Derived stock
+initializers instead retain `{serviceStockInstanceRef: 'instance', stockCount: N}`.
+The normal service resolver checks the current pin, exact NPC/dialogue/namespace,
+family, central quest purpose and stock bounds even while the entry is inert.
+
+Capture requires a unique business/block binding and existing visual migration.
+Disabling or detaching never allocates a replacement service identity. A disabled
+root sets `rootNodeRef` to null and retains authoring drafts, not an executable
+no-op root; native compilation refuses it with `PROJECT_ROOT_REQUIRED`.
+Missing blocks, ambiguous bindings, replaced action types and lost/duplicate visual
+identity mappings refuse the capture atomically. Existing modules, pins, unrelated
+NPCs and original recovery bytes remain unchanged.
+
+The marker is joined from project authority, never adopted from Blockly metadata.
+A missing or hostile presentation cache can be recovered from the retained exact
+workspace receipt only after full semantic-snapshot and binding recapture checks.
+Unproven recovery remains refused. Reserved marker fields are removed before
+Blockly loading; exact imported bytes remain inert recovery data.
+
+Activation compares the visual action with the current canonical pinned action
+and restores the central reference, not the visual action literal. Pin migration
+or local parameter edits may leave old fields in an inert draft. The draft remains
+editable when its receipt proves equivalence, but activation of old terms fails
+with `SERVICE_AUTHORING_OVERRIDE`; explicitly correct the fields before activation.
+No stock initialization, effect execution or world-data migration occurs in this
+authoring/recovery path. The inspector indexes draft-to-instance references and
+derived campaign references without interpreting arbitrary draft JSON.
+
+Executable checks: `test/project-service-integration.test.ts`,
+`test/project-service-matrix.test.ts`, `test/project-trade-offers.test.ts`,
+`test/authoring-services.test.ts` and the offline Chromium service scenario.
+The matrix asserts effects and replay identities, not only generated text:
+recruitment uses concrete NPC identities; stock and local prices are instance
+scoped; toll targets belong to each NPC's structure; delivery/reward occurrences
+are deliberately player/quest scoped across authorized NPCs. An already committed
+campaign transition returns recorded success without adding another receipt/effect.
+These simulated authoring checks do not establish complete native/live acceptance.
+
 ### Deterministic simulation — development branch
 
 `createProjectSimulator(project, scenarioIdOrFixture)` snapshots a validated
@@ -2901,6 +3061,468 @@ replay, not merely a successful callback result. Ambiguous operations remain
 behind durable reconciliation locks, while another player progresses independently.
 These are explicit fixture boundaries: controlled clocks are not native timing,
 and no emitted-Lua/private-engine branch percentage is inferred from template
-coverage. Positive creature-position, live gameplay and full L11 qualification
-remain open, as do L12–L16; L11 is not complete. See the separate native matrix
-receipt in `docs/SHARED_CORE_QUALIFICATION.md`.
+coverage. The newer position/admission/navigation receipt closes L11's
+development/native-representative boundary, including installed creature-position
+guards. Live movement/gameplay and L12–L16 remain open. See the separate native
+matrix receipt in `docs/SHARED_CORE_QUALIFICATION.md`.
+
+### Verified block catalogs — L12 worktree
+
+`parseBlockCatalog(blockConfig, blockTypes)` joins `BlockConfig.xml` symbolic
+`Block type` keys and decoded names to `BlockTypes.properties` numeric IDs. XML
+does not contain those numeric IDs. The bounded streaming parser rejects DTDs,
+malformed documents, duplicate block keys/properties/IDs, missing mappings,
+invalid flags and IDs outside the native positive-short range. Java-properties
+comments, separators, escapes and continuations are supported. Each source is
+limited to 16 MiB, each catalog to 10,000 mappings, XML depth to 64 and tags to
+500,000. No original XML/property contents or assets are retained.
+
+Items contain `key`, `typeId`, `name`, `status` and `inShop`. `status` is `present`
+only when a block definition explicitly has `Deprecated=false`; `deprecated`
+and `removed` are distinct, while a missing deprecated flag is `unknown`.
+Removed mappings retain their numeric ID but have null name/shop data. An absent
+shop flag stays null, never a guessed `true`. Names do not replace IDs.
+
+`importProjectBlockCatalog(project, { build, blockConfig, blockTypes },
+{ id, resourceId, name, path }, digest?)` returns a detached new `project`, a
+base64 `entry`, `targetMatchesProject` and a `fingerprint`. Import appends a
+`starmade-blocks/v1` catalog plus a **private** resource containing derived
+metadata. It never updates another catalog, changes the project's engine target,
+or modifies the caller's project. IDs/paths and all project resource budgets must
+remain valid. Both inputs and options are captured before any asynchronous
+digest callback; the default digest is WebCrypto SHA-256. The optional digest
+port is trusted infrastructure, not an untrusted plugin.
+
+The `fingerprint` is `{ build, blockConfigSha256, blockTypesSha256,
+catalogSha256 }`. `build` is the complete version/build string, not an implicit
+base-version match. Configuration changes at the same build change the source
+fingerprints; modifying derived IDs/availability changes `catalogSha256`.
+Keep the fingerprint from a **separate trusted import of the targeted config**
+independently of the project/catalog being inspected. This is the selection
+authority, not the saved resource's declaration about itself.
+
+`openProjectBlockCatalog(project, catalogId, resourceBytes, digest?)` checks
+closed catalog data, declared resource size/SHA-256, version and provenance.
+It returns `provenance`, `fingerprint`, `targetMatchesProject`, `search(query)`
+and `requireItem(typeId, independentTargetFingerprint, shopOnly=false)`.
+Search matches literal IDs, keys and normalized names; results and fingerprints
+are caller-owned copies. Reopening proves saved-resource integrity only.
+Never pass the inspected catalog's own `fingerprint` to establish authenticity.
+`requireItem` compares the independent full fingerprint, including the derived
+resource hash, before selecting a present item; `shopOnly=true` additionally
+requires an explicit shop flag. Missing IDs, unknown/deprecated/removed items and
+target mismatches throw `ProjectError`, with no fallback ID or version guessing.
+
+Use `projectBackup(updatedProject, [...existingEntries, entry])` to retain catalog
+bytes. As with other private resources, `validateProjectBundle(backup, true)`
+requires an explicit private-resource decision. A raw project JSON contains
+metadata, not those bytes; native script packages still exclude all resources.
+No game configuration, texture or proprietary Java source is shipped by this API.
+
+`npm run test:catalog:native` reads the authorized installed files and exact build
+under `/srv/StarMade` without changing them or executing the engine. It verifies
+all property IDs, trusted import, private backup reopening and stable input
+hashes. This is a catalog-format receipt, not live gameplay or complete L12
+acceptance. Complete reusable templates and dialogue localization remain open.
+
+#### Private browser catalogue and resource-backed backups
+
+The inspector's **Private item catalogue** panel accepts the two authorized
+local files, an exact build string, fresh catalogue/resource IDs, a resource path
+and a name. Both files are size-checked before reading (16 MiB each), decoded
+strictly as UTF-8 and admitted by the same parser/API as the installed-config
+recipe. No configuration source, texture, Java source or executable game asset
+is retained in browser persistence, exported to Lua or packaged with the program.
+The selected File objects exist only in the local page; derived private resource
+bytes contain names, literal numeric IDs, availability and provenance.
+
+Import retains the project's existing engine target unless the author explicitly
+checks **set this project's engine build to the imported target**. A mismatch is
+visible and disables ID selection. Search accepts names, keys and exact numeric
+IDs, shows all availability states, and renders at most 100 matches with the
+complete match count. Removed/deprecated/unknown entries cannot be selected;
+the optional shop filter also requires `inShop === true`. A verified selection
+populates a read-only numeric value for the author to copy; it does not silently
+rewrite a service rule, stock, native script or game-world state.
+
+`createProjectResources(indexedDB, digest?)` is the browser's private data store,
+not a deployment API. Its separate `starmade-npc-resources-v1` database leaves
+existing project/navigation/checkpoint and legacy-recovery records unchanged.
+Resource bodies are keyed by SHA-256 and checked against the entire admitted
+project before storing and again when reading. Closed versioned records retain
+their private classification. Same-hash aliases with contradictory private flags
+are refused before any write; a document cannot downgrade a locally private hash.
+All resource/target puts commit in one strict transaction. Failed/blocked/future
+storage and request/transaction failures are refusals, not save acknowledgements.
+Content may remain after a cancelled project apply; no garbage collection or
+destructive data cleanup is implicit in this workflow.
+
+Only a successful independent source-config import stores a trusted full target
+fingerprint. Backup import stores verified bytes but **never** creates that
+receipt. An imported catalogue can be searched on another browser without trust,
+but selecting an ID requires reimporting the authorized files there. Raw metadata,
+matching self-declared source hashes or a valid saved-resource digest do not grant
+authenticity. The catalogue API repeats the full target comparison at selection.
+
+For a project with resources, **Export project backup** writes a validated
+`npc-project-backup` envelope named `*.npc-backup.json`. Private resources require
+explicit consent. The retained-original export route also requests consent for
+resource-backup inputs, even if their admission failed or their own metadata
+declared them public. Ordinary resource-free document export remains
+`*.npc-project.json`. Native script packages still exclude all resource bytes.
+Manual replacement checkpoints include resource bodies and refuse replacement
+when bytes are unavailable or private-byte export consent is denied.
+
+The existing file-import control accepts the envelope. Large resource envelopes
+must have the `.npc-backup.json` suffix; their pre-read transport bound is
+`PROJECT_BUNDLE_LIMITS.bytes`. All other files keep `PROJECT_LIMITS.bytes`.
+The embedded document/resource size, canonical base64, complete entry count,
+paths, closed metadata and actual SHA-256 checks remain unchanged. Private-byte
+import consent is separate from project replacement. Missing/corrupt bytes and
+stale async reads/hashes/storage refuse replacement and preserve original data.
+The public browser `projectUI.export()` remains synchronous for resource-free
+documents and returns a `Promise<boolean>` for resource-backed backups; await
+either result when coordinating a workflow. A refusal returns `false`.
+
+These controls preserve normal whole-project draft/undo/checkpoint/CAS guards.
+If bytes commit but application is refused, the staged project JSON remains
+recoverable; retry **Apply edited project JSON**, not the append-only import
+command with already-used identities. Interface labels are complete in
+English/French/German/Spanish/Russian/Japanese, independently of dialogue text
+and script-export locale. This bounded browser functionality is not native
+economy/template, two-player live-game or full L12 release qualification.
+
+### Service bindings and revisions — L12 worktree
+
+Bindings and revisions are data-only APIs. The worktree now integrates this
+closed profile into project compilation and native packages through exclusive
+service references. That bounded implementation is not complete L12 acceptance,
+structured offer authoring, a live-game receipt or independent economy approval.
+
+`createServiceModule({ id, name, version, service, bindings, keyScope })` creates
+an `npc-service/action/v1` module. `version` is an explicit numeric `major.minor.patch`
+string. The five service families bind existing shared actions: `recruitment` →
+free `hire`; `merchant` → `stock-purchase`; `toll` → `paid-block-activation`;
+`delivery` and `reward-claim` → central `campaign-transition` references. No
+debit-plus-hire composition, buyback, fresh reward identity or new native result
+code is invented. Scalar binding alone does not prove campaign purpose/ownership;
+the project resolver checks the central rules separately.
+
+`bindings` contains every field in the corresponding action's canonical
+signature, and no extra fields. Each value is a string/number/boolean literal
+or the closed object `{ parameter: 'inputName' }`. Input names are non-reserved
+ASCII identifiers, at most 64 characters. Aliases may share an input only when
+the canonical field types agree. Unknown fields, expressions, Lua, callbacks,
+unsafe properties and prototype-bearing inputs are refused.
+
+`bindServiceModule(module, instance)` requires an exact module ID/version pin,
+literal instance inputs and unchanged explicit NPC/namespace references. It
+returns `{ action, inputs, contract, npcRef, namespaceRef, operationIdentity }`.
+`inputs` lists canonical type labels; the complete bound action is checked with
+the existing decoder, including integer/UTF-8 limits and coupled cooldown rules.
+Invalid amounts are not coerced. The result is caller-owned and performs no
+effects, storage initialization or native-state inspection. Literal legality is
+checked at binding; a parameterized declaration alone is not executable admission.
+The operation identity remains `attachment-owned`, never an author-supplied UUID.
+`describeServiceModule(module)` reads `{ service, keyScope, inputs, contract }`
+without supplying fictional instance inputs or executing effects. Returned data
+is detached from both the published module and registry. Attached literal inputs
+are also validated across the complete project, including unused instances on
+other NPCs; invalid input drafts remain serializable but diagnosed/non-executable.
+
+Merchant `keyScope` must explicitly be `instance` or `namespace`; other services
+require `none`. Both modes prefix nonempty shop/cooldown keys with a
+length-delimited owner ID, including IDs/keys containing colons:
+`service:<instance-id-length>:<instance-id>:` or
+`namespace:<namespace-id-length>:<namespace-id>:`. Namespace sharing must be an
+intentional author decision: instances sharing the same namespace reference
+share those keys, while different namespace references cannot accidentally
+share a project-global stock row merely through an identical shop literal.
+The actual namespace still requires project resolution and the existing native
+persistence checks. This option does not change stock/cooldown owner semantics,
+set initial stock, or silently enable persistence features.
+
+`diffServiceModules(oldModule, newModule)` returns `{ from, to, changes }`.
+Each change contains a definition path plus before/after data; display names and
+JSON key ordering are not semantic changes. Missing values use null in the diff,
+while null action bindings are not admitted.
+
+`publishServiceModuleRevision(project, oldModuleRef, revision)` appends the
+revision under a fresh business ID and strictly increasing version. It returns
+`{ project, diff }` and never overwrites the old module or updates its instances.
+`migrateServiceModuleInstances(project, request)` accepts only
+`{ fromModuleRef, toModuleRef, expectedDiff, instances }`. Each selected row is
+`{ instanceRef, expected: { npcRef, namespaceRef, parameters }, parameters }`.
+The caller must explicitly inspect/retain the diff and old state, then supply
+complete new parameters; no executable/defaulting transform is supported.
+
+Migration compares the exact semantic diff and expected instance state before
+changing anything. Every selected binding must validate; duplicate, missing,
+stale, already migrated or partially invalid batches throw without returning
+a partial update. Other instances remain pinned. NPC/namespace IDs, labels,
+central quests and world data are not rewritten. Only affected NPC dialogue view
+caches are invalidated. These APIs neither copy/reconcile HSQLDB progression nor
+activate generated scripts, and do not establish native service qualification.
+
+A node attaches a service with the exclusive entry
+`{ serviceInstanceRef: 'instance-id' }`. Additional action/condition/binding/Lua
+fields are refused rather than overriding the pinned module. The instance must
+belong to the selected dialogue's exact NPC and namespace. `resolveProjectServiceEntry`
+projects an entry of an already shape-admitted project; ordinary entries remain
+their existing read-only data. Resolved service entries are new canonical action
+data. Delivery services must reference an authorized advance/complete transition
+with an actual `deliver-items` objective. Reward services must reference an
+authorized complete transition with a reward. Full campaign structure, stages,
+scope project identity, persistence features, key limits, complete result routes
+and paid-activation confirmation remain mandatory shared checks.
+
+The dependency manifest marks only this implemented profile `native-action`;
+unknown profiles stay `unavailable` and block packages. This describes compiler
+support, not independent native/target certification. Compiled scripts retain
+attachment-owned operation identities, not module-authored receipt UUIDs.
+The authoring index links nodes to their central instances and resolved quest/
+transition references. Checked Blockly reconstruction retains the same business
+reference through unchanged action projection and dialogue-text edits. Changing
+the action requires an explicit central revision/instance update, not a visual
+override. Ordinary effects need a greeting/choice in the legacy visual form;
+unsupported root effects/shared graph shapes are never flattened into editable
+duplicates. Pending toll-confirmation choices carry their owning block identity.
+
+Inactive services cannot yet be captured as disabled legacy Blockly drafts.
+Such captures, missing roots and unrepresentable source throw a service refusal
+before opaque replacement; the previous project, pin and reference remain
+unchanged and can be reopened/reactivated. This is an explicit outstanding
+authoring requirement, not a silently successful disabled-service save. Trade
+conditions/stock setup and chosen-language dialogue localization are implemented
+in the sections above/below; the full reusable-template/native acceptance matrix
+remains open.
+The browser's Lua export additionally refuses `AUTHORING_UNCAPTURED_WORKSPACE`
+when an editable live view differs from its captured snapshot. It cannot export
+the previous valid business script while implying a refused visual change was
+applied. The lower-level controller compiler remains business-authoritative;
+exact visual reversal restores browser export without changing the module/pin.
+
+### Service editing, migration and project-history guards — L12 worktree
+
+`assertServiceProjectUpdate(before, after, migrations = [])` checks admitted
+whole-project snapshots before editing authority/history/storage. Existing service
+module IDs, profiles, numeric versions and definitions are immutable; display-name
+changes and JSON key reordering are not rule revisions. New revisions are appended.
+Existing service instances are retained even after their nodes are detached: do
+not delete/save/recreate their IDs for another NPC or namespace. Instance owner
+IDs and the referenced namespace's actual persistent address are protected.
+This does not delete, migrate, reconcile or restore saved engine progression.
+
+Changing an old module/version pin requires an explicit `ServiceMigrationRequest`.
+The guard recomputes its semantic diff, compares the old owner/inputs, validates
+the batch with `migrateServiceModuleInstances`, and compares the exact resulting
+candidate pins/inputs. A retained label may be renamed, but no selected migration
+may be omitted or rewritten. A batch cannot migrate the same instance twice.
+Other instances remain pinned; their explicit local inputs may be edited without
+changing the module. New instances still require the ordinary typed admission and
+campaign-owner/purpose/native-result checks.
+
+The session `update(candidate, expectedGeneration, migrations)` port enforces
+that guard; ordinary `replace` and same-identity browser JSON imports enforce it
+too. Refusals precede checkpoints and workspace replacement. The browser's
+`migrateServices(request, expectedDraftStamp)` route applies the reviewed batch,
+including staged append-only revisions, after verifying the originating complete
+draft. Stale controls cannot rebase a previously reviewed request onto new inputs.
+This is a content edit, not activation or database migration.
+
+Undo/redo and actual saved history use a separate, snapshot-bound path. A session
+`authorizeSavedHistory(snapshot)` reads and validates the real stored checkpoint,
+its revision, the originating generation and the particular admitted history
+snapshot. It cannot authorize an invented JSON document. `prepareHistoryRestore`
+receives the authorized/recorded source and its checked projection and validates
+them **before** host workspace mutation. It returns a generation-bound commit.
+Business rules, project identity and opaque units must be unchanged; existing
+originals/migration receipts must remain an exact prefix. A verified projection
+may append view provenance and regenerate presentation. This fixes the cacheless
+history case without weakening original preservation or admitting arbitrary rule
+replacement. `restoreHistory` handles an exact recorded snapshot directly.
+Project history is not a rollback of a StarMade world or HSQLDB save.
+
+Select a service module, instance or attached node in the explorer/inspector.
+Published rules, NPC/namespace owners, pins and result/effect contracts are read-only.
+Instance forms edit only the local name and typed literal inputs. Semantic-invalid
+values remain in the complete draft with diagnostics, not executed/coerced Lua.
+Only affected NPC view caches are invalidated. Revision forms retain text, including
+malformed binding JSON, in `presentation.navigation.serviceRevisions`; publication
+requires a fresh ID and increasing version and shows the complete semantic diff.
+Applying that appended revision alone never migrates other NPCs.
+
+Migration forms select a target, each instance and every new literal input
+explicitly. Selections/inputs are inert recoverable metadata in
+`presentation.navigation.serviceMigrations`, not a second business authority.
+Review shows the exact diff, old state and new inputs. Editing selection/inputs
+invalidates approval; reload retains text but requires fresh review. Successful
+application consumes the pending migration selection only after admission.
+The six-locale interface does not translate IDs, parameter names or authored
+dialogue text. No form constructs a node lacking its required native result or
+paid-confirmation branches. Disabled drafts and the remaining full
+L12/native-template acceptance are still open.
+
+### Initial service publication and attachment — L12 worktree
+
+`appendProjectService(project, options)` appends one `ServiceModuleCreation` and
+returns `{ project, moduleId }`. The caller supplies the fresh module ID, display
+name, numeric semantic version, service family, closed bindings and key scope.
+The initial module ID is reserved against all live and retired project identities.
+Existing definitions, version pins and instances are unchanged. Use the separate
+revision/migration commands to update an existing rule; this command is not an
+in-place overwrite or a database operation.
+
+`attachProjectService(project, options, allocate)` returns
+`{ project, instanceId, nodeId, choiceId }`. Its closed options are:
+
+| Field | Admission |
+| --- | --- |
+| `name`, `label`, `text` | Explicit instance label, menu choice text and service entry text |
+| `moduleRef` | Existing versioned service module ID; pins are derived from that exact module |
+| `dialogueRef`, `ownerNodeRef` | An enabled unhooked text menu in the explicitly chosen dialogue |
+| `namespaceRef` | The dialogue's exact declared namespace, never a guessed persistent address |
+| `parameters` | Every required typed literal input; no executable expressions or coercion |
+| `results` | An authored string for every native integer result code, with no extra codes |
+| `confirmationLabel` | Nonempty for tolls; exactly empty for every other family |
+| `enablePersistence` | Explicit boolean consent to append required persistence features |
+
+The project and options are detached before invoking `allocate`. Newly allocated
+IDs cannot reuse an existing, opaque, migration-retired or text-key identity.
+The real instance ID participates in final UTF-8 storage-key admission. Existing
+owner text/choices, instances, table declarations and namespace addresses remain
+unchanged. A non-root menu records its explicit `npc_say_menu` entry shape so that
+the checked inverse does not introduce business metadata later. Only the chosen
+dialogue's workspace cache is invalidated; no automatic NPC selection occurs.
+
+Each result owns a fresh text leaf. A toll's pending result `2` owns an unhooked
+confirmation leaf with exactly one explicit choice back to the same activation.
+Results `0` and `1` may have different authored text. The optional
+`ALREADY_ACTIVE` Blockly statement port represents result `1`; an old workspace
+without it retains the existing result-0 fallback. This changes presentation,
+not the journaled activation, cost, confirmation or recovery contract. Other
+result guards remain exhaustive and native action outputs are unchanged.
+
+Missing stock/purchase/cooldown, paid-activation or campaign persistence features
+cause `SERVICE_ATTACHMENT_PERSISTENCE_CONSENT` unless consent is true. Consented
+features are appended without initializing stock, buying items, claiming rewards,
+moving progression or touching the engine. Delivery/reward attachments still need
+the central campaign's real transition purpose and authorized actor. Complete
+project admission and selected-dialogue compilation precede the returned result;
+refusal never mutates the caller's project.
+
+```ts
+const published = appendProjectService(project, {
+  id: 'crew_service', name: 'Recruitment', version: '1.0.0',
+  service: 'recruitment', bindings: {}, keyScope: 'none',
+});
+const attached = attachProjectService(published.project, {
+  name: 'Recruit crew', moduleRef: published.moduleId,
+  dialogueRef: 'dialogue-captain', ownerNodeRef: 'menu-captain',
+  namespaceRef: 'namespace-captain', parameters: {},
+  label: 'Recruit', text: 'Recruitment result',
+  results: { 0: 'Recruited', [-2]: 'Crew full', [-3]: 'Different faction' },
+  confirmationLabel: '', enablePersistence: false,
+}, allocate);
+```
+
+The example requires those existing admitted menu/dialogue/namespace IDs; the
+command does not create a crew member or execute the script. Its native branches,
+project round trip and data-only package are covered by the service-creation tests.
+
+Open **Create project definitions** to publish or attach a service. Both forms
+retain inert string drafts under `presentation.navigation.serviceCreation`.
+Module bindings, literal parameters and result text maps use explicit JSON inputs;
+they are not arbitrary Lua and do not execute. Reload preserves malformed input,
+but not permission to apply a stale form. Future/unknown draft versions remain
+available with a repair diagnostic. Publication/attachment uses the ordinary
+complete-draft apply guard; a refused apply leaves the candidate available without
+silently replacing the active controller. Successful apply consumes only the
+submitted form. If application is declined or throws, the complete created
+candidate stays staged and every input string is restored to its recoverable
+metadata. Resume through the ordinary **Apply project draft** route, rather than
+pressing **Create** again and requesting a second entity. Export/reconstruction
+retains the form and applying the staged candidate preserves its allocated IDs.
+Restoration uses the same originating-stamp guard and cannot overwrite a newer
+draft. IDs, parameter names and authored dialogue text are not translated.
+
+Checked projections canonicalize only persistence declarations admitted by the
+existing decoder: feature/table ordering is immaterial, but different features,
+table schemas and persistent scopes are not. Invalid, future or unresolved
+declarations remain exact. This comparison never rewrites the source project.
+Shared effectful result subgraphs that cannot preserve business identity through
+Blockly remain read-only with `PROJECT_PROJECTION_SEMANTIC_MISMATCH`; creation does
+not flatten, merge or silently retarget them. Disabled service capture and complete
+native/economy template acceptance remain separate outstanding L12 requirements.
+
+### Structured trade offers — L12 worktree
+
+`attachProjectTradeOffer(project, options, allocate)` composes a merchant
+attachment from the existing qualified actions. It returns the ordinary service
+attachment receipt plus `entryNodeId`, nullable `conditionNodeId`/`stockNodeId`
+and `offer`. The project and option data are snapshotted before caller allocation.
+The function validates and compiles the resulting dialogue before returning a
+caller-owned candidate; it does not install scripts or initialize world stock.
+
+The options are closed, with every field explicit:
+
+| Field | Contract |
+| --- | --- |
+| `service` | The complete `ProjectServiceAttachment` documented above, referencing a merchant module only; results are exactly `0` and `1` |
+| `condition` | `null` or a typed L07 condition, including project variable/quest references; required storage features need explicit consent |
+| `stock` | `{ mode: 'existing' }` or `{ mode: 'initialize-if-missing', count }`, with integer count `0..2147483647` |
+| `refusal.conditionText` | Explicit terminal text for a false condition |
+| `refusal.choice` | `null` or `{ label, nodeRef }` targeting an enabled node in the same dialogue; an explicit player choice, never an automatic retry |
+
+The graph is menu choice → optional condition → optional initializer → purchase.
+Conditions select `0` or `-1`. Stock initialization returns `0` only or raises an
+error; it inserts an absent row without resetting an existing row, including
+stock zero. Purchase result `0` means confirmed **or already committed**, not
+necessarily a new delivery; `1` is an ordinary refusal without delivery. Storage
+errors and ambiguous native effects raise rather than becoming a normal refusal.
+No automatic refund/retry is inserted. The qualified operation journal retains
+reconciliation/lock behavior after an ambiguous effect.
+
+The precondition is observed before purchase and is **not atomically locked with
+the purchase**. It cannot replace the operation's own balance, capacity, stock
+and cooldown checks. Payment is native credits and delivery is the pinned item
+type/count; item barter is not a supported alternative in this profile.
+
+The initializer's exclusive central entry is
+`{ serviceStockInstanceRef: 'instance-id', stockCount: 3 }`. It resolves the shop
+and item from the current pin/inputs on each compilation. An explicit instance
+input change or reviewed repin therefore updates both purchase and initializer,
+while preserving the authored initial count. Blockly cannot overwrite either
+derived action with a flattened copy. Changing a stock key or item **does not
+migrate existing HSQLDB world rows**, nor does project undo reset a world.
+
+`describeProjectTradeOffer(project, instanceId)` exposes current planned terms,
+pin, credits/item, stock owner, cooldown, namespace, result meanings and explicit
+non-atomic/no-auto-retry constraints. Stock is world/project-wide with the owner
+prefix described above; cooldown remains player/project/module-scoped and also
+uses the owner prefix. `declaredNpcGraph` contains all declared dialogues of the
+owning NPC with their nodes/choices/referenced texts. Its interpretation is
+`declared-npc-dialogues-not-offer-exclusive`: it is context, not a guessed
+exclusive offer graph. The outer interpretation is `planned-offer-not-receipt`;
+this description proves neither execution nor an effect on a player.
+
+The six-language creation panel retains inert string inputs in
+`presentation.navigation.tradeCreation`, version `1`. It previews the bound
+terms, condition, stock preparation, refusals and result meanings. Item IDs/prices
+must come from explicit module inputs; the preview invents neither. Refusal
+targets are restricted to the selected dialogue, with unresolved selections
+retained for correction. Malformed JSON, invalid counts, stale controls and
+declined/rejected application retain the complete draft and any created candidate
+without silently overwriting a newer form. Apply/undo/redo/reload use the ordinary
+project authority and service guards, not world-state operations.
+
+Executable examples and counter-tests are in `test/project-trade-offers.test.ts`
+and `test/authoring-trade-creation.test.ts`. `test:trade:native` is mandatory in
+the sequential qualification command and executes six isolated scenarios using
+installed native hooks, LuaJ and file HSQLDB: last-unit competition/replay/cooldown,
+existing-zero stock, false condition, post-effect ambiguity, initializer SQL
+failure and same/different namespace reuse. Synthetic fixture item IDs are not
+advertised as verified catalogue entries. The raised-failure probes invoke the
+canonical Lua callbacks directly; Java error termination and deployed-world
+lifecycle remain separate qualification requirements. Independent Sol review
+accepts this bounded economic composition, not complete L12/G5 or release.

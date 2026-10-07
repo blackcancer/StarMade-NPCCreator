@@ -8,7 +8,7 @@ import { isDialogueMenuPresentation, type DialogueMenuKind } from './DialogNode.
 import { QUALIFIED_LUA_LOCAL_LIMIT, checkDialogGraph, DialogueGraphError } from './GraphContract.js';
 import { formatArgs, luaLongComment } from '../emitter/LuaText.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
-import { createDialogueConditionHook, DIALOGUE_CONDITION_AUTHORING_MARKER, type DialogueCondition } from './DialogueConditions.js';
+import type { DialogueCondition } from './DialogueConditions.js';
 import type { NativeDialogueProgram, NativeDialogueSourceSpan, DialogueDeclarationSourceSpan } from './NativeDialogueProgram.js';
 import { createDialogueCustomEffectHook, DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions } from './HookContract.js';
@@ -88,7 +88,7 @@ function nativeHook(node: DialogueIRNode, root: string, ids: ReadonlyMap<string,
   if (node.customEffect) return createDialogueCustomEffectHook(node.customEffect);
   if (node.condition) return node.id === root
     ? createDialogueConditionAuthoringHook(node.condition, 'greeting', 'condition_' + variable)
-    : createDialogueConditionHook(node.condition, 'condition_' + variable);
+    : createDialogueConditionAuthoringHook(node.condition, node.condition.kind === 'inventory' ? 'inventory' : 'if', 'condition_' + variable);
   if (node.display) {
     const target = ids.get(node.display.target)!;
     return createDialogueDisplayHook({ ...node.display, target }, target, 'liveValueHook_' + variable);
@@ -313,16 +313,14 @@ export function compileDialogue(ir: DialogueIR, context: DialogueCompilationCont
   // Positions are recorded during emission, never recovered by parsing authored
   // comments or hook bodies. Only compiler-owned symbols become business IDs.
   const conditionIds = new Set(sorted.filter(node => node.condition).map(node => ids.get(node.id)!));
-  const conditionBodyOffsets = new Map(sorted.filter(node => node.condition).map(node => {
-    return [ids.get(node.id)!, hooks.get(node.id)!.body[0].startsWith(DIALOGUE_CONDITION_AUTHORING_MARKER) ? 1 : 0] as const;
-  }));
   const customIds = new Set(sorted.filter(node => node.customEffect).map(node => ids.get(node.id)!));
   const displayIds = new Set(sorted.filter(node => node.display).map(node => ids.get(node.id)!));
   const runtimeReadIds = new Set(sorted.filter(node => node.runtimeRead).map(node => ids.get(node.id)!));
   const sourceMap = nativeSpans.map(span => {
     const entry = conditionIds.has(span.nodeId) ? 'condition' : customIds.has(span.nodeId) ? 'customEffect' : displayIds.has(span.nodeId) ? 'display' : runtimeReadIds.has(span.nodeId) ? 'runtimeRead' : 'action';
     const body = span.property.startsWith('hook.body.') ? Number(span.property.slice('hook.body.'.length)) : null;
-    const offset = customIds.has(span.nodeId) ? DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET : conditionBodyOffsets.get(span.nodeId) ?? 0;
+    // All conditions use the canonical authoring hook with its one-line marker.
+    const offset = customIds.has(span.nodeId) ? DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET : conditionIds.has(span.nodeId) ? 1 : 0;
     return { ...span, nodeId: businessIds.get(span.nodeId)!,
       property: span.property === 'hook' ? entry : body !== null ? body < offset ? entry
         : entry + '.body.' + (body - offset) : span.property, line: span.start.line };

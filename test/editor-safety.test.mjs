@@ -859,10 +859,14 @@ describe("Editor safety with Blockly 10.4.3", () => {
     for (const load of loads) load();
     while (frames.length) await frames.shift()();
     assert.equal(workspace.getAllBlocks(false).length, 0);
-    assert.match(el("luaOutput").textContent, /welcome_kiosk/);
+    assert.match(el("luaOutput").textContent, /AUTHORING_UNCAPTURED_WORKSPACE/);
+    assert.match(app._npcProject.compile().lua, /welcome_kiosk/);
+    assert.equal(app.downloadLua(), false, 'an uncaptured empty view cannot export the saved kiosk');
     // Reload callbacks cannot reinterpret a cleared view as a new business document.
     await app._npcProject.select(app._npcProject.dialogueId());
     assert.equal(saved(), before);
+    changed();
+    assert.match(el("luaOutput").textContent, /welcome_kiosk/);
     el("scriptName").value = "renamed";
     el("scriptName").dispatchEvent(new dom.window.Event("input"));
     assert.match(el("luaOutput").textContent, /renamed/);

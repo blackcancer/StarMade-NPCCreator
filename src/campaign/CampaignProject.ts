@@ -3,6 +3,9 @@ import type { NpcProject, ProjectDiagnostic, ProjectJson, ProjectObject, Project
 import { validatePersistenceScope } from '../db/PersistenceScope.js';
 import { CAMPAIGN_PROFILE, decodeCampaignDefinition, validateCampaignStructure, campaignSemanticDescriptor,
   type CampaignDefinition } from './CampaignDefinition.js';
+import { SERVICE_MODULE_PROFILE } from '../project/ServiceModule.js';
+import { resolveProjectServiceEntry } from '../project/ServiceProject.js';
+import { ProjectError } from '../project/ProjectSchema.js';
 
 export interface ResolvedCampaign {
   readonly questRef: string;
@@ -102,7 +105,10 @@ export function indexProjectCampaigns(project: NpcProject): CampaignProjectIndex
     }
   }
   for (const node of project.semantics.nodes) {
-    const value = node.entry.action;
+    let entry: ProjectObject;
+    try { entry = resolveProjectServiceEntry(project, node); }
+    catch (error) { if (!(error instanceof ProjectError)) throw error; report(error.code, node.id, error.property); continue; }
+    const value = entry.action;
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
     const action = value as ProjectObject;
     if (action.kind !== 'campaign-transition') continue;
@@ -127,7 +133,7 @@ export interface CampaignDependencyManifest {
   readonly npcRefs: readonly string[];
   readonly dialogueRefs: readonly string[];
   readonly campaigns: readonly { readonly questRef: string; readonly descriptor: string }[];
-  readonly modules: readonly { readonly moduleRef: string; readonly version: string; readonly profile: string; readonly execution: 'unavailable' }[];
+  readonly modules: readonly { readonly moduleRef: string; readonly version: string; readonly profile: string; readonly execution: 'unavailable' | 'native-action' }[];
   readonly resourceRefs: readonly string[];
   readonly extensionEvents: readonly { readonly questRef: string; readonly objectiveRef: string; readonly event: string; readonly target: string }[];
   /** Other NPCs must be included or explicitly supplied; this manifest is not a deployment receipt. */
@@ -162,7 +168,11 @@ export function projectCampaignDependencies(project: NpcProject, rootNpcRef: str
         dialogueIds.add(dialogueRef);
         if (!project.semantics.dialogues.some(dialogue => dialogue.id === dialogueRef && dialogue.npcRef === id))
           diagnostics.push({ severity: 'error', code: 'PROJECT_INVALID_REFERENCE', entityId: id, property: 'dialogueRefs' });
-        for (const node of project.semantics.nodes) if (node.dialogueRef === dialogueRef && node.enabled) visit(node.entry);
+        for (const node of project.semantics.nodes) if (node.dialogueRef === dialogueRef && node.enabled) {
+          try { visit(resolveProjectServiceEntry(project, node)); }
+          catch (error) { if (!(error instanceof ProjectError)) throw error;
+            diagnostics.push({ severity: 'error', code: error.code, entityId: node.id, property: error.property }); }
+        }
       }
       for (const instance of project.semantics.moduleInstances) if (instance.npcRef === id) {
         pendingModules.push(instance.moduleRef); visit(instance.parameters);
@@ -197,7 +207,7 @@ export function projectCampaignDependencies(project: NpcProject, rootNpcRef: str
   return { version: 1, rootNpcRef, npcRefs: [...npcIds].sort(), dialogueRefs: [...dialogueIds].sort(),
     campaigns: sortedQuests.map(questRef => ({ questRef, descriptor: index.campaigns.get(questRef)!.descriptor })),
     modules: [...moduleIds].sort().filter(id => modules.has(id)).map(moduleRef => ({ moduleRef, version: modules.get(moduleRef)!.version,
-      profile: modules.get(moduleRef)!.profile, execution: 'unavailable' })),
+      profile: modules.get(moduleRef)!.profile, execution: modules.get(moduleRef)!.profile === SERVICE_MODULE_PROFILE ? 'native-action' : 'unavailable' })),
     resourceRefs: [...resources].sort(), requiresOtherNpcs: npcIds.size > 1,
     extensionEvents: sortedQuests.flatMap(questRef => index.campaigns.get(questRef)!.definition.objectives
       .filter(objective => objective.kind === 'extension-event').map(objective => ({ questRef, objectiveRef: objective.id, event: objective.event, target: objective.target }))),

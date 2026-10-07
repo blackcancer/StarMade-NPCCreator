@@ -29,7 +29,12 @@ async function load(page, source = emptyMerchant) {
   await page.waitForFunction('window._npcProject.project()?.semantics.texts.some(text => text.values.en === "Merchant") && !window._npcProject.hasUnsavedWork()');
 }
 async function editField(page, name, value) {
-  await field(page, name).focus(); await field(page, name).fill(value); await field(page, name).press('Tab'); await ready(page);
+  const blockId = (await selection(page)).blockId;
+  await field(page, name).focus(); await field(page, name).fill(value); await field(page, name).press('Tab');
+  // A clean previous project does not acknowledge a DOM change still waiting
+  // for blur. Observe the real field before requiring its business capture.
+  await page.waitForFunction('({blockId,name,value}) => String(Blockly.getMainWorkspace().getBlockById(blockId).getFieldValue(name)) === value', { blockId, name, value });
+  await ready(page);
 }
 async function command(page, type, port) {
   if (await page.locator('#authoringCommands').getAttribute('open') === null) {

@@ -75,7 +75,7 @@ export function compileProjectPackage(project: NpcProject, dialogueId: string, l
   ] };
   const dependencies = projectCampaignDependencies(snapshot, selected.npcRef);
   const diagnostics: ProjectDiagnostic[] = [...dependencies.diagnostics];
-  for (const module of dependencies.modules) diagnostics.push({ severity: 'error', code: 'PROJECT_MODULE_IMPLEMENTATION_UNAVAILABLE',
+  for (const module of dependencies.modules) if (module.execution === 'unavailable') diagnostics.push({ severity: 'error', code: 'PROJECT_MODULE_IMPLEMENTATION_UNAVAILABLE',
     entityId: module.moduleRef, property: 'moduleRef' });
   for (const event of dependencies.extensionEvents) diagnostics.push({ severity: 'error', code: 'PROJECT_EXTENSION_EVENT_UNAVAILABLE',
     entityId: event.objectiveRef, property: 'event' });

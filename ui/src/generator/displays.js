@@ -1,5 +1,6 @@
 /** @fileoverview Lossless editor representations of shared live-display contracts; never infer an arbitrary Lua read. */
 import { decodeDialogueDisplay } from '../../../src/core/DialogueDisplays.ts';
+import { readBlockData, enrichSerializedBlock } from './helpers.js';
 
 /**
  * Decode the explicit structured observation fields without evaluating Lua/JSON values.
@@ -20,7 +21,8 @@ export function declaredDisplayFromBlock(block, target) {
     error.property = 'display.read'; throw error;
   }
   const decoded = decodeDialogueDisplay({ read, transform: block.getFieldValue('TRANSFORM'),
-    text: block.getFieldValue('TEXT'), duration: block.getFieldValue('MS'), target });
+    text: block.getFieldValue('TEXT'), duration: block.getFieldValue('MS'), target,
+    ...(readBlockData(block).displayLabels === undefined ? {} : { labels: readBlockData(block).displayLabels }) });
   if (!decoded.display) throw new Error('INVALID_DECLARED_DISPLAY: ' + decoded.diagnostics[0].property,
     { cause: { diagnostics: decoded.diagnostics.map(d => ({ ...d, property: 'display.' + d.property })) } });
   return decoded.display;
@@ -30,7 +32,8 @@ export function declaredDisplayFromBlock(block, target) {
 export function dialogueDisplayBlock(spec) {
   const decoded = decodeDialogueDisplay({ ...spec, target: 'display_target' });
   if (!decoded.display) throw new Error('INVALID_EDITOR_DISPLAY: ' + decoded.diagnostics[0].property);
-  const { read, transform, text, duration } = decoded.display;
-  return { type: 'npc_say_value', fields: { READ_MODE: 'declared',
+  const { read, transform, text, duration, labels } = decoded.display;
+  const block = { type: 'npc_say_value', fields: { READ_MODE: 'declared',
     READ_CONTRACT: JSON.stringify(read), TRANSFORM: transform, TEXT: text, MS: duration } };
+  return labels === undefined ? block : enrichSerializedBlock(block, { displayLabels: labels });
 }

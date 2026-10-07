@@ -127,7 +127,7 @@ function parseLuaToBlocklyState(lua, context = {}) {
   const hookOf      = Object.create(null); // nodeVarName → hookVarName
   const reactionMap = Object.create(null); // nodeVarName → reactions[]
   const addCalls    = []; // { fromVar, targetVar, label }
-  const liveMessages = new Set();
+  const liveMessages = new Map();
   const liveBindings = new Map();
   const capturedArguments = new Map();
   let   rootVar     = null;
@@ -271,10 +271,10 @@ function parseLuaToBlocklyState(lua, context = {}) {
 
     if (!line) { _pendingComment = null; _pendingDisabled = false; continue; }
 
-    const liveMessage = /^local (__npc_text_\w+) = dialogObject:format\("Reading value\.\.\."\)$/.exec(line);
+    const liveMessage = /^local (__npc_text_\w+) = dialogObject:format\([\s\S]*\)$/.exec(line);
     if (liveMessage) {
       if (liveMessages.has(liveMessage[1]) || Object.hasOwn(nodes, liveMessage[1]) || Object.hasOwn(hookInsts, liveMessage[1])) throw new Error('Duplicate imported live message');
-      liveMessages.add(liveMessage[1]);
+      liveMessages.set(liveMessage[1], extractDialogText(line, constVals));
       _pendingComment = null; _pendingDisabled = false;
       continue;
     }
@@ -387,7 +387,7 @@ function parseLuaToBlocklyState(lua, context = {}) {
       if (!['TextEntry', '"org.schema.game.common.data.player.dialog.TextEntry"',
         "'org.schema.game.common.data.player.dialog.TextEntry'"].includes(args[0])) unrepresented(line);
       const messageArray = liveMessages.has(args[1]) ? args[1] : undefined;
-      const text = messageArray === undefined ? extractDialogText(line, constVals) : 'Reading value...';
+      const text = messageArray === undefined ? extractDialogText(line, constVals) : liveMessages.get(messageArray);
       const duration = Number(args[2]);
       if (args.length !== 3 || !/^\d+$/.test(args[2]) || !Number.isSafeInteger(duration)) throw new Error('Invalid imported TextEntry duration');
       nodes[varName] = {
@@ -505,7 +505,7 @@ function parseLuaToBlocklyState(lua, context = {}) {
   for (const count of bindingOwners.values()) if (count !== 1) throw new Error('SHARED_OR_UNUSED_IMPORTED_LIVE_BINDING');
 
   // A display array belongs to exactly one native text node and one read hook.
-  const liveOwnership = new Map([...liveMessages].map(message => [message, { displays: 0, readers: 0 }]));
+  const liveOwnership = new Map([...liveMessages.keys()].map(message => [message, { displays: 0, readers: 0 }]));
   for (const node of Object.values(nodes)) if (node.messageArray !== undefined) liveOwnership.get(node.messageArray).displays++;
   for (const hook of Object.values(hookOf)) for (const param of hookInsts[hook].params) {
     if (liveOwnership.has(param)) liveOwnership.get(param).readers++;
@@ -1103,11 +1103,11 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     if (live) {
       if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('INVALID_IMPORTED_LIVE_VALUE_ROUTING');
       const displayVar = reactions[0].targetVar, display = nodes[displayVar];
-      if (display.messageArray !== boundParams[0] || hookOf[displayVar] || display.ms !== live.ms || display.disabled !== nodes[targetVar].disabled
-          || nodes[targetVar].ms !== 0 || nodes[targetVar].text !== 'Reading value...' || choiceMap[targetVar]?.length) throw new Error('INVALID_IMPORTED_LIVE_VALUE_DISPLAY');
+      if (display.messageArray !== boundParams[0] || display.text !== (shared?.labels?.reading ?? 'Reading value...') || hookOf[displayVar] || display.ms !== live.ms || display.disabled !== nodes[targetVar].disabled
+          || nodes[targetVar].ms !== 0 || nodes[targetVar].text !== (shared?.labels?.reading ?? 'Reading value...') || choiceMap[targetVar]?.length) throw new Error('INVALID_IMPORTED_LIVE_VALUE_DISPLAY');
       const choices = choiceMap[displayVar] || [];
       if (choices.length === 0) return head;
-      if (choices.length !== 1 || choices[0].label !== 'Continue') throw new Error('UNSUPPORTED_IMPORTED_LIVE_VALUE_CONTINUATION');
+      if (choices.length !== 1 || choices[0].label !== (shared?.labels?.continue ?? 'Continue')) throw new Error('UNSUPPORTED_IMPORTED_LIVE_VALUE_CONTINUATION');
       targetVar = choices[0].targetVar;
     } else {
       if (!LINEAR_STORAGE_ACTIONS.has(action.type) || reactions.length === 0) return head;
@@ -1277,7 +1277,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
       Z: questInteger(args[5], -2147483648, 2147483647), STATE: args[6],
     };
     const routes = new Map(reactions.map(r => [r.code, r.targetVar]));
-    if (reactions.length !== 5 || [0, 1, -1, -2, 2].some(code => !routes.has(code)) || routes.get(0) !== routes.get(1)) throw new Error('UNSUPPORTED_PAID_ACTIVATION_RESULTS');
+    if (reactions.length !== 5 || [0, 1, -1, -2, 2].some(code => !routes.has(code))) throw new Error('UNSUPPORTED_PAID_ACTIVATION_RESULTS');
     const pendingVar = routes.get(2), pending = nodes[pendingVar], choices = choiceMap[pendingVar] || [];
     // Global reaction validation already requires an attached hook. Rejecting
     // a hook here therefore also rules out reactions on the confirmation node.
@@ -1289,6 +1289,7 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     for (const [code, input] of [[0, 'SUCCESS'], [-1, 'REFUSED'], [-2, 'NO_CREDITS']]) {
       attachStatementInput(block, input, buildContinuation(routes.get(code)));
     }
+    if (routes.get(1) !== routes.get(0)) attachStatementInput(block, 'ALREADY_ACTIVE', buildContinuation(routes.get(1)));
     return enrichSerializedBlock(block, { ...reactionMeta, pendingMs: pending.ms, pendingComment: pending.comment });
   }
 

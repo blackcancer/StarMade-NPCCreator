@@ -167,7 +167,8 @@ describe('Default durable project browser workflow', () => {
     const original = first.ui.controller.export(), project = first.ui.controller.project();
     assert.equal(first.ui.hasUnsavedWork(), false);
     first.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Uncaptured view', 'TEXT');
-    assert.match(first.ui.compile(), /Hello/); assert.doesNotMatch(first.ui.compile(), /Uncaptured/);
+    assert.throws(() => first.ui.compile(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    assert.match(first.ui.controller.compile().lua!, /Hello/); assert.doesNotMatch(first.ui.controller.compile().lua!, /Uncaptured/);
     first.ui.changed(); await first.ui.controller.save();
     assert.match(first.ui.compile(), /Uncaptured view/);
     const saved = first.ui.controller.export();
@@ -751,7 +752,21 @@ describe('Default durable project browser workflow', () => {
       assert.equal(test.ui.controller.export(), before);
       assert.equal((await createProjectStore(test.browser.indexedDB).read(id)).current, before);
       assert.equal(test.workspace.getBlocksByType('npc_greeting', false)[0].getFieldValue('TEXT'), 'Retry this view');
+      assert.throws(() => test.ui.compile(), /AUTHORING_UNCAPTURED_WORKSPACE/);
     } finally { test.browser.crypto.randomUUID = uuid; }
     test.ui.changed(); await test.ui.controller.save(); assert.match(test.ui.compile(), /Retry this view/);
+  });
+
+  it('refuses export from a newer live workspace before capture, and accepts an exact visual undo without mutating the project', async () => {
+    const test = setup(); await test.file(workspaceSource('Applied authority'));
+    const before = test.ui.controller.export(), block = test.workspace.getBlocksByType('npc_greeting', false)[0];
+    block.setFieldValue('Unapplied visual change', 'TEXT');
+    assert.equal(test.ui.hasUnsavedWork(), true);
+    assert.throws(() => test.ui.compile(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    assert.equal(test.ui.controller.export(), before);
+    block.setFieldValue('Applied authority', 'TEXT');
+    assert.equal(test.ui.hasUnsavedWork(), false);
+    assert.match(test.ui.compile(), /Applied authority/);
+    assert.equal(test.ui.controller.export(), before);
   });
 });

@@ -9,6 +9,8 @@ import { showTab, generateAndShow, copyLua, downloadLua,
 import { createProjectUI }                            from './projectUi.js';
 import { createAuthoringUI }                          from './authoringUi.js';
 import { createSimulationUI }                         from './simulationUi.js';
+import { createProjectCatalogUI }                     from './projectCatalogUi.js';
+import { createProjectTextsUI }                       from './projectTextsUi.js';
 import { projectMessage }                             from './projectMessages.js';
 import { initHelpPanel }                              from './help.js';
 import { createToolboxElement }                       from './toolbox.js';
@@ -60,11 +62,13 @@ function generateLua() {
 // ── Expose to HTML onclick attributes ────────────────────────────────────────
 
 document.querySelectorAll('[data-project-message]').forEach(element => { element.textContent = projectMessage(element.dataset.projectMessage); });
-const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua), onView: () => { authoring.refresh(); simulation.refresh(); } });
+const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua), onView: () => { authoring.refresh(); simulation.refresh(); catalog.refresh(); texts.refresh(); } });
 // Project construction registers handlers only; no view callback runs before this binding exists.
 const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true,
   resize: () => window.dispatchEvent(new window.Event('resize')) });
 const simulation = createSimulationUI({ projectUI, authoring, document });
+const catalog = createProjectCatalogUI({ projectUI, document });
+const texts = createProjectTextsUI({ projectUI, document });
 document.querySelector('#recoveryControls summary').textContent = projectMessage('legacyRecovery');
 document.getElementById('recoveryStatus').textContent = projectMessage('legacyRecovery');
 
@@ -82,6 +86,7 @@ window.exportOriginalSource = () => exportOriginalSource(workspace);
 window._npcProject = projectUI.controller;
 window._npcAuthoring = authoring;
 window._npcSimulation = simulation;
+window._npcTexts = texts;
 
 // ── Auto-generate on change ───────────────────────────────────────────────────
 

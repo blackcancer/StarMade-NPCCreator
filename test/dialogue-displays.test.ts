@@ -60,6 +60,39 @@ function scriptFromIR(ir: DialogueIR): ScriptDefinition {
 }
 
 describe('Shared entry-time live displays', () => {
+  it('admits explicit localized control labels only as a complete bounded declaration and retains exact graph/import checks', () => {
+    const labels = { reading: 'Lecture de la valeur…', continue: 'Continuer' };
+    const value = { ...display(), labels };
+    const decoded = decodeDialogueDisplay(value);
+    assert.deepEqual(decoded.diagnostics, []); assert.deepEqual(decoded.display!.labels, labels);
+    assert.notEqual(decoded.display!.labels, labels);
+    const ir = project(value);
+    ir.nodes[0] = { ...ir.nodes[0], text: labels.reading };
+    ir.nodes[1] = { ...ir.nodes[1], choices: [{ label: labels.continue, target: 'after' }] };
+    const editable = { ...ir, persistence: undefined, root: 'menu', nodes: [{ id: 'menu', kind: 'text' as const, text: 'Balance', duration: 0,
+      choices: [{ label: 'Read balance', target: 'reader' }] }, ...ir.nodes] };
+    assert.deepEqual(validateDialogue(ir), []);
+    const compiled = compileDialogue(editable); assert.ok(compiled.lua, JSON.stringify(compiled.diagnostics));
+    const imported = parseLuaToBlocklyState(compiled.lua!);
+    const workspace = new Blockly.Workspace();
+    try {
+      Blockly.serialization.workspaces.load(imported, workspace);
+      const reconstructed = dialogueFromGenerator(compileWorkspace(workspace, 'display parity').state, 'display parity', persistence.scope);
+      assert.ok(reconstructed.ir, JSON.stringify(reconstructed.diagnostics));
+      const shown = reconstructed.ir!.nodes.find(node => node.display)!;
+      assert.equal(shown.text, labels.reading); assert.deepEqual(shown.display!.labels, labels);
+      assert.equal(reconstructed.ir!.nodes.find(node => node.id === shown.display!.target)!.choices[0].label, labels.continue);
+      assert.throws(() => parseLuaToBlocklyState(compiled.lua!.replace('Lecture de la valeur…', 'Other reading')), /ALTERED_DIALOGUE_DISPLAY_BODY|INVALID_IMPORTED_LIVE_VALUE_DISPLAY/);
+    } finally { workspace.dispose(); }
+    for (const invalid of [null, [], {}, { reading: labels.reading }, { reading: labels.reading, continue: labels.continue, extra: true },
+      { reading: 1, continue: labels.continue }, { reading: '', continue: labels.continue },
+      { reading: labels.reading, continue: 'x'.repeat(65537) }]) {
+      assert.equal(decodeDialogueDisplay({ ...display(), labels: invalid }).display, null);
+    }
+    const hook = createDialogueDisplayHook(value);
+    assert.deepEqual(readDialogueDisplayHook(hook.body.join('\n'), hook.parameterNames)!.labels, labels);
+    assert.ok(validateDialogueDisplayGraph(value, 'reader', graph()).length, 'labels are not permission to change the actual graph');
+  });
   it('authors every closed read and compatible transform in real Blockly with API, JSON and owned Lua parity', () => {
     registerAllBlocks(Blockly);
     const variants = reads.flatMap(read => [{ read, transform: 'identity' as const },

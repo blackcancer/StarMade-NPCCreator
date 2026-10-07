@@ -2,6 +2,8 @@
 import { appendProjectNpc, appendProjectQuest } from '../../src/project/ProjectCreation.ts';
 import { serializeNpcProject } from '../../src/project/NpcProject.ts';
 import { authoringMessage as message } from './authoringMessages.js';
+import { renderServiceCreation } from './authoringServiceCreation.js';
+import { renderTradeCreation } from './authoringTradeCreation.js';
 
 const fields = Object.freeze({ npc: ['name', 'dialogueName', 'text', 'projectId', 'moduleId'], quest: ['name', 'namespaceRef', 'storageKey', 'npcRef'] });
 /** Read bounded editor metadata; unsupported drafts are never silently replaced. */
@@ -87,6 +89,11 @@ export function createProjectCreationUI({ projectUI, document, report }) {
       });
       group.append(create); container.append(group);
     }
+    try { const options = { projectUI, document, container, current: () => draft, mounted, report: failure,
+      stage: next => { draft = projectUI.stageBusinessEdit(next, draft.stamp); },
+      refresh: () => { owner = null; stamp = ''; refresh(); } };
+      renderServiceCreation(options); renderTradeCreation(options); }
+    catch (error) { container.append(node('p', message('campaignRepair') + ': ' + error.message)); }
   }
   return { refresh };
 }

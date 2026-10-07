@@ -6,6 +6,9 @@
 import { projectDialogueIR } from '../../src/project/NpcProject.ts';
 import { decodeCampaignDefinition, CAMPAIGN_PROFILE } from '../../src/campaign/CampaignDefinition.ts';
 import { campaignComponentId } from './authoringCampaigns.js';
+import { resolveProjectServiceEntry } from '../../src/project/ServiceProject.ts';
+import { projectServiceDraftEntry } from '../../src/project/ServiceDrafts.ts';
+import { ProjectError } from '../../src/project/ProjectSchema.ts';
 
 export const AUTHORING_KINDS = Object.freeze({
   npcs: 'npc', dialogues: 'dialogue', nodes: 'node', choices: 'choice', variables: 'variable',
@@ -14,7 +17,7 @@ export const AUTHORING_KINDS = Object.freeze({
   resources: 'resource', drafts: 'draft',
 });
 const entryReferences = Object.freeze({ variableRef: 'variable', nodeRef: 'node', questRef: 'quest',
-  objectiveQuestRef: 'quest', npcRef: 'npc', moduleRef: 'module', resourceRef: 'resource', textRef: 'text' });
+  objectiveQuestRef: 'quest', npcRef: 'npc', moduleRef: 'module', resourceRef: 'resource', textRef: 'text', serviceInstanceRef: 'moduleInstance', serviceStockInstanceRef: 'moduleInstance' });
 
 /**
  * Derive searchable records, explicit references and the selected dialogue graph.
@@ -85,7 +88,18 @@ export function authoringIndex(project, dialogueId) {
     ref(choice.id, 'textRef', choice.textRef, 'text');
   }
   for (const variable of semantics.variables) ref(variable.id, 'dialogueRef', variable.dialogueRef, 'dialogue');
-  for (const draft of semantics.drafts) ref(draft.id, 'dialogueRef', draft.dialogueRef, 'dialogue');
+  const serviceDrafts = [];
+  for (const draft of semantics.drafts) {
+    ref(draft.id, 'dialogueRef', draft.dialogueRef, 'dialogue');
+    try {
+      const entry = projectServiceDraftEntry(draft);
+      if (entry) {
+        const field = Object.hasOwn(entry, 'serviceInstanceRef') ? 'serviceInstanceRef' : 'serviceStockInstanceRef';
+        if (typeof entry[field] === 'string') ref(draft.id, 'definition.serviceReference.entry.' + field, entry[field], 'moduleInstance');
+        serviceDrafts.push({ id: draft.id, dialogueRef: draft.dialogueRef, entry });
+      }
+    } catch (error) { if (!(error instanceof ProjectError)) throw error; }
+  }
   for (const quest of semantics.quests) {
     ref(quest.id, 'namespaceRef', quest.namespaceRef, 'namespace');
     for (const stage of quest.stages) add({ id: stage.id, kind: 'stage', label: stage.name, dialogueId: null, campaignRef: quest.id,
@@ -123,6 +137,20 @@ export function authoringIndex(project, dialogueId) {
   for (const instance of semantics.moduleInstances) {
     ref(instance.id, 'moduleRef', instance.moduleRef, 'module'); ref(instance.id, 'npcRef', instance.npcRef, 'npc');
     ref(instance.id, 'namespaceRef', instance.namespaceRef, 'namespace');
+  }
+  for (const node of [...semantics.nodes, ...serviceDrafts]) if (Object.hasOwn(node.entry, 'serviceInstanceRef')) {
+    try {
+      const action = resolveProjectServiceEntry(project, node).action;
+      if (action.kind === 'campaign-transition') {
+        const path = serviceDrafts.includes(node) ? 'definition.serviceReference.entry' : 'entry';
+        ref(node.id, path + '.serviceInstanceRef.questRef', action.questRef, 'quest');
+        ref(node.id, path + '.serviceInstanceRef.transitionRef', campaignComponentId(action.questRef, 'transition', action.transitionRef), 'transition');
+      }
+    } catch (error) {
+      // Invalid semantic drafts remain inspectable; the compilation diagnostics
+      // below retain the refusal. Host errors must not become missing references.
+      if (!(error instanceof ProjectError)) throw error;
+    }
   }
   for (const catalog of semantics.catalogs) ref(catalog.id, 'resourceRef', catalog.resourceRef, 'resource');
   for (const scenario of semantics.scenarios) ref(scenario.id, 'dialogueRef', scenario.dialogueRef, 'dialogue');

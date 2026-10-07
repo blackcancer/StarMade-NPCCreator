@@ -5,6 +5,7 @@ import { captureProjectWorkspace, importProjectWorkspace } from './projectWorksp
 import { projectBlocklyProjection } from './projectProjection.js';
 import { prepareWorkspaceReplacement, validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
 import { compileWorkspace } from './compileWorkspace.js';
+import { assertServiceProjectUpdate } from '../../src/project/ServiceUpdate.ts';
 
 export function createProjectEditor({ Blockly, workspace, store, targets, allocate, manualCheckpoint, saveNavigation = async () => {}, report = () => {} }) {
   let active = null, generation = 0, pendingOriginal = null;
@@ -50,7 +51,7 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
     persistenceQueue = result.catch(() => {});
     return result;
   };
-  const open = async (original, dialogueId, confirm = () => true, restoreSaved = false) => {
+  const open = async (original, dialogueId, confirm = () => true, restoreSaved = false, migrations = [], restoreHistory = false) => {
     const token = ++generation;
     const viewBefore = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
     pendingOriginal = original;
@@ -62,8 +63,11 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
     if (!confirm()) return { opened: false, readOnly: false, diagnostics: [] };
     const before = snapshot();
     const sameIdentity = active?.session.project().project.id === loaded.project.project.id;
+    if (restoreHistory && !sameIdentity) throw new Error('PROJECT_HISTORY_SNAPSHOT_UNAVAILABLE');
     if (sameIdentity) {
       const current = active.session.project();
+      if (restoreHistory) await active.session.authorizeSavedHistory(loaded.project);
+      else assertServiceProjectUpdate(current, loaded.project, migrations);
       const scope = (project, dialogue) => {
         const namespace = project.semantics.namespaces.find(item => item.id === dialogue.namespaceRef);
         return namespace ? JSON.stringify([namespace.projectId, namespace.moduleId]) : null;
@@ -99,10 +103,12 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
     const nextProject = sameIdentity ? loaded.project : session.project();
     const projection = view(nextProject, dialogueId);
     const commit = prepareWorkspaceReplacement(Blockly, workspace, projection.state, () => true);
+    const restore = restoreHistory ? session.prepareHistoryRestore(nextProject, projection.project) : null;
     if (active) await persist(true);
     changed(token);
     commit();
-    if (sameIdentity || projection.project !== nextProject) session.update(projection.project);
+    if (restore) restore();
+    else if (sameIdentity || projection.project !== nextProject) session.update(projection.project, session.token(), migrations);
     active = { session, dialogueId, editable: projection.editable, diagnostics: projection.diagnostics };
     remember(before); pendingOriginal = null; generation++; publish();
     return { opened: true, readOnly: !projection.editable, diagnostics: [...loaded.diagnostics, ...projection.diagnostics] };
@@ -114,9 +120,10 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
     const token = ++generation, before = snapshot();
     const projection = view(target.project, target.dialogueId);
     const commit = prepareWorkspaceReplacement(Blockly, workspace, projection.state, () => true);
+    const restore = target.session.prepareHistoryRestore(target.project, projection.project);
     await persist(true); changed(token);
     commit();
-    target.session.update(projection.project);
+    restore();
     active = { session: target.session, dialogueId: target.dialogueId, editable: projection.editable, diagnostics: projection.diagnostics };
     from.pop(); to.push(before); generation++; publish(); return true;
   };

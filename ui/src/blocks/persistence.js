@@ -2,18 +2,18 @@
 
 export function registerPersistenceBlocks(Blockly) {
 
-// ── SQLITE / MEMORY — simple actions ───────────────────────────────────────────
+// ── HSQLDB / MEMORY — simple actions ───────────────────────────────────────────
 
 Blockly.Blocks['npc_sqlite_table'] = {
   init() {
     this.appendDummyInput()
-      .appendField('🗄 SQLite Table')
+      .appendField('🗄 HSQLDB Table')
       .appendField(new Blockly.FieldTextInput('my_table'), 'TABLE');
     this.appendDummyInput()
       .appendField('columns SQL')
       .appendField(new Blockly.FieldTextInput('player VARCHAR(255) NOT NULL, done INTEGER DEFAULT 0, PRIMARY KEY(player)'), 'COLS');
     this.setColour('#006064');
-    this.setTooltip('SQLITE TABLE\nDeclare a persistent table (floating block, not in the flow).');
+    this.setTooltip('HSQLDB TABLE\nDeclare a persistent table (floating block, not in the flow).');
   }
 };
 
@@ -31,7 +31,7 @@ Blockly.Blocks['npc_sqlite_get'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#006064');
-    this.setTooltip('SQLITE GET\nRead a value from a custom HSQLDB table column.\nDEFAULT is used when no row exists.');
+    this.setTooltip('HSQLDB GET\nRead a value from a custom HSQLDB table column.\nDEFAULT is used when no row exists.');
   }
 };
 
@@ -48,7 +48,7 @@ Blockly.Blocks['npc_sqlite_set'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#006064');
-    this.setTooltip('SQLITE SET\nUpsert a value into a custom HSQLDB table column.');
+    this.setTooltip('HSQLDB SET\nUpsert a value into a custom HSQLDB table column.');
   }
 };
 
@@ -65,7 +65,7 @@ Blockly.Blocks['npc_sqlite_increment'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#006064');
-    this.setTooltip('SQLITE INCREMENT\nIncrement a numeric column in a custom HSQLDB table.');
+    this.setTooltip('HSQLDB INCREMENT\nIncrement a numeric column in a custom HSQLDB table.');
   }
 };
 

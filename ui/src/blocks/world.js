@@ -16,6 +16,7 @@ Blockly.Blocks['npc_paid_activate'] = {
     this.appendDummyInput().appendField('Continue')
       .appendField(new Blockly.FieldTextInput('Continue'), 'CONFIRM_LABEL');
     this.appendStatementInput('SUCCESS').appendField('✅ Success →');
+    this.appendStatementInput('ALREADY_ACTIVE').appendField('Return 1 (optional) →');
     this.appendStatementInput('REFUSED').appendField('❌ Refunded →');
     this.appendStatementInput('NO_CREDITS').appendField('❌ Not enough credits →');
     this.setPreviousStatement(true, null);

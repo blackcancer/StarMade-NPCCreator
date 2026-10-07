@@ -126,11 +126,11 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     if (contract || node.liveDisplay !== undefined) {
       const display = program.nodes.find(candidate => candidate.varName === node.liveDisplay);
       if (!contract || !display || display.liveTemplate !== contract.text || display.ms !== contract.ms
-          || display.hook || display.disabled !== node.disabled || node.text !== 'Reading value...' || node.ms !== 0
+          || display.hook || display.disabled !== node.disabled || node.text !== (spec?.labels?.reading ?? 'Reading value...') || node.ms !== 0
           || args[0] !== '__npc_text_' + display.varName
           || node.reactions.length !== 1 || node.reactions[0].code !== 0 || node.reactions[0].target !== display.varName
           || node.choices.length || display.choices.length > 1
-          || (display.choices.length === 1 && display.choices[0].label !== 'Continue')) throw new Error('INVALID_LIVE_VALUE_GRAPH');
+          || (display.choices.length === 1 && display.choices[0].label !== (spec?.labels?.continue ?? 'Continue'))) throw new Error('INVALID_LIVE_VALUE_GRAPH');
       liveOwners.set(display.varName, liveOwners.get(display.varName)! + 1);
     }
     attachments.set(node, { name: `hook_instance_${attachments.size + 1}`, guard: RESULT_GUARD_PREFIX + (attachments.size + 1),
@@ -279,7 +279,8 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
 
   // The native TextEntry and read hook share one message array per create call.
   for (const node of liveNodes) {
-    const line = `local __npc_text_${node.varName} = dialogObject:format("Reading value...")`;
+    const owner = program.nodes.find(candidate => candidate.liveDisplay === node.varName)!;
+    const line = `local __npc_text_${node.varName} = ${textExpr(owner.text)}`;
     append(node.disabled ? disabledLine(line) : `  ${line}`);
   }
 

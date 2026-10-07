@@ -9,6 +9,9 @@ import { authoringMessage as message } from './authoringMessages.js';
 import { renderCampaignInspector } from './authoringCampaigns.js';
 import { createProjectCreationUI } from './authoringCreation.js';
 import { renderCampaignReference } from './authoringCampaignReferences.js';
+import { renderServiceInspector } from './authoringServices.js';
+import { SERVICE_MODULE_PROFILE } from '../../src/project/ServiceModule.ts';
+import { isProjectServiceEntry } from '../../src/project/ServiceProject.ts';
 
 const NAVIGATION_KEY = 'starmade-npc-authoring.view-v1';
 
@@ -128,8 +131,11 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     const questId = record?.kind === 'quest' ? record.id : record?.campaignRef;
     const quest = controller.project()?.semantics.quests.find(item => item.id === questId);
     const central = quest?.profile === 'structured-quest/v1';
+    const project = controller.project(), service = project && (record?.kind === 'moduleInstance'
+      || record?.kind === 'module' && project.semantics.modules.some(row => row.id === record.id && row.profile === SERVICE_MODULE_PROFILE)
+      || project.semantics.nodes.some(row => row.id === selected && isProjectServiceEntry(row.entry)));
     const stamp = JSON.stringify([projectId, selected, blockId, fields, controller.editable(), block?.isEnabled(), index.references,
-      central ? quest : null, central ? document.getElementById('projectJson').value : null]);
+      central ? quest : null, central || service ? document.getElementById('projectJson').value : null]);
     // A refresh is not permission to erase an uncommitted field edit or focus.
     const owner = JSON.stringify([projectId, controller.dialogueId(), selected, blockId]);
     if (block === inspectorBlock && (stamp === inspectorStamp || owner === inspectorOwner && container.contains(document.activeElement))) return;
@@ -145,6 +151,16 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     element('authoringContextHelp').textContent = block ? block.getTooltip() : '';
     element('authoringEnabled').disabled = !block || !controller.editable();
     element('authoringEnabled').checked = Boolean(block?.isEnabled());
+    if (service) {
+      element('authoringPermission').textContent = message('serviceHelp');
+      element('authoringContextHelp').textContent = message('serviceHelp');
+      element('authoringEnabled').disabled = true;
+      element('authoringPort').replaceChildren(); element('authoringAdd').disabled = true;
+      try { renderServiceInspector({ projectUI, entityId: selected, container, document, report: failure,
+        rebuild: () => { inspectorOwner = ''; renderInspector(); } }); }
+      catch (error) { failure(error); container.append(create('p', message('campaignRepair'))); }
+      renderReferences(); return;
+    }
     if (central) {
       element('authoringPermission').textContent = message('campaignDraft');
       element('authoringContextHelp').textContent = message('campaignHelp');

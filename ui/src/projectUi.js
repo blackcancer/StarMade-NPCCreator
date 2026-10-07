@@ -1,6 +1,7 @@
 /** Durable project workflow for the default browser; no game/network/Java execution. */
 import { createProjectEditor } from './projectEditor.js';
 import { createProjectStore } from './projectStore.js';
+import { createProjectResources } from './projectResources.js';
 import { createRecoveryStore, validateRecoveryRecord } from './recoveryStore.js';
 import { importProjectWorkspace } from './projectWorkspace.js';
 import { importProjectLua } from '../../src/project/ProjectLuaImport.ts';
@@ -10,9 +11,12 @@ import { decodeSimulationScenario } from '../../src/simulation/ScenarioInput.ts'
 import { forkNpcProject } from '../../src/project/ProjectFork.ts';
 import { PROJECT_LIMITS, assertProjectJson } from '../../src/project/ProjectSchema.ts';
 import { validateProjectCheckpoint } from '../../src/project/ProjectSession.ts';
+import { migrateServiceModuleInstances } from '../../src/project/ServiceRevision.ts';
+import { projectBackup, validateProjectBundle, PROJECT_BUNDLE_LIMITS } from '../../src/project/ProjectBundle.ts';
 import { examples } from './examples/index.js';
 import { localizeWorkspaceState, localizeDiagnostic, getLocale } from './i18n.js';
 import { projectMessage as message } from './projectMessages.js';
+import { catalogMessage } from './projectCatalogMessages.js';
 
 const LAST_PROJECT = 'starmade-npc-project.last-v1';
 const targets = Object.freeze({ engine: '0.304.7', lua: '5.2', runtimeAbi: 'native/v1', provider: 'hsqldb-world/v1', sqlSchema: 1 });
@@ -21,6 +25,8 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   const element = id => document.getElementById(id);
   const allocate = () => 'business-' + browser.crypto.randomUUID();
   const store = createProjectStore(browser.indexedDB), legacyStore = createRecoveryStore(browser.indexedDB);
+  const resources = createProjectResources(browser.indexedDB);
+  const privateOriginals = new WeakSet();
   let epoch = 0, fileToken = 0, legacy = false, pending = null, originals = null, history = [], savedRows = [], jsonDirty = false;
   let jsonBase = null;
   const name = () => element('scriptName').value || 'my-npc';
@@ -49,11 +55,21 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     download(element('projectJson').value, 'unapplied-project-draft.json');
     return true;
   };
+  const downloadBackup = async (raw, filename, guard = () => {}) => {
+    const loaded = loadNpcProject(raw);
+    if (!loaded.project) throw new Error('PROJECT_RESOURCE_DOCUMENT_INVALID');
+    const project = loaded.project;
+    if (!project.semantics.resources.length) { download(raw, filename + '.npc-project.json'); return true; }
+    if (project.semantics.resources.some(row => row.private) && !browser.confirm(catalogMessage('privateExport'))) return false;
+    const entries = await resources.entries(project);
+    guard();
+    download(JSON.stringify(projectBackup(project, entries)), filename + '.npc-backup.json'); return true;
+  };
   const controller = createProjectEditor({ Blockly, workspace, store, targets, allocate,
     saveNavigation: (projectId, dialogueId) => store.remember(projectId, dialogueId),
     manualCheckpoint: async snapshot => {
       if (!browser.confirm(message('manualBackup'))) return { current: snapshot.current, confirmed: false };
-      download(snapshot.current, snapshot.projectId + '.manual-backup.npc-project.json');
+      if (!await downloadBackup(snapshot.current, snapshot.projectId + '.manual-backup')) return { current: snapshot.current, confirmed: false };
       status('manualSaved'); return { current: snapshot.current, confirmed: true };
     }, report: state => {
       if (state) {
@@ -92,10 +108,10 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     else if (result.readOnly) { status('preserved'); element('projectDiagnostics').textContent = JSON.stringify(result.diagnostics, null, 2); }
     return result.opened;
   };
-  const open = async (raw, selected, confirm = confirmation, restore = false, originalBlob) => {
+  const open = async (raw, selected, confirm = confirmation, restore = false, originalBlob, migrations = [], restoreHistory = false) => {
     originals = originalBlob ?? new browser.Blob([raw], { type: 'application/json' });
     if (jsonDirty && raw !== element('projectJson').value && !protectJson()) return false;
-    return finish(await controller.open(raw, selected, confirm, restore));
+    return finish(await controller.open(raw, selected, confirm, restore, migrations, restoreHistory));
   };
   const chooseProject = async (raw, originalBlob = new browser.Blob([raw], { type: 'application/json' })) => {
     const loaded = loadNpcProject(raw);
@@ -137,12 +153,25 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   });
   const exportOriginal = () => {
     if (jsonDirty) { download(element('projectJson').value, 'unapplied-project-draft.json'); return true; }
-    if (originals) { download(originals, 'retained-original'); return true; }
+    if (originals) {
+      // A retained backup can contain private bytes even when admission failed
+      // or its untrusted metadata declares them public. Do not bypass consent
+      // through the lossless original-export route.
+      if (privateOriginals.has(originals) && !browser.confirm(catalogMessage('privateExport'))) return false;
+      download(originals, 'retained-original'); return true;
+    }
     const project = controller.project(), original = project?.preservation.originals[0];
     if (!original) throw new Error('PROJECT_NO_ORIGINAL');
     download(original.source, project.project.id + '.original.' + (original.kind === 'lua' ? 'lua' : 'json'), 'text/plain'); return true;
   };
-  const exportProject = () => { download(controller.export(), controller.project().project.id + '.npc-project.json'); return true; };
+  const exportProject = () => {
+    const raw = controller.export(), project = controller.project();
+    if (!project.semantics.resources.length) { download(raw, project.project.id + '.npc-project.json'); return true; }
+    const before = epoch;
+    return downloadBackup(raw, project.project.id, () => {
+      if (epoch !== before || controller.export() !== raw) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+    });
+  };
   const exportPackage = run(() => {
     element('projectDependencies').textContent = '';
     if (jsonDirty) throw new Error('PROJECT_PACKAGE_UNAPPLIED_JSON');
@@ -197,7 +226,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   element('projectHistoryRestore').addEventListener('click', run(async () => {
     const raw = history[Number(element('projectHistory').value)];
     if (typeof raw !== 'string') throw new Error('PROJECT_NO_HISTORY_SELECTION');
-    await open(raw, controller.dialogueId());
+    await open(raw, controller.dialogueId(), confirmation, false, undefined, [], true);
   }));
   element('projectJsonApply').addEventListener('click', run(() => chooseProject(element('projectJson').value)));
   element('projectJson').addEventListener('input', () => {
@@ -220,20 +249,39 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     event.target.value = '';
     const token = ++fileToken, before = epoch;
     try {
-      if (file.size > PROJECT_LIMITS.bytes) throw new Error(message('fileLimit'));
+      // Larger resource envelopes have an explicit suffix. Ordinary document,
+      // workspace and Lua files retain their original, smaller import budget.
+      const backupFile = /\.npc-backup\.json$/i.test(file.name);
+      if (file.size > (backupFile ? PROJECT_BUNDLE_LIMITS.bytes : PROJECT_LIMITS.bytes)) throw new Error(message('fileLimit'));
       const bytes = await file.arrayBuffer();
       if (token !== fileToken || epoch !== before) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
       originals = new browser.Blob([bytes], { type: file.type });
+      if (backupFile) privateOriginals.add(originals);
       let raw;
       try { raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
       catch { throw new Error(message('invalidUtf8')); }
       let value;
       try { value = JSON.parse(raw); } catch { /* Lua or invalid JSON is retained below. */ }
+      if (value?.format === 'npc-project-backup') privateOriginals.add(originals);
       if (/\.lua$/i.test(file.name)) {
         const imported = importProjectLua(raw, file.name, targets, allocate);
         return await open(serializeNpcProject(imported.project), imported.project.semantics.dialogues[0].id, confirmation, false, originals);
       }
       if (!/\.json$/i.test(file.name)) throw new Error('IMPORT_TYPE: Select a Lua or JSON file.');
+      if (backupFile && value?.format !== 'npc-project-backup') throw new Error('PROJECT_INVALID_BUNDLE');
+      if (value?.format === 'npc-project-backup') {
+        const loaded = loadNpcProject(value.document);
+        if (!loaded.project) throw new Error('PROJECT_INVALID_BUNDLE_DOCUMENT');
+        const includePrivate = !loaded.project.semantics.resources.some(row => row.private) || browser.confirm(catalogMessage('privateImport'));
+        if (!includePrivate) return false;
+        const admitted = await validateProjectBundle(value, includePrivate);
+        if (token !== fileToken || epoch !== before) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+        await resources.save(admitted.project, value.entries, includePrivate);
+        if (token !== fileToken || epoch !== before) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+        // Resource import deliberately does not persist a trusted catalogue
+        // fingerprint. Only an independent source-config import does that.
+        return await chooseProject(serializeNpcProject(admitted.project), originals);
+      }
       if (value?.format === 'npc-project' || !value?.blocks) return await chooseProject(raw, originals);
       return await fromWorkspace(raw, file.name, confirmation, 'en', originals);
     } catch (error) { failure(error); return false; }
@@ -256,7 +304,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   };
 
   return {
-    duplicate, selectDialogue, exportPackage,
+    duplicate, selectDialogue, exportPackage, resources,
     businessDraft,
     /** Stage complete bounded data; stale controls never overwrite a newer draft. */
     stageBusinessEdit(candidate, expectedStamp) {
@@ -271,6 +319,14 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       const draft = businessDraft();
       if (draft.stamp !== expectedStamp) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
       return open(serializeNpcProject(draft.project), controller.dialogueId(), () => true);
+    }),
+    /** Apply an explicitly reviewed migration, including staged append-only revisions. */
+    migrateServices: run(async (request, expectedStamp) => {
+      const draft = businessDraft();
+      if (draft.stamp !== expectedStamp) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
+      const next = migrateServiceModuleInstances(draft.project, request);
+      if (next.presentation.navigation.serviceMigrations) delete next.presentation.navigation.serviceMigrations[request.fromModuleRef];
+      return open(serializeNpcProject(next), controller.dialogueId(), () => true, false, undefined, [request]);
     }),
     simulationInputState: () => ({ jsonDirty, legacy }),
     saveScenario: run(async (candidate, expectedStamp) => {
@@ -287,7 +343,10 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     controller, loadExample: run(() => loadExample(element('exampleSelect').value)),
     loadNamedExample: key => run(() => loadExample(key))(),
     import: () => element('projectFile').click(), onFileLoad,
-    export: () => { try { return exportProject(); } catch (error) { failure(error); return false; } },
+    export: () => { try {
+      const result = exportProject();
+      return result instanceof Promise ? result.catch(error => { failure(error); return false; }) : result;
+    } catch (error) { failure(error); return false; } },
     exportOriginal: run(exportOriginal),
     clear: run(async () => {
       const source = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: '', PROJECT_ID: 'npc_' + browser.crypto.randomUUID().replaceAll('-', ''), MODULE_ID: 'main' } }] } };
@@ -315,6 +374,8 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       const compiled = controller.compile();
       if (compiled.lua === null) throw new Error([...controller.diagnostics(), ...compiled.diagnostics]
         .map(issue => issue.code + (issue.property ? ': ' + issue.property : '')).join('\n'));
+      if (controller.editable() && JSON.stringify(controller.project().presentation.workspaces[controller.dialogueId()])
+          !== JSON.stringify(Blockly.serialization.workspaces.save(workspace))) throw new Error('AUTHORING_UNCAPTURED_WORKSPACE');
       const project = controller.project(), ir = projectDialogueIR(project, controller.dialogueId()).ir;
       browser._npcState = { nodes: ir.nodes, hooks: new Set(ir.nodes.filter(node => node.action || node.condition || node.customEffect || node.display || node.runtimeRead).map(node => node.id)) };
       return compiled.lua;

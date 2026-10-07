@@ -4,6 +4,58 @@ All notable changes to StarMade-NPCCreator are documented in this file.
 
 ## Development branch — shared core (not released)
 
+- Add mandatory `test:services:native`: five-family installed graph construction
+  with distinct hooks for two NPC definitions/two players, exact native merchant
+  prices/stocks/cooldowns/replays/reopen, crossed delivery/reward receipts and
+  old callbacks against fresh occurrences. Execute actual recruitment with two
+  creature UIDs, installed faction/roster APIs, refusal/duplicate/full outcomes
+  and native player-tag save/reload. Detect a deliberately wrong price through
+  the independent saved-balance oracle. Add an original physical toll fixture for
+  actual queue consumption, explicit confirmation, generated segment saves and
+  read-only disk reopening, with its own blocking Java line/branch gate and a
+  suppressed-writer counter-test. Integrated qualification and live lifecycle
+  acceptance remain open; no test double is claimed as the native world effect.
+- Preserve disabled/detached central services as inert v1 authoring drafts under
+  the former node ID, including derived stock initializers. Require unique visual
+  bindings and retained migration identities; reject missing/replaced/ambiguous
+  blocks and forged marker metadata. Recover lost/hostile caches only through
+  semantic and binding recapture proofs. Keep disabled roots non-executable and
+  refuse stale action fields after explicit parameter/pin changes until corrected.
+  Index inert references in the inspector and exercise actual offline
+  disable/undo/redo/reload/reactivate events. Add an executable simulated reuse
+  matrix for all five service families over two NPCs/two players, preserving
+  intentionally shared central quest receipts without repeated effects.
+- Add structured merchant offers: explicit typed conditions, current-binding
+  insert-if-absent stock preparation, pinned purchases and distinct authored
+  refusal leaves with optional same-dialogue player choices. Keep existing zero
+  stock, committed replays and ambiguous-effect reconciliation semantics; no
+  automatic refund/retry or implicit world-data migration. Prefix namespace keys
+  as well as instance keys so identical shop literals cannot leak stock across
+  distinct namespaces. Preconditions remain explicitly non-atomic with purchase.
+- Add six-language trade creation, complete planned-term previews and recoverable
+  malformed/stale/refused forms. Retain both central service references through
+  genuine Blockly projection, edits, history and reload. Emit canonical typed
+  condition markers consistently, preserving semantic source-map offsets.
+- Require `test:trade:native` in sequential qualification. Six isolated native
+  hook/LuaJ/file-HSQLDB scenarios cover last-unit competition, replay/cooldown,
+  stock zero, false conditions, post-effect ambiguity, SQL failures and namespace
+  sharing/isolation. Independent Sol review approves this bounded composition,
+  not full L12/G5, live lifecycle, release or engine-source coverage.
+
+- Add central dialogue text editing and version-one translation reports, with
+  explicit chosen export language, native placeholder/type/arity checks and no
+  fallback or inherited-property translation lookup. Invalid forms/semantic
+  translations remain repairable project drafts and cannot silently compile.
+- Preserve shared consumer IDs and invalidate all affected caches. Dynamic
+  target text now controls both emission and semantic-cache comparison; read,
+  transform, duration and target changes remain meaningful. Give the synthetic
+  dynamic Continue choice its owning block origin so complete displays recapture.
+- Add a first-party `localized-welcome` 1.0.0 sample in six languages, executable
+  simulation fixtures and `test:texts:native` in the sequential release gate.
+  Add the `localized-balance` 1.0.0 sample with translated waiting/continuation
+  controls, typed native credits, independent two-player native message arrays
+  and offline browser edit/reload coverage. Complete L12/L16 acceptance remains open.
+
 Current branch: `Update3.0.0`. L07 integrated qualification and independent review
 are accepted on the frozen candidate. The complete sequential gate passes 1,129
 application tests, seven browser tests, seven native examples, 248 runtime
@@ -21,6 +73,74 @@ times and 278 native runtime scenarios pass with required per-file 100% metrics.
 The navigation migration and complete save-receipt ordering are independently
 reviewed. L12–L16, new-feature live acceptance
 and publication remain open; the package version and hosted interface are unchanged.
+
+- Begin the L12 resource-backed catalog API. Join authorized XML block keys to
+  Java-properties numeric IDs with bounded parsing and explicit duplicate/missing
+  mapping refusals. Retain full build/config fingerprints and distinguish present,
+  deprecated, removed and unclassified entries. Persist only derived private
+  metadata through the existing project backup resources; never copy configuration
+  sources, textures or Java. Item selection requires an independently captured
+  derived-resource fingerprint as well as both source hashes, preventing forged
+  IDs and promoted availability after a saved resource is rewritten. Add synthetic
+  fixtures and read-only installed-config qualification. L12 services/authoring/
+  localization and overall lot acceptance remain open.
+
+- Add the private catalogue inspector, explicit authorized local file/build
+  import, inert name/key/numeric-ID search, availability/shop filtering and
+  independently verified ID selection. Persist derived bytes and independent
+  source-import receipts in a separate content-addressed IndexedDB store without
+  rewriting existing project/navigation/history/recovery databases. Keep engine
+  mismatches visible; target changes require an explicit checkbox. Add complete
+  resource-backed `.npc-backup.json` import/export and private-byte consent,
+  including lossless retained-original export and manual replacement checkpoints.
+  A restored backup cannot grant itself source trust. Refuse corrupt/missing
+  resources, asynchronous stale operations, stored privacy downgrades and
+  contradictory same-hash aliases before partial writes. Provide all catalogue
+  labels in the six existing interface languages and synthetic modded-catalogue,
+  storage/refusal/race and real offline Chromium recipes. This is not complete
+  L12/native/live or release acceptance.
+
+- Add the data-only binding/revision foundation for recruitment, merchant, toll,
+  delivery and reward-claim services. Derive typed inputs/results/effects from the
+  existing action registry and reject executable inputs. Merchant instance keys
+  use an injective prefix; namespace sharing is explicit. Publish revisions under
+  fresh IDs/increasing versions without modifying existing pins, and migrate only
+  explicitly selected unchanged instances after exact semantic-diff comparison.
+  Preserve NPC/scope identities, reject stale or partially invalid batches and
+  invalidate only affected authoring caches. Integrate exclusive central service
+  references with project compilation, campaign-purpose/actor/scope checks,
+  native-package dependency closure and checked Blockly editing. Retain pins and
+  references rather than saving flattened action copies; retain inactive services
+  as central drafts and refuse unrepresentable captures before opaque replacement. Include service/quest/
+  transition inspector references and owning-block provenance for pending toll
+  choices. Add a two-player installed-runtime delivery/reward service recipe.
+  Refuse browser Lua export from an uncaptured visual edit, with an offline
+  two-NPC service/reversal/reload/package-download counter-test.
+  Add service input/revision/migration inspectors in all six interface languages.
+  Retain malformed revision text and future migration inputs in the recoverable
+  project draft, while requiring fresh review after reload. Guard whole-project
+  JSON/session/controller edits against published-rule replacement, unreviewed
+  repinning and owner/address reassignment. Preserve retired instance identities
+  to prevent delete/save/recreate reuse. Validate actual saved-history projections
+  before Blockly replacement, allowing appended view receipts but never changed
+  business rules or rewritten originals. Add real browser selective-version
+  migration, cacheless restoration, stale/forged history and atomic-refusal tests.
+  Add initial module publication and complete service attachment forms in all
+  six locales, with explicit NPC/dialogue/menu/namespace ownership, typed literal
+  inputs, exhaustive authored result leaves and persistence-feature consent.
+  Preserve malformed form text and old pins; create only fresh identities without
+  executing world effects or initializing stock. Separate paid activation's
+  result-1 text through an optional Blockly port; old workspaces retain their
+  result-0 fallback, while explicit confirmation/result guards stay enforced.
+  Compare admitted persistence declarations in their decoder's canonical order;
+  never ignore feature, schema or scope changes. Retain read-only protection for
+  shared effectful graphs that cannot be represented bijectively. Name HSQLDB
+  consistently in toolbox labels and persistence tooltips, preserving historical
+  block IDs. Strengthen the browser field-edit acknowledgement without changing
+  expected dialogue text or native outcomes.
+  Disabled-service drafts and full native/template acceptance remain open;
+  structured offers and dialogue localization are covered by the newer entries
+  above. This does not close L12.
 
 - Preserve the exact project/dialogue selection in a strict IndexedDB navigation
   transaction instead of relying solely on localStorage. Upgrade browser storage

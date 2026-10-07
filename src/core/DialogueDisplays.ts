@@ -17,9 +17,35 @@ export interface DialogueDisplay {
   readonly target: string;
   readonly text: string;
   readonly duration: number;
+  /** Explicit localized control text; omitted descriptions retain the legacy English graph. */
+  readonly labels?: { readonly reading: string; readonly continue: string };
 }
 export interface DialogueDisplayDiagnostic { readonly code: string; readonly property: string }
+
+/**
+ * Validate optional control labels without interpreting observations or normalizing malformed imports.
+ * @param labels Omitted legacy labels or an inert complete reading/continue record.
+ * @returns Precise closed-shape/bounded-string diagnostics; no coercion or default invention.
+ * @example dialogueDisplayLabelDiagnostics({reading:'Lecture…',continue:'Continuer'});
+ */
+export function dialogueDisplayLabelDiagnostics(labels: unknown): DialogueDisplayDiagnostic[] {
+  if (labels === undefined) return [];
+  if (!labels || typeof labels !== 'object' || Array.isArray(labels)
+      || Object.keys(labels).sort().join(',') !== 'continue,reading') return [{ code: 'INVALID_DISPLAY_LABELS', property: 'labels' }];
+  return (['reading', 'continue'] as const).flatMap(key => {
+    const value = (labels as Record<string, unknown>)[key];
+    return typeof value !== 'string' || value.length === 0 || value.length > 65536
+      ? [{ code: 'INVALID_DISPLAY_LABEL', property: 'labels.' + key }] : [];
+  });
+}
 export const DIALOGUE_DISPLAY_MARKER = '-- NPCC_DISPLAY_V1 ';
+const displayTextPattern = /%%|%s|\{(?:name|partner|faction|owner|self|entity)\}/g;
+
+/** Inspect the same tokens used by display emission; %%s is literal, not a value slot. */
+export function dialogueDisplayPlaceholders(text: string): string[] {
+  return [...text.matchAll(displayTextPattern)].flatMap(match => match[0] === '%%' ? []
+    : [match[0] === '%s' ? 'value' : match[0].slice(1, -1)]);
+}
 export const DIALOGUE_PLAYER_READS = Object.freeze({
   credits: Object.freeze({ method: 'getCredits', valueType: 'number' as const, capability: 'native.player.credits.read' }),
   health: Object.freeze({ method: 'getHealth', valueType: 'number' as const, capability: 'native.player.health.read' }),
@@ -72,7 +98,8 @@ export function compileDialogueValueRead(value: DialogueValueRead) {
 export function decodeDialogueDisplay(value: unknown): { display: DialogueDisplay | null; diagnostics: DialogueDisplayDiagnostic[] } {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return { display: null, diagnostics: [{ code: 'EXPECTED_OBJECT', property: '' }] };
   const data = value as Record<string, unknown>, diagnostics: DialogueDisplayDiagnostic[] = [];
-  for (const name of Object.keys(data)) if (!['read', 'transform', 'target', 'text', 'duration'].includes(name)) diagnostics.push({ code: 'UNSUPPORTED_PROPERTY', property: name });
+  for (const name of Object.keys(data)) if (!['read', 'transform', 'target', 'text', 'duration', 'labels'].includes(name)) diagnostics.push({ code: 'UNSUPPORTED_PROPERTY', property: name });
+  diagnostics.push(...dialogueDisplayLabelDiagnostics(data.labels));
   const decoded = decodeDialogueValueRead(data.read);
   diagnostics.push(...decoded.diagnostics.map(d => ({ code: d.code, property: 'read' + (d.property ? '.' + d.property : '') })));
   if (typeof data.target !== 'string' || data.target === '' || data.target.length > 512) diagnostics.push({ code: 'INVALID_DISPLAY_TARGET', property: 'target' });
@@ -87,7 +114,8 @@ export function decodeDialogueDisplay(value: unknown): { display: DialogueDispla
   }
   if (diagnostics.length) return { display: null, diagnostics };
   return { display: { read: decoded.read!, transform: data.transform as DialogueDisplayTransform,
-    target: data.target as string, text: data.text as string, duration: data.duration as number }, diagnostics };
+    target: data.target as string, text: data.text as string, duration: data.duration as number,
+    ...(data.labels === undefined ? {} : { labels: { ...(data.labels as NonNullable<DialogueDisplay['labels']>) } }) }, diagnostics };
 }
 
 /** Preserve fallback ownership through the display adapter. */
@@ -121,10 +149,10 @@ export function validateDialogueDisplayGraph(display: DialogueDisplay, source: s
   const decoded = decodeDialogueDisplay(display);
   if (!decoded.display) return decoded.diagnostics;
   const wait = nodes.get(source), target = nodes.get(display.target);
-  if (!wait || !target || !wait.hooked || wait.text !== 'Reading value...' || wait.duration !== 0 || wait.choices.length !== 0
+  if (!wait || !target || !wait.hooked || wait.text !== (decoded.display.labels?.reading ?? 'Reading value...') || wait.duration !== 0 || wait.choices.length !== 0
       || wait.reactions.length !== 1 || wait.reactions[0].code !== 0 || wait.reactions[0].target !== display.target
       || target.hooked || target.reactions.length !== 0 || target.text !== display.text || target.duration !== display.duration
-      || target.choices.length > 1 || (target.choices.length === 1 && target.choices[0].label !== 'Continue')) {
+      || target.choices.length > 1 || (target.choices.length === 1 && target.choices[0].label !== (decoded.display.labels?.continue ?? 'Continue'))) {
     return [{ code: 'INVALID_DISPLAY_GRAPH', property: 'target' }];
   }
   return [];
@@ -134,7 +162,7 @@ export function validateDialogueDisplayGraph(display: DialogueDisplay, source: s
 export function dialogueDisplayText(text: string): string {
   const pieces: string[] = [];
   let cursor = 0;
-  for (const match of text.matchAll(/%%|%s|\{(?:name|partner|faction|owner|self|entity)\}/g)) {
+  for (const match of text.matchAll(displayTextPattern)) {
     pieces.push(luaStringLiteral(text.slice(cursor, match.index)));
     pieces.push(match[0] === '%%' ? luaStringLiteral('%') : match[0] === '%s' ? 'tostring(_value)' : 'tostring(' + formatArgs(match[0])[0] + ')');
     cursor = match.index! + match[0].length;
@@ -149,7 +177,8 @@ export function createDialogueDisplayHook(value: DialogueDisplay, targetVariable
   if (!decoded.display) throw new Error('INVALID_DIALOGUE_DISPLAY: ' + JSON.stringify(decoded.diagnostics), { cause: { diagnostics: decoded.diagnostics } });
   validateLuaIdentifier(targetVariable); validateLuaIdentifier(name);
   const display = decoded.display, compiled = compileDialogueValueRead(display.read);
-  const body = [DIALOGUE_DISPLAY_MARKER + JSON.stringify({ read: display.read, transform: display.transform, text: display.text, duration: display.duration }),
+  const body = [DIALOGUE_DISPLAY_MARKER + JSON.stringify({ read: display.read, transform: display.transform, text: display.text, duration: display.duration,
+    ...(display.labels === undefined ? {} : { labels: display.labels }) }),
     'local _value = ' + compiled.lua];
   if (display.transform === 'floor') body.push('_value = math.floor(_value)');
   if (display.transform === 'ceil-seconds') body.push('_value = math.ceil(_value / 1000)');
@@ -169,7 +198,7 @@ export function readDialogueDisplayHook(body: string, names: readonly string[]):
   try { value = JSON.parse(lines[0].slice(DIALOGUE_DISPLAY_MARKER.length)); }
   catch { throw new Error('INVALID_DIALOGUE_DISPLAY_METADATA'); }
   if (value === null || typeof value !== 'object' || Array.isArray(value)
-      || Object.keys(value).some(name => !['read', 'transform', 'text', 'duration'].includes(name))) throw new Error('INVALID_DIALOGUE_DISPLAY_METADATA');
+      || Object.keys(value).some(name => !['read', 'transform', 'text', 'duration', 'labels'].includes(name))) throw new Error('INVALID_DIALOGUE_DISPLAY_METADATA');
   const decoded = decodeDialogueDisplay({ ...value, target: 'display_target' });
   if (!decoded.display) throw new Error('INVALID_DIALOGUE_DISPLAY_METADATA');
   const expected = createDialogueDisplayHook(decoded.display);

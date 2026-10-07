@@ -16,8 +16,15 @@ const placeholderGetters = {
   self: 'getOwnName()',
   entity: 'getEntity():getName()',
 } as const;
-type PlaceholderName = keyof typeof placeholderGetters;
+export type PlaceholderName = keyof typeof placeholderGetters;
 interface TextTokens { format: string; placeholders: PlaceholderName[] }
+const nativeTextPattern = /%|\{(name|partner|faction|owner|self|entity)\}/g;
+
+/** Inspect native substitution occurrences without applying the formatter's arity limit. */
+export function nativeTextPlaceholders(text: string): PlaceholderName[] {
+  if (typeof text !== 'string') throw new TypeError('Dialog text must be a string');
+  return [...text.matchAll(nativeTextPattern)].flatMap(match => match[1] ? [match[1] as PlaceholderName] : []);
+}
 
 // Native overloads accept one through six Objects, including the format text.
 const maximumPlaceholderValues = 5;
@@ -26,7 +33,7 @@ const maximumPlaceholderValues = 5;
 function tokenize(text: string): TextTokens {
   if (typeof text !== 'string') throw new TypeError('Dialog text must be a string');
   const placeholders: PlaceholderName[] = [];
-  const format = text.replace(/%|\{(name|partner|faction|owner|self|entity)\}/g, (token, name: PlaceholderName) => {
+  const format = text.replace(nativeTextPattern, (token, name: PlaceholderName) => {
     if (token === '%') return '%%';
     placeholders.push(name);
     if (placeholders.length > maximumPlaceholderValues) {

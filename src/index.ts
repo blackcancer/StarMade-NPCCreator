@@ -95,6 +95,9 @@ export { PROJECT_LIMITS, ProjectError, assertProjectJson, projectSchema } from '
 export { createNpcProject, loadNpcProject, serializeNpcProject, validateNpcProject, projectFromDialogue, projectCampaignBundle,
   projectDialogueIR, compileProjectDialogue, projectSemanticSnapshot, assertProjectResourcePath } from './project/NpcProject.js';
 export type { ProjectIdFactory, ProjectDialogueMigrationIdentity } from './project/NpcProject.js';
+export { projectTextReport, updateProjectText, projectTextTranslationDiagnostics } from './project/ProjectTexts.js';
+export type { ProjectTextRow, ProjectTextUsage } from './project/ProjectTexts.js';
+export { createLocalizedDialogueSample, LOCALIZED_DIALOGUE_SAMPLE, createLocalizedDisplaySample, LOCALIZED_DISPLAY_SAMPLE } from './project/ProjectTextSamples.js';
 export { forkNpcProject } from './project/ProjectFork.js';
 export type { ProjectForkOptions } from './project/ProjectFork.js';
 export { appendProjectNpc, appendProjectQuest } from './project/ProjectCreation.js';
@@ -106,6 +109,20 @@ export { importProjectLua, projectFromOpaqueSource } from './project/ProjectLuaI
 export type { ProjectLuaImportResult } from './project/ProjectLuaImport.js';
 export { validateProjectBundle, projectBackup, projectDigest, PROJECT_BUNDLE_LIMITS } from './project/ProjectBundle.js';
 export type { ProjectBundle, ProjectBundleEntry, ProjectDigest } from './project/ProjectBundle.js';
+export { CATALOG_LIMITS, parseBlockCatalog } from './project/BlockCatalogParser.js';
+export type { BlockCatalogItem } from './project/BlockCatalogParser.js';
+export { importProjectBlockCatalog, openProjectBlockCatalog } from './project/ProjectCatalog.js';
+export type { BlockCatalogProvenance, BlockCatalogTarget, BlockCatalogSources, ProjectCatalogImport, VerifiedProjectBlockCatalog } from './project/ProjectCatalog.js';
+export { SERVICE_MODULE_PROFILE, createServiceModule, describeServiceModule, bindServiceModule, diffServiceModules } from './project/ServiceModule.js';
+export type { ServiceKind, ServiceModuleCreation, ServiceModuleDiff } from './project/ServiceModule.js';
+export { appendProjectService, attachProjectService } from './project/ServiceCreation.js';
+export type { ProjectServiceAttachment } from './project/ServiceCreation.js';
+export { publishServiceModuleRevision, migrateServiceModuleInstances } from './project/ServiceRevision.js';
+export type { ServiceInstanceMigration, ServiceMigrationRequest } from './project/ServiceRevision.js';
+export { assertServiceProjectUpdate, sameServiceHistorySnapshot, sameServiceHistoryProjection } from './project/ServiceUpdate.js';
+export { resolveProjectServiceEntry, isProjectServiceEntry } from './project/ServiceProject.js';
+export { attachProjectTradeOffer, describeProjectTradeOffer } from './project/TradeOffer.js';
+export type { ProjectTradeAttachment } from './project/TradeOffer.js';
 export { compileProjectPackage } from './project/ProjectPackage.js';
 export type { ProjectNativePackage, ProjectPackageScript, ProjectPackageCompilation } from './project/ProjectPackage.js';
 export { runProjectCli, PROJECT_CLI_USAGE } from './cli/ProjectCommand.js';
