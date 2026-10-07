@@ -43,6 +43,24 @@ describe('Explicit world adapters and numeric SQL destinations', () => {
     assert.equal(report.verdict, 'failed'); assert.equal(report.inspection.ports.persistent[0].value, 2147483647);
     assert.equal(report.inspection.trace[1].kind, 'error'); assert.deepEqual(report.inspection.trace[1].deltas, []);
   });
+  it('observes block state without acknowledging a request and refuses unavailable or nonactivatable targets', () => {
+    const { world, context, npc } = setup();
+    const read = { kind: 'block-active', x: 1, y: 2, z: 3 } as const;
+    const block = world.ports.structures[0].blocks[0];
+    assert.equal(world.read(read, context), false);
+    assert.equal(world.action({ kind: 'activate-block', x: 1, y: 2, z: 3, active: true }, context), 0);
+    assert.equal(world.read(read, context), false); assert.equal(world.pending.length, 1);
+    block.active = true; assert.equal(world.read(read, context), true); assert.equal(world.pending.length, 1);
+    world.inject('alice', 'activation', 'unavailable', true);
+    assert.throws(() => world.read(read, context), /BLOCK_UNAVAILABLE/);
+    world.inject('alice', 'activation', 'unavailable', false);
+    block.activatable = false; assert.throws(() => world.read(read, context), /BLOCK_UNAVAILABLE/);
+    block.activatable = true;
+    assert.throws(() => world.read({ ...read, x: 99 }, context), /BLOCK_UNAVAILABLE/);
+    npc.structureId = null; assert.throws(() => world.read(read, context), /BLOCK_UNAVAILABLE/);
+    npc.structureId = 'test-structure'; npc.ai = false; assert.throws(() => world.read(read, context), /BLOCK_UNAVAILABLE/);
+    assert.equal(world.ports.players[0].credits, 100); assert.equal(world.ports.persistent.length, 0);
+  });
   it('retains delivered equipment but never charges or routes success after an injected post-write failure', () => {
     for (const action of [{ kind: 'grant-equipment' as const, equipment: 'laser' as const, cost: 25 },
       { kind: 'grant-meta-item' as const, metaType: 'HELMET' as const, subType: -1, cost: 25 }]) {

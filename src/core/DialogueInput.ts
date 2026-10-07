@@ -4,6 +4,7 @@ import type { DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
 import { decodeDialogueCampaignBundle, type DialogueCampaignBundle } from './DialogueCampaigns.js';
 import { decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
+import { decodeDialogueWait, type DialogueWait } from './DialogueWaits.js';
 import { decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { decodeDialoguePersistence, dialoguePersistenceProperty, type DialoguePersistence } from '../db/DialoguePersistence.js';
 import { isDialogueMenuKind, type DialogueMenuKind } from './DialogNode.js';
@@ -89,7 +90,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
     for (const [index, candidate] of value.nodes.entries()) {
       if (!record(candidate)) { report('EXPECTED_OBJECT', null, `nodes.${index}`); continue; }
       const nodeId = typeof candidate.id === 'string' ? candidate.id : null;
-      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'reactions', 'marking', 'menuKind', 'objectiveQuestId'], nodeId, '');
+      fields(candidate, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'wait', 'customEffect', 'display', 'runtimeRead', 'bindings', 'reactions', 'marking', 'menuKind', 'objectiveQuestId'], nodeId, '');
       const validId = string(candidate.id, DIALOGUE_INPUT_LIMITS.identifier, nodeId, 'id');
       if (candidate.kind !== 'text') report('UNSUPPORTED_NODE_KIND', nodeId, 'kind');
       const validText = string(candidate.text, DIALOGUE_INPUT_LIMITS.text, nodeId, 'text');
@@ -122,6 +123,12 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
         for (const diagnostic of decoded.diagnostics) report(diagnostic.code, nodeId,
           'action' + (diagnostic.property ? '.' + diagnostic.property : ''));
         if (decoded.action !== null) action = decoded.action;
+      }
+      let wait: DialogueWait | undefined;
+      if (candidate.wait !== undefined) {
+        const decoded = decodeDialogueWait(candidate.wait);
+        for (const issue of decoded.diagnostics) report(issue.code, nodeId, 'wait' + (issue.property ? '.' + issue.property : ''));
+        if (decoded.wait) wait = decoded.wait;
       }
       let marking: string | undefined;
       let objectiveQuestId: string | undefined;
@@ -176,7 +183,7 @@ export function decodeDialogueInput(value: unknown): DialogueInputResult {
       if (validId !== null && candidate.kind === 'text' && validText !== null && typeof candidate.duration === 'number') {
         nodes.push({ id: validId, kind: 'text', text: validText, duration: candidate.duration,
           choices, ...(candidate.reactions === undefined ? {} : { reactions }),
-          ...(action === undefined ? {} : { action }), ...(condition === undefined ? {} : { condition }),
+          ...(action === undefined ? {} : { action }), ...(condition === undefined ? {} : { condition }), ...(wait === undefined ? {} : { wait }),
           ...(customEffect === undefined ? {} : { customEffect }),
           ...(display === undefined ? {} : { display }),
           ...(runtimeRead === undefined ? {} : { runtimeRead }), ...(bindings === undefined ? {} : { bindings }),

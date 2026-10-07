@@ -28,9 +28,14 @@ const SOURCE_FILES = {
   worldstate: ['npc_world_set', 'npc_world_get', 'npc_get_world', 'npc_check_world']
 };
 const sourceById = new Map(Object.entries(SOURCE_FILES).flatMap(([file, ids]) => ids.map((id) => [id, `ui/src/blocks/${file}.js`])));
+// L13 addition: keep the 97 historical L01 classifications intact.
+sourceById.set('npc_cond_block_active', 'ui/src/blocks/expressions.js');
 const classificationById = new Map([...Object.entries(matrix.exposedBuiltinBlocks), ...Object.entries(matrix.developmentBuiltinBlocks)]
   .flatMap(([classification, ids]) => ids.map((id) => [id, classification])));
 const exact = {
+  npc_cond_block_active: ['native:world.block-state-observation', 'SegmentController.getSegmentBuffer | SegmentPiece.isActive | ElementInformation.canActivate',
+    'current AIPlayer affinity structure; loaded block at literal int32 coordinates', 'X/Y/Z int32; OP equality/inequality; EXPECT boolean',
+    'read-only state observation; missing targets raise, never inactive', 'Lua boolean; not an activation or pathfinding receipt', ['L13', 'L15', 'L16']],
   npc_campaign_transition: ['helper:campaign-provider', 'Owned _campaignTransition | HSQLDB JDBC | native player effects', 'player/world/project; central quest owner independent of NPC module',
     'QUEST_REF and TRANSITION_REF stable business IDs; complete project context required',
     'declared lifecycle/effects through the shared player journal; ambiguous partial effects stop',
@@ -84,10 +89,10 @@ export function inferred(id, classification) {
   return ['native:none', 'No qualified native symbol', 'unqualified', 'Blockly schema only', 'generator-managed or unqualified', 'unverified', ['L02', 'L04']];
 }
 export const blockContracts = Object.freeze([...sourceById.keys()].sort().map((id) => {
-  const development = ['npc_cond_cooldown_remaining', 'npc_daily_reward', 'npc_campaign_transition'].includes(id);
+  const development = ['npc_cond_cooldown_remaining', 'npc_daily_reward', 'npc_campaign_transition', 'npc_cond_block_active'].includes(id);
   const classification = classificationById.get(id);
   const [primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, consumerLots] = inferred(id, classification);
-  const milestone = id === 'npc_campaign_transition' ? 'L11' : development ? 'L07' : 'L01';
+  const milestone = id === 'npc_cond_block_active' ? 'L13' : id === 'npc_campaign_transition' ? 'L11' : development ? 'L07' : 'L01';
   return Object.freeze({ id, consumerLots, definitionSource: sourceById.get(id), generatorSource: 'ui/src/generator (anchor verified by source ledger)', primitive, javaSymbol, targetEntity, argumentRanges, sideEffects, resultOutcomes, sourceStatus: 'SOURCE_ONLY', runtimeStatus: 'NOT_RUN', evidence: development ? milestone + ' explicit development addition; owned tests are referenced by the current index; index is not runtime proof' : 'L01 source ledger and fixture slot; no native export proof', fixtureSlot: `${id}: target-specific native adapter fixture`, classification, exportBlocked: true, diagnosticId: `${milestone}-BLOCK-${id.toUpperCase().replaceAll('_', '-')}` });
 }));
 export const requiredContractFields = Object.freeze(['id', 'consumerLots', 'definitionSource', 'generatorSource', 'primitive', 'javaSymbol', 'targetEntity', 'argumentRanges', 'sideEffects', 'resultOutcomes', 'sourceStatus', 'runtimeStatus', 'evidence', 'fixtureSlot', 'classification', 'exportBlocked', 'diagnosticId']);

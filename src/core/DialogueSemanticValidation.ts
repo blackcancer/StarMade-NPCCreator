@@ -6,6 +6,7 @@
  * Opaque legacy callbacks supply graph shape only and never gain inferred semantics.
  */
 import type { EntrySemantics } from './DialogueHookSemantics.js';
+import { decodeDialogueWait, DIALOGUE_WAIT_CONTRACT } from './DialogueWaits.js';
 import type { DialogueDiagnostic } from './DialogueIR.js';
 import { formatArgs } from '../emitter/LuaText.js';
 import { dialogueActionContract, type DialogueNativeActionContract } from './DialogueActions.js';
@@ -42,6 +43,19 @@ export function validateDialogueEntry(node: DialogueSemanticNode, persistence: D
   const checkFormat = (text: string, nodeId: string, property: string) => {
     try { formatArgs(text); } catch { report('NATIVE_PLACEHOLDER_LIMIT', nodeId, property); }
   };
+    if (node.wait !== undefined) {
+      if (node.action || node.condition || node.customEffect || node.display || node.runtimeRead || node.bindings)
+        report('CONFLICTING_ENTRY_SEMANTICS', node.id, 'wait');
+      const decoded = decodeDialogueWait(node.wait);
+      for (const issue of decoded.diagnostics) report(issue.code, node.id, 'wait' + (issue.property ? '.' + issue.property : ''));
+      if (decoded.wait) for (const issue of validateDialogueConditionPersistence(decoded.wait.condition, persistence)) {
+        report(issue.code, node.id, issue.property.startsWith('persistence') ? issue.property : 'wait.condition.' + issue.property);
+      }
+      const codes = (node.reactions ?? []).map(reaction => reaction.code);
+      if (DIALOGUE_WAIT_CONTRACT.results.some(code => !codes.includes(code)) || codes.some(code => !DIALOGUE_WAIT_CONTRACT.results.includes(code as 0 | 1 | 2 | 3)))
+        report('INCOMPLETE_WAIT_RESULTS', node.id, 'reactions');
+      if (node.choices.length || node.duration !== 0) report('INVALID_WAIT_ENTRY_PRESENTATION', node.id, 'wait');
+    }
     if (node.runtimeRead !== undefined) {
       if (node.action || node.condition || node.customEffect || node.display || node.bindings) report('CONFLICTING_ENTRY_SEMANTICS', node.id, 'runtimeRead');
       const decoded = decodeDialogueRuntimeRead(node.runtimeRead);
@@ -142,11 +156,14 @@ export function validateDialogueDependencies(nodes: readonly DialogueSemanticNod
   for (const node of nodes) if (node.condition) for (const diagnostic of validateDialogueConditionVariables(node.condition, variables, moduleNames)) {
     report(diagnostic.code, node.id, 'condition.' + diagnostic.property);
   }
+  for (const node of nodes) if (node.wait) for (const diagnostic of validateDialogueConditionVariables(node.wait.condition, variables, moduleNames)) {
+    report(diagnostic.code, node.id, 'wait.condition.' + diagnostic.property);
+  }
   for (const name of variables) if (moduleNames.has(name)) report('AMBIGUOUS_RUNTIME_VARIABLE', null, 'variables');
   for (const node of nodes) for (const [index, binding] of (node.bindings ?? []).entries()) {
     if (!variables.has(binding.variable) && !moduleNames.has(binding.variable)) report('UNDECLARED_RUNTIME_VARIABLE', node.id, 'bindings.' + index + '.variable');
   }
-  const confirmationNodes = new Map(nodes.map(node => [node.id, { hooked: node.hooked ?? !!(node.action || node.condition || node.customEffect || node.display || node.runtimeRead),
+  const confirmationNodes = new Map(nodes.map(node => [node.id, { hooked: node.hooked ?? !!(node.action || node.condition || node.wait || node.customEffect || node.display || node.runtimeRead),
     reactions: node.reactions ?? [], choices: node.choices }]));
   for (const node of nodes) if (node.action && isDialogueJournaledActionKind(node.action.kind)) {
     const action = decodeDialogueJournaledAction(node.action).action;
@@ -155,7 +172,7 @@ export function validateDialogueDependencies(nodes: readonly DialogueSemanticNod
     }
   }
   const displayNodes = new Map(nodes.map(node => [node.id, { text: node.text, duration: node.duration,
-    hooked: node.hooked ?? !!(node.action || node.condition || node.customEffect || node.display || node.runtimeRead), reactions: node.reactions ?? [], choices: node.choices }]));
+    hooked: node.hooked ?? !!(node.action || node.condition || node.wait || node.customEffect || node.display || node.runtimeRead), reactions: node.reactions ?? [], choices: node.choices }]));
   const owners = new Map<string, number>();
   for (const node of nodes) if (node.display) {
     for (const diagnostic of validateDialogueDisplayGraph(node.display, node.id, displayNodes)) report(diagnostic.code, node.id, 'display.' + diagnostic.property);

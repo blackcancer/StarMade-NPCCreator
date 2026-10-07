@@ -1,5 +1,28 @@
 # Changelog
 
+## Development checkpoint — bounded sequences, 2026-10-07
+
+- Integrate the L13 typed bounded-wait contract across shared IR/input, fluent
+  authoring, project data, Blockly, strict Lua import, source maps and FIFO
+  simulation. Keep legacy unbounded drafts and unsupported background/durable
+  schedules export-blocked; native output uses the installed game libraries only.
+- Preserve the native on-entry state and each generation's owned queue/receipt.
+  Qualify actual close/disconnect/unload/death/disappearance/reopen, zero-gravity
+  movement/arrival/door effects and real missing-effect controls with correlated
+  native logs. Sampled weak-reference collection does not claim a global heap bound.
+- Qualify a real pending-wait native save/restart: no old-generation continuation,
+  preserved NPC script and both player balances, then a new bounded timeout.
+  Preserve failed preparation/transport-sensitive reports and freeze the complete
+  successful evidence between exact journal cursors.
+- Correct independently reproduced authoring defects: retain shared terminal
+  identities when editing wait outcomes, and declare persistent predicate storage
+  dependencies in the direct generator as well as workspace compilation.
+- Post-review runtime: 1,894 passing tests, 221 files, required 100% lines/branches.
+  Complete all twenty package gates in scoped campaigns, including 279 native
+  runtime cases, and independently accept the documented L13 development scope.
+  This is not a reconstructed single-command qualification, versioned release
+  or hosted deployment. L14–L16 and the optional connector remain separate.
+
 All notable changes to StarMade-NPCCreator are documented in this file.
 
 ## Development branch — shared core (not released)

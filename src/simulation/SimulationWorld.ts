@@ -154,6 +154,12 @@ export class SimulationWorld {
     return entry.found && entry.value !== null ? entry.value : fallback;
   }
   read(read: DialogueValueRead, context: SimulationEvaluationContext): Exclude<Scalar, null> {
+    if (read.kind === 'block-active') {
+      if (this.fault(context.actorName, 'activation')) throw new SimulationError('SIMULATION_BLOCK_UNAVAILABLE');
+      const target = this.block(context, read.x, read.y, read.z);
+      if (!target?.block || !target.block.activatable) throw new SimulationError('SIMULATION_BLOCK_UNAVAILABLE');
+      return target.block.active;
+    }
     if (read.kind === 'player-value') {
       if (this.fault(context.actorName, 'credits') && read.property === 'credits') throw new SimulationError('SIMULATION_CREDITS_UNAVAILABLE');
       const player = this.player(context);
@@ -221,7 +227,9 @@ export class SimulationWorld {
       }
       case 'at-block': {
         const npc = this.npc(context);
-        if (!npc.ai || !npc.structureId || !npc.position) throw new SimulationError('SIMULATION_POSITION_UNAVAILABLE');
+        if (!npc.ai || !npc.structureId || !npc.position
+            || !this.ports.structures.some(s => s.worldId === npc.worldId && s.id === npc.structureId))
+          throw new SimulationError('SIMULATION_POSITION_UNAVAILABLE');
         return ['x', 'y', 'z'].every(key => npc.position![key as 'x' | 'y' | 'z'] === simulationNumber(simulationValue(condition[key as 'x' | 'y' | 'z'], context), -2147483648, INT_MAX, true));
       }
       case 'persistent': case 'observed': return compare(this.read(condition.read, context), condition.operator, simulationValue(condition.value, context));
@@ -241,6 +249,15 @@ export class SimulationWorld {
     const target = this.block(context, x, y, z);
     if (!target?.block) throw new SimulationError('SIMULATION_BLOCK_UNAVAILABLE');
     this.set(target.block, 'active', active, 'world-observation', JSON.stringify([context.actor.worldId, target.structure.id, x, y, z]));
+  }
+  /** A fixture observation, never execution/acknowledgement of a movement request. */
+  observePosition(context: SimulationEvaluationContext, structureId: string | null, position: SimulationNpc['position']): void {
+    const npc = this.npc(context);
+    if (structureId !== null && !this.ports.structures.some(s => s.worldId === npc.worldId && s.id === structureId))
+      throw new SimulationError('SIMULATION_STRUCTURE_UNAVAILABLE');
+    const key = JSON.stringify([npc.worldId, npc.npcId]);
+    this.set(npc, 'structureId', structureId, 'npc-affinity-observation', key);
+    this.set(npc, 'position', structuredClone(position), 'npc-position-observation', key);
   }
   mutation(action: DialoguePersistentMutation, context: SimulationEvaluationContext): number {
     const write = (area: string, keys: (string | number)[], value: Scalar) => this.write(context, this.address(context, area, ...keys), value);

@@ -9,6 +9,7 @@ import { decodeSimulationScenario, decodeSimulationStep, persistenceKey, SIMULAT
 import { SimulationWorld, simulationNumber, simulationValue, type SimulationEvaluationContext } from './SimulationWorld.js';
 import { SimulationEconomy } from './SimulationEconomy.js';
 import { SimulationCampaigns } from './SimulationCampaigns.js';
+import { SimulationWaits } from './SimulationWaits.js';
 import { SimulationError, type SimulationScenario, type SimulationStep, type SimulationTrace, type SimulationConversation,
   type SimulationInspection, type SimulationExpectation } from './SimulationTypes.js';
 
@@ -37,6 +38,8 @@ export class DialogueSimulator {
   private world: SimulationWorld;
   private economy: SimulationEconomy;
   private campaigns: SimulationCampaigns;
+  private waits = new SimulationWaits();
+  private readonly activeWaits = new Map<string, string>();
   private conversations: Record<string, SimulationConversation> = {};
   private trace: SimulationTrace[] = [];
   private recorded: SimulationStep[] = [];
@@ -74,12 +77,13 @@ export class DialogueSimulator {
   /** Return caller-owned data; inspecting or exporting cannot alter execution state or its original snapshot. */
   inspect(): SimulationInspection {
     return structuredClone({ epochMs: this.world.epochMs, monotonicMs: this.world.monotonicMs,
-      ports: this.world.ports, conversations: this.conversations, pending: this.world.pending, trace: this.trace });
+      ports: this.world.ports, conversations: this.conversations, pending: this.world.pending, waits: this.waits.inspect(), trace: this.trace });
   }
   /** Reset ports, clock, seed and invocation receipts to the original snapshot, not a native world save. */
   restart(): void {
     this.world = new SimulationWorld(this.initial.ports, this.initial.clock);
     this.conversations = {}; this.trace = []; this.recorded = []; this.visited.clear(); this.invocations.clear();
+    this.waits = new SimulationWaits(); this.activeWaits.clear();
     this.randomState = this.initial.seed; this.transitions = 0;
     this.instanceSequence = 0;
     this.economy = new SimulationEconomy(this.world, () => this.freshInstance());
@@ -145,6 +149,37 @@ export class DialogueSimulator {
           : isDialogueQuestActionKind(action.kind) ? this.economy.quest(action as DialogueQuestAction, context, attachment) : this.world.action(action, context);
         const contract = dialogueActionContract(action.kind);
         this.emit(actor, node, property, 'action', { code, meaning: (contract.resultMeanings as Readonly<Record<number, string>>)[code], completion: contract.completion });
+      } else if (node.wait) {
+        property = 'wait';
+        const generation = this.freshInstance();
+        this.activeWaits.set(actor, generation);
+        const player = this.world.ports.players.find(p => p.worldId === context.actor.worldId && p.playerId === context.actor.playerId);
+        const npc = this.world.ports.npcs.find(n => n.worldId === context.actor.worldId && n.npcId === context.actor.npcId);
+        const structureId = npc?.structureId;
+        const structure = this.world.ports.structures.find(s => s.worldId === context.actor.worldId && s.id === structureId);
+        const owned = (entering = false) => this.conversations[actor] === conversation && conversation.nodeId === node.id
+          && conversation.status === (entering ? 'ready' : 'waiting') && this.activeWaits.get(actor) === generation
+          && player !== undefined && npc !== undefined && player.available && npc.available && npc.ai
+          && this.world.ports.players.includes(player) && this.world.ports.npcs.includes(npc)
+          && npc.structureId === structureId
+          && (structureId === null || structure !== undefined && this.world.ports.structures.includes(structure))
+          && this.world.fault(actor, 'player') === undefined && this.world.fault(actor, 'npc') === undefined;
+        if (!owned(true)) {
+          code = 3;
+          this.emit(actor, node, property, 'wait', { generation, event: 'entry-owner-unavailable', code });
+        } else {
+          this.waits.start(actor, conversation.invocationId, node.id, generation, node.wait, {
+            owner: owned, clock: () => this.world.monotonicMs, observe: () => this.world.condition(node.wait!.condition, context),
+          }, outcome => {
+            if (!owned()) return false;
+            const reaction = node.reactions!.find(r => r.code === outcome)!;
+            conversation.nodeId = reaction.target; conversation.status = 'ready';
+            return conversation.nodeId === reaction.target;
+          });
+          conversation.status = 'waiting';
+          this.emit(actor, node, property, 'wait', { generation, event: 'registered', code: -1 });
+          return;
+        }
       } else if (node.condition) {
         property = 'condition';
         const value = this.world.condition(node.condition, context); code = value ? 0 : -1;
@@ -226,13 +261,46 @@ export class DialogueSimulator {
         const context = this.context(step.actor);
         if (!this.visited.get(step.actor)!.has(step.nodeId)) throw new SimulationError('SIMULATION_UNOBSERVED_CALLBACK', step.nodeId);
         const node = context.ir.nodes.find(n => n.id === step.nodeId)!;
+        if (node.wait) {
+          const snapshot = this.waits.inspect().reverse().find(job => job.actor === step.actor && job.invocationId === this.conversations[step.actor].invocationId && job.nodeId === node.id);
+          if (!snapshot) throw new SimulationError('SIMULATION_WAIT_RECEIPT_EVICTED', node.id);
+          this.emit(step.actor, node, 'wait', 'wait', { event: 'registration-replay', generation: snapshot.state.generation,
+            receipt: snapshot.receipt, ...(snapshot.receipt ? { code: snapshot.receipt.outcome.code } : {}) });
+          break;
+        }
         if (!node.action && !node.condition && !node.customEffect && !node.runtimeRead && !node.display) throw new SimulationError('SIMULATION_NOT_A_CALLBACK', step.nodeId);
         this.conversations[step.actor].nodeId = node.id;
         this.evaluate(step.actor, node); break;
       }
       case 'advance': this.world.advance(step.milliseconds); this.emit(null, null, '', 'advance', { milliseconds: step.milliseconds }); break;
+      case 'poll-wait': {
+        const context = this.context(step.actor), conversation = this.conversations[step.actor];
+        if (conversation.status === 'detached') {
+          this.emit(step.actor, null, 'wait', 'lifecycle', { event: 'detached-no-engine-callback' }); break;
+        }
+        const result = this.waits.poll(step.actor, conversation.invocationId);
+        const job = result ? this.waits.inspect().find(job => job.state.generation === result.generation)! : null;
+        this.emit(step.actor, job ? context.ir.nodes.find(n => n.id === job.nodeId)! : null, 'wait', 'wait', result ? {
+          ...result, ...(result.receipt ? { code: result.receipt.outcome.code } : {}),
+        } : null);
+        if (result?.receipt && !result.receipt.outcome.routable && conversation.status === 'waiting'
+            && this.activeWaits.get(step.actor) === result.generation) conversation.status = 'detached';
+        break;
+      }
+      case 'cancel-wait': {
+        this.context(step.actor);
+        const generation = this.activeWaits.get(step.actor);
+        const cancelled = generation === undefined ? false : this.waits.cancel(generation);
+        this.emit(step.actor, null, 'wait', 'lifecycle', { event: 'explicit-cancel-request', cancelled }); break;
+      }
+      case 'notify-close': this.context(step.actor);
+        this.emit(step.actor, null, 'wait', 'lifecycle', { event: 'native-close-notification-only', cancelled: false }); break;
+      case 'detach': this.context(step.actor); this.conversations[step.actor].status = 'detached';
+        this.emit(step.actor, null, 'wait', 'lifecycle', { event: 'conversation-detached', pendingDiscarded: false }); break;
       case 'inject': this.world.inject(step.actor, step.port, step.mode, step.enabled); this.emit(step.actor, null, '', 'inject', step); break;
       case 'observe-block': this.world.observeBlock(this.context(step.actor), step.x, step.y, step.z, step.active);
+        this.emit(step.actor, null, '', 'observation', step); break;
+      case 'observe-position': this.world.observePosition(this.context(step.actor), step.structureId, step.position);
         this.emit(step.actor, null, '', 'observation', step); break;
     }
     this.recorded.push(step);
@@ -254,7 +322,7 @@ export class DialogueSimulator {
           value = { found: expected.found, value: expected.value }; break;
         }
         case 'result': {
-          const result = [...this.trace].reverse().find(t => t.actor === expected.actor && t.nodeId === expected.nodeId && ['action', 'custom-stub', 'condition', 'read', 'display', 'error'].includes(t.kind));
+          const result = [...this.trace].reverse().find(t => t.actor === expected.actor && t.nodeId === expected.nodeId && ['action', 'custom-stub', 'condition', 'read', 'display', 'error', 'wait'].includes(t.kind));
           actual = (result?.result as { code?: unknown } | undefined)?.code; value = expected.code; break;
         }
         case 'status': actual = this.conversations[expected.actor]?.status; break;

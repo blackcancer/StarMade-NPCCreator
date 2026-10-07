@@ -16,7 +16,7 @@ import { declaredDisplayFromBlock } from '../ui/src/generator/displays.js';
 registerAllBlocks(Blockly);
 function checkCatalogue(rows: readonly DialogueEditorContract[]) {
   const ids = rows.map(row => row.block).sort();
-  assert.equal(ids.length, 100);
+  assert.equal(ids.length, 101);
   assert.deepEqual(ids, currentBlockContracts.map(contract => contract.id).sort());
   assert.deepEqual(ids, Object.keys(Blockly.Blocks).filter(type => type.startsWith('npc_')).sort());
   const workspace = new Blockly.Workspace();
@@ -52,7 +52,7 @@ function attachedAction(generator: ReturnType<typeof createGenerator>, id: strin
 }
 
 describe('Complete editor presentation correspondence', () => {
-  it('covers all 100 real registered blocks, current export boundaries, sockets and independent native routes', () => {
+  it('covers all 101 real registered blocks, current export boundaries, sockets and independent native routes', () => {
     checkCatalogue(DIALOGUE_EDITOR_CONTRACTS);
     assert.equal(DIALOGUE_REGISTRY.editorContracts, DIALOGUE_EDITOR_CONTRACTS);
     assert.equal(dialogueEditorContract(null), null); assert.equal(dialogueEditorContract({}), null);
@@ -69,7 +69,7 @@ describe('Complete editor presentation correspondence', () => {
   it('detects dropped IDs, promoted blocked capabilities, fabricated result codes and missing argument sockets', () => {
     assert.throws(() => checkCatalogue(DIALOGUE_EDITOR_CONTRACTS.slice(1)));
     for (const change of [
-      (row: DialogueEditorContract) => row.block === 'npc_wait_until' ? { ...row, policy: 'structural' as const } : row,
+      (row: DialogueEditorContract) => row.block === 'npc_delayed_followup' ? { ...row, policy: 'structural' as const } : row,
       (row: DialogueEditorContract) => row.block === 'npc_move_to' ? { ...row, variants: row.variants.map(v => v.id !== 'typed' ? v
         : { ...v, stages: v.stages.map(s => ({ ...s, results: [0] })) }) } : row,
       (row: DialogueEditorContract) => row.block === 'npc_give_type' ? { ...row, actionBindings: [{ property: 'count', field: 'COUNT', socket: 'INVENTED' }] } : row,
@@ -180,7 +180,7 @@ describe('Complete editor presentation correspondence', () => {
       assert.deepEqual(contract(type).variants[0].stages[0].results, [0]);
     }
     const declared = contract('npc_say_value').variants.find(v => v.id === 'declared')!;
-    assert.equal(declared.stages[0].contracts.length, 22);
+    assert.equal(declared.stages[0].contracts.length, 23);
     const workspace = new Blockly.Workspace();
     try {
       const block = workspace.newBlock('npc_say_value'); block.setFieldValue('declared', 'READ_MODE');
@@ -208,7 +208,14 @@ describe('Complete editor presentation correspondence', () => {
     assert.ok(bindings.some(binding => binding.block === 'npc_cond_sqlite_value' && binding.kind === 'table-number'));
     assert.ok(bindings.some(binding => binding.block === 'npc_quest_offer' && binding.kind === 'quest-start'));
     assert.ok(bindings.some(binding => binding.block === 'npc_activate_block' && binding.kind === 'toggle-block'));
-    for (const type of ['npc_wait_until', 'npc_delayed_followup', 'npc_call_tutorial']) {
+    assert.equal(contract('npc_wait_until').policy, 'typed-with-legacy-boundary');
+    assert.deepEqual(contract('npc_wait_until').variants[0].stages[0].contracts, []);
+    const bounded = contract('npc_wait_until').variants.find(variant => variant.id === 'bounded')!;
+    assert.deepEqual(bounded.stages.map(stage => stage.resultType), ['boolean', 'integer', null]);
+    assert.deepEqual(bounded.stages[1].results, [0, 1, 2, 3]);
+    assert.equal(bounded.stages[2].role, 'navigation');
+    assert.ok(bindings.some(binding => binding.block === 'npc_wait_until' && binding.kind === 'credits'));
+    for (const type of ['npc_delayed_followup', 'npc_call_tutorial']) {
       assert.deepEqual(contract(type).variants[0].stages[0].contracts, []);
       assert.ok(!bindings.some(binding => binding.block === type));
     }

@@ -119,7 +119,7 @@ export function validateNpcProject(project: NpcProject): ProjectDiagnostic[] {
     ref(node.opaqueRef, 'opaque', node.id, 'opaqueRef');
     if (node.kind === 'text' && (node.textRef === null || node.opaqueRef !== null)
         || node.kind === 'opaque' && node.opaqueRef === null) report('PROJECT_NODE_CONTENT', node.id, 'kind');
-    const entryFields = ['action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'marking', 'menuKind', 'objectiveQuestRef', 'serviceInstanceRef', 'serviceStockInstanceRef', 'stockCount'];
+    const entryFields = ['action', 'condition', 'wait', 'customEffect', 'display', 'runtimeRead', 'bindings', 'marking', 'menuKind', 'objectiveQuestRef', 'serviceInstanceRef', 'serviceStockInstanceRef', 'stockCount'];
     for (const field of Object.keys(node.entry)) if (!entryFields.includes(field)) report('PROJECT_ENTRY_PROPERTY', node.id, 'entry.' + field);
     for (const choiceRef of node.choiceRefs) {
       ref(choiceRef, 'choices', node.id, 'choiceRefs'); owners.set(choiceRef, (owners.get(choiceRef) ?? 0) + 1);

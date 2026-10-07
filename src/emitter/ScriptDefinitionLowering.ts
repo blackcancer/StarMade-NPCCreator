@@ -91,7 +91,7 @@ export function lowerScriptDefinition(script: ScriptDefinition, persistence?: Di
     presentation: 'fluent', ...declarations, rootVar: script.root.varName, hooks,
     runtimeVariables, moduleVariables, persistence: persistence ?? script.db?.declaration(), validateLiveValues: liveTargets.size > 0,
     nodes: collected.map(node => ({ varName: node.varName, text: node.text, ms: node.displayMs,
-      action: node.hook?.action, condition: node.hook?.condition, customEffect: node.hook?.customEffect,
+      action: node.hook?.action, condition: node.hook?.condition, wait: node.hook?.wait, customEffect: node.hook?.customEffect,
       display: node.hook?.display, runtimeRead: node.hook?.runtimeRead, bindings: node.hook?.bindings,
       marking: node.marking, hook: node.hook?.funcName,
       ...(node.menuKind === undefined ? {} : { menuKind: node.menuKind }),

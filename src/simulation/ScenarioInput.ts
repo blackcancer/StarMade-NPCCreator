@@ -38,6 +38,10 @@ const step = union('kind', {
   enter: object({ kind: enumeration('enter'), actor: id, dialogueRef: businessId, invocationId: id }),
   step: object({ kind: enumeration('step'), actor: id }),
   play: object({ kind: enumeration('play'), actor: id }),
+  'poll-wait': object({ kind: enumeration('poll-wait'), actor: id }),
+  'cancel-wait': object({ kind: enumeration('cancel-wait'), actor: id }),
+  'notify-close': object({ kind: enumeration('notify-close'), actor: id }),
+  detach: object({ kind: enumeration('detach'), actor: id }),
   choose: object({ kind: enumeration('choose'), actor: id, index: integer(0, 4999) }),
   replay: object({ kind: enumeration('replay'), actor: id, nodeId: id }),
   advance: object({ kind: enumeration('advance'), milliseconds: integer() }),
@@ -45,13 +49,15 @@ const step = union('kind', {
     port: enumeration('player', 'npc', 'inventory', 'notification', 'credits', 'persistence', 'activation', 'save'),
     mode: enumeration('unavailable', 'refuse', 'throw-after-write'), enabled: bool }),
   'observe-block': object({ kind: enumeration('observe-block'), actor: id, ...position, active: bool }),
+  'observe-position': object({ kind: enumeration('observe-position'), actor: id,
+    structureId: { kind: 'nullable', item: id }, position: { kind: 'nullable', item: object(position) } }),
 });
 const expectation = union('kind', {
   credits: object({ kind: enumeration('credits'), actor: id, value: integer() }),
   inventory: object({ kind: enumeration('inventory'), actor: id, typeId: integer(1, 32767), value: integer(0, 2147483647) }),
   persistent: object({ kind: enumeration('persistent'), address, found: bool, value: scalar }),
   result: object({ kind: enumeration('result'), actor: id, nodeId: id, code: integer(-2147483648, 2147483647) }),
-  status: object({ kind: enumeration('status'), actor: id, value: enumeration('ready', 'choice', 'ended', 'error', 'unsupported') }),
+  status: object({ kind: enumeration('status'), actor: id, value: enumeration('ready', 'choice', 'waiting', 'detached', 'ended', 'error', 'unsupported') }),
 });
 const shape = object({ id: businessId, name: text, version: enumeration(1), dialogueRef: businessId,
   seed: integer(0, 4294967295), clock: integer(), actors: map(object(actorFields), SIMULATION_LIMITS.actors),

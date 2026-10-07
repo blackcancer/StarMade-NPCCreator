@@ -2700,7 +2700,17 @@ again on entry and fail before changing the message if the observation is
 unavailable, malformed or would produce an empty display.
 
 `DialogueValueRead` includes the fifteen persistent reads, six closed native
-player properties and conversation state. Conversation state is **text**, not
+player properties, conversation state and the L13 `block-active` boolean read.
+The latter requires literal int32 `x`, `y`, `z` coordinates and reads a loaded
+activatable block on the current AI NPC's attached structure. Missing NPC/body,
+structure, buffer or block, and nonactivatable blocks raise; absence does not
+mean inactive. It does not require HSQLDB and does not confirm a queued request.
+For example, `{kind:'observed',read:{kind:'block-active',x:1,y:2,z:3},operator:'==',value:true}`
+waits for an actual observation; boolean comparisons permit only `==` and `~=`.
+Blockly exposes `npc_cond_block_active`, including exact canonical Lua import;
+structured displays may use the same read with the identity transform.
+This is an instantaneous coordinate-based read, not a pinned block identity or
+durable activation receipt. Conversation state is **text**, not
 a numeric ID. `identity` preserves an observation; `floor` requires numbers;
 `ceil-seconds` only accepts remaining-cooldown milliseconds. The existing editor
 cooldown display keeps its seconds unit. `%s`, percent escapes and native name

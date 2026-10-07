@@ -4,15 +4,26 @@ import { createHost } from './host.mjs';
 import { runFile } from './command.mjs';
 
 describe('Local live ports', () => {
+  it('returns native evidence and its own atomic final journal cursor', async () => {
+    const host = createHost('starmade', async () => ({ stdout: 'native=ok\n-- cursor: next\n' }), 10);
+    assert.deepEqual(await host.read('before'), { evidence: 'native=ok', cursor: 'next' });
+    const empty = createHost('starmade', async () => ({ stdout: '-- cursor: unchanged\n' }), 10);
+    assert.deepEqual(await empty.read('unchanged'), { evidence: '', cursor: 'unchanged' });
+  });
+  it('rejects missing or non-final journal checkpoints rather than dropping evidence', async () => {
+    for (const stdout of ['native=ok', '-- cursor: earlier\nnative=ok', '-- cursor: \n']) {
+      await assert.rejects(createHost('starmade', async () => ({ stdout }), 10).read('before'), /cursor missing/);
+    }
+  });
   it('uses bounded argv commands and a strict fresh journal cursor', async () => {
     const calls = [];
-    const execute = async (...args) => { calls.push(args); return { stdout: calls.length === 1 ? '-- cursor: s=123\n' : 'native result' }; };
+    const execute = async (...args) => { calls.push(args); return { stdout: calls.length === 1 ? '-- cursor: s=123\n' : 'native result\n-- cursor: s=124\n' }; };
     const host = createHost('starmade.service', execute, 30);
     assert.equal(await host.cursor(), 's=123');
-    assert.equal(await host.read('s=123'), 'native result');
+    assert.deepEqual(await host.read('s=123'), { evidence: 'native result', cursor: 's=124' });
     await host.command(['echo', 'a; not shell'], 5);
     assert.deepEqual(calls[2], ['echo', ['a; not shell'], { timeout: 5, maxBuffer: 4194304, encoding: 'utf8' }]);
-    assert.deepEqual(calls[1][1], ['-u', 'starmade.service', '--after-cursor', 's=123', '--output=cat', '--no-pager']);
+    assert.deepEqual(calls[1][1], ['-u', 'starmade.service', '--after-cursor', 's=123', '--output=cat', '--show-cursor', '--no-pager']);
     const before = host.now(); await host.sleep(1); assert.ok(host.now() >= before);
   });
   it('rejects missing cursor and unsafe service names', async () => {
@@ -30,7 +41,7 @@ describe('Live command entry point', () => {
     return { writes, commands, io: {
       readFile: async (path, encoding) => { assert.equal(path, 'recipe'); assert.equal(encoding, 'utf8'); return JSON.stringify(recipe); },
       writeFile: async (...args) => { writes.push(args); },
-      execute: async (file, args) => { commands.push(file); return { stdout: args.includes('--show-cursor') ? '-- cursor: fresh' : output }; },
+      execute: async (file, args) => { commands.push(file); return { stdout: args.includes('--after-cursor') ? output + '\n-- cursor: accepted' : '-- cursor: fresh' }; },
     } };
   }
   it('requires opt-in before reading or executing anything', async () => {

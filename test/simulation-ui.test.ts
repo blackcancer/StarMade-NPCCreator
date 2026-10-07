@@ -134,6 +134,10 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     await test.load(serializeNpcProject(merchant())); await test.simulation.newScenario();
     const validFixture = JSON.parse(test.element('simulationFixture').value);
     test.event('simulationStart'); test.event('simulationStep');
+    for (const control of ['simulationPollWait', 'simulationCancelWait', 'simulationNotifyClose']) test.event(control);
+    assert.deepEqual(JSON.parse(test.element('simulationState').textContent).waits, []);
+    test.event('simulationDetach'); assert.equal(test.simulation.report().inspection.conversations.alice.status, 'detached');
+    test.event('simulationPollWait'); test.event('simulationStart'); test.event('simulationStep');
     test.element('simulationMilliseconds').value = '1.5'; test.event('simulationAdvance'); assert.match(test.element('simulationStatus').textContent, /INVALID_CLOCK_ADVANCE/);
     test.element('simulationMilliseconds').value = '1000'; test.event('simulationAdvance'); assert.equal(test.simulation.report().inspection.monotonicMs, 1000);
     test.element('simulationFaultPort').value = 'credits'; test.event('simulationInject');
@@ -147,6 +151,41 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     assert.match(test.element('simulationStatus').textContent, /BYTE_LIMIT/);
     const stamp = JSON.stringify([test.project.controller.dialogueId(), projectSemanticSnapshot(test.project.controller.project())]);
     assert.equal(await test.project.saveScenario({}, stamp), false); assert.equal(await test.project.saveScenario(validFixture, 'wrong-stamp'), false);
+  });
+  it('records explicit world observations, rejects malformed coordinates atomically and preserves stale-session guards', async () => {
+    const test = setup(); await test.load(serializeNpcProject(merchant())); await test.simulation.newScenario();
+    const fixture = JSON.parse(test.element('simulationFixture').value), npc = fixture.ports.npcs[0];
+    npc.structureId = 'observed-structure'; npc.position = { x: 0, y: 0, z: 0 };
+    fixture.ports.structures = [{ worldId: npc.worldId, id: npc.structureId,
+      blocks: [{ x: -1, y: 2, z: 3, active: false, activatable: true }] }];
+    test.element('simulationFixture').value = JSON.stringify(fixture); assert.equal(await test.simulation.load(), true);
+    test.event('simulationStart'); test.event('simulationPlay');
+    test.element('simulationObservedStructure').value = npc.structureId;
+    for (const [axis, value] of [['X', '-1'], ['Y', '2'], ['Z', '3']]) test.element('simulationObserved' + axis).value = value;
+    test.event('simulationObservePosition');
+    assert.deepEqual(test.simulation.report().inspection.ports.npcs[0].position, { x: -1, y: 2, z: 3 });
+    assert.equal(test.simulation.report().inspection.ports.structures[0].blocks[0].active, false);
+    test.element('simulationObservedActive').checked = true; test.event('simulationObserveBlock');
+    assert.equal(test.simulation.report().inspection.ports.structures[0].blocks[0].active, true);
+    test.element('simulationObservedActive').checked = false; test.event('simulationObserveBlock');
+    assert.equal(test.simulation.report().inspection.ports.structures[0].blocks[0].active, false);
+    const recorded = await test.simulation.record(), before = test.simulation.report().inspection;
+    assert.deepEqual(recorded.steps.slice(-3).map(step => step.kind), ['observe-position', 'observe-block', 'observe-block']);
+    assert.equal(test.simulation.report().nativeQualified, false); assert.equal(before.pending.length, 0);
+    for (const invalid of ['', '1.5', '1e3', ' 1', '01', '2147483648', '-2147483649']) {
+      test.element('simulationObservedX').value = invalid; test.event('simulationObservePosition');
+      assert.deepEqual(test.simulation.report().inspection, before); assert.match(test.element('simulationStatus').textContent, /SIMULATION_/);
+    }
+    test.element('simulationObservedX').value = '-1'; test.event('simulationRun');
+    assert.deepEqual(test.simulation.report().inspection, before);
+    test.event('simulationObserveDetachedNpc');
+    assert.equal(test.simulation.report().inspection.ports.npcs[0].structureId, null);
+    assert.equal(test.simulation.report().inspection.ports.npcs[0].position, null);
+    const detached = test.simulation.report().inspection;
+    test.element('simulationFixture').value += ' '; test.event('simulationFixture', 'input');
+    for (const id of ['simulationObservePosition', 'simulationObserveDetachedNpc', 'simulationObserveBlock']) {
+      assert.equal(test.element(id).disabled, true); test.event(id); assert.deepEqual(test.simulation.report().inspection, detached);
+    }
   });
   it('keeps disabled choices inert, replaces a saved fixture atomically and refuses unsaved/stale fixture execution', async () => {
     const test = setup(), document = merchant();

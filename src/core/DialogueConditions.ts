@@ -17,6 +17,7 @@ import { compileDialogueInventoryQuantity } from './DialogueInventory.js';
 export type DialogueNativeCondition =
   | { readonly kind: 'observed'; readonly read: { readonly kind: 'player-value'; readonly property: Exclude<Extract<DialogueValueRead, { kind: 'player-value' }>['property'], 'creative'> }; readonly operator: DialogueComparison; readonly value: number | DialogueVariableReference }
   | { readonly kind: 'observed'; readonly read: { readonly kind: 'player-value'; readonly property: 'creative' }; readonly operator: '==' | '~='; readonly value: boolean | DialogueVariableReference }
+  | { readonly kind: 'observed'; readonly read: Extract<DialogueValueRead, { kind: 'block-active' }>; readonly operator: '==' | '~='; readonly value: boolean | DialogueVariableReference }
   | { readonly kind: 'observed'; readonly read: { readonly kind: 'conversation-state' }; readonly operator: DialogueComparison; readonly value: string | DialogueVariableReference };
 
 type NumberRead = Extract<DialoguePersistentRead, { kind: 'memory-number' | 'quest-step' | 'reputation' | 'cooldown-remaining' | 'stock' | 'world-number' | 'table-number' }>;
@@ -183,6 +184,9 @@ export function decodeDialogueCondition(value: unknown): DialogueConditionInputR
         const ref = reference(input.value, path + 'value');
         if (read.kind === 'conversation-state') {
           if (ref || typeof input.value === 'string' && input.value.length <= 65536) return { kind: 'observed', read, operator: input.operator, value: ref ?? input.value as string };
+        } else if (read.kind === 'block-active') {
+          if (input.operator !== '==' && input.operator !== '~=') { report('INVALID_CONDITION_OPERATOR', path + 'operator'); return null; }
+          if (ref || typeof input.value === 'boolean') return { kind: 'observed', read, operator: input.operator, value: ref ?? input.value as boolean };
         } else if (read.kind === 'player-value') {
           if (read.property === 'creative') {
             if (input.operator !== '==' && input.operator !== '~=') { report('INVALID_CONDITION_OPERATOR', path + 'operator'); return null; }

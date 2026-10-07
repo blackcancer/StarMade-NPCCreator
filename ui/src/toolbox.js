@@ -140,6 +140,7 @@ export const TOOLBOX_XML = String.raw`
     <block type="npc_cond_player_value"></block>
     <block type="npc_cond_flag"></block>
     <block type="npc_cond_is_at_block"></block>
+    <block type="npc_cond_block_active"></block>
     <block type="npc_cond_custom"></block>
     <sep></sep>
     <block type="npc_cond_sqlite_value"></block>

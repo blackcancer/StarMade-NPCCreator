@@ -7,6 +7,35 @@ A dual-interface toolkit for creating NPC dialog trees in StarMade:
 - **Visual editor** — drag-and-drop Blockly workspace → live Lua output
 - **TypeScript API** — fluent programmatic builder for scripts and tooling
 
+## Current development checkpoint — 2026-10-07
+
+`Update3.0.0` includes the integrated L12 services/catalogue/localization work and
+L13 bounded typed waits across project data, fluent API, Blockly, strict imports,
+source maps and the deterministic simulator. `native-conversation/v1` uses the
+existing game libraries, not distributed Java sources or a new background bridge.
+Legacy generic waits remain blocked; unsupported durable/world-event schedules
+are not advertised as native features.
+
+Actual disposable-server logs now qualify close, disconnect, recoverable unload,
+combat death, permanent disappearance, fresh reopen replacement, a zero-gravity
+movement/arrival/door graph with missing-effect controls, sampled object collection
+and one native save/restart. The old pending generation does not resume after
+restart; a fresh generation completes normally. Ground walking, grouped doors,
+global heap budgets, partial-world restores and crash atomicity are not inferred
+from these recipes. See [the bounded sequence contract](docs/SEQUENCES.md) and
+[native evidence boundaries](docs/LIVE_AUTOMATION.md).
+
+The post-review application gate passes 1,894 tests/221 files at 100% lines and
+branches per file; projects, simulation, offline browser and installed Java 21
+sequence/service gates also pass. All twenty package gates now have successful
+terminal results across scoped campaigns, including 279 native runtime cases;
+independent review accepts the documented L13 development scope. See the
+[final development receipt](docs/SHARED_CORE_QUALIFICATION.md#l13-final-development-receipt--2026-10-07).
+This is not a single-command or whole-release qualification claim. L14 performance, mandatory L15-A
+offline distribution and L16 final native qualification remain open. This current
+checkpoint supersedes older incremental statuses below, not their evidence scope.
+Package version, `main`, hosted preview and release publication are unchanged.
+
 ## Hosted development preview
 
 The local `Update3.0.0` editor now includes the L09 A–C authoring work:

@@ -7,6 +7,12 @@ export const currentContractVersion = 'L06-0.304.7-2026-09-23';
 
 const groups = [
   {
+    ids: ['npc_cond_block_active'], exportPolicy: 'guarded', layer: 'development-native-block-observation',
+    behavior: 'L13 typed boolean observation of a loaded activatable block on the current NPC affinity, with literal int32 coordinates and equality/inequality. Missing targets raise, never mean inactive.',
+    evidence: ['test/dialogue-block-observation.test.ts', 'test/simulation-sequences.test.ts'],
+    limits: 'Read-only instantaneous observation, not a queued activation acknowledgement or durable receipt. Wait ownership pins attachment identity, not a particular block replacement. Live movement and lifecycle qualification remain open.',
+  },
+  {
     ids: ['npc_campaign_transition'], exportPolicy: 'guarded', layer: 'development-central-campaign',
     behavior: 'L11 reference-only transition with complete project context, central owner scope and typed 0/1 routes; no copied SQL rules on blocks.',
     evidence: ['test/campaign-compiler.test.ts', 'test/project-campaigns.test.ts', 'test/runtime/campaign-corpus.ts'],
@@ -46,11 +52,18 @@ const groups = [
     limits: 'Arbitrary author Lua is not certified, sandboxed or made durable; auto sequence is one synchronous hook, not a scheduler.',
   },
   {
-    ids: ['npc_wait_until', 'npc_delayed_followup'],
+    ids: ['npc_wait_until'],
+    exportPolicy: 'guarded', layer: 'installed-fsm-not-live',
+    behavior: 'Bounded typed waits emit neutral factory bindings, compiler-owned pending edges and four terminal routes; legacy drafts still throw UNQUALIFIED_POLLING.',
+    evidence: ['src/emitter/NativeWaitEntry.ts', 'test/runtime/sequences-native.qualification.mjs', 'test/dialogue-wait-integration.test.ts'],
+    limits: 'Pinned installed ByteBuddy/private ABI and Java 9+ privateLookupIn; one owned adapter class per engine loader. Notification does not cancel; memory-only, no background or restart continuation. Full live lifecycle and movement qualification remain open.',
+  },
+  {
+    ids: ['npc_delayed_followup'],
     exportPolicy: 'blocked', layer: 'negative-export',
-    behavior: 'Active polling/delayed drafts throw UNQUALIFIED_POLLING or UNQUALIFIED_DELAYED_FOLLOWUP.',
-    evidence: ['ui/src/generator/emitter.js', 'test/hooks-ui-helpers-coverage.test.ts', 'test/graph-contract.test.ts'],
-    limits: 'Queue/tick lifecycle remains unqualified. Preserving draft metadata is not runtime support.',
+    behavior: 'Legacy delayed follow-ups throw UNQUALIFIED_DELAYED_FOLLOWUP.',
+    evidence: ['ui/src/generator/emitter.js', 'test/hooks-ui-helpers-coverage.test.ts', 'test/graph-contract.test.ts', 'test/dialogue-wait-integration.test.ts'],
+    limits: 'Unqualified delayed lifecycle; preserving a disabled draft is not native export support.',
   },
   {
     ids: ['npc_call_tutorial'],

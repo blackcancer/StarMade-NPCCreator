@@ -6,6 +6,7 @@ import type { HookDefinition } from './Hook.js';
 import type { DialogueAction } from './DialogueActions.js';
 import { decodeDialogueAction } from './DialogueActionInput.js';
 import { decodeDialogueCondition, type DialogueCondition } from './DialogueConditions.js';
+import { decodeDialogueWait, type DialogueWait } from './DialogueWaits.js';
 import { decodeDialogueCustomEffect, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions } from './HookContract.js';
 import { validateDialogue, type DialogueIR, type DialogueIRNode, type DialogueDiagnostic } from './DialogueIR.js';
@@ -17,6 +18,7 @@ import { decodeDialogueRuntimeRead,
   decodeDialogueActionBindings, decodeDialogueModuleVariables, dialogueModuleVariableFromVisual, type DialogueRuntimeRead, type DialogueActionBinding } from './DialogueVariables.js';
 
 interface VisualHook {
+  readonly wait?: DialogueWait;
   readonly runtimeRead?: DialogueRuntimeRead;
   readonly bindings?: readonly DialogueActionBinding[];
   readonly display?: DialogueDisplay;
@@ -29,6 +31,7 @@ interface VisualHook {
   readonly comment?: string | null;
 }
 interface VisualNode {
+  readonly wait?: DialogueWait;
   readonly runtimeRead?: DialogueRuntimeRead;
   readonly bindings?: readonly DialogueActionBinding[];
   readonly display?: DialogueDisplay;
@@ -179,7 +182,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   const usedHooks = new Set<string>();
   const nodes = state.nodes.map(node => {
     for (const key of Object.keys(node)) {
-      if (!['varName', 'blockId', 'blockIdAliases', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'liveDisplay', 'liveTemplate', 'choices', 'reactions', 'comment', 'disabled', 'menuKind', 'objectiveQuestId'].includes(key)) reject(node.varName, key);
+      if (!['varName', 'blockId', 'blockIdAliases', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'wait', 'customEffect', 'display', 'runtimeRead', 'bindings', 'liveDisplay', 'liveTemplate', 'choices', 'reactions', 'comment', 'disabled', 'menuKind', 'objectiveQuestId'].includes(key)) reject(node.varName, key);
     }
     if (node.blockId !== undefined && (typeof node.blockId !== 'string' || node.blockId === '')) reject(node.varName, 'blockId');
     if (node.blockIdAliases !== undefined && (!Array.isArray(node.blockIdAliases) || node.blockIdAliases.length > 10000
@@ -197,7 +200,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
       else {
         const definition = hook;
         for (const key of Object.keys(definition)) {
-          if (!['body', 'parameterNames', 'action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
+          if (!['body', 'parameterNames', 'action', 'condition', 'wait', 'customEffect', 'display', 'runtimeRead', 'bindings', 'disabled', 'comment'].includes(key)) reject(node.varName, 'hook.' + key);
         }
         if (definition.disabled || definition.comment) reject(node.varName, 'hook.metadata');
         if (node.action && definition.action) {
@@ -211,6 +214,10 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
           const declaration = decodeDialogueCondition(definition.condition);
           if (attachment.condition === null || declaration.condition === null
               || JSON.stringify(attachment.condition) !== JSON.stringify(declaration.condition)) reject(node.varName, 'hook.condition');
+        }
+        if (node.wait && definition.wait) {
+          const attachment = decodeDialogueWait(node.wait), declaration = decodeDialogueWait(definition.wait);
+          if (!attachment.wait || !declaration.wait || JSON.stringify(attachment.wait) !== JSON.stringify(declaration.wait)) reject(node.varName, 'hook.wait');
         }
         if (node.customEffect && definition.customEffect) {
           const attachment = decodeDialogueCustomEffect(node.customEffect);
@@ -238,6 +245,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
         semantics = semanticsForHook({ funcName: node.hook, body: [...definition.body], params: [...(node.hookArguments ?? [])],
           parameterNames: definition.parameterNames?.slice(), action: node.action === undefined ? definition.action : node.action,
           condition: node.condition === undefined ? definition.condition : node.condition,
+          wait: node.wait === undefined ? definition.wait : node.wait,
           display: node.display === undefined ? definition.display : node.display,
           runtimeRead: node.runtimeRead === undefined ? definition.runtimeRead : node.runtimeRead,
           bindings: effectiveBindings.length ? [...effectiveBindings] : undefined,
@@ -247,6 +255,7 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
       if (node.hookArguments?.length) reject(node.varName, 'hookArguments');
       if (node.action) reject(node.varName, 'action');
       if (node.condition) reject(node.varName, 'condition');
+      if (node.wait) reject(node.varName, 'wait');
       if (node.customEffect) reject(node.varName, 'customEffect');
       if (node.display) reject(node.varName, 'display');
       if (node.runtimeRead) reject(node.varName, 'runtimeRead');

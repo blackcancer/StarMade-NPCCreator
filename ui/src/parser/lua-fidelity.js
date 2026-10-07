@@ -102,6 +102,11 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
   }
   const generatedFunctions = extractGlobalFunctions(expected.lua);
   const definitions = new Map(generatedFunctions.map(fn => [fn.name, fn]));
+  // Canonical construction calls are not evidence that their runtime exists.
+  // Checking only original functions would miss deletion of an emitted helper.
+  const originalNames = new Set(functions.map(fn => fn.name));
+  for (const fn of generatedFunctions) if (fn.name.startsWith('_npcWait') && !originalNames.has(fn.name))
+    issue('MISSING_WAIT_RUNTIME_FUNCTION', fn.name);
   const audited = new Set();
   const attachments = [...actions].flatMap(([block, original]) => [[block, original],
     ...(original.additionalAttachments || []).map(attachment => [block, attachment])]);

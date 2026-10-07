@@ -53,6 +53,20 @@ Blockly.Blocks['npc_cond_is_at_block'] = {
   }
 };
 
+Blockly.Blocks['npc_cond_block_active'] = {
+  init() {
+    this.appendDummyInput().appendField('Block at X')
+      .appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'X')
+      .appendField('Y').appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'Y')
+      .appendField('Z').appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'Z')
+      .appendField(new Blockly.FieldDropdown([['=', '=='], ['≠', '~=']]), 'OP')
+      .appendField(new Blockly.FieldDropdown([['is ON', 'true'], ['is OFF', 'false']]), 'EXPECT');
+    this.setOutput(true, 'npc_condition');
+    this.setColour('#455a64');
+    this.setTooltip('Observe the loaded activatable block on the NPC attachment. Missing targets raise; an activation request does not confirm its state.');
+  }
+};
+
 Blockly.Blocks['npc_cond_custom'] = {
   init() {
     this.appendDummyInput()

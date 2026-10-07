@@ -24,13 +24,21 @@ Blockly.Blocks['npc_auto_sequence'] = {
 Blockly.Blocks['npc_wait_until'] = {
   init() {
     this.appendValueInput('COND').setCheck('npc_condition').appendField('⏳ Wait until');
+    this.appendDummyInput().appendField('Wait profile')
+      .appendField(new Blockly.FieldDropdown([['Legacy draft — export blocked', 'legacy-v1'], ['Bounded — pinned native profile', 'bounded-v1']]), 'WAIT_PROFILE');
+    this.appendDummyInput().appendField('Observation interval (ms)')
+      .appendField(new Blockly.FieldTextInput('100'), 'INTERVAL_MS')
+      .appendField('Timeout (ms)').appendField(new Blockly.FieldTextInput('30000'), 'TIMEOUT_MS');
     this.appendDummyInput()
       .appendField('Waiting text')
       .appendField(new Blockly.FieldTextInput('Please wait...'), 'WAIT');
     this.appendStatementInput('DONE').setCheck(null).appendField('✅ Done →');
+    this.appendStatementInput('TIMEOUT').setCheck(null).appendField('Timeout →');
+    this.appendStatementInput('FAILURE').setCheck(null).appendField('Failure →');
+    this.appendStatementInput('CANCELLED').setCheck(null).appendField('Cancelled →');
     this.setPreviousStatement(true, null);
     this.setColour('#546e7a');
-    this.setTooltip('WAIT UNTIL\nPoll a condition. Loops back to itself until the condition is true.\nAttach an expression block to COND.');
+    this.setTooltip('WAIT UNTIL\nBounded waits require a typed boolean condition, a positive interval and timeout, and four terminal paths.\nCancellation is explicit or caused by owner loss. Closing notification alone does not cancel.\nMemory only: no background or restart continuation. Requires installed ByteBuddy, Java 9+ private class definition and the pinned private ABI; lifecycle qualification is incomplete.\nLegacy drafts stay blocked; their extra terminal paths are not executed.');
   }
 };
 

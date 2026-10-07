@@ -3548,6 +3548,27 @@ Object.assign(JA, {
 });
 
 Object.assign(FR, {
+  'Block at X': 'Bloc à X',
+  'Observe the loaded activatable block on the NPC attachment. Missing targets raise; an activation request does not confirm its state.': 'Observe le bloc activable chargé sur la structure du PNJ. Une cible absente provoque une erreur ; une demande d’activation ne confirme pas son état.',
+});
+Object.assign(DE, {
+  'Block at X': 'Block bei X',
+  'Observe the loaded activatable block on the NPC attachment. Missing targets raise; an activation request does not confirm its state.': 'Beobachtet den geladenen aktivierbaren Block auf der Struktur des NPC. Fehlende Ziele lösen einen Fehler aus; eine Aktivierungsanfrage bestätigt seinen Zustand nicht.',
+});
+Object.assign(ES, {
+  'Block at X': 'Bloque en X',
+  'Observe the loaded activatable block on the NPC attachment. Missing targets raise; an activation request does not confirm its state.': 'Observa el bloque activable cargado en la estructura del PNJ. Los objetivos ausentes provocan un error; una solicitud de activación no confirma su estado.',
+});
+Object.assign(RU, {
+  'Block at X': 'Блок в X',
+  'Observe the loaded activatable block on the NPC attachment. Missing targets raise; an activation request does not confirm its state.': 'Проверяет загруженный активируемый блок на структуре NPC. Отсутствие цели вызывает ошибку; запрос активации не подтверждает её состояние.',
+});
+Object.assign(JA, {
+  'Block at X': 'Xのブロック',
+  'Observe the loaded activatable block on the NPC attachment. Missing targets raise; an activation request does not confirm its state.': 'NPCが付属する構造物のロード済みで有効化可能なブロックを確認します。対象がなければエラーになります。有効化要求は状態の確認ではありません。',
+});
+
+Object.assign(FR, {
   "Recovery unavailable: {message}": "Récupération indisponible : {message}",
   "RECOVERY_BLOCKED: Close older editor tabs and reload.": "RECOVERY_BLOCKED: Fermez les anciens onglets de l’éditeur et rechargez.",
   "RECOVERY_ABORTED: Checkpoint was not saved.": "RECOVERY_ABORTED: Le point de sauvegarde n’a pas été enregistré.",
@@ -3983,6 +4004,25 @@ Object.assign(JA, {
   'INVALID_DISPLAY_READ_MODE: Choose a standard or declared observation.': 'INVALID_DISPLAY_READ_MODE: 標準または宣言された観測を選択してください。',
   'SAY WITH VALUE\nObserve a live player or HSQLDB value using a standard preset or an explicit JSON read contract.\nStructured observations preserve defaults, transform and milliseconds; JSON is data, not Lua.\n%s inserts the value. A following action requires Continue.\nPlaceholders {name} {partner} etc. also work.': '値付きの発言\n標準プリセットまたは明示的なJSON契約で、プレイヤーやHSQLDBの現在の値を観測します。\n構造化された観測は既定値、変換、ミリ秒を保持します。JSONはデータであり、Luaではありません。\n%sに値が挿入されます。次の操作には続行が必要です。\n{name} {partner}などのプレースホルダーも使用できます。',
 });
+
+// Pinned native wait authoring is not complete live-lifecycle qualification.
+const WAIT_TRANSLATIONS = [
+  ['Wait profile', 'Profil d’attente', 'Warteprofil', 'Perfil de espera', 'Профиль ожидания', '待機プロファイル'],
+  ['Legacy draft — export blocked', 'Ancien brouillon — export bloqué', 'Alter Entwurf — Export gesperrt', 'Borrador antiguo — exportación bloqueada', 'Старый черновик — экспорт заблокирован', '旧形式の下書き — エクスポート不可'],
+  ['Bounded — pinned native profile', 'Attente bornée — profil natif ciblé', 'Begrenzt — festgelegtes natives Profil', 'Limitada — perfil nativo fijado', 'Ограниченное — фиксированный нативный профиль', '上限付き — 固定ネイティブプロファイル'],
+  ['Observation interval (ms)', 'Intervalle d’observation (ms)', 'Beobachtungsintervall (ms)', 'Intervalo de observación (ms)', 'Интервал наблюдения (мс)', '観測間隔（ミリ秒）'],
+  ['Timeout (ms)', 'Délai maximal (ms)', 'Zeitlimit (ms)', 'Tiempo máximo (ms)', 'Предельное время (мс)', 'タイムアウト（ミリ秒）'],
+  ['Timeout →', 'Délai dépassé →', 'Zeitlimit überschritten →', 'Tiempo agotado →', 'Время истекло →', 'タイムアウト →'],
+  ['Failure →', 'Échec →', 'Fehler →', 'Fallo →', 'Ошибка →', '失敗 →'],
+  ['Cancelled →', 'Annulation →', 'Abgebrochen →', 'Cancelación →', 'Отмена →', 'キャンセル →'],
+  ['WAIT UNTIL\nBounded waits require a typed boolean condition, a positive interval and timeout, and four terminal paths.\nCancellation is explicit or caused by owner loss. Closing notification alone does not cancel.\nMemory only: no background or restart continuation. Requires installed ByteBuddy, Java 9+ private class definition and the pinned private ABI; lifecycle qualification is incomplete.\nLegacy drafts stay blocked; their extra terminal paths are not executed.',
+    'ATTENDRE JUSQU’À\nUne attente bornée exige une condition booléenne typée, un intervalle et un délai maximal positifs, et quatre issues.\nL’annulation est explicite ou causée par la perte du propriétaire. Une notification de fermeture seule n’annule pas.\nEn mémoire uniquement : aucune exécution de fond ni reprise après redémarrage. ByteBuddy installé, la définition privée de classe sous Java 9+ et l’ABI privée ciblée sont requis ; la qualification du cycle de vie est incomplète.\nLes anciens brouillons restent bloqués ; leurs issues supplémentaires ne sont pas exécutées.',
+    'WARTEN BIS\nBegrenzte Wartezeiten benötigen eine typisierte boolesche Bedingung, ein positives Intervall und Zeitlimit sowie vier Ergebnispfade.\nAbbruch erfolgt ausdrücklich oder beim Verlust des Besitzers. Eine Schließmeldung allein bricht nicht ab.\nNur im Speicher: keine Hintergrundausführung oder Wiederaufnahme nach Neustart. Installiertes ByteBuddy, private Klassendefinition unter Java 9+ und die festgelegte private ABI sind erforderlich; die Lebenszyklusprüfung ist unvollständig.\nAlte Entwürfe bleiben gesperrt; zusätzliche Ergebnispfade werden nicht ausgeführt.',
+    'ESPERAR HASTA\nLas esperas limitadas requieren una condición booleana tipada, un intervalo y tiempo máximo positivos y cuatro rutas de resultado.\nLa cancelación es explícita o por pérdida del propietario. Una notificación de cierre por sí sola no cancela.\nSolo en memoria: sin ejecución de fondo ni continuación tras reinicio. Requiere ByteBuddy instalado, definición privada de clases con Java 9+ y la ABI privada fijada; la validación del ciclo de vida está incompleta.\nLos borradores antiguos siguen bloqueados; sus rutas adicionales no se ejecutan.',
+    'ЖДАТЬ ДО\nОграниченное ожидание требует типизированного логического условия, положительных интервала и предельного времени и четырёх исходов.\nОтмена явная или при потере владельца. Одно уведомление о закрытии не отменяет ожидание.\nТолько в памяти: без фонового выполнения или продолжения после перезапуска. Требуются установленный ByteBuddy, закрытое определение классов в Java 9+ и фиксированный частный ABI; проверка жизненного цикла не завершена.\nСтарые черновики остаются заблокированы; дополнительные пути не выполняются.',
+    '条件を待機\n上限付き待機には型付きの真偽条件、正の観測間隔とタイムアウト、4つの終了経路が必要です。\n明示的な要求または所有者の喪失でキャンセルします。閉じる通知だけではキャンセルしません。\nメモリ内のみ：バックグラウンド実行や再起動後の再開はありません。導入済みByteBuddy、Java 9以降の非公開クラス定義と固定の非公開ABIが必要で、ライフサイクル検証は未完了です。\n旧形式の下書きも出力不可で、追加の終了経路は実行されません。'],
+];
+for (const row of WAIT_TRANSLATIONS) for (const [index, locale] of SUPPORTED_LOCALES.entries()) if (index > 0) DICTS[locale][row[0]] = row[index];
 
 const PARAMETERIZED_DIAGNOSTICS = [
   ['AMBIGUOUS_RUNTIME_VARIABLE: ', 'AMBIGUOUS_RUNTIME_VARIABLE: Choose a unique variable name: {name}.'],

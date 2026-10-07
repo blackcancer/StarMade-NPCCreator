@@ -34,6 +34,7 @@ import { readDialogueVariableHook, DIALOGUE_BOUND_ACTION_MARKER } from '../../..
 import { boundActionBlock } from '../generator/variables.js';
 import { readDialogueCampaignHook } from '../../../src/core/DialogueCampaigns.ts';
 import { projectCampaignBundle } from '../../../src/project/NpcProject.ts';
+import { readDialogueWaitHook } from '../../../src/core/DialogueWaitAuthoring.ts';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -166,7 +167,7 @@ function parseLuaToBlocklyState(lua, context = {}) {
     const { line, ancestors } = pendingLines.pop();
     const trimmed = line.trim();
     const callM = trimmed.match(/^(\w+)\s*\((.*)\)\s*;?$/s);
-    if (callM && Object.hasOwn(fnBodies, callM[1]) && isCompleteLuaCall(trimmed)) {
+    if (callM && callM[1] !== '_npcWaitBindEntry' && Object.hasOwn(fnBodies, callM[1]) && isCompleteLuaCall(trimmed)) {
       const fnName = callM[1];
       expandedHelpers.add(fnName);
       if (ancestors.includes(fnName)) throw new Error('Recursive Lua helper: ' + [...ancestors, fnName].join(' -> '));
@@ -215,6 +216,8 @@ function parseLuaToBlocklyState(lua, context = {}) {
     code: 'UNSUPPORTED_MODULE_TAIL', statement: 1, text: moduleTail.trim().slice(0, 200),
   });
   const scaffolding = new Set();
+  const waitBindings = new Map();
+  let factoryConstructed = false, constructionReturned = false, postFactoryMutation = false;
   let statement = 0;
   const unrepresented = line => issues.push({ code: 'UNSUPPORTED_CREATE_STATEMENT', statement, text: line.slice(0, 200) });
   const auditCall = line => { if (!isCompleteLuaCall(line)) unrepresented(line); };
@@ -243,6 +246,22 @@ function parseLuaToBlocklyState(lua, context = {}) {
       _pendingObjectiveId = id;
       continue;
     }
+
+    // Do not expand/evaluate the native adapter. Its complete helper source is
+    // checked by fidelity, and each attachment is checked against the graph.
+    const waitBinding = /^_npcWaitBindEntry\(\s*(\w+)\s*,\s*bindings\s*,\s*(\w+)\s*\)\s*;?$/.exec(line);
+    if (waitBinding) {
+      if (!factoryConstructed || constructionReturned || _pendingDisabled || _inDisabledBlock
+          || waitBindings.has(waitBinding[1])) throw new Error('INVALID_IMPORTED_WAIT_BINDING_ORDER');
+      waitBindings.set(waitBinding[1], waitBinding[2]);
+      continue;
+    }
+    if (factoryConstructed && line && !line.startsWith('--') && line !== 'return dSys') {
+      postFactoryMutation = true;
+      if (waitBindings.size) throw new Error('INVALID_IMPORTED_WAIT_BINDING_ORDER');
+    }
+    if (line === 'dSys:add(factory)' && !_pendingDisabled && !_inDisabledBlock) factoryConstructed = true;
+    if (line === 'return dSys') constructionReturned = true;
     if (line.startsWith('-- NPCC_MENU_V1 ')) {
       const kind = line.slice('-- NPCC_MENU_V1 '.length);
       if (_pendingMenuKind || !['npc_say_menu', 'npc_confirm', 'npc_say'].includes(kind)) throw new Error('INVALID_IMPORTED_MENU_KIND');
@@ -492,6 +511,26 @@ function parseLuaToBlocklyState(lua, context = {}) {
     validatedGuards.add(instance.funcName);
   }
   for (const [hook, instance] of unwrapped) hookInsts[hook] = instance;
+
+  // Strip only the compiler-owned pending self-edge after checking its guard,
+  // binder and all four authored outcomes. Imported mutations remain errors.
+  for (const [node, hook] of Object.entries(hookOf)) {
+    const instance = hookInsts[hook];
+    const source = hookBodies[instance.funcName];
+    const wait = isCustomSourceProfile(source) ? null : readDialogueWaitHook(source);
+    if (!wait) continue;
+    const routes = reactionMap[node] || [];
+    if (postFactoryMutation || !constructionReturned || waitBindings.get(node) !== hook || !unwrapped.has(hook) || nodes[node].disabled
+        || nodes[node].ms !== 0 || instance.params.length
+        || addCalls.some(choice => choice.fromVar === node) || routes.length !== 5
+        || !routes.some(route => route.code === -1 && route.targetVar === node)
+        || [0, 1, 2, 3].some(code => !routes.some(route => route.code === code))) {
+      throw new Error('INVALID_IMPORTED_WAIT_PROTOCOL');
+    }
+    waitBindings.delete(node);
+    reactionMap[node] = routes.filter(route => route.code !== -1);
+  }
+  if (waitBindings.size) throw new Error('UNATTACHED_IMPORTED_WAIT_BINDING');
 
   const bindingOwners = new Map([...liveBindings.keys()].map(name => [name, 0]));
   for (const hook of Object.values(hookInsts)) {
@@ -1138,6 +1177,15 @@ function isCustomSourceProfile(body) {
 }
 
 function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
+  const wait = isCustomSourceProfile(body) ? null : readDialogueWaitHook(body);
+  if (wait) {
+    const block = { type: 'npc_wait_until', fields: { WAIT_PROFILE: 'bounded-v1', WAIT: nodes[targetVar].text,
+      INTERVAL_MS: String(wait.intervalMs), TIMEOUT_MS: String(wait.timeoutMs) },
+      inputs: { COND: { block: typedConditionBlock(wait.condition) } } };
+    for (const [code, socket] of ['DONE', 'TIMEOUT', 'FAILURE', 'CANCELLED'].entries())
+      attachStatementInput(block, socket, buildContinuation(reactions.find(route => route.code === code).targetVar));
+    return block;
+  }
   const campaign = readDialogueCampaignHook(body, argDefs, boundParams);
   if (campaign) return { type: 'npc_campaign_transition', fields: { QUEST_REF: campaign.questId, TRANSITION_REF: campaign.transitionId } };
   const declared = readDialogueCustomEffectHook(body, funcName, argDefs, boundParams);

@@ -69,7 +69,7 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
     const report = simulator.report(), inspection = report.inspection, selected = inspection.conversations[actor()];
     status(message(report.verdict));
     element('simulationState').textContent = JSON.stringify({ epochMs: inspection.epochMs, monotonicMs: inspection.monotonicMs,
-      ports: inspection.ports, conversations: inspection.conversations, pending: inspection.pending }, null, 2);
+      ports: inspection.ports, conversations: inspection.conversations, pending: inspection.pending, waits: inspection.waits }, null, 2);
     const choices = element('simulationChoices'); choices.replaceChildren();
     if (selected?.status === 'choice') {
       const node = initialProject.semantics.nodes.find(n => n.id === selected.nodeId);
@@ -160,6 +160,24 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
   }));
   element('simulationStep').addEventListener('click', run(() => command({ kind: 'step', actor: actor() })));
   element('simulationPlay').addEventListener('click', run(() => command({ kind: 'play', actor: actor() })));
+  for (const [id, kind] of [['simulationPollWait', 'poll-wait'], ['simulationCancelWait', 'cancel-wait'],
+    ['simulationNotifyClose', 'notify-close'], ['simulationDetach', 'detach']])
+    element(id).addEventListener('click', run(() => command({ kind, actor: actor() })));
+  const observedPosition = () => {
+    const position = {};
+    for (const axis of ['X', 'Y', 'Z']) {
+      const raw = element('simulationObserved' + axis).value;
+      if (!/^-?(0|[1-9][0-9]*)$/.test(raw)) throw new Error('SIMULATION_INVALID_OBSERVED_POSITION');
+      position[axis.toLowerCase()] = Number(raw);
+    }
+    return position;
+  };
+  element('simulationObservePosition').addEventListener('click', run(() => command({ kind: 'observe-position', actor: actor(),
+    structureId: element('simulationObservedStructure').value, position: observedPosition() })));
+  element('simulationObserveDetachedNpc').addEventListener('click', run(() => command({ kind: 'observe-position', actor: actor(),
+    structureId: null, position: null })));
+  element('simulationObserveBlock').addEventListener('click', run(() => command({ kind: 'observe-block', actor: actor(),
+    ...observedPosition(), active: element('simulationObservedActive').checked })));
   element('simulationRun').addEventListener('click', run(() => {
     current();
     // Record updates the admitted draft's steps, not the interpreter's immutable initial snapshot.

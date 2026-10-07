@@ -23,7 +23,7 @@ import { declaredDisplayFromBlock } from './displays.js';
 import { validateHookDefinition, assertCompatibleHookDefinitions } from '../../../src/core/HookContract.ts';
 import { createDialogueQuestAuthoringHook } from '../../../src/core/DialogueQuestAuthoring.ts';
 import { dialogueQuestActionFeatures } from '../../../src/core/DialogueQuestActions.ts';
-import { createConditionCompiler } from './conditions.js';
+import { createConditionCompiler, applyConditionDependencies } from './conditions.js';
 import {
   textExpr,
   luaStringLiteral,
@@ -249,9 +249,7 @@ export function createGenerator(state = createState()) {
    */
   function makeBranchAction(hookFn, bodyLines, block, waitText, opts = {}) {
     if (opts.condition) {
-      const flags = { memory: 'usesHsqlMemory', quests: 'usesQuestTable', reputation: 'usesReputation',
-        cooldowns: 'usesCooldowns', stock: 'usesShopStock', 'world-state': 'usesWorldState' };
-      for (const feature of compileDialogueCondition(opts.condition).features) state[flags[feature]] = true;
+      applyConditionDependencies(state, opts.condition);
     }
     registerHook(hookFn, bodyLines, opts);
     const waitVn   = makeResultNode(block, waitText ?? 'Checking...', makeNode);

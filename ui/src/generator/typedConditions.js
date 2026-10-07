@@ -48,6 +48,9 @@ export function readTypedCondition(block, state) {
         break;
       case 'npc_cond_conv_state':
         value = { kind: 'observed', read: { kind: 'conversation-state' }, operator: '==', value: field('STATE') }; break;
+      case 'npc_cond_block_active':
+        value = { kind: 'observed', read: { kind: 'block-active', x: number(field('X')), y: number(field('Y')), z: number(field('Z')) },
+          operator: field('OP'), value: boolean(field('EXPECT')) }; break;
       case 'npc_is_at_block': case 'npc_cond_is_at_block':
         value = { kind: 'at-block', x: reference(current, 'X_VAR') ?? number(field('X')),
           y: reference(current, 'Y_VAR') ?? number(field('Y')), z: reference(current, 'Z_VAR') ?? number(field('Z')) }; break;
@@ -112,6 +115,11 @@ export function typedConditionBlock(condition) {
       return fallback ? bound(block, 'DEFAULT_VAR', condition.read.defaultValue) : block;
     }
     case 'observed': {
+      if (condition.read.kind === 'block-active') {
+        if (typeof condition.value !== 'boolean') throw new Error('UNSUPPORTED_TYPED_CONDITION_EDITOR_SHAPE');
+        return { type: 'npc_cond_block_active', fields: { X: condition.read.x, Y: condition.read.y, Z: condition.read.z,
+          OP: condition.operator, EXPECT: String(condition.value) } };
+      }
       if (condition.read.kind === 'conversation-state') {
         if (condition.operator !== '==' || typeof condition.value !== 'string') throw new Error('UNSUPPORTED_TYPED_CONDITION_EDITOR_SHAPE');
         return { type: 'npc_cond_conv_state', fields: { STATE: condition.value } };

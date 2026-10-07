@@ -7,7 +7,7 @@
 import { DIALOGUE_ACTIONS, type DialogueAction } from './DialogueActions.js';
 import { DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_ROUTING, type DialogueCondition } from './DialogueConditions.js';
 import { DIALOGUE_PERSISTENT_READS, type DialoguePersistentRead } from './DialoguePersistentReads.js';
-import { DIALOGUE_PLAYER_READS } from './DialogueDisplays.js';
+import { DIALOGUE_PLAYER_READS, DIALOGUE_WORLD_READS } from './DialogueDisplays.js';
 
 export type DialogueEditorContractReference =
   | { readonly family: 'action'; readonly kind: DialogueAction['kind'] }
@@ -15,10 +15,11 @@ export type DialogueEditorContractReference =
   | { readonly family: 'persistent-read'; readonly kind: DialoguePersistentRead['kind'] }
   | { readonly family: 'player-read'; readonly kind: keyof typeof DIALOGUE_PLAYER_READS }
   | { readonly family: 'conversation-read'; readonly kind: 'conversation-state' }
+  | { readonly family: 'world-read'; readonly kind: keyof typeof DIALOGUE_WORLD_READS }
   | { readonly family: 'runtime-read'; readonly kind: 'custom-table' };
 export type DialogueEditorStageRole = 'action' | 'condition-bridge' | 'boolean-expression' | 'display-read'
   | 'runtime-read' | 'navigation' | 'declaration' | 'reference' | 'custom-effect' | 'opaque-action'
-  | 'opaque-condition' | 'blocked';
+  | 'opaque-condition' | 'bounded-wait' | 'blocked';
 export interface DialogueEditorStage {
   readonly role: DialogueEditorStageRole;
   readonly contracts: readonly DialogueEditorContractReference[];
@@ -65,15 +66,16 @@ const condition = (kind: DialogueCondition['kind']): DialogueEditorContractRefer
 const read = (kind: DialoguePersistentRead['kind']): DialogueEditorContractReference => ({ family: 'persistent-read', kind });
 const player = (kind: keyof typeof DIALOGUE_PLAYER_READS): DialogueEditorContractReference => ({ family: 'player-read', kind });
 const conversation: DialogueEditorContractReference = { family: 'conversation-read', kind: 'conversation-state' };
+const blockState: DialogueEditorContractReference = { family: 'world-read', kind: 'block-active' };
 const allReads: readonly DialogueEditorContractReference[] = [
   ...Object.keys(DIALOGUE_PERSISTENT_READS).map(kind => read(kind as DialoguePersistentRead['kind'])),
-  ...Object.keys(DIALOGUE_PLAYER_READS).map(kind => player(kind as keyof typeof DIALOGUE_PLAYER_READS)), conversation,
+  ...Object.keys(DIALOGUE_PLAYER_READS).map(kind => player(kind as keyof typeof DIALOGUE_PLAYER_READS)), conversation, blockState,
 ];
 function stage(role: DialogueEditorStageRole, contracts: readonly DialogueEditorContractReference[] = [],
   results: readonly number[] | null = null): DialogueEditorStage {
   return Object.freeze({ role, contracts: Object.freeze(contracts.map(ref => Object.freeze({ ...ref }))),
     resultType: role === 'boolean-expression' ? 'boolean' : ['action', 'condition-bridge', 'display-read',
-      'runtime-read', 'custom-effect', 'opaque-action', 'opaque-condition'].includes(role) ? 'integer' : null,
+      'runtime-read', 'custom-effect', 'opaque-action', 'opaque-condition', 'bounded-wait'].includes(role) ? 'integer' : null,
     results: results === null ? null : Object.freeze([...results]) });
 }
 const actionStage = (kind: DialogueAction['kind']) => stage('action', [action(kind)], DIALOGUE_ACTIONS[kind].results);
@@ -131,6 +133,8 @@ for (const block of ['npc_check_flag', 'npc_cond_flag']) {
   else expression(block, refs, 'FLAG inTeam or creative');
 }
 expression('npc_cond_is_at_block', [condition('at-block')]);
+row('npc_cond_block_active', typed, [variant('typed', 'loaded activatable block; literal int32 coordinates and boolean comparison',
+  stage('boolean-expression', [condition('observed'), blockState]))]);
 expression('npc_cond_conv_state', [condition('observed'), conversation]);
 row('npc_cond_custom', typed, [variant('constant', 'EXPR is exactly true or false', stage('boolean-expression', [condition('constant')])),
   variant('opaque', 'other author Lua expression', stage('boolean-expression'))]);
@@ -230,7 +234,13 @@ for (const block of ['npc_custom_hook', 'npc_auto_sequence']) row(block, typed,
     stage('opaque-action', [], block === 'npc_auto_sequence' ? [0] : null))]);
 row('npc_check_custom_condition', 'opaque', [variant('opaque', 'author boolean source wrapped in immediate integer entry routing',
   stage('opaque-condition', [], [0, -1]))]);
-for (const block of ['npc_wait_until', 'npc_delayed_followup', 'npc_call_tutorial']) row(block, 'blocked',
+row('npc_wait_until', 'typed-with-legacy-boundary', [
+  variant('legacy', 'WAIT_PROFILE absent or legacy-v1; unqualified immediate self-loop draft', stage('blocked')),
+  variant('bounded', 'WAIT_PROFILE bounded-v1; typed wait data; pinned neutral native entry and memory-only FIFO callbacks; lifecycle qualification pending',
+    stage('boolean-expression', Object.keys(DIALOGUE_CONDITIONS).map(kind => condition(kind as DialogueCondition['kind']))),
+    stage('bounded-wait', [], [0, 1, 2, 3]), navigation),
+]);
+for (const block of ['npc_delayed_followup', 'npc_call_tutorial']) row(block, 'blocked',
   [variant('blocked', 'disabled draft may be preserved; active native export remains refused', stage('blocked'))]);
 
 /** Complete presentation catalogue; profiles describe compatibility, not native admission. */

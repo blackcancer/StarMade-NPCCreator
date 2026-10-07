@@ -1,5 +1,6 @@
 /** Data-only simulation contracts. A fake-port observation is never a native qualification or save receipt. */
 import type { DialogueCustomEffect } from '../core/DialogueCustomEffects.js';
+import type { DialogueWaitReceipt, DialogueWaitState } from '../core/DialogueWaits.js';
 import type { DialogueActorContext, DialoguePersistenceAddress, DialoguePersistentValue } from '../core/DialogueRuntimePorts.js';
 
 export interface SimulationActor extends DialogueActorContext {
@@ -32,10 +33,13 @@ export type SimulationFaultMode = 'unavailable' | 'refuse' | 'throw-after-write'
 export type SimulationStep =
   | { readonly kind: 'enter'; readonly actor: string; readonly dialogueRef: string; readonly invocationId: string }
   | { readonly kind: 'step' | 'play'; readonly actor: string }
+  | { readonly kind: 'poll-wait' | 'cancel-wait' | 'notify-close' | 'detach'; readonly actor: string }
   | { readonly kind: 'choose'; readonly actor: string; readonly index: number }
   | { readonly kind: 'replay'; readonly actor: string; readonly nodeId: string }
   | { readonly kind: 'advance'; readonly milliseconds: number }
   | { readonly kind: 'inject'; readonly actor: string; readonly port: SimulationFaultPort; readonly mode: SimulationFaultMode; readonly enabled: boolean }
+  | { readonly kind: 'observe-position'; readonly actor: string; readonly structureId: string | null;
+      readonly position: { readonly x: number; readonly y: number; readonly z: number } | null }
   | { readonly kind: 'observe-block'; readonly actor: string; readonly x: number; readonly y: number; readonly z: number; readonly active: boolean };
 export type SimulationExpectation =
   | { readonly kind: 'credits'; readonly actor: string; readonly value: number }
@@ -63,7 +67,7 @@ export interface SimulationScenario {
 }
 export interface SimulationConversation {
   dialogueRef: string; invocationId: string; nodeId: string;
-  status: 'ready' | 'choice' | 'ended' | 'error' | 'unsupported';
+  status: 'ready' | 'choice' | 'waiting' | 'detached' | 'ended' | 'error' | 'unsupported';
   variables: Record<string, DialoguePersistentValue>;
   displayText: string | null;
 }
@@ -75,13 +79,15 @@ export interface SimulationTrace {
   readonly sequence: number; readonly epochMs: number; readonly monotonicMs: number;
   readonly actor: string | null; readonly dialogueRef: string | null;
   readonly nodeId: string | null; readonly property: string; readonly blockId: string | null;
-  readonly kind: 'enter' | 'condition' | 'action' | 'custom-stub' | 'read' | 'display' | 'choice' | 'end' | 'advance' | 'inject' | 'observation' | 'error';
+  readonly kind: 'enter' | 'condition' | 'action' | 'custom-stub' | 'read' | 'display' | 'choice' | 'end' | 'advance' | 'inject' | 'observation' | 'error' | 'wait' | 'lifecycle';
   readonly result: unknown; readonly deltas: readonly SimulationDelta[];
 }
 export interface SimulationPendingRequest {
   readonly actor: string; readonly kind: string; readonly target: string; readonly payload: unknown;
 }
 export interface SimulationInspection {
+  readonly waits: readonly { readonly actor: string; readonly invocationId: string; readonly nodeId: string;
+    readonly state: DialogueWaitState; readonly receipt: DialogueWaitReceipt | null }[];
   readonly epochMs: number; readonly monotonicMs: number;
   readonly ports: SimulationPorts;
   readonly conversations: Readonly<Record<string, SimulationConversation>>;

@@ -19,6 +19,7 @@ import { resolveProjectServiceEntry } from '../../src/project/ServiceProject.ts'
 import { compileProjectPackage } from '../../src/project/ProjectPackage.ts';
 import { luaStringLiteral } from '../../src/emitter/LuaText.ts';
 import { campaignProjectFixture } from '../campaign-fixtures.ts';
+import { compileDialogueValueRead } from '../../src/core/DialogueDisplays.ts';
 
 function fixture(family) {
   let sequence = 0; const allocate = () => 'native-reuse-' + ++sequence;
@@ -295,6 +296,8 @@ return "ECONOMY_ASSERTIONS_COMPLETE"
 
 test('physical toll services debit exact local prices, consume real activation queues and reopen generated segment saves without cross-player effects', { timeout: 120000 }, () => {
   const f = fixture('toll');
+  const blockObservation = compileDialogueValueRead({ kind: 'block-active', x: 1, y: 2, z: 3 }).lua;
+  const missingObservation = compileDialogueValueRead({ kind: 'block-active', x: 10000, y: 20000, z: 30000 }).lua;
   const source = common + `
 native=luajava.newInstance("NativeTollFixture","TollAlice",100)
 nativeOther=luajava.newInstance("NativeTollFixture","TollBob",100)
@@ -318,6 +321,34 @@ local a,b=partner(native.owner,"toll_a"),partner(nativeOther.owner,"toll_b")
 local function select(actor,npc) field("org.schema.game.common.data.player.dialog.AICreatureDialogAI",actor,"converationPartner",npc) end
 local first,second=${f.rows.map(row => 'open(' + luaStringLiteral(f.sources.get(row.dialogueId)) + ')').join(',')}
 select(native,a);select(nativeOther,b)
+-- Public typed reads inspect actual SegmentPiece state; no fixture boolean
+-- or activation return is substituted for the native state observation.
+local function observe(dialogObject) return ${blockObservation} end
+local function missing(dialogObject) return ${missingObservation} end
+assert(observe(native)==false and observe(nativeOther)==false,"typed read fabricated active state")
+local observedOk,observedError=pcall(missing,native)
+assert(not observedOk and tostring(observedError):find("BLOCK_OBSERVATION_TARGET_UNAVAILABLE",1,true),"missing block was treated as inactive")
+local function unavailable(code)
+  local ok,err=pcall(observe,native)
+  assert(not ok and tostring(err):find(code,1,true),"unavailable native target was accepted: "..code)
+end
+select(native,nil);unavailable("BLOCK_OBSERVATION_NPC_UNAVAILABLE")
+select(native,alice);unavailable("BLOCK_OBSERVATION_NPC_UNAVAILABLE")
+select(native,a)
+local body=a:getCreature()
+field("org.schema.game.common.data.creature.AIPlayer",a,"creature",nil)
+unavailable("BLOCK_OBSERVATION_CREATURE_UNAVAILABLE")
+field("org.schema.game.common.data.creature.AIPlayer",a,"creature",body)
+field("org.schema.game.common.data.creature.AICreature",body,"affinity",nil)
+unavailable("BLOCK_OBSERVATION_AFFINITY_UNAVAILABLE")
+field("org.schema.game.common.data.creature.AICreature",body,"affinity",body)
+unavailable("BLOCK_OBSERVATION_AFFINITY_UNAVAILABLE")
+field("org.schema.game.common.data.creature.AICreature",body,"affinity",native.owner)
+local buffer=native.owner:getSegmentBuffer()
+field("org.schema.game.common.controller.SegmentController",native.owner,"segmentBuffer",nil)
+unavailable("BLOCK_OBSERVATION_BUFFER_UNAVAILABLE")
+field("org.schema.game.common.controller.SegmentController",native.owner,"segmentBuffer",buffer)
+assert(observe(native)==false,"admission checks changed the real door state")
 local aa,ab,ba,bb=entry(first,native),entry(first,nativeOther),entry(second,native),entry(second,nativeOther)
 for _,pair in ipairs({{aa,ab},{aa,ba},{aa,bb},{ab,ba},{ab,bb},{ba,bb}}) do Probe:assertIndependentHooks(pair[1],pair[2]) end
 enter(aa,native,2);native:assertSaved(75,0)
@@ -328,10 +359,14 @@ local identity=luajava.newInstance("java.util.IdentityHashMap");identity:put(aa,
 assert(identity:containsKey(waiting:getStateData():getOutput(Transition.DIALOG_AWNSER,0)),"confirmation must reuse the attachment intent")
 enter(aa,native,2);native:assertSaved(75,0)
 assert(native.owner:getBlockActivationBuffer():size()==1)
+assert(observe(native)==false,"queued activation was mistaken for confirmation")
 enter(bb,nativeOther,2);nativeOther:assertSaved(60,0)
 assert(not native.owner:getSegmentBuffer():getPointUnsave(1,2,3):isActive())
 assert(not nativeOther.owner:getSegmentBuffer():getPointUnsave(1,2,3):isActive())
-native:consumeGate(true);nativeOther:consumeGate(true)
+native:consumeGate(true)
+assert(observe(native)==true and observe(nativeOther)==false,"typed read crossed structure ownership")
+nativeOther:consumeGate(true)
+assert(observe(nativeOther)==true)
 enter(aa,native,0);enter(bb,nativeOther,0)
 native:assertGateSaved(true);nativeOther:assertGateSaved(true)
 native:assertSaved(75,0);nativeOther:assertSaved(60,0)
@@ -353,6 +388,7 @@ native:assertSaved(75,0);nativeOther:assertSaved(60,0)
 assert(not native.owner:getSegmentBuffer():getPointUnsave(1,2,3):isActive())
 assert(not nativeOther.owner:getSegmentBuffer():getPointUnsave(1,2,3):isActive())
 assert(native.owner:getBlockActivationBuffer():isEmpty() and nativeOther.owner:getBlockActivationBuffer():isEmpty())
+assert(observe(native)==false and observe(nativeOther)==false,"typed read kept a stale activation receipt")
 -- No fixture save: disk still contains the earlier generated confirmed state.
 native:assertGateSaved(true);nativeOther:assertGateSaved(true)
 first.exec("SHUTDOWN")
@@ -360,6 +396,12 @@ return "CARGO_ASSERTIONS_COMPLETE"
 `;
   withTollNative((run, call, classes, scratch) => {
     run('physical-effects', source, 0);
+    const fabricatedActive = source.replace(blockObservation, 'true');
+    assert.notEqual(fabricatedActive, source);
+    assert.match(run('fabricated-block-active', fabricatedActive, 1).stderr, /typed read fabricated active state/);
+    const missingAsInactive = source.replace(missingObservation, 'false');
+    assert.notEqual(missingAsInactive, source);
+    assert.match(run('missing-as-inactive', missingAsInactive, 1).stderr, /missing block was treated as inactive/);
     // Remove only the generated target writer. The read-only oracle must reject
     // the receipt rather than create the missing file itself. Every run is fresh.
     const save = luaStringLiteral('luajava.bindClass("org.schema.game.common.data.world.Sector"):writeSingle(current:getState(),current)').slice(1,-1);

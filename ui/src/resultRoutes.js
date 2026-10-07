@@ -122,11 +122,29 @@ export function explicitResultReactions(block, parent, processActions) {
   validateResultCodes(codes);
   if (block.getNextBlock()) throw new Error('AMBIGUOUS_RESULT_CONTINUATION');
   const allowed = nativeResultCodes(block.type, block.getFieldValue('STATE'));
-  const imported = readBlockData(block).reactions;
-  const shared = new Map();
+  const resolve = createResultTargetResolver(block, parent, processActions);
   return codes.map(code => {
     if (allowed && !allowed.includes(code)) throw new Error('UNSUPPORTED_NATIVE_RESULT: ' + block.type + '/' + code);
-    const input = resultInput(block.type, code), child = block.getInputTargetBlock?.(input);
+    const target = resolve(code, resultInput(block.type, code));
+    if (!target) throw new Error('MISSING_RESULT_ACTION: ' + code);
+    return { code, target };
+  });
+}
+
+/**
+ * Preserve explicitly imported terminal identity across one owner's result paths.
+ * Equal authored text alone never creates shared identity; edited or effectful
+ * destinations remain independently compiled. Missing paths stay caller-owned.
+ * @param {Object} block Owning Blockly action, with optional imported reactions.
+ * @param {string} parent Owning generated node identifier.
+ * @param {Function} processActions Statement compiler with optional terminal reuse.
+ * @returns {Function} Resolve (integer result code, statement socket) to a node or null.
+ */
+export function createResultTargetResolver(block, parent, processActions) {
+  const imported = readBlockData(block).reactions;
+  const shared = new Map();
+  return (code, input) => {
+    const child = block.getInputTargetBlock?.(input);
     const origin = Array.isArray(imported) ? imported.find(reaction => reaction.code === code)?.targetVar : undefined;
     // Repeated imported terminal destinations must remain one native node.
     // Edited text/duration/metadata splits them again; effectful subtrees never
@@ -135,11 +153,10 @@ export function explicitResultReactions(block, parent, processActions) {
       && typeof processActions.reuseTerminalTarget === 'function';
     const signature = terminal ? JSON.stringify([child.getFieldValue('TEXT'), child.getFieldValue('MS'),
       child.data, child.isEnabled?.(), child.getInheritedDisabled?.(), child.getCommentText?.()]) : null;
-    const previous = terminal ? shared.get(origin) : null;
-    const target = previous && previous.signature === signature
-      ? processActions.reuseTerminalTarget(previous.target, child) : processActions(block, input, parent);
-    if (!target) throw new Error('MISSING_RESULT_ACTION: ' + code);
-    if (terminal) shared.set(origin, { target, signature });
-    return { code, target };
-  });
+    const identity = terminal ? JSON.stringify([origin, signature]) : null;
+    const previous = terminal ? shared.get(identity) : null;
+    const target = previous ? processActions.reuseTerminalTarget(previous, child) : processActions(block, input, parent);
+    if (terminal) shared.set(identity, target);
+    return target;
+  };
 }

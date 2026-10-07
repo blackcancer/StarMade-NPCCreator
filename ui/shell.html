@@ -123,6 +123,10 @@
         <button id="simulationStart" type="button" data-simulation-execute data-simulation-message="start">Enter dialogue</button>
         <button id="simulationStep" type="button" data-simulation-execute data-simulation-message="step">Step</button>
         <button id="simulationPlay" type="button" data-simulation-execute data-simulation-message="play">Play until choice</button>
+        <button id="simulationPollWait" type="button" data-simulation-execute data-simulation-message="pollWait">Poll one wait head</button>
+        <button id="simulationCancelWait" type="button" data-simulation-execute data-simulation-message="cancelWait">Request wait cancellation</button>
+        <button id="simulationNotifyClose" type="button" data-simulation-execute data-simulation-message="notifyClose">Notify conversation close</button>
+        <button id="simulationDetach" type="button" data-simulation-execute data-simulation-message="detach">Detach conversation</button>
         <button id="simulationRun" type="button" data-simulation-execute data-simulation-message="runScenario">Replay recorded scenario</button>
         <button id="simulationRestart" type="button" data-simulation-execute data-simulation-message="restart">Restart initial state</button>
       </div>
@@ -138,6 +142,17 @@
         <button id="simulationRecord" type="button" data-simulation-execute data-simulation-message="record">Record commands</button>
         <button id="simulationExportReport" type="button" data-simulation-message="exportReport">Export report</button>
       </div>
+      <details><summary data-simulation-message="worldObservations">World observations (fake ports)</summary>
+        <p data-simulation-message="observationNotice">These values describe observations, not native movement or activation receipts.</p>
+        <label for="simulationObservedStructure" data-simulation-message="observedStructure">Observed structure ID</label><input id="simulationObservedStructure" type="text" />
+        <label for="simulationObservedX">X</label><input id="simulationObservedX" type="text" value="0" />
+        <label for="simulationObservedY">Y</label><input id="simulationObservedY" type="text" value="0" />
+        <label for="simulationObservedZ">Z</label><input id="simulationObservedZ" type="text" value="0" />
+        <button id="simulationObservePosition" type="button" data-simulation-execute data-simulation-message="observePosition">Observe NPC position</button>
+        <button id="simulationObserveDetachedNpc" type="button" data-simulation-execute data-simulation-message="observeDetachedNpc">Observe NPC without structure</button>
+        <label for="simulationObservedActive" data-simulation-message="observedActive">Observed active block</label><input id="simulationObservedActive" type="checkbox" />
+        <button id="simulationObserveBlock" type="button" data-simulation-execute data-simulation-message="observeBlock">Observe block state</button>
+      </details>
       <p id="simulationStatus" role="status" aria-live="polite"></p>
       <section id="simulationReport" data-stale="false">
         <h3 data-simulation-message="choices">Player choices</h3><div id="simulationChoices"></div>

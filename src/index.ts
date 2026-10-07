@@ -56,6 +56,9 @@ export type { DialoguePersistence, DialoguePersistenceFeature, DialoguePersisten
 export { compileDialogueCondition, decodeDialogueCondition, DIALOGUE_CONDITIONS, DIALOGUE_CONDITION_LIMITS,
   DIALOGUE_CONDITION_ROUTING } from './core/DialogueConditions.js';
 export type { DialogueCondition, DialogueComparison, DialogueConditionDiagnostic, DialogueConditionInputResult } from './core/DialogueConditions.js';
+export { decodeDialogueWait, startDialogueWait, pollDialogueWait, completeDialogueWait, DIALOGUE_WAIT_CONTRACT, DIALOGUE_WAIT_LIMITS } from './core/DialogueWaits.js';
+export type { DialogueWait, DialogueWaitState, DialogueWaitTerminal, DialogueWaitReceipt, DialogueWaitCode, DialogueWaitReason, DialogueWaitPorts, DialogueWaitPoll, DialogueWaitDiagnostic } from './core/DialogueWaits.js';
+export { createDialogueWaitHook, readDialogueWaitHook, DIALOGUE_WAIT_MARKER } from './core/DialogueWaitAuthoring.js';
 export type { DialoguePersistentCondition } from './core/DialogueConditions.js';
 export { DIALOGUE_PERSISTENT_READS, decodeDialoguePersistentRead, compileDialoguePersistentRead,
   validateDialoguePersistentReadPersistence, dialoguePersistentReadReferences } from './core/DialoguePersistentReads.js';
@@ -65,7 +68,7 @@ export { DIALOGUE_PERSISTENT_MUTATIONS, decodeDialoguePersistentMutation,
 export type { DialoguePersistentMutation, DialogueMutationScalar, DialoguePersistentMutationDiagnostic } from './core/DialoguePersistentMutations.js';
 export { DIALOGUE_JOURNALED_ACTIONS, decodeDialogueJournaledAction, validateDialogueJournaledActionPersistence } from './core/DialogueJournaledActions.js';
 export type { DialogueJournaledAction, DialogueJournaledActionDiagnostic } from './core/DialogueJournaledActions.js';
-export { DIALOGUE_PLAYER_READS, decodeDialogueValueRead, compileDialogueValueRead, decodeDialogueDisplay,
+export { DIALOGUE_PLAYER_READS, DIALOGUE_WORLD_READS, decodeDialogueValueRead, compileDialogueValueRead, decodeDialogueDisplay,
   validateDialogueDisplayPersistence, validateDialogueDisplayGraph, createDialogueDisplayHook, dialogueDisplayReferences } from './core/DialogueDisplays.js';
 export type { DialogueValueRead, DialogueDisplay, DialogueDisplayTransform, DialogueDisplayDiagnostic, DialogueDisplayNode } from './core/DialogueDisplays.js';
 export type { DialogueNativeCondition } from './core/DialogueConditions.js';

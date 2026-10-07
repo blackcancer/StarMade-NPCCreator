@@ -10,6 +10,15 @@
  */
 
 import { createHelpers, luaStringLiteral } from './helpers.js';
+import { compileDialogueCondition } from '../../../src/core/DialogueConditions.ts';
+import { readTypedCondition } from './typedConditions.js';
+
+/** Declare all storage dependencies of a typed predicate before native lowering. */
+export function applyConditionDependencies(state, condition) {
+  const flags = { memory: 'usesHsqlMemory', quests: 'usesQuestTable', reputation: 'usesReputation',
+    cooldowns: 'usesCooldowns', stock: 'usesShopStock', 'world-state': 'usesWorldState' };
+  for (const feature of compileDialogueCondition(condition).features) state[flags[feature]] = true;
+}
 
 /** Bind every expression and visited-block record to its compilation. */
 export function createConditionCompiler(state) {
@@ -59,6 +68,9 @@ export function createConditionCompiler(state) {
         const z = getOptionalVarName(block, 'Z_VAR') || block.getFieldValue('Z');
         return `(dialogObject:isAtBlock(${x}, ${y}, ${z}))`;
       }
+      case 'npc_cond_block_active':
+        // Even an opaque parent must retain the closed block observation guard.
+        return compileDialogueCondition(readTypedCondition(block, state)).lua;
       case 'npc_cond_custom': {
         const expr = block.getFieldValue('EXPR') || 'false';
         return `(${expr})`;

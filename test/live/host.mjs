@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { setTimeout } from 'node:timers/promises';
 
+const checkpoint = stdout => {
+  const match = /(?:^|\r?\n)-- cursor: ([^\r\n]+)\r?\n?$/.exec(stdout);
+  assert.ok(match, 'journal cursor missing; refuse incomplete evidence');
+  return { evidence: stdout.slice(0, match.index), cursor: match[1] };
+};
+
 /** Build bounded command/journal ports from an async execFile-compatible function. */
 export function createHost(service, execute, timeoutMs) {
   assert.match(service, /^[a-zA-Z0-9_.@-]+$/, 'invalid journal service');
@@ -15,13 +21,11 @@ export function createHost(service, execute, timeoutMs) {
     sleep: ms => setTimeout(ms),
     cursor: async () => {
       const { stdout } = await command(['journalctl', '-u', service, '-n', '0', '--show-cursor', '--no-pager'], timeoutMs);
-      const match = /^-- cursor: (.+)$/m.exec(stdout);
-      assert.ok(match, 'journal cursor missing; refuse stale evidence');
-      return match[1];
+      return checkpoint(stdout).cursor;
     },
     read: async cursor => {
-      const { stdout } = await command(['journalctl', '-u', service, '--after-cursor', cursor, '--output=cat', '--no-pager'], timeoutMs);
-      return stdout;
+      const { stdout } = await command(['journalctl', '-u', service, '--after-cursor', cursor, '--output=cat', '--show-cursor', '--no-pager'], timeoutMs);
+      return checkpoint(stdout);
     },
   };
 }

@@ -1,9 +1,17 @@
 /**
  * @fileoverview Sequential, fail-closed live recipe runner.
  * Recipes are trusted local operator input, never imported NPC/project data.
- * Native evidence must be newer than the cursor captured before each step.
+ * The initial cursor is fresh; later steps start at the last atomic read cursor,
+ * preserving records emitted between steps instead of silently skipping them.
  */
 import assert from 'node:assert/strict';
+
+const checkCheckpoint = snapshot => {
+  assert.ok(snapshot !== null && typeof snapshot === 'object', 'journal checkpoint required');
+  assert.equal(typeof snapshot.evidence, 'string', 'native evidence must be a string');
+  assert.ok(typeof snapshot.cursor === 'string' && snapshot.cursor.length > 0, 'journal checkpoint cursor required');
+  return snapshot;
+};
 
 /** Validate the entire recipe before any external action. */
 export function validateRecipe(recipe) {
@@ -31,13 +39,18 @@ export function validateRecipe(recipe) {
     for (const marker of [...step.allOf, ...step.noneOf]) {
       assert.ok(typeof marker === 'string' && marker.length > 0, 'nonempty evidence markers required');
     }
+    if (step.observeMs !== undefined) {
+      assert.ok(Number.isSafeInteger(step.observeMs) && step.observeMs > 0 && step.observeMs < recipe.timeoutMs,
+        'observeMs must be a positive safe integer below timeoutMs');
+    }
   }
 }
 
 /**
  * Execute a validated local recipe using explicit I/O ports.
  * @param {object} recipe Trusted commands and literal native evidence markers.
- * @param {object} ports command(argv, timeout), cursor(), read(cursor), now(), sleep(ms).
+ * @param {object} ports command(argv, timeout), cursor(), read(cursor) returning
+ *   {evidence, cursor}, now(), sleep(ms).
  * @returns {Promise<object>} Report; success requires every step AND cleanup.
  * @throws {Error} Invalid recipe, before any I/O.
  */
@@ -46,20 +59,47 @@ export async function runRecipe(recipe, ports) {
   const report = { passed: false, steps: [], errors: [], cleanupErrors: [], activeStep: null, lastEvidence: '' };
   try {
     for (const command of recipe.prepare) await ports.command(command, recipe.timeoutMs);
+    let nextCursor;
     for (const step of recipe.steps) {
       report.activeStep = step.id;
       report.lastEvidence = '';
-      const cursor = await ports.cursor();
+      if (nextCursor === undefined) nextCursor = await ports.cursor();
+      else {
+        // Atomically drain the gap before issuing the next command. Preserve
+        // these records under the previous step, but never use old positive
+        // markers to establish that a future command ran.
+        const gap = checkCheckpoint(await ports.read(nextCursor));
+        const previous = report.steps.at(-1);
+        if (gap.evidence.length > 0) previous.evidence += '\n' + gap.evidence;
+        report.lastEvidence = previous.evidence;
+        for (const marker of recipe.steps[report.steps.length - 1].noneOf) {
+          assert.ok(!gap.evidence.includes(marker), `${previous.id}: late forbidden evidence: ${marker}`);
+        }
+        previous.nextCursor = gap.cursor;
+        nextCursor = gap.cursor;
+      }
+      const cursor = nextCursor;
       const started = ports.now();
       for (const command of step.commands) await ports.command(command, recipe.timeoutMs);
+      let confirmedAt = null;
       while (true) {
-        const evidence = await ports.read(cursor);
+        const snapshot = checkCheckpoint(await ports.read(cursor));
+        const evidence = snapshot.evidence;
         report.lastEvidence = evidence;
-        assert.ok(ports.now() - started < recipe.timeoutMs, `${step.id}: native evidence timeout`);
+        const now = ports.now();
+        assert.ok(now - started < recipe.timeoutMs, `${step.id}: native evidence timeout`);
         for (const marker of step.noneOf) assert.ok(!evidence.includes(marker), `${step.id}: forbidden evidence: ${marker}`);
-        if (step.allOf.every(marker => evidence.includes(marker))) {
-          report.steps.push({ id: step.id, elapsedMs: ports.now() - started, evidence });
-          break;
+        const matched = step.allOf.every(marker => evidence.includes(marker));
+        if (confirmedAt !== null) assert.ok(matched, `${step.id}: native confirmation disappeared`);
+        if (matched) {
+          if (confirmedAt === null) confirmedAt = now;
+          const requiredObservationMs = step.observeMs ?? 0;
+          if (now - confirmedAt >= requiredObservationMs) {
+            report.steps.push({ id: step.id, elapsedMs: now - started, evidence, cursor, nextCursor: snapshot.cursor,
+              observedMs: now - confirmedAt, requiredObservationMs });
+            nextCursor = snapshot.cursor;
+            break;
+          }
         }
         await ports.sleep(recipe.pollMs);
       }

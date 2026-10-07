@@ -22,7 +22,7 @@ describe('Automated qualification commands', () => {
       'test:coverage:projects', 'test:coverage:authoring', 'test:coverage:simulation',
       'test:coverage:campaigns', 'test:coverage:campaign-runtime',
       'test:example', 'test:browser', 'test:examples:native', 'test:simulation:native',
-      'test:runtime:native', 'test:catalog:native', 'test:texts:native', 'test:trade:native', 'test:services:native', 'test:contracts:all',
+      'test:runtime:native', 'test:catalog:native', 'test:texts:native', 'test:trade:native', 'test:services:native', 'test:sequences:native', 'test:contracts:all',
     ].map(name => `npm run ${name}`).join(' && '));
   });
 
@@ -52,7 +52,8 @@ describe('Automated qualification commands', () => {
   it('accounts for every owned native Java fixture across mandatory blocking coverage gates', () => {
     const shared = ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java',
       'WorldResultRoutingFixture.java', 'NativeEconomyFixture.java', 'NativePlayerSaveFixture.java', 'NativeCargoSaveFixture.java'];
-    assert.deepEqual(readdirSync(new URL('./runtime/java/', import.meta.url)).sort(), [...shared, 'NativeTollFixture.java'].sort());
+    assert.deepEqual(readdirSync(new URL('./runtime/java/', import.meta.url)).sort(),
+      [...shared, 'NativeTollFixture.java', 'NativeBoundedWaitFixture.java', 'NativeMovementSequenceFixture.java'].sort());
     const hooks = readFileSync(new URL('./runtime/hooks-native.qualification.ts', import.meta.url), 'utf8');
     for (const name of shared) assert.ok(hooks.includes("'" + name + "'"), 'shared Java source missing from its gate');
     const services = readFileSync(new URL('./runtime/services-native.qualification.mjs', import.meta.url), 'utf8');
@@ -61,6 +62,32 @@ describe('Automated qualification commands', () => {
     assert.ok(services.includes("assert.equal(Number(counter[1]),0,type+' coverage must be 100%')"));
     assert.ok(scripts['test:qualification'].includes('npm run test:runtime:native &&'));
     assert.ok(scripts['test:qualification'].includes('npm run test:services:native &&'));
+    const sequences = readFileSync(new URL('./runtime/sequences-native.qualification.mjs', import.meta.url), 'utf8');
+    assert.ok(sequences.includes("new URL('java/NativeBoundedWaitFixture.java', import.meta.url)"));
+    assert.ok(sequences.includes("for (const type of ['LINE', 'BRANCH'])"));
+    assert.ok(sequences.includes("assert.equal(Number(counter[1]), 0, type + ' coverage must be 100%')"));
+    assert.ok(sequences.includes("new URL('java/NativeMovementSequenceFixture.java', import.meta.url)"));
+    assert.ok(sequences.includes('sourcefile name="NativeMovementSequenceFixture.java"'));
+    assert.ok(sequences.includes("assert.equal(Number(counter[1]), 0, type + ' movement coverage must be 100%')"));
+    assert.ok(scripts['test:qualification'].includes('npm run test:sequences:native &&'));
+    assert.match(scripts['test:sequences:native'], /--include='test\/runtime\/sequences-native\.qualification\.mjs'/);
+    assert.match(scripts['test:sequences:native'], /--per-file --100/);
+    assert.match(scripts['test:sequences:native'], /--exclude=''/);
+    assert.match(scripts['test:sequences:native'], /--test test\/runtime\/sequences-native\.qualification\.mjs$/);
+  });
+
+  it('pins native sequence execution to the selected server JVM and original Java 21 fixtures', () => {
+    const sequences = readFileSync(new URL('./runtime/sequences-native.qualification.mjs', import.meta.url), 'utf8');
+    assert.ok(sequences.includes("const runtimeHome = '/opt/starmade-java/jre21'"));
+    assert.ok(sequences.includes("const fixtureTarget = ['--source', '21', '--target', '21', '--system', runtimeHome]"));
+    assert.equal([...sequences.matchAll(/'jdk.compiler\/com.sun.tools.javac.Main', \.\.\.fixtureTarget/g)].length, 4);
+    assert.equal([...sequences.matchAll(/spawnSync\(executable, args/g)].length, 2);
+    assert.equal([...sequences.matchAll(/\.readUInt16BE\(6\), 65/g)].length, 2);
+    assert.ok(sequences.includes('native qualification requires the selected server JVM 21'));
+    assert.ok(sequences.includes('jvm-profile.json'));
+    assert.ok(sequences.includes("'-Djava.security.manager=allow'"));
+    assert.ok(sequences.includes('GENERATION_REAL_JVM_FIELD_PERMISSION_DENIAL_CONFIRMED'));
+    assert.ok(sequences.includes('GENERATION_RESTORED_FIELD_PERMISSION_ADMITS_WITHOUT_REPLAYED_EFFECT_CONFIRMED'));
   });
 
   it('blocks authoring qualification on the complete interface and assertion scope without exclusions', () => {

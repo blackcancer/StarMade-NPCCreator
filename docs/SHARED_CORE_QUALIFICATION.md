@@ -2,11 +2,68 @@
 
 L07/L08 integrated qualification and independent review receipts. The L09 D/L10
 integrated qualification is described below. L11's development/native-representative
-scope is qualified by the latest receipt; L12–L16 remain open. This is not feature-release,
+scope is qualified by the latest receipt; L12 and L13 now have qualified development
+receipts. L14–L16 remain open. This is not feature-release,
 live-game or deployment acceptance.
 The corrective `v2.0.0` release and hosted preview are unchanged. User decisions
 override the historical plan: principal-developer integration, HSQLDB only,
 no external Java source distribution, coherent whole-world restores.
+
+## L13 final development receipt — 2026-10-07
+
+Independent read-only review finds no remaining functional A–D criterion in the
+documented native scope. Its acceptance condition is now satisfied: all twenty
+scripts in the unchanged package qualification chain have terminal status **0**.
+They ran in scoped campaigns, **not** as one `npm run test:qualification` process;
+no single-command exit or pre-run whole-campaign freeze is reconstructed.
+The last twelve sequential gates have their actual terminal receipt at
+`/tmp/npcc-l13-final-remaining-gates-20261007.json`. The consolidated evidence,
+including log/report hashes and earlier observed terminal statuses, is
+`/tmp/npcc-l13-development-final-receipt-20261007.json`, SHA-256
+`131dc8c704d6041b007d02cff225f646044d305f41413329a9416cae6f42ce57`.
+
+Final verification preserves the **461-file** executable/fixture/API-example
+cohort `ddca89af8656633cad9c0fc5f3144e9b396d35e5b544ef3e878bf5432668302c`
+and all six pre-existing untracked user files. The principal developer remains
+the sole source writer. Application coverage passes **1,894 tests / 221 files**,
+48,144/48,144 lines and 14,240/14,240 branches. Projects pass 533 tests,
+authoring 73, simulation 74, both campaign gates 58 each, offline browser 22,
+native examples seven, native simulation four, native runtime **279**, catalogue
+one, native texts two, services five and sequences two. Counts overlap and must
+not be added as unique scenarios. All **17** required Node coverage reports have
+100% lines/branches/statements/functions per file. All ten original Java fixtures
+are accounted for with zero missed LINE/BRANCH counters across their four reports;
+the sequence fixtures cover **598/598 lines, 79/79 branches** and **113/113 lines,
+22/22 branches**. Bash retains its blocking 159 executable-line / 172 physical-line
+/ 28-branch gate. These are declared qualification scopes, not a claim that every
+legacy UI file or unsupported profile is covered.
+
+Native lifecycle evidence now covers close, disconnect, soft unload, combat death,
+permanent removal, replacement/reopen, physical zero-gravity movement/arrival/door
+with missing-effect controls, sampled weak-reference collection and native save/
+restart. The immutable restart oracle checks all **2,534** journal rows between
+exact cursors: no retired callback during 65,001.7 ms, then a fresh 60-observation
+timeout at 60,024 ms, one receipt and empty owned queue. NPC UID/script and both
+50,000-credit balances reload. The original stop report remains failed; precisely
+two source-correlated native socket closures are accepted in a distinct reviewed
+save receipt, not through a generic exception allowlist. The source observer and
+temporary admins are removed and the owned graphical clients are stopped.
+
+The explicit sequence matrix and real server use Java 21. Other unchanged native
+drivers use the host JVM; their results must not be relabelled as a whole-matrix
+Java 21 certification. Package dry-run contains 254 files and no Java/JAR/class or
+private game artifact. Production needs installed game libraries, never external
+Java sources. See [SEQUENCES.md](SEQUENCES.md),
+[LIVE_AUTOMATION.md](LIVE_AUTOMATION.md) and [L13_CHECKPOINT.json](L13_CHECKPOINT.json).
+
+This accepts **L13 development scope only**, not G5 or a release. L14 global heap/
+performance budgets, L15-A packaging and L16 exact-revision sequential/live/migration/
+rollback qualification remain open, as does the historical-example executable
+inventory gap recorded under L12. Ground walking, grouped-door contact, partial
+world restores and durable/background world scheduling are not inferred. The
+optional connector remains DEFERRED_OPTIONAL. Failed r2 application timeout and
+restart preparation/stop receipts are retained without weakened gates. No main
+push, hosted-preview change, release version or publication accompanies this receipt.
 
 ## L12 integrated development receipt — 2026-10-07
 
@@ -17,6 +74,10 @@ a signal, from 06:09:00 to 06:43:19 UTC. Its durable receipt is
 **432-file** executable/fixture cohort has SHA-256
 `c11694f631f20e0e8cce3fd1086d5ffc55a0598ef772637bf7fe150381055de3`.
 No executable source was changed during that campaign.
+The reviewed executable cohort was subsequently integrated as
+`2f540b47643d077023ba7f05223f1052588b30f0` on `Update3.0.0`, authored by
+`InitSysRev-Agent`. Six pre-existing untracked user files were excluded and their
+hashes preserved. This commit neither pushes nor publishes the candidate.
 
 The independently reviewed development boundary covers L12 A–D: five typed
 service families and explicit selected-instance migrations; structured commerce
@@ -113,6 +174,468 @@ claimed. `test:contracts:all` was separately replayed at terminal 0 in
 do not replace the current cohort's integrated gate. L13–L16 remain open.
 
 ## L13 delayed adapter investigation — not feature acceptance
+
+### Wait replay/resource correction, 2026-10-07 — still not L13 acceptance
+
+The actual retired native descriptor replay reproduced a `NONE` overwrite and
+is now corrected: a missing-generation callback returns false and drains only
+its own weakly identified FIFO head. It cannot execute the ordinary follow-up,
+observe again or consume a newer wait. The full compiled-script GC test also
+exposed retained per-script wrapper classes/loaders in LuaJ's strong caches.
+The adapter now defines one original versioned class per engine loader, using
+installed ByteBuddy `UsingLookup`/Java 9+ `privateLookupIn`, not instrumentation,
+cache mutation, a distributed JAR or a Java-source dependency. Exact shared-class
+ABI is checked; handlers remain per invocation, never static. That single class
+has intentional engine-loader lifetime, not per-load growth or hot replacement.
+
+Native r27 (`/tmp/npcc-l13-replay-retention-20261007-r27.log`, session 4052,
+terminal 0) covers real FIFO replay, twelve abandoned owner contexts, three fresh
+public-script environments, collection of their handlers/bindings and a retained
+live control. Six independent mutations are rejected. Java: 404/404 lines,
+32/32 branches; Node driver per-file 100% on all four metrics. These are installed
+engine calls with synthetic registered objects, not 100% coverage of game/Lua
+code or live lifecycle qualification. r23/r24 record the classloader leak; r25/r26
+record failed intermediate gates. Do not replace those failures with a PASS.
+
+The affected application gate now passes at terminal 0 (session 32123,
+`/tmp/npcc-l13-replay-retention-runtime-20261007.log`): 1,881 tests, 220 required
+files at per-file 100%, 47,830 lines/14,149 branches. Build also terminates at zero
+(session 43832), producing local HTML with all six updated wait tooltip locales.
+The earlier missing-generation helper oracle was updated using the actual native
+overwrite reproduction, not weakened to obtain coverage. Additional admission
+probes remain separate; the installed manifest re-adds ByteBuddy when only its
+explicit classpath entry is removed. See [SEQUENCES.md](SEQUENCES.md) for failed
+probe receipts and the test-only denied-class loader. The final r30 admission
+gate also ends at zero (session 71133): Java 419/419 lines and 36/36 branches,
+Node driver per-file 100% on all four metrics. It rejects actual ByteBuddy class
+loading denial and a wrong immutable shared-class ABI marker without a native
+state-writing fallback. The denial VM has no JaCoCo agent because custom system
+loader bootstrap cannot append it; the entire original loader is separately
+exercised in the instrumented normal VM. This is not an instrumentation exclusion
+or a measurement of third-party engine code. Live lifecycle, movement,
+permission/resource cases, independent review and L14–L16 remain open.
+
+Final consumer checks are terminal zero: browser 22/22 with no skips and nine
+files at 100% (1,454 lines/220 branches), contracts sixteen files at 100%
+(1,631 lines/688 branches), documentation 31 tests. The package dry-run contains
+254 files, including both sequence/optional-bridge contracts, and no Java source,
+class, JAR or world data. Logs:
+`/tmp/npcc-l13-replay-retention-{browser,contracts,docs}-20261007.log` and
+`/tmp/npcc-l13-replay-retention-package-20261007.json` (sessions
+96933/95990/79592/98372). Source/test/package inventory: 442 files, SHA-256
+`80b1a58f929d5c71119945b9136df1bc3da08e925ddbb0e4a2a143f9e78b535a`
+under the existing sorted path/NUL/hash recipe. All processes started for this
+correction are terminal; no commit, deployment, archive or release occurred.
+These scope-specific receipts are not a complete sequential release gate.
+
+### JVM 21, native lifecycle and review correction, 2026-10-07
+
+`npm run test:sequences:native`, session 88145, terminal **0**, completes both
+recipes without failures/skips. Log:
+`/tmp/npcc-l13-jvm21-whole-native-20261007-r3.log`.
+
+| Original source | Lines | Branches |
+| --- | ---: | ---: |
+| `test/runtime/sequences-native.qualification.mjs` | 355/355 | 29/29 |
+| `NativeBoundedWaitFixture.java` | 598/598 | 79/79 |
+| `NativeMovementSequenceFixture.java` | 113/113 | 22/22 |
+
+Node statements/functions also reach 100%; every original file retains a blocking
+per-file gate. These counters measure owned fixtures/driver, not third-party Java
+or coverage of emitted Lua. Both report directories contain `jvm-profile.json`:
+runtime Temurin 21.0.12.1+1; host compiler OpenJDK 24.0.2; original fixtures target
+class-file major 65 using `--source 21 --target 21 --system` with the selected JRE's
+modules. Compiler/runtime binaries, releases and system modules are hashed.
+No private Java source is compiled or shipped.
+
+Actual isolated-JVM `Field.setAccessible` permission denial makes registration
+fail without a pending job, observation or progression mutation. Restoring the
+permission admits the unchanged invocation; it does not replay an effect. The
+test-only SecurityManager is explicitly enabled on JVM 21 after bootstrap.
+The policy can deny a LuaJ public-field binding before a particular private field;
+this is actual Field-access denial, not certification of every individual private
+access site. A fabricated return code without any JVM denial is rejected by the
+unchanged oracle. Three separate private-field-type mismatch controls remain.
+
+The real `AICharacter` owner starts at 300 health. Native damage 501 traverses
+destruction/permanent mark and `Sector.removeEntity`, removing only the NPC and
+cancelling its pending callback without navigation or another observation.
+Replacing only damage with zero fails the same oracle. Surrounding Sector/Universe
+membership is synthetic; the body is explicitly still network-registered. This
+does not certify full unload/network disappearance or live server cleanup.
+
+Native Goodbye selection produces `ConversationUpdateServerEnd`, leaves the
+server conversation attached, and subsequent real manager ticks still poll and
+complete the wait. The completed presentation is natively serialized and another
+update is queued. Positive lifecycle stderr must contain no absorbed exceptions.
+This is server-side selection/ticking, not client/socket delivery.
+
+The installed default language pack fails its own strict original-text assertion
+on an escaped build-mode entry (`r2`, terminal **1**). It is neither edited nor
+qualified here. The synthetic scene bootstraps English fields from the installed
+runtime's public language annotations, not injected test titles; Java assertions
+remain enabled. Earlier compile/bootstrap/coverage failures are retained, not PASS.
+
+Independent review found a fluent/backend validation divergence: wait entries
+could emit active player choices because entry validation received `choices: []`.
+The backend now validates actual enabled choices. Fluent and direct-native tests
+reject the escape with `INVALID_WAIT_ENTRY_PRESENTATION`, preserve block provenance,
+cover string/object targets and retain commented disabled choices. The new test
+failed before the fix; the affected 47-test group then completed terminal **0**.
+
+Live disconnect/unload/disappearance/restart, live resource retention, whole-lot
+qualification and L14–L16 remain open. Other native suites' historical JVM 24
+receipts are not automatically upgraded to JVM 21 by this bounded checkpoint.
+
+The renewed complete application gate (99741) terminates **0** with 1,892 tests:
+221 files, 48,067 lines, 14,227 branches and 1,279 functions, all 100% per file.
+Log: `/tmp/npcc-l13-review-application-20261007-final.log`. The preceding parallel
+run remains **FAIL** (a 15-second TypeScript subprocess timeout); its 100% coverage
+does not erase that failed assertion. No timeout or threshold was increased.
+The documentation-only sandbox attempt also timed out on its ten LuaJ subprocesses;
+the renewed application run includes those same examples successfully.
+
+Renewed project (55664, 533 tests), simulation (41087, 74), browser (83336, 22,
+no skips) and complete contracts (82583) gates are terminal **0**. Their per-file
+coverage reports have no nonconforming file. Logs use the
+`/tmp/npcc-l13-review-{projects,simulation,browser,contracts}-20261007.log` prefix.
+Build and package dry-run are also terminal zero. The latter contains 254 entries,
+no Java/JAR/class, game configuration, credentials or world database:
+`/tmp/npcc-l13-review-package-20261007.json`. No package is published.
+
+The unchanged final executable/fixture/package cohort contains 445 files, SHA-256
+`0ba7e34f6aba4f4c2f2a7a448abc26d448b1d3d10c8d1c7f6a1653846e7c6bee`,
+using the sorted path/NUL/content-hash recipe below. Documentation prose is outside
+this cohort. The read-only reviewer confirms the initial choice finding is fixed
+and the new bounded receipt states its actual limits. This is not a full sequential
+release gate or whole-lot acceptance.
+
+### Installed physical sequence and loaded-owner matrix, 2026-10-07
+
+Historical checkpoint: this run used the host's default JVM 24. It does not by
+itself qualify execution on the selected server's JVM 21. The explicit JVM 21
+checkpoint below supersedes it for the bounded installed-engine recipes only.
+
+The public compiler's complete move → arrival wait → door activation → loaded
+block-state wait → terminal graph now runs against installed LuaJ/native APIs in
+an isolated synthetic scene. This checkpoint changes the earlier physical-movement
+gap; it is not whole-lot or live-server acceptance.
+
+`npm run test:sequences:native`, session 59033, terminal **0**, has two recipes,
+zero failures and zero skips. Log:
+`/tmp/npcc-l13-lifecycle-and-physical-native-20261007-r7.log`.
+Blocking coverage measured independently per original source file:
+
+| Source | Lines | Branches |
+| --- | ---: | ---: |
+| `test/runtime/sequences-native.qualification.mjs` | 286/286 | 27/27 |
+| `NativeBoundedWaitFixture.java` | 493/493 | 53/53 |
+| `NativeMovementSequenceFixture.java` | 113/113 | 22/22 |
+
+The Node file also has 100% statements/functions. Java reports are
+`coverage/sequences-native-java/jacoco.xml` and
+`coverage/sequences-movement-java/jacoco.xml`. They instrument original fixtures,
+not proprietary engine implementation or emitted Lua. The sequential release
+chain already includes this gate; the strict fixture inventory now explicitly
+requires the new physical fixture and its independent blocking Java counters.
+
+The movement receipt is the actual queued native `SegmentPathRequest` with
+from `(16,16,16)`, to `(19,16,16)`, exact attachment and AI callback. No `-1`
+return is treated as proof. The native pathfinder delivers the path, the creature
+MOVE FSM selects its target, and `moveToTarget` plus a real Bullet character action
+advance the position. No path or post-initialization coordinate is injected.
+`isAtBlock` becomes true at frame 24 with origin `(2.6000004,.465,0)`, about
+116 ms into this run's frame loop. The first wait receipt records 25 observations.
+The activation remains only a request until the real consuming handler runs;
+the second receipt records 15 observations and final confirmed navigation.
+These are bounded scene measurements, not responsiveness or scheduling budgets.
+
+Seven independent negative controls reject a missing path worker, disabled
+physics, removed movement request, fabricated arrival, fabricated door state,
+removed activation and a falsified inspection observation count. All use the
+same physical/queue/receipt assertions. The initial attempt reached/opened the
+door but failed on an uninitialized fixture credit balance; that setup was fixed
+without changing the expected balance. Later failed coverage gates retained their
+failures; the missing observation-counter failure path was explicitly exercised,
+with no exclusion or threshold/oracle relaxation.
+
+The loaded-owner matrix tests player/body replacement with equal numeric IDs,
+body/affinity deletion flags, cleared/changed/replaced/unregistered affinity,
+sector removal and affinity acquisition after nil-affinity registration. It
+checks no later observation, exact callback drain, cancellation receipt,
+suppressed navigation and unchanged progression. Removing either the attachment
+registration guard or sector-existence guard is independently rejected. Three
+private-field-type admission controls return failure before registration/effects.
+Permanent flags/membership are synthetic inputs, not complete unload/delete flows.
+
+Limits remain explicit: no-gravity movement in a synthetic scene; no ground/contact
+or grouped-door collision, live sockets/full server scheduling, actual disconnect,
+unload or restart workflow, reflection-permission denial, live open/close retention
+or independent frozen whole-lot review. The existing original toll bootstrap fills
+unrelated legacy catalog entries; it does not certify an unmodified complete game
+catalog/world. L13 stays IN_PROGRESS; L14–L16 remain open.
+
+The package dry-run
+`/tmp/npcc-l13-lifecycle-physical-package-20261007.json` contains 254 files, with
+no Java/JAR/class, game configuration or world data. No commit, deployment,
+restart of the active server, push or release occurred during this checkpoint.
+Before the documentary inventory update, the native-tested source/test/package
+inventory was 445 files with SHA-256
+`f7694ebbc3b24079b562bf787a6f2c95a179a17fd94a2ce8776598b6cb9efb96`
+using the sorted path/NUL/content-hash format below. Updating the inventory test
+requires a new source-cohort receipt; earlier integrated receipts are not silently
+promoted to that revision.
+
+### Earlier movement observations and loaded block read checkpoint, 2026-10-07
+
+The current L13 worktree adds `block-active` as a closed literal-int32,
+boolean-valued native read and `npc_cond_block_active` as an independent editor
+expression. Native/IR/fluent/display, registry/runtime admission, canonical Lua
+import and simulation consumers share that contract. The registry has 101 entries:
+97 untouched historical classifications and four separately declared development
+additions. A missing target raises, never means inactive. The read observes current
+coordinates, not the identity of a replaced block or a durable activation receipt.
+
+`observe-position` and the six-language Test controls provide explicit fake
+position/attachment observations. Active waits pin the exact loaded attachment;
+replacement/removal cancels without navigating another owner. Invalid entry
+ownership takes the cancellation route before queuing. The movement/arrival/door
+corpus asserts no automatic movement/activation, interval/deadline precedence,
+two actors, cancellation, unavailable positions, atomic input refusal and recorded
+replay. These observations do not acknowledge or drain pending requests.
+
+Bounded current receipts, all terminal zero:
+
+| Gate | Measured scope |
+| --- | --- |
+| Application, session 41173 | 1,889 tests; 221 required files; 48,011/48,011 lines and 14,209/14,209 branches, all four metrics per-file 100% |
+| Simulation final, session 57881 | 74 tests; 26 required files; 3,765/3,765 lines and 1,717/1,717 branches, all four metrics per-file 100% |
+| Offline browser, session 19529 | 22/22, no skips; nine driver files, 1,454 lines/221 branches, per-file 100% |
+| Node contracts, session 48888 | 16 required files, 1,642 lines/690 branches, per-file 100% |
+| Source correspondence, session 75444 | 101/101 registered definitions, exact fields/sockets and bidirectional current index |
+| Build/documentation, sessions 83032/24306 | Local library/HTML build; 31 executable-documentation checks |
+| Installed block read/services final, session 80999 | Five native recipes; complete original Node driver 488 lines/90 branches and existing toll Java fixture 84 lines/6 branches, per-file 100% |
+
+The installed recipe evaluates the **publicly generated read** against actual
+AI NPC/body/affinity, `SegmentPiece`, catalog metadata and activation queues.
+It observes false before and after enqueue, true only after the native consumer,
+independent states for two structures and false after later deactivation. It also
+rejects missing/wrong NPC, missing body, null/non-structure affinity, missing
+buffer and unloaded block without changing the real door state. Two deliberate
+mutations fabricate active=true or turn a missing target into false; both are
+rejected by their independent assertions. Existing native save/reopen and
+missing-writer controls remain in that same gate. This does **not** exercise the
+complete movement/arrival/door graph or qualify physical pathfinding/live ticks.
+
+Logs are `/tmp/npcc-l13-block-observation-{runtime,simulation-final,browser,contracts,docs,source-contracts,services-native-final}-20261007.log`.
+The first simulation coverage gate intentionally failed on two unexercised
+unavailable-block branches; their independent assertions were added without an
+exclusion or reduced threshold. The final gate above passes those paths.
+The package dry-run `/tmp/npcc-l13-block-observation-package-20261007.json` lists
+254 files and no game Java/JAR/class/world data. No archive/publication occurred.
+Current source/test/package inventory: 444 files, SHA-256
+`12b4cf366aa19ed63f32954c6c956241bf914bd2c8e59374a57285512548e569`
+under sorted `path + NUL + SHA256(bytes)` rows joined with LF and no final LF.
+Documentation is outside that inventory. Prior source hashes remain historical,
+not qualifications of this new reader. L13 physical movement and live lifecycle,
+independent whole-lot review, L14 performance, L15 packaging and L16 integrated
+release acceptance remain open. No commit, push, release or deployment occurred.
+
+### Compiler-backed wait checkpoint, 2026-10-07 (historical before replay/resource correction)
+
+The public fluent/IR/Blockly compiler now installs the original neutral hook
+on actual factory-created states after construction. Its `-1` pending edge is
+compiler-owned, while authored models and editor sockets keep exactly four
+terminal routes. Generated helpers are emitted once. Wait/predicate/timing and
+native construction spans retain business/block provenance. Strict inverse import
+checks complete guards, binder ownership/order, pending identity and terminal
+routes before removing the internal edge. Missing/altered runtime helpers are
+refused without evaluating Lua. Real Blockly/project round trips preserve wait
+metadata and business IDs; module thresholds and multiple wait owners are tested.
+
+Eleven focused integration cases pass. The renewed native gate
+`/tmp/npcc-l13-compiler-native-20261007-r20.log`, session 91314, terminates at zero:
+128/128 driver lines, 10/10 branches, 330/330 original fixture lines and 20/20
+branches. It evaluates public compiler output with the actual native
+Compilable/SimpleBindings/factory/FSM path, including both Void startup states,
+two constructed instances, authored markings and non-default progression at entry
+and completion. An independent mutation removing only compiler installation
+reproduces `NONE` and is rejected. No source/JAR/class from the game is distributed.
+
+Earlier r17/r18 fixture-startup failures and r4 application coverage refusal are
+not PASS receipts. Current complete application/project/browser gates must be
+read at terminal state and matched to the final source. Live lifecycle,
+ABI/access/classloading failure cases, GC/retention, movement/arrival/door,
+independent whole-lot review and integrated release qualification remain open.
+Neither this checkpoint nor an exportable working-tree implementation closes
+L13–L16 or authorizes a deployment/release.
+
+Renewed bounded receipts, all terminal zero:
+
+| Gate | Exact scope |
+| --- | --- |
+| Application r6, session 67145 | 1,881 tests; 220 required files; 47,799 lines / 14,148 branches, per-file 100% |
+| Projects final, session 45714 | 533 tests; 66 files; 12,613 lines / 5,556 branches, per-file 100% |
+| Authoring, session 60429 | 73 tests; 27 files; 3,889 lines / 1,914 branches, per-file 100% |
+| Simulation, session 39758 | 69 tests; 25 files; 3,527 lines / 1,642 branches, per-file 100% |
+| Offline browser, session 69513 | 22/22, zero skips; nine driver files; 1,454 lines / 220 branches, per-file 100% |
+| Contracts, session 49530 | 16 files; 1,631 lines / 688 branches, per-file 100%; bidirectional registry 100/100 |
+| Build / documentation | Library plus local HTML build exit 0; 31 executable-documentation checks |
+| Package dry-run | 252 entries; no game Java source/JAR/class/world data; no archive published |
+
+Logs are `/tmp/npcc-l13-compiler-runtime-20261007-r6.log`,
+`/tmp/npcc-l13-compiler-{projects-final,authoring,simulation,browser,contracts-final}-20261007.log`
+and `/tmp/npcc-l13-compiler-build-final-20261007.log`. All four required per-file
+coverage metrics pass where measured. The preceding r5 still records one
+uncovered importer branch; its new counter-test removes both guard and routes,
+not an exclusion or altered oracle. Contract verification now also rejects
+promotion of the legacy profile, missing compiler evidence and live-qualified
+claims; `runtimePass: false` remains explicit.
+
+Source/test fingerprint at that checkpoint (442 files, sorted path/NUL/hash recipe,
+LF joins without final LF) is
+`085474e607621fb788b412f2430e8430cc1fc29bf38b1aee3d4d1f09f370973a`.
+These focused/stage receipts are not a whole sequential release gate. Retired
+callback replay was still a hypothesis at that checkpoint; the current section
+above records its independent FIFO reproduction and correction.
+Final unchanged native confirmation is
+`/tmp/npcc-l13-compiler-native-final-20261007-r21.log`, session 61608, terminal 0:
+330/330 Java lines, 20/20 branches and 128/128 driver lines, 10/10 branches.
+The final 31-case documentation check also terminates at zero. No live test
+handle is left for this bounded checkpoint.
+
+### Previous transversal model and neutral-entry checkpoint, 2026-10-07 (historical)
+
+The working tree now carries bounded wait declarations through shared IR/input,
+fluent/visual adapters, closed validation, durable projects, registry/requirements,
+Blockly's explicit legacy/bounded profiles, six-language labels and deterministic
+FIFO simulation. Four terminal routes are mandatory. Unknown/mismatched/altered
+declarations fail closed; raw custom Lua cannot become a typed polling predicate.
+The new Test controls distinguish polling, explicit cancellation, notification
+and detachment; clock advancement alone executes no callback.
+
+The ordinary engine entry/follow-up overwrites are now independently reproduced.
+The original `NativeWaitEntry.ts` adapter avoids them with an in-memory hook
+subclass using only installed ByteBuddy/LuaJava. Exact native onEnter still owns
+each fresh generation. No Java source or JAR is copied, compiled into the product
+or added as a distribution dependency. Completion bypasses the native follow-up
+wrapper inside the owned boolean callback. The handler uses an instance field,
+weak state reference and a WRAPPER classloader, not global instrumentation.
+GC/classloader retention is still unqualified, not inferred from that structure.
+
+| Current bounded receipt | Result and scope |
+| --- | --- |
+| `/tmp/npcc-l13-projects-coverage-20261007.log`, session 52988 | Terminal 0; 533 tests, per-file 100% lines/branches; 12,613 lines/5,556 branches |
+| `/tmp/npcc-l13-authoring-coverage-20261007.log`, session 11657 | Terminal 0; 73 tests, per-file 100% lines/branches; 3,889 lines/1,914 branches |
+| `/tmp/npcc-l13-simulation-coverage-20261007-r3.log`, session 98668 | Terminal 0; 69 tests, per-file 100% lines/branches; 3,527 lines/1,642 branches |
+| `/tmp/npcc-l13-sequences-native-20261007-r16.log`, session 67528 | Terminal 0; driver 110/110 lines, 8/8 branches; original Java fixture 296/296 lines, 18/18 branches |
+| `/tmp/npcc-l13-runtime-coverage-20261007-r3.log`, session 50935 | Terminal 0; 1,878 tests, 220 required files at 100% lines/branches; 47,592 lines/14,049 branches, including new wait declarations/adapter generator |
+| `/tmp/npcc-l13-neutral-entry-build-20261007.log`, session 26789 | Terminal 0; TypeScript and generated local browser UI |
+
+The installed fixture verifies non-default progression at entry, changes while
+waiting, native factory-created states, fresh reentry, two actors, integer/boolean
+separation, error/timeout/cancellation, FIFO isolation and distinct completion/
+navigation evidence. Mutations disabling stale cleanup or neutral entry dispatch
+are independently rejected; neither is counted as successful feature execution.
+The actual JVM is OpenJDK 24.0.2. ByteBuddy 1.9.10's InvocationHandlerAdapter
+assumes one declared interface method and fails here; explicit MethodCall dispatch
+was executed successfully instead. No guessed source API or added library hides
+that compatibility difference.
+
+Application coverage initially refused four changed files after 1,874 passing
+tests; the first rerun had only one missing diagnostic branch. Additional
+assertions cover mismatched attachments, unattached waits, whole-object and nested
+persistence errors, absent routes, all four fallback messages and invalid profiles/
+timing. The renewed complete application gate then terminated at zero on this
+application scope. The native driver/fixture were extended while it ran; their
+separate newer terminal-zero receipt above is not a frozen whole-cohort release
+run. No global release PASS is reconstructed from these bounded receipts.
+
+Native export still reports `UNQUALIFIED_WAIT_ENTRY_STATE`: production compiler
+installation/target admission is not yet wired to the tested neutral protocol.
+Lossless Lua-backed Blockly projection/source maps, ABI/access/classloading
+failure, actual disconnect/unload/restart/resource workflows, physical movement/
+arrival/door and frozen integrated qualification remain required. The optional
+bridge contract is documented as DEFERRED_OPTIONAL, without an implemented
+endpoint, scheduler or guessed inventory event. L13–L16 are not closed; no commit,
+push, deployment or release was made for this checkpoint.
+
+### Historical kernel/queue checkpoint, 2026-10-07 — not whole-lot closure
+
+The principal developer has added `DialogueWaits.ts`, `BoundedWait.ts`,
+`dialogue-waits.test.ts`, the original `NativeBoundedWaitFixture.java` and
+`sequences-native.qualification.mjs`; no game Java source was copied or compiled.
+The new native gate is required by `test:qualification`, and the complete owned
+Java inventory test includes its separate blocking JaCoCo gate.
+
+Latest receipts: `/tmp/npcc-l13-core-qualified-20261007-r5.log` (session 96002)
+and `/tmp/npcc-l13-generations-qualified-20261007-r9.log` (session 16217), both
+terminal 0; docs/examples `/tmp/npcc-l13-docs-qualified-20261007.log`
+(session 72071), terminal 0, 31 tests. Kernel/assertions/runtime-generator scopes
+have per-file 100% lines/branches. Native driver: 90/90 lines, 8/8 branches;
+original Java fixture: 220/220 lines, 10/10 branches. Reports live under
+`coverage/sequences-core`, `coverage/sequences-native` and
+`coverage/sequences-native-java`. This is not whole-cohort/G5/live qualification
+or a claim about instrumented emitted-Lua/game-source coverage.
+
+Actual FSM entry/updateOnActive now verifies generation-bound FIFO callbacks,
+interval/two-actor isolation, A→B and same-State reentry, protected owner errors,
+four outcomes, retained route-failure evidence, inert replay and 64-pending/
+32-receipt bounds. Manager notification-only close still permits completion;
+detachment stops manager ticking and a later stale callback is suppressed.
+Deletion/health/registered-body guards and the actual nanoTime callback are
+tested with synthetic context, not a live logout, unload or restart workflow.
+
+The exact conversation/AI link is not publicly readable. The adapter declares
+read-only private manager/conversation field dependencies, type-checked and
+fail-closed. It also needs pinned private queue access to remove only its exact
+owned head: native follow-up handling writes conversation state before the Lua
+guard. The same-NPC replacement test preserves `replacement-progress`, and a
+mutation removing only that cleanup is rejected by the independent state oracle.
+No observer replacement or arbitrary queue clearing is used. LuaJ selected the
+wrong `remove` overload in an earlier attempt; the actual size oracle caught it,
+and the qualified adapter uses `removeElements(0,1)` with acknowledgement.
+
+IR/input/fluent/registry/Blockly/import/projects/CLI/requirements/source maps and
+simulator wiring remain undelivered. Affinity/ABI/permission cases, physical
+movement/arrival/door, real lifecycle/resource workflows and normal owned-hook
+start/end state effects also remain to qualify. Generic wait/delayed export is
+still blocked. These are pending worktree changes after L12 HEAD `2f540b4`, not
+a commit, push, deployment, version bump or L13–L16 acceptance.
+
+### Earlier private investigation (historical)
+
+The whole-lot consumer/lifecycle contract is now prepared in `SEQUENCES.md`.
+A further original private prototype ended at terminal 0 in
+`/tmp/npcc-l13-installed-sequence-b7lXilaJ/bounded-wait-counterexamples.log`
+(session 67899), through actual `DialogTextState.onEnter`, installed delayed
+hooks and a real FSM. Controlled-clock cases exercise interval boundaries,
+duplicate registration, two actors, exact deadline precedence, throwing and
+non-boolean observations, backward clock, explicit cancellation and stale
+callbacks after manager removal. The clock binding itself uses the installed
+`System.nanoTime`; controlled timing assertions do not qualify server scheduling.
+Weak AI keys plus weak state/player/partner references are structurally asserted,
+not a garbage-collection or retained-resource acceptance.
+
+**The prototype is not production-ready.** Independent read-only inspection
+identified three new counterexamples, then root reproduced them against the
+installed queue/FSM in that same log: an AI-only registry strands a second wait
+entered before the old job polls; same-State reentry adopts an old invocation;
+an unprotected owner read throws and retains the FIFO head. Their
+`COUNTEREXAMPLE_*` markers establish failures of the prototype, not feature PASS.
+The implementation must bind generation tokens to individual native callbacks,
+remove only the completing token, protect ownership/clock as well as observation,
+and preserve a terminal receipt when navigation fails. The written contract was
+corrected accordingly. Generic wait/delayed export remains blocked; no production
+runtime capability, mandatory fixture coverage, live lifecycle or L13 closure
+is claimed.
+
+Installed API/source review rejects a network-observer wrapper as a general
+close adapter: no public observer getter/CAS, outgoing-buffer callbacks do not
+cover every lifecycle event, and end notifications lack invocation generations.
+No observer is replaced. Movement `-1` is only a method return; it can occur
+without a path submission on an invalid partner/affinity, so the movement/arrival
+scenario requires separate preflight and submission evidence.
 
 An original temporary API-only probe against the installed binaries completed
 with terminal 0 in `/tmp/npcc-l13-installed-sequence-b7lXilaJ/probe.log` and

@@ -12,7 +12,7 @@ import { decodeDialoguePersistence, type DialoguePersistence } from '../db/Dialo
 
 export type DialogueRuntimeServiceId = 'native-dialogue' | 'world-hsqldb' | 'player-identity' | 'project-schema'
   | 'wall-clock' | 'invocation-identity' | 'effect-journal' | 'native-player-save' | 'native-structure-save'
-  | 'element-catalog' | 'equipment-catalog' | 'meta-item-catalog' | 'native-block-observation' | 'custom-bindings';
+  | 'element-catalog' | 'equipment-catalog' | 'meta-item-catalog' | 'native-block-observation' | 'custom-bindings' | 'bounded-conversation-wait';
 export interface DialogueRuntimeService {
   readonly id: DialogueRuntimeServiceId;
   readonly profile: string;
@@ -26,6 +26,8 @@ function service(id: DialogueRuntimeServiceId, profile: string, dependencies: re
 /** Protocol metadata, not proof that an installed host implements these services. */
 export const DIALOGUE_RUNTIME_SERVICES: Readonly<Record<DialogueRuntimeServiceId, DialogueRuntimeService>> = Object.freeze({
   'native-dialogue': service('native-dialogue', 'native-dialogue/v1', [], 'integer-entry-results; unmapped-results-raise'),
+  'bounded-conversation-wait': service('bounded-conversation-wait', 'native-conversation/v1', ['native-dialogue'],
+    'neutral-entry-adapter; installed-ByteBuddy; Java-9+-privateLookupIn; one-owned-class-per-engine-loader; monotonic-clock; private-owner-and-owned-head-ABI; engine-thread-only; memory-only; no-background-events; lifecycle-qualification-required'),
   'world-hsqldb': service('world-hsqldb', 'hsqldb-world/v1', ['player-identity', 'project-schema'],
     'installed-world-bound-jdbc; operation-scoped-connections; no-driver-or-path-override'),
   'player-identity': service('player-identity', 'playerstate-name/v1', [], 'name-based-native-key; no-rename-transparent-account-UUID'),
@@ -46,7 +48,7 @@ export const DIALOGUE_RUNTIME_SERVICES: Readonly<Record<DialogueRuntimeServiceId
   'meta-item-catalog': service('meta-item-catalog', 'native-meta-item-catalog/v1', [],
     'native-MetaObjectType-enum-binding-and-metaType-subType-admission; short-bounds-do-not-prove-subType-existence'),
   'native-block-observation': service('native-block-observation', 'native-affinity-block-observation/v1', ['element-catalog'],
-    'same-affinity-UID-type-coordinates; canActivate-and-isActive-observation; activation-request-is-not-confirmation'),
+    'loaded-affinity-block-coordinates; canActivate-and-isActive-observation; paid-activation-pins-affinity-UID-type; activation-request-is-not-confirmation'),
   'custom-bindings': service('custom-bindings', 'declared-custom-boundary/v1', [], 'explicit-host-admission; simulation-requires-an-explicit-stub'),
 });
 
@@ -203,6 +205,10 @@ export function dialogueRuntimeRequirements(ir: DialogueIR): {
       if (dependencies.has('native.wall-clock.read')) owned.add('native.wall-clock.read');
     }
     if (node.condition) for (const name of compileDialogueCondition(node.condition).capabilities) owned.add(name);
+    if (node.wait) {
+      for (const name of compileDialogueCondition(node.wait.condition).capabilities) owned.add(name);
+      owned.add('native.conversation.bounded-wait'); use('bounded-conversation-wait');
+    }
     if (node.display) for (const name of compileDialogueValueRead(node.display.read).capabilities) owned.add(name);
     if (node.runtimeRead) owned.add('persistence.custom-table.read');
     if (node.customEffect) {
@@ -214,6 +220,7 @@ export function dialogueRuntimeRequirements(ir: DialogueIR): {
       // Only closed builtin reads/operations imply provider requirements.
       if (!node.customEffect && name.startsWith('persistence.')) use('world-hsqldb');
       if (!node.customEffect && name === 'native.wall-clock.read') use('wall-clock');
+      if (!node.customEffect && name === 'native.world.block-active.read') use('native-block-observation');
     }
     const closure = serviceClosure(ownedServices);
     for (const id of closure) services.add(id);

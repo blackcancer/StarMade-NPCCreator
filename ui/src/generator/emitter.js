@@ -48,6 +48,7 @@ export function lowerGeneratorState(state, scriptName, persistenceScope, context
   const neededModules = new Set(state.nodes.filter(node => !node.disabled)
     .flatMap(node => [node, state.hooks.get(node.hook)]).filter(Boolean).flatMap(node => [
     ...(node.condition ? dialogueConditionReferences(node.condition) : []),
+    ...(node.wait ? dialogueConditionReferences(node.wait.condition) : []),
     ...(node.action && isDialoguePersistentMutationKind(node.action.kind) ? dialoguePersistentMutationReferences(node.action) : []),
     ...(node.display ? dialogueDisplayReferences(node.display) : []),
     ...(node.runtimeRead ? dialogueRuntimeReadReferences(node.runtimeRead) : []),

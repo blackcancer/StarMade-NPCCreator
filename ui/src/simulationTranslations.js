@@ -1,6 +1,10 @@
 /** Complete simulation chrome locales; source identifiers and authored dialogue remain unchanged. */
 export const simulationTranslations = Object.freeze({
   fr: {
+    worldObservations: 'Observations du monde simulé', observationNotice: 'Ces valeurs décrivent des observations, pas des reçus natifs de déplacement ou d’activation.',
+    observedStructure: 'Identifiant de la structure observée', observePosition: 'Observer la position du PNJ', observeDetachedNpc: 'Observer un PNJ sans structure',
+    observedActive: 'Bloc observé actif', observeBlock: 'Observer l’état du bloc',
+    pollWait: 'Évaluer une tête d’attente', cancelWait: 'Demander l’annulation de l’attente', notifyClose: 'Notifier la fermeture du dialogue', detach: 'Détacher la conversation',
     runScenario: 'Rejouer le scénario enregistré',
     notice: 'Simulation isolée avec interfaces simulées. Aucun code Lua ou Java, aucune requête SQL ni aucun serveur de jeu n’est exécuté ; ceci ne constitue pas une qualification native.',
     scenario: 'Scénario de test', newScenario: 'Nouveau scénario isolé', loadScenario: 'Charger le scénario',
@@ -20,6 +24,10 @@ export const simulationTranslations = Object.freeze({
     save: 'Interface de sauvegarde native', unavailable: 'Indisponible', refuse: 'Refusé', afterWrite: 'Erreur après écriture',
   },
   de: {
+    worldObservations: 'Beobachtungen der simulierten Welt', observationNotice: 'Diese Werte sind Beobachtungen, keine nativen Bewegungs- oder Aktivierungsbestätigungen.',
+    observedStructure: 'Beobachtete Struktur-ID', observePosition: 'NPC-Position beobachten', observeDetachedNpc: 'NPC ohne Struktur beobachten',
+    observedActive: 'Beobachteter aktiver Block', observeBlock: 'Blockzustand beobachten',
+    pollWait: 'Einen Wartekopf prüfen', cancelWait: 'Warteabbruch anfordern', notifyClose: 'Dialogschließung melden', detach: 'Gespräch lösen',
     runScenario: 'Aufgezeichnetes Szenario wiedergeben',
     notice: 'Isolierte Simulation mit simulierten Schnittstellen. Weder Lua, Java oder SQL noch ein Spielserver werden ausgeführt; dies ist keine native Qualifikation.',
     scenario: 'Testszenario', newScenario: 'Neues isoliertes Szenario', loadScenario: 'Testszenario laden',
@@ -39,6 +47,10 @@ export const simulationTranslations = Object.freeze({
     save: 'Schnittstelle zur nativen Speicherung', unavailable: 'Nicht verfügbar', refuse: 'Abgelehnt', afterWrite: 'Fehler nach dem Schreiben',
   },
   es: {
+    worldObservations: 'Observaciones del mundo simulado', observationNotice: 'Estos valores describen observaciones, no confirmaciones nativas de movimiento o activación.',
+    observedStructure: 'Identificador de la estructura observada', observePosition: 'Observar posición del PNJ', observeDetachedNpc: 'Observar PNJ sin estructura',
+    observedActive: 'Bloque observado activo', observeBlock: 'Observar estado del bloque',
+    pollWait: 'Evaluar una espera pendiente', cancelWait: 'Solicitar cancelación de espera', notifyClose: 'Notificar cierre del diálogo', detach: 'Desvincular conversación',
     runScenario: 'Reproducir el escenario grabado',
     notice: 'Simulación aislada con interfaces simuladas. No se ejecuta Lua, Java, SQL ni ningún servidor del juego; esto no constituye una validación nativa.',
     scenario: 'Escenario de prueba', newScenario: 'Nuevo escenario aislado', loadScenario: 'Cargar escenario de prueba',
@@ -58,6 +70,10 @@ export const simulationTranslations = Object.freeze({
     save: 'Interfaz de guardado nativo', unavailable: 'No disponible', refuse: 'Rechazado', afterWrite: 'Error después de escribir',
   },
   ru: {
+    worldObservations: 'Наблюдения моделируемого мира', observationNotice: 'Эти значения описывают наблюдения, а не нативные подтверждения движения или активации.',
+    observedStructure: 'Идентификатор наблюдаемой структуры', observePosition: 'Наблюдать позицию NPC', observeDetachedNpc: 'Наблюдать NPC без структуры',
+    observedActive: 'Наблюдаемый активный блок', observeBlock: 'Наблюдать состояние блока',
+    pollWait: 'Проверить голову очереди ожидания', cancelWait: 'Запросить отмену ожидания', notifyClose: 'Уведомить о закрытии диалога', detach: 'Отсоединить разговор',
     runScenario: 'Повторить записанный сценарий',
     notice: 'Изолированная симуляция с имитируемыми интерфейсами. Lua, Java, SQL и игровой сервер не выполняются; это не проверка в нативной среде.',
     scenario: 'Тестовый сценарий', newScenario: 'Новый изолированный сценарий', loadScenario: 'Загрузить тестовый сценарий',
@@ -77,6 +93,10 @@ export const simulationTranslations = Object.freeze({
     save: 'Интерфейс нативного сохранения', unavailable: 'Недоступно', refuse: 'Отказ', afterWrite: 'Ошибка после записи',
   },
   ja: {
+    worldObservations: '模擬世界の観測', observationNotice: 'これらの値は観測であり、ネイティブの移動や有効化の確認記録ではありません。',
+    observedStructure: '観測した構造物ID', observePosition: 'NPCの位置を観測', observeDetachedNpc: '構造物のないNPCを観測',
+    observedActive: '観測した有効なブロック', observeBlock: 'ブロックの状態を観測',
+    pollWait: '待機キューの先頭を確認', cancelWait: '待機のキャンセルを要求', notifyClose: '会話を閉じる通知', detach: '会話を切り離す',
     runScenario: '記録されたシナリオを再実行',
     notice: '模擬インターフェースを使う隔離されたシミュレーションです。Lua、Java、SQL、ゲームサーバーは実行しません。ネイティブ環境での適格性検証ではありません。',
     scenario: 'テストシナリオ', newScenario: '新しい隔離シナリオ', loadScenario: 'テストシナリオを読み込む',

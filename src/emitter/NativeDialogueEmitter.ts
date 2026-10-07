@@ -20,6 +20,8 @@ import { validateDialogueEntry, validateDialogueDependencies, type DialogueSeman
 import type { EntrySemantics } from '../core/DialogueHookSemantics.js';
 import { decodeDialogueCampaignBundle, validateDialogueCampaignContext, DIALOGUE_CAMPAIGN_SESSION } from '../core/DialogueCampaigns.js';
 import { emitCampaignRuntime } from '../db/CampaignRuntime.js';
+import { emitBoundedWaitRuntime } from './BoundedWait.js';
+import { emitNativeWaitEntryRuntime } from './NativeWaitEntry.js';
 
 /** Emit native statements and construction spans from an explicit lowering model. */
 export function compileNativeDialogue(program: NativeDialogueProgram): {
@@ -28,7 +30,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   if (!['fluent', 'visual'].includes(program.presentation)) throw new Error('UNSUPPORTED_NATIVE_PRESENTATION');
   const fluent = program.presentation === 'fluent';
   for (const node of program.nodes) {
-    if (!node.disabled && !node.hook && [node.action, node.condition, node.customEffect, node.display, node.runtimeRead, node.bindings]
+    if (!node.disabled && !node.hook && [node.action, node.condition, node.wait, node.customEffect, node.display, node.runtimeRead, node.bindings]
       .some(value => value !== undefined)) {
       const error = new Error('DECLARED_ENTRY_WITHOUT_HOOK');
       Object.assign(error, { code: 'DECLARED_ENTRY_WITHOUT_HOOK', nodeId: node.varName, property: 'hook',
@@ -91,20 +93,24 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     if (!definition) throw new Error(`UI hook attachment references missing definition ${node.hook}`);
     const args = node.hookArguments === undefined ? [] : node.hookArguments;
     validateHookArguments(definition, args);
-    if (!node.disabled && [node.action ?? definition.action, node.condition ?? definition.condition,
+    if (!node.disabled && [node.action ?? definition.action, node.condition ?? definition.condition, node.wait ?? definition.wait,
       node.customEffect ?? definition.customEffect, node.display ?? definition.display, node.runtimeRead ?? definition.runtimeRead,
       node.bindings ?? definition.bindings]
       .some(value => value !== undefined)) {
       const declaration = { action: node.action ?? definition.action, condition: node.condition ?? definition.condition,
+        wait: node.wait ?? definition.wait,
         customEffect: node.customEffect ?? definition.customEffect, display: node.display ?? definition.display,
         runtimeRead: node.runtimeRead ?? definition.runtimeRead, bindings: node.bindings ?? definition.bindings };
       const entryDiagnostics = validateDialogueEntry({ ...declaration, id: node.varName, text: node.text,
-        duration: node.ms, choices: [], reactions: node.reactions.map(reaction => ({ code: reaction.code,
+        duration: node.ms, choices: node.choices.filter(choice => !choice.disabled).map(choice => ({ label: choice.label,
+          target: typeof choice.targetVarName === 'string' ? choice.targetVarName : choice.targetVarName.varName })),
+        reactions: node.reactions.map(reaction => ({ code: reaction.code,
           target: typeof reaction.target === 'string' ? reaction.target : reaction.target.varName })) }, program.persistence ?? null, 'guarded-native');
       if (entryDiagnostics.length) rejectSemantics(entryDiagnostics);
       const diagnostics: DialogueDiagnostic[] = [];
       const semantics = semanticsForHook({ ...definition, body: [...definition.body], parameterNames: definition.parameterNames?.slice(), params: [...args],
         action: node.action ?? definition.action, condition: node.condition ?? definition.condition,
+        wait: node.wait ?? definition.wait,
         customEffect: node.customEffect ?? definition.customEffect, display: node.display ?? definition.display,
         runtimeRead: node.runtimeRead ?? definition.runtimeRead,
         bindings: (node.bindings ?? definition.bindings)?.slice() }, node.varName, diagnostics);
@@ -168,6 +174,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     }
   } else for (const { nodeId } of campaignActions) semanticDiagnostics.push({ severity: 'error', code: 'CAMPAIGN_DECLARATION_REQUIRED', nodeId, property: 'action.questId' });
   if (semanticDiagnostics.length) rejectSemantics(semanticDiagnostics);
+  const waitNodes = nodesWithHooks.filter(node => declaredEntries.get(node)?.wait !== undefined);
   // Two parameters plus dSys/factory/TextEntry/HookLua; comments allocate no locals.
   validateCreateLocalCount((fluent ? 4 : 6) + program.nodes.filter(node => !node.disabled).length
     + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues) + Number(program.campaigns !== undefined));
@@ -201,9 +208,16 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     let line = start;
     for (const [index, chunk] of body.entries()) {
       const parts = ('  ' + chunk).split('\n');
-      for (const owner of hookOwners.get(fn) ?? []) sourceMap.push({ nodeId: owner.varName, property: 'hook.body.' + index,
-        ...(owner.blockId === undefined ? {} : { blockId: owner.blockId }),
-        start: { line, column: 1 }, end: { line: line + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
+      for (const owner of hookOwners.get(fn) ?? []) {
+        const properties = ['hook.body.' + index];
+        if (waitNodes.includes(owner)) {
+          if (index === 2) properties.push('wait.condition');
+          if (index === 3) properties.push('wait.intervalMs', 'wait.timeoutMs');
+        }
+        for (const property of properties) sourceMap.push({ nodeId: owner.varName, property,
+          ...(owner.blockId === undefined ? {} : { blockId: owner.blockId }),
+          start: { line, column: 1 }, end: { line: line + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
+      }
       line += parts.length;
     }
   };
@@ -223,6 +237,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       disabled: false });
   }
   append(...program.prefix);
+  if (waitNodes.length) append(emitBoundedWaitRuntime(), emitNativeWaitEntryRuntime(), '');
 
   // Hook functions
   if (runtimeValues) append(RUNTIME_VALUE_HELPER, '');
@@ -257,7 +272,9 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   }
 
   for (const node of nodesWithHooks) {
-    if (!node.disabled) append(...emitResultGuard(attachments.get(node)!.guard, node.hook!, node.reactions.map(reaction => reaction.code)));
+    if (!node.disabled) append(...emitResultGuard(attachments.get(node)!.guard, node.hook!, [
+      ...node.reactions.map(reaction => reaction.code), ...(waitNodes.includes(node) ? [-1] : []),
+    ]));
   }
 
   // create()
@@ -379,6 +396,10 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     append('');
   }
 
+  // Pending is a native construction edge, never an authored terminal outcome.
+  for (const node of waitNodes) nodeLine(node, ['wait.pending'],
+    `  ${node.varName}:addReaction(${attachments.get(node)!.name}, -1, ${node.varName})`);
+
   // Choices — choices leading to disabled nodes, or disabled themselves, are preserved as commented Lua
   const nodesWithChoices = program.nodes.filter(n => n.choices.length > 0);
   if (nodesWithChoices.length > 0) {
@@ -396,6 +417,8 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   }
 
   append('  dSys:add(factory)');
+  for (const node of waitNodes) nodeLine(node, ['wait.profile', 'wait.cancellation'],
+    `  _npcWaitBindEntry(${node.varName}, bindings, ${attachments.get(node)!.name})`);
   append('  return dSys');
   append('');
   append('end');

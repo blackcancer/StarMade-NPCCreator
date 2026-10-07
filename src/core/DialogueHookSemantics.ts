@@ -14,8 +14,11 @@ import { matchesDialogueJournaledAuthoringHook } from './DialogueJournaledAuthor
 import { createDialogueDisplayHook, decodeDialogueDisplay, type DialogueDisplay } from './DialogueDisplays.js';
 import { readLiveValueContract, liveValueDisplay } from '../emitter/LiveValue.js';
 import { createDialogueRuntimeReadHook, createDialogueBoundActionHook, type DialogueRuntimeRead, type DialogueActionBinding } from './DialogueVariables.js';
+import { createDialogueWaitHook } from './DialogueWaitAuthoring.js';
+import type { DialogueWait } from './DialogueWaits.js';
 
 export interface EntrySemantics {
+  wait?: DialogueWait;
   action?: DialogueAction; condition?: DialogueCondition; customEffect?: DialogueCustomEffect; display?: DialogueDisplay;
   runtimeRead?: DialogueRuntimeRead; bindings?: readonly DialogueActionBinding[];
 }
@@ -27,9 +30,17 @@ function reporter(diagnostics: DialogueDiagnostic[]) {
 export function semanticsForHook(hook: HookDefinition, nodeId: string | null, diagnostics: DialogueDiagnostic[]):
   EntrySemantics | undefined {
   const reject = reporter(diagnostics);
-  if ([hook.action, hook.condition, hook.customEffect, hook.display, hook.runtimeRead].filter(declaration => declaration !== undefined).length !== 1
+  if ([hook.action, hook.condition, hook.customEffect, hook.display, hook.runtimeRead, hook.wait].filter(declaration => declaration !== undefined).length !== 1
       || (hook.opaque && !hook.customEffect) || hook.unsupportedNative) { reject(nodeId, 'hook'); return; }
   try {
+    if (hook.wait) {
+      if (hook.bindings !== undefined) { reject(nodeId, 'hook.bindings'); return; }
+      const expected = createDialogueWaitHook(hook.wait, hook.funcName);
+      if (hook.body.join('\n') !== expected.body.join('\n') || JSON.stringify(hook.params ?? []) !== JSON.stringify(expected.params)
+          || JSON.stringify(hook.parameterNames ?? []) !== JSON.stringify(expected.parameterNames)) { reject(nodeId, 'hook.wait'); return; }
+      validateHookDefinition(hook);
+      return { wait: expected.wait! };
+    }
     if (hook.runtimeRead || hook.bindings !== undefined) {
       if (hook.runtimeRead && hook.bindings || hook.bindings !== undefined && !hook.action) { reject(nodeId, 'hook.bindings'); return; }
       const expected = hook.runtimeRead ? createDialogueRuntimeReadHook(hook.runtimeRead)

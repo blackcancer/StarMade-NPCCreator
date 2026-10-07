@@ -29,7 +29,8 @@ identity-conflict checks. Actor contexts distinguish coherent world, SQL player
 key, native numeric player identity, NPC definition and deployed NPC instance.
 
 Commands are `enter`, `step`, `play`, `choose`, `replay`, `advance`, `inject` and
-`observe-block`. A new conversation requires a fresh invocation identity;
+`observe-block`, `observe-position`, `poll-wait`, `cancel-wait`, `notify-close`
+and `detach`. A new conversation requires a fresh invocation identity;
 explicit callback replay retains the original attachment identity. Play stops
 at a choice, terminal node, error or unsupported operation. It does not invent
 choices, elapsed time, arrival, background scheduler ticks or retries. Restart
@@ -104,6 +105,22 @@ with an explicit marker, but execution, replay and source links are disabled.
 Replacing an unsaved scenario requires confirmation and offers a backup first.
 The controls and diagnostics are available in English, French, German, Spanish,
 Russian and Japanese; this is interface localization, not dialogue localization.
+
+The **Simulated world observations** controls record position, attachment or block
+state explicitly. `observe-position` carries an actor, a nullable structure ID and
+a nullable `{x,y,z}` position with literal int32 coordinates. A named structure
+must already belong to that actor's world in the admitted fixture. Detachment
+records null attachment and position. Observations never drain movement or
+activation requests, teleport native entities or manufacture engine receipts.
+Active waits retain the exact loaded attachment object; removing it, replacing it
+under the same ID or switching attachment cancels without navigation. Invalid
+entry ownership takes the declared cancellation route without queuing a job.
+
+`block-active` reads the current fixture's loaded activatable block. Missing,
+nonactivatable or unavailable targets raise instead of becoming false. The
+movement/arrival/door corpus asserts explicit observations, interval boundaries,
+deadline priority, cancellation, two actors and deterministic replay. These
+remain fake-port assertions, not proof of physical pathfinding or native arrival.
 
 ## Headless command
 

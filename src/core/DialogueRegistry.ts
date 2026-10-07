@@ -2,7 +2,8 @@
 import { DIALOGUE_ACTIONS } from './DialogueActions.js';
 import { DIALOGUE_CONDITIONS } from './DialogueConditions.js';
 import { DIALOGUE_PERSISTENT_READS } from './DialoguePersistentReads.js';
-import { DIALOGUE_PLAYER_READS } from './DialogueDisplays.js';
+import { DIALOGUE_PLAYER_READS, DIALOGUE_WORLD_READS } from './DialogueDisplays.js';
+import { DIALOGUE_WAIT_CONTRACT } from './DialogueWaits.js';
 import type { DialogueIR, DialogueDiagnostic } from './DialogueIR.js';
 import { dialogueRuntimeRequirements } from './DialogueRuntimeRequirements.js';
 import { DIALOGUE_EDITOR_CONTRACTS } from './DialogueEditorContracts.js';
@@ -10,13 +11,13 @@ import { DIALOGUE_EDITOR_CONTRACTS } from './DialogueEditorContracts.js';
 /** One discoverable index reuses descriptors rather than duplicating their signatures or outcomes. */
 export const DIALOGUE_REGISTRY: Readonly<{ version: 1; actions: typeof DIALOGUE_ACTIONS;
   conditions: typeof DIALOGUE_CONDITIONS; persistentReads: typeof DIALOGUE_PERSISTENT_READS;
-  playerReads: typeof DIALOGUE_PLAYER_READS; editorContracts: typeof DIALOGUE_EDITOR_CONTRACTS }> = Object.freeze({ version: 1 as const, actions: DIALOGUE_ACTIONS,
+  playerReads: typeof DIALOGUE_PLAYER_READS; worldReads: typeof DIALOGUE_WORLD_READS; waits: typeof DIALOGUE_WAIT_CONTRACT; editorContracts: typeof DIALOGUE_EDITOR_CONTRACTS }> = Object.freeze({ version: 1 as const, actions: DIALOGUE_ACTIONS,
   conditions: DIALOGUE_CONDITIONS, persistentReads: DIALOGUE_PERSISTENT_READS, playerReads: DIALOGUE_PLAYER_READS,
-  editorContracts: DIALOGUE_EDITOR_CONTRACTS });
+  worldReads: DIALOGUE_WORLD_READS, waits: DIALOGUE_WAIT_CONTRACT, editorContracts: DIALOGUE_EDITOR_CONTRACTS });
 
 export interface DialogueRegistryBinding {
   readonly block: string;
-  readonly family: 'action' | 'condition' | 'persistent-read' | 'player-read';
+  readonly family: 'action' | 'condition' | 'persistent-read' | 'player-read' | 'world-read';
   readonly kind: string;
 }
 

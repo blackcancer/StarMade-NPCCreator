@@ -19,6 +19,8 @@ import { createDialogueCustomEffectHook, type DialogueCustomEffect } from './Dia
 import { createDialogueDisplayHook, type DialogueDisplay } from './DialogueDisplays.js';
 import { createDialogueRuntimeReadHook, createDialogueBoundActionHook, type DialogueRuntimeRead, type DialogueActionBinding } from './DialogueVariables.js';
 import { createDialogueCommunicationHook, DIALOGUE_MESSAGE_TYPES } from './DialogueCommunication.js';
+import { createDialogueWaitHook } from './DialogueWaitAuthoring.js';
+import type { DialogueWait } from './DialogueWaits.js';
 
 /**
  * A hook is a Lua function + a DialogTextEntryHookLua Java object.
@@ -32,6 +34,8 @@ import { createDialogueCommunicationHook, DIALOGUE_MESSAGE_TYPES } from './Dialo
  * Custom codes (e.g. -10, -20) are also supported for custom logic.
  */
 export interface HookDefinition {
+  /** Bounded wait draft; native export requires a qualified entry-state adapter. */
+  wait?: DialogueWait;
   /** Lua function name (must be globally unique in the script). */
   funcName: string;
 
@@ -82,6 +86,10 @@ export interface HookDefinition {
 
 /** Built-in hooks for common dialogObject actions. */
 export const Hooks = {
+  /** Declare bounded polling with four explicit outcomes; native admission remains separate. */
+  wait(wait: DialogueWait): HookDefinition {
+    return createDialogueWaitHook(wait);
+  },
   /** Read a declared HSQLDB column at hook entry; unread, initialized null and false stay distinct. */
   runtimeRead(read: DialogueRuntimeRead): HookDefinition {
     return createDialogueRuntimeReadHook(read);

@@ -9,6 +9,8 @@ import { QUALIFIED_LUA_LOCAL_LIMIT, checkDialogGraph, DialogueGraphError } from 
 import { formatArgs, luaLongComment } from '../emitter/LuaText.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
 import type { DialogueCondition } from './DialogueConditions.js';
+import type { DialogueWait } from './DialogueWaits.js';
+import { createDialogueWaitHook } from './DialogueWaitAuthoring.js';
 import type { NativeDialogueProgram, NativeDialogueSourceSpan, DialogueDeclarationSourceSpan } from './NativeDialogueProgram.js';
 import { createDialogueCustomEffectHook, DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET, type DialogueCustomEffect } from './DialogueCustomEffects.js';
 import { assertCompatibleHookDefinitions } from './HookContract.js';
@@ -46,6 +48,7 @@ export interface DialogueIRNode {
   readonly choices: readonly { readonly label: string; readonly target: string }[];
   readonly action?: DialogueAction;
   readonly condition?: DialogueCondition;
+  readonly wait?: DialogueWait;
   readonly customEffect?: DialogueCustomEffect;
   readonly display?: DialogueDisplay;
   readonly runtimeRead?: DialogueRuntimeRead;
@@ -83,6 +86,7 @@ function nativeIds(nodes: readonly DialogueIRNode[]): Map<string, string> {
 /** Select the same closed hook factory and exact emitted name on both compiler passes. */
 function nativeHook(node: DialogueIRNode, root: string, ids: ReadonlyMap<string, string>): HookDefinition | null {
   const variable = ids.get(node.id)!;
+  if (node.wait) return createDialogueWaitHook(node.wait, 'wait_' + variable);
   if (node.runtimeRead) return createDialogueRuntimeReadHook(node.runtimeRead);
   if (node.action) return node.bindings ? createDialogueBoundActionHook(node.action, node.bindings) : createDialogueActionHook(node.action);
   if (node.customEffect) return createDialogueCustomEffectHook(node.customEffect);
@@ -134,7 +138,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   const nodes = new Map<string, DialogueIRNode>();
   const displayTargets = new Set(ir.nodes.filter(node => node.display).map(node => node.display!.target));
   for (const node of ir.nodes) {
-    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'customEffect', 'display', 'runtimeRead', 'bindings', 'reactions', 'marking', 'menuKind', 'objectiveQuestId'], node.id, '');
+    checkFields(node, ['id', 'kind', 'text', 'duration', 'choices', 'action', 'condition', 'wait', 'customEffect', 'display', 'runtimeRead', 'bindings', 'reactions', 'marking', 'menuKind', 'objectiveQuestId'], node.id, '');
     if (typeof node.id !== 'string' || node.id.length === 0) report('INVALID_NODE_ID', null, 'id');
     if (nodes.has(node.id)) report('DUPLICATE_NODE', node.id, 'id');
     nodes.set(node.id, node);
@@ -143,7 +147,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
     else if (!displayTargets.has(node.id)) checkFormat(node.text, node.id, 'text');
     if (!Number.isSafeInteger(node.duration) || node.duration < 0) report('INVALID_DURATION', node.id, 'duration');
     if (node.menuKind !== undefined && !isDialogueMenuPresentation(node.menuKind, node.id === ir.root,
-      Boolean(node.action || node.condition || node.customEffect || node.display || node.runtimeRead), node.choices.map(choice => choice.label))) {
+      Boolean(node.action || node.condition || node.wait || node.customEffect || node.display || node.runtimeRead), node.choices.map(choice => choice.label))) {
       report('INVALID_MENU_PRESENTATION', node.id, 'menuKind');
     }
     node.choices.forEach((choice, i) => {
@@ -155,7 +159,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
     if (node.objectiveQuestId !== undefined && (typeof node.objectiveQuestId !== 'string' || node.objectiveQuestId.length > 512))
       report('INVALID_OBJECTIVE_PRESENTATION', node.id, 'objectiveQuestId');
     diagnostics.push(...validateDialogueEntry(node, persistence));
-    if (!node.action && !node.condition && !node.customEffect && !node.display && !node.runtimeRead && node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
+    if (!node.action && !node.condition && !node.wait && !node.customEffect && !node.display && !node.runtimeRead && node.reactions?.length) report('REACTIONS_WITHOUT_ACTION', node.id, 'reactions');
     node.reactions?.forEach((reaction, i) => checkFields(reaction, ['code', 'target'], node.id, `reactions.${i}.`));
   }
   if (!nodes.has(ir.root)) report('UNKNOWN_ROOT', null, 'root');
@@ -169,7 +173,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   const moduleNames = new Set((moduleVariables.variables ?? []).map(variable => variable.name));
   const dependencies = validateDialogueDependencies(ir.nodes, variables, moduleNames);
   diagnostics.push(...dependencies.diagnostics);
-  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.customEffect || node.display || node.runtimeRead).length + dependencies.displayOwnerCount + Number(variables.size > 0) + Number(ir.campaigns !== undefined) > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
+  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.wait || node.customEffect || node.display || node.runtimeRead).length + dependencies.displayOwnerCount + Number(variables.size > 0) + Number(ir.campaigns !== undefined) > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
   if (diagnostics.length) return diagnostics;
   // Custom source can refer to authored global function names; never silently
   // rename it. Check cross-family collisions before the native emitter runs.
@@ -193,7 +197,7 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   // Reuse the qualified integer/cycle/marking checks with compiler-owned names.
   const ids = symbols;
   const graph = checkDialogGraph(ir.nodes.map(node => ({ id: ids.get(node.id)!, text: node.text, duration: node.duration,
-      marking: node.marking, hook: node.action?.kind ?? node.condition?.kind ?? node.customEffect?.name ?? (node.display ? 'live-display' : node.runtimeRead ? 'runtime-read' : undefined),
+      marking: node.marking, hook: node.action?.kind ?? node.condition?.kind ?? node.customEffect?.name ?? (node.wait ? 'bounded-wait' : node.display ? 'live-display' : node.runtimeRead ? 'runtime-read' : undefined),
       choices: node.choices.map(choice => ({ ...choice, target: ids.get(choice.target)! })),
       reactions: (node.reactions ?? []).map(reaction => ({ ...reaction, target: ids.get(reaction.target)! })),
     })), ids.get(ir.root)!);
@@ -294,7 +298,7 @@ export function compileDialogue(ir: DialogueIR, context: DialogueCompilationCont
       const hook = hooks.get(node.id);
       const origin = context.origins?.get(node.id);
       return { varName: ids.get(node.id)!, text: node.text, ms: node.duration, marking: node.marking ?? null,
-        action: hook?.action, condition: hook?.condition, customEffect: hook?.customEffect,
+        action: hook?.action, condition: hook?.condition, wait: hook?.wait, customEffect: hook?.customEffect,
         display: hook?.display, runtimeRead: hook?.runtimeRead, bindings: hook?.bindings,
         ...(origin ? { blockId: origin.blockId, blockIdAliases: origin.aliases } : {}),
         hook: hook?.funcName, hookArguments: hook?.params,
@@ -313,14 +317,15 @@ export function compileDialogue(ir: DialogueIR, context: DialogueCompilationCont
   // Positions are recorded during emission, never recovered by parsing authored
   // comments or hook bodies. Only compiler-owned symbols become business IDs.
   const conditionIds = new Set(sorted.filter(node => node.condition).map(node => ids.get(node.id)!));
+  const waitIds = new Set(sorted.filter(node => node.wait).map(node => ids.get(node.id)!));
   const customIds = new Set(sorted.filter(node => node.customEffect).map(node => ids.get(node.id)!));
   const displayIds = new Set(sorted.filter(node => node.display).map(node => ids.get(node.id)!));
   const runtimeReadIds = new Set(sorted.filter(node => node.runtimeRead).map(node => ids.get(node.id)!));
   const sourceMap = nativeSpans.map(span => {
-    const entry = conditionIds.has(span.nodeId) ? 'condition' : customIds.has(span.nodeId) ? 'customEffect' : displayIds.has(span.nodeId) ? 'display' : runtimeReadIds.has(span.nodeId) ? 'runtimeRead' : 'action';
+    const entry = waitIds.has(span.nodeId) ? 'wait' : conditionIds.has(span.nodeId) ? 'condition' : customIds.has(span.nodeId) ? 'customEffect' : displayIds.has(span.nodeId) ? 'display' : runtimeReadIds.has(span.nodeId) ? 'runtimeRead' : 'action';
     const body = span.property.startsWith('hook.body.') ? Number(span.property.slice('hook.body.'.length)) : null;
     // All conditions use the canonical authoring hook with its one-line marker.
-    const offset = customIds.has(span.nodeId) ? DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET : conditionIds.has(span.nodeId) ? 1 : 0;
+    const offset = customIds.has(span.nodeId) ? DIALOGUE_CUSTOM_EFFECT_BODY_OFFSET : conditionIds.has(span.nodeId) || waitIds.has(span.nodeId) ? 1 : 0;
     return { ...span, nodeId: businessIds.get(span.nodeId)!,
       property: span.property === 'hook' ? entry : body !== null ? body < offset ? entry
         : entry + '.body.' + (body - offset) : span.property, line: span.start.line };

@@ -1,0 +1,88 @@
+{
+  "project": "StarMade-NPCCreator",
+  "observedAt": "2026-10-07T18:35:33Z",
+  "branch": "Update3.0.0",
+  "baseCommit": "2f540b47643d077023ba7f05223f1052588b30f0",
+  "status": "QUALIFIED_DEVELOPMENT_SCOPE",
+  "sourceWriter": "principal developer",
+  "commitIdentity": "InitSysRev-Agent <initsysrev-agent@local.invalid>",
+  "sourceCohort": {
+    "files": 461,
+    "sha256": "ddca89af8656633cad9c0fc5f3144e9b396d35e5b544ef3e878bf5432668302c",
+    "manifest": "/tmp/npcc-l13-integrated-source-cohort-20261007.json",
+    "scope": "executable sources, fixtures, package configuration and API examples",
+    "verifiedAfterPackageDryRun": true,
+    "verifiedAfterAllTerminalGates": true,
+    "preservedUserFiles": 6
+  },
+  "leases": {
+    "service:starmade.service": "StarMade-NPCCreator/root/l13-restart/20261007",
+    "file:/srv/dev/StarMade-NPCCreator": "StarMade-NPCCreator/root/hooks/20260919"
+  },
+  "nativeRestart": {
+    "status": "QUALIFIED_SCOPED",
+    "oldJvmPid": 215137,
+    "newJvmPid": 2478413,
+    "nativeSaveVerified": true,
+    "oldJvmExitedBeforeServiceStop": true,
+    "initialStopReport": "FAIL_PRESERVED",
+    "reviewedTransportClosures": ["SequenceAlice/client9", "SequenceBob/client10"],
+    "oldObservationsBeforeCommand": 4,
+    "oldObservationsBeforeShutdown": 5,
+    "noResumeWindowMs": 65001.704833,
+    "newObservations": 60,
+    "newDeadlineMs": 60024,
+    "newPending": 0,
+    "newQueueSize": 0,
+    "newReceiptCount": 1,
+    "bothPlayerCredits": 50000,
+    "npcUid": "ENTITY_CREATURE_1791388315554_5",
+    "npcScriptPreserved": true,
+    "scriptObserverRemoved": true,
+    "scriptSha256": "77433ca05a2ec83f7f6247bca87dbcf8c2320150c3e01d4f73ffc113e1685d23",
+    "frozenJournalRows": 2534,
+    "proof": "/tmp/npcc-l13-restart-native-frozen-oracle-20261007.log",
+    "temporaryAdminsAbsent": true,
+    "ownedGraphicalClientsStopped": true
+  },
+  "verifiedGates": {
+    "build": "PASS",
+    "runtime": {"tests": 1894, "files": 221, "linesPercent": 100, "branchesPercent": 100},
+    "projects": {"tests": 533, "linesPercent": 100, "branchesPercent": 100},
+    "simulation": {"tests": 74, "linesPercent": 100, "branchesPercent": 100},
+    "browser": {"tests": 22, "runnerLinesPercent": 100, "runnerBranchesPercent": 100},
+    "java21SequencesAndServices": "PASS_100_REQUIRED_LINES_AND_BRANCHES",
+    "contracts": "PASS",
+    "packageDryRun": {"files": 254, "javaJarClassOrPrivateGameArtifacts": 0},
+    "nativeRuntime": {"tests": 279, "failures": 0, "pending": 0},
+    "nodeCoverageReports": 17,
+    "ownedJavaFixtures": 10,
+    "allTwentyPackageScripts": "PASS_IN_SCOPED_CAMPAIGNS",
+    "singleFullQualificationCommand": "NOT_CLAIMED"
+  },
+  "remainingIntegratedGates": {
+    "status": "PASS_TERMINAL_ZERO",
+    "execSession": 8593,
+    "driver": "/tmp/npcc-l13-physical-cohort-20261007-Ua04sOxR/remaining-gates.mjs",
+    "terminalReceipt": "/tmp/npcc-l13-final-remaining-gates-20261007.json",
+    "gates": 12,
+    "developmentReceipt": "/tmp/npcc-l13-development-final-receipt-20261007.json",
+    "developmentReceiptSha256": "131dc8c704d6041b007d02cff225f646044d305f41413329a9416cae6f42ce57"
+  },
+  "independentReview": {
+    "agent": "/root/l13_independent_review",
+    "status": "ACCEPTED_L13_A_D_DOCUMENTED_NATIVE_SCOPE",
+    "authoringP2FixesVerified": 2,
+    "retentionAndRestartVerified": true,
+    "openEndedPrivateOracleLimitation": "Corrected by freezing every row through the terminal cursor; principal-developer rerun passes."
+  },
+  "next": [
+    "Commit the accepted whole L13 development lot on Update3.0.0, preserving user files and excluding external Java artifacts.",
+    "Continue L14, mandatory L15-A and L16; keep optional connector deferred."
+  ],
+  "globalG5": "NOT_VERIFIED",
+  "committedThisCheckpoint": false,
+  "pushedOrPublished": false,
+  "hostedPreviewChanged": false,
+  "packageVersion": "2.0.0"
+}
