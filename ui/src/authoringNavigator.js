@@ -1,13 +1,14 @@
+import { installMinimap } from './authoringMinimap.js';
 /** Navigation owns only view state. All business selection goes through the guarded authoring controller. */
 import { authoringMessage as message } from './authoringMessages.js';
 import { searchAuthoring } from './authoringModel.js';
 
 export function installNavigator(browser, workspace, select) {
   const { document } = browser, el = id => document.getElementById(id);
-  const canvas = el('navCanvas'), commands = el('commandDialog'), search = el('commandSearch'), marks = el('navMarks');
+  const commands = el('commandDialog'), search = el('commandSearch'), marks = el('navMarks');
   const history = [], places = new Map(), views = new Map();
   let index, selected, project, dialogue, block, cursor = -1, travelling = false, diagnostic = -1;
-  let reference, frame = 0, geometry, lastTabs, lastTrail, lastMap = [];
+  let reference, lastTabs, lastTrail;
   for (const node of document.querySelectorAll('[data-nav]')) {
     node.title = message(node.dataset.nav); node.setAttribute('aria-label', node.title);
   }
@@ -104,37 +105,13 @@ export function installNavigator(browser, workspace, select) {
     else el('authoringStatus').textContent = issue.code;
   };
   el('navError').onclick = () => errorStep(1);
-  function paint() {
-    frame = 0;
-    const ctx = canvas.getContext('2d'), metrics = workspace.getMetrics();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const scale = workspace.scale;
-    lastMap = workspace.getAllBlocks(false).map(item => {
-      const { x, y } = item.getRelativeToSurfaceXY();
-      return { id: item.id, x: x * scale, y: y * scale, width: item.width * scale, height: item.height * scale };
-    });
-    const ratio = Math.min(232 / Math.max(1, metrics.contentWidth), 136 / Math.max(1, metrics.contentHeight));
-    const dx = 4 - metrics.contentLeft * ratio, dy = 4 - metrics.contentTop * ratio;
-    geometry = { dx, dy, ratio };
-    for (const item of lastMap) {
-      ctx.fillStyle = item.id === block ? '#ffd466' : '#6abfed';
-      ctx.fillRect(dx + item.x * ratio, dy + item.y * ratio, Math.max(item.width * ratio, 2), Math.max(item.height * ratio, 2));
-    }
-    ctx.strokeStyle = '#ffffff';
-    ctx.strokeRect(dx + metrics.viewLeft * ratio, dy + metrics.viewTop * ratio, metrics.viewWidth * ratio, metrics.viewHeight * ratio);
-  }
-  function schedule() {
-    if (!canvas.hidden && !frame) frame = browser.requestAnimationFrame(paint);
-  }
-  canvas.onclick = event => {
-    if (!geometry) return;
-    const { dx, dy, ratio } = geometry;
-    const x = (event.offsetX * canvas.width / canvas.clientWidth - dx) / ratio;
-    const y = (event.offsetY * canvas.height / canvas.clientHeight - dy) / ratio;
-    const metrics = workspace.getMetrics();
-    workspace.scroll(metrics.viewWidth / 2 - x, metrics.viewHeight / 2 - y);
-  };
-  el('navMap').onclick = () => { canvas.hidden = !canvas.hidden; schedule(); };
+  const map = installMinimap(browser, workspace, () => block, id => {
+    const item = workspace.getBlockById(id);
+    if (!item) return;
+    const record = index.lookupBlock(id);
+    if (record) void go(record.id);
+    else { item.select(); workspace.centerOnBlock(id); }
+  });
   el('navFit').onclick = () => {
     const item = workspace.getBlockById(block);
     if (!item) return;
@@ -175,6 +152,7 @@ export function installNavigator(browser, workspace, select) {
       project = owner; cursor = -1; history.length = 0; views.clear(); reference = null; load();
     }
     if (reference && reference.target !== id && !travelling) reference = null;
+    if (dialogue !== current) map.reset();
     dialogue = current;
     if (!travelling) record(id);
     if (changed) {
@@ -205,10 +183,10 @@ export function installNavigator(browser, workspace, select) {
         for (const entry of records) trail.append(action(entry.label ?? entry.id, () => go(entry.id)));
       }
     }
-    buttons(); schedule();
+    buttons(); map.refresh();
   }
-  return { update, event: schedule, dispose() {
+  return { update, event: map.refresh, dispose() {
     document.removeEventListener('keydown', keys);
-    if (frame) browser.cancelAnimationFrame(frame);
+    map.dispose();
   } };
 }

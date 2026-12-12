@@ -46,6 +46,34 @@ test('workspace preferences survive reload without changing the saved project or
     await page.keyboard.press('Escape');
     await page.click('#ribEdit'); await page.click('#navMap');
     await page.waitForFunction('document.getElementById("navCanvas").getContext("2d").getImageData(0,0,240,144).data.some(value=>value)');
+    const map = page.locator('#navCanvas'), mini = await map.boundingBox();
+    const scale = await page.evaluate('Blockly.getMainWorkspace().scale');
+    await page.click('#mapExpand');
+    const expandedMap = await map.boundingBox();
+    assert.ok(expandedMap.width > mini.width && expandedMap.height > mini.height);
+    const corner = await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, [expandedMap.x + 5, expandedMap.y + 10]);
+    assert.equal(corner, 'navCanvas');
+    const m = await page.evaluate('Blockly.getMainWorkspace().getMetrics()');
+    const target = await page.evaluate(`(() => {
+      const choice = Blockly.getMainWorkspace().getBlocksByType('npc_choice', false)[0];
+      return { ...choice.getRelativeToSurfaceXY(), id: choice.id, label: choice.getFieldValue('LABEL') };
+    })()`);
+    const r = Math.min((expandedMap.width - 16) / m.contentWidth, (expandedMap.height - 16) / m.contentHeight);
+    const position = {
+      x: expandedMap.width / 2 + ((target.x + 12) * scale - m.contentLeft - m.contentWidth / 2) * r,
+      y: expandedMap.height / 2 + ((target.y + 10) * scale - m.contentTop - m.contentHeight / 2) * r
+    };
+    await map.hover({ position });
+    assert.equal(await page.locator('#mapCaption').textContent(), target.label);
+    await map.click({ position });
+    await page.waitForFunction(id => window._npcAuthoring.selection().blockId === id, target.id);
+    await page.mouse.wheel(0, -100);
+    await page.waitForFunction(() => document.getElementById('mapFit').textContent === '140%');
+    assert.equal(await page.evaluate('Blockly.getMainWorkspace().scale'), scale);
+    const beforeDrag = await page.evaluate('Blockly.getMainWorkspace().scrollY');
+    await page.mouse.down(); await page.mouse.move(expandedMap.x + position.x, expandedMap.y + position.y + 35); await page.mouse.up();
+    assert.notEqual(await page.evaluate('Blockly.getMainWorkspace().scrollY'), beforeDrag);
+    await page.click('#mapFit'); await page.click('#mapExpand');
     await page.click('#navFit'); await page.click('#ribEdit'); await page.click('#navMap');
     await page.click('#navStar'); await page.click('#navPlaces summary');
     assert.equal(await page.locator('#navMarks option').count(), 1);

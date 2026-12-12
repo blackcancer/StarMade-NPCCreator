@@ -159,7 +159,7 @@ visibility, project recovery and Lua stability across view changes.
 
 | Scope | Passed | Lines and branches per file |
 | --- | ---: | --- |
-| Authoring modules and tests | 162 | 100% |
+| Authoring modules and tests | 163 | 100% |
 | Offline builder and tests | 8 | 100% |
 | Distribution qualification driver | 2 | 100% |
 | Chromium drivers for authoring, campaign inspector, catalogue, layout, offline editor, projects, services, simulation and texts | 24 | 100% |
@@ -172,3 +172,7 @@ The follow-up divider check reran the authoring, layout, offline build and
 distribution suites. Chromium verified pointer capture, independent scrollbar
 and splitter hit areas, keyboard steps, double-click reset, saved widths and
 matching native and Blockly thumb colours in dark and light modes.
+
+The minimap check reran the authoring, layout, offline build and distribution
+suites. Chromium selected a choice on the expanded canvas, checked its label,
+zoomed the map independently, moved the viewport and verified unchanged Lua.

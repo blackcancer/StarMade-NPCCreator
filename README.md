@@ -473,7 +473,16 @@ prefix per search, including `type:node`, `npc:`, `quest:`, `item:488`,
 rows with no declared incoming reference. It cannot infer custom Lua uses.
 F8 and Shift+F8 cycle diagnostics. The Edit tab opens the minimap,
 fits a selected branch and follows declared incoming references. Dialogue tabs
-remember session views. Named bookmarks and favorite selections use local
+remember session views.
+
+In Edit → Minimap, expand the map for labels and hover over a block to read
+its caption. Teal marks choices, gold marks the selected block and the pale
+frame shows the viewport. Click a block to select it or empty space to center
+the workspace. Drag to move the workspace, or Shift-drag to pan the map.
+The wheel and +/− zoom only the map. Click the percentage to fit all blocks.
+With the map focused, arrow keys move the workspace and Escape closes the map.
+
+Named bookmarks and favorite selections use local
 browser storage scoped by project ID and are skipped if their target is gone.
 
 In Add block, search localized tooltips, names and aliases, or choose a socket

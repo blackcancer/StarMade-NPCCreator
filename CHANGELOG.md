@@ -2,6 +2,8 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Expand and zoom the Blockly minimap, follow connections, read block labels,
+  select blocks and drag the viewport.
 - Resize panels directly with the pointer or arrow keys. Double-click a
   divider to reset it. Match native and Blockly scrollbars to the selected theme.
 - Group commands in a collapsible five-tab ribbon. Give the canvas more room

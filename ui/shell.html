@@ -57,7 +57,7 @@
 <button type="button" id="navNext" data-nav="navNext"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16l-7-7m7 7l-7 7"/></svg></button></div><div class="ribGroup"><button type="button" id="navCommands" data-nav="navCommands"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg><span data-authoring-message="navCommands"></span></button>
 <button type="button" id="navStar" data-nav="navStar"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></button>
 <button type="button" id="navCycle" data-nav="navCycle"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v9a4 4 0 0 0 4 4h11m-5-5 5 5-5 5"/></svg></button></div><div class="ribGroup"><button type="button" id="navFit" data-nav="navFit"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M9 9h6v6H9z"/></svg><span data-authoring-message="navFit"></span></button>
-<button type="button" id="navMap" data-nav="navMap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span data-authoring-message="navMap"></span></button></div><div class="ribGroup"><button type="button" data-panel="groupPanel" aria-controls="groupPanel" data-authoring-message="groupTitle"></button></div></div>
+<button type="button" id="navMap" aria-controls="mapPanel" aria-pressed="false" data-nav="navMap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span data-authoring-message="navMap"></span></button></div><div class="ribGroup"><button type="button" data-panel="groupPanel" aria-controls="groupPanel" data-authoring-message="groupTitle"></button></div></div>
   <div id="barCreate" class="ribBar"><div class="ribGroup"><button type="button" data-panel="authoringCommands" aria-controls="authoringCommands" data-authoring-message="addBlock"></button>
 <button type="button" data-panel="wizardPanel" aria-controls="wizardPanel" data-authoring-message="wizardTitle"></button></div><div class="ribGroup"><button type="button" data-panel="authoringCreationPanel" aria-controls="authoringCreationPanel" data-authoring-message="creationTitle"></button>
 <button type="button" data-panel="projectCatalogPanel" aria-controls="projectCatalogPanel" data-authoring-message="catalogShort"></button></div></div>
@@ -175,7 +175,20 @@
       <ol id="dialogueOverview"></ol>
     </section>
     <section id="workspacelogic" role="tabpanel" aria-labelledby="workspaceTablogic">
-      <div id="blocklyDiv"></div><canvas id="navCanvas" width="240" height="144" data-nav="navMap" hidden></canvas>
+      <div id="blocklyDiv"></div>
+      <section id="mapPanel" aria-labelledby="mapHeading" hidden>
+        <div class="mapBar">
+          <strong id="mapHeading" data-authoring-message="navMap"></strong>
+          <button type="button" id="mapMinus" data-nav="mapMinus">−</button>
+          <button type="button" id="mapFit" data-nav="mapFit">100%</button>
+          <button type="button" id="mapPlus" data-nav="mapPlus">+</button>
+          <button type="button" id="mapExpand" data-nav="mapExpand" aria-pressed="false">⤢</button>
+          <button type="button" id="mapClose" data-nav="homeClose">×</button>
+        </div>
+        <canvas id="navCanvas" tabindex="0" data-nav="navMap" aria-describedby="mapHint mapCaption"></canvas>
+        <output id="mapCaption"></output>
+        <div id="mapHint" data-authoring-message="mapHint"></div>
+      </section>
     </section>
     <section id="workspacetest" role="tabpanel" aria-labelledby="workspaceTabtest" hidden>
       <span id="simulationAvailability" data-simulation-message="notice">Isolated fake-port simulation. No Lua, Java, SQL or game server is executed; this is not native qualification.</span>

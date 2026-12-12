@@ -763,7 +763,28 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 
 #authoringBreadcrumb button+button::before { content:'› '; color:var(--accent-bright); }
 #workspacelogic { position:relative; }
-#navCanvas { position:absolute; bottom:10px; right:80px; width:min(240px,40%); background:#071726eb; border:1px solid var(--border-focus); cursor:crosshair; }
+#blocklyDiv { isolation:isolate; }
+#mapPanel {
+  position:absolute; z-index:8; right:min(72px,8%); bottom:22px;
+  width:min(340px,84%); height:min(360px,75%); display:flex; flex-direction:column;
+  background:var(--bg-surface); border:1px solid var(--border-muted); border-radius:12px;
+  overflow:hidden; box-shadow:0 10px 32px #0006; font-size:.78rem;
+}
+#mapPanel[hidden] { display:none; }
+#mapPanel.large { inset:4%; width:auto; height:auto; }
+.mapBar { display:flex; gap:3px; align-items:center; padding:5px 8px; }
+.mapBar strong { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mapBar button { min-width:27px; height:28px; background:none; border:none; font-size:1.05rem; color:var(--text-primary); border-radius:5px; cursor:pointer; }
+.mapBar button:hover,.mapBar button[aria-pressed=true] { background:var(--bg-hover); color:var(--accent-bright); }
+#mapFit { font:inherit; min-width:52px; }
+#navCanvas { flex:1; min-height:0; width:100%; cursor:crosshair; touch-action:none; background:#0b1522; }
+#navCanvas:active { cursor:grabbing; }
+#navCanvas:focus-visible { outline:2px solid var(--accent-bright); outline-offset:-2px; }
+#mapCaption { padding:7px 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#mapPanel.large #mapCaption { white-space:normal; overflow-wrap:anywhere; height:4.5em; overflow:auto; }
+#mapHint { color:var(--text-secondary); font-size:.7rem; line-height:1.45; padding:0 10px 8px; }
+@media(max-height:600px) { #mapHint { display:none; } }
+
 #commandDialog { width:min(92vw,650px); margin:8vh auto auto; max-height:80vh; border:1px solid var(--border-muted); background:var(--bg-surface); color:var(--text-primary); padding:1rem; border-radius:10px; }
 #commandDialog::backdrop { background:#030810b3; }
 #commandSearch { width:100%; margin:.6rem 0; padding:8px; font-size:1rem; color:inherit; background:var(--bg-raised); border:1px solid var(--border-focus); }

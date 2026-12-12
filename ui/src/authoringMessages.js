@@ -7,6 +7,11 @@ import { serviceEnglish } from './authoringServiceMessages.js';
 import { tradeEnglish } from './authoringTradeMessages.js';
 
 export const authoringEnglish = Object.freeze({
+    mapHint: "Click to go · Drag to move the view · Wheel to zoom · Shift+drag to pan the map",
+    mapFit: "Show all blocks",
+    mapExpand: "Enlarge map",
+    mapPlus: "Zoom in on map",
+    mapMinus: "Zoom out on map",
     ribBlocks: "Blocks",
     catalogShort: "Item catalogue",
     textShort: "Dialogue texts",

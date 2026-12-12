@@ -13,13 +13,14 @@ describe('Authoring navigator', () => {
     const list = [{ id: 'a', label: 'Alpha', kind: 'dialogue', dialogueId: 'a' }, { id: 'b', label: 'Beta', kind: 'dialogue', dialogueId: 'b' },
       { id: 'one', label: 'First', kind: 'node', dialogueId: 'a' }, { id: 'two', label: null, kind: 'node', dialogueId: 'a' }];
     const records = list.map(item => ({ ...item, search: item.id }));
-    const index = { records, lookup: id => records.find(row => row.id === id), diagnostics: [],
+    const index = { lookupBlock: id => records.find(row => row.id === id), records, lookup: id => records.find(row => row.id === id), diagnostics: [],
       links: id => ({ incoming: id === 'one' ? ['two', 'a'].map(sourceId => ({ sourceId, resolved: true })) : [],
         outgoing: [{ property: 'npcRef', targetId: 'b' }, { property: 'ownerNodeRef', targetId: 'a' }] }) };
     const drawings = [], frames = new Map(), picks = [];
     const canvas = el('navCanvas');
-    canvas.getContext = () => ({ fillRect: (...args) => drawings.push(args), strokeRect() {}, clearRect() {} });
-    Object.defineProperties(canvas, { clientWidth: { value: 240 }, clientHeight: { value: 144 } });
+    canvas.setPointerCapture = () => {};
+    canvas.getContext = () => ({ scale() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fillText() {}, fillRect: (...args) => drawings.push(args), strokeRect() {} });
+    Object.defineProperties(canvas, { clientWidth: { value: 248, configurable: true }, clientHeight: { value: 152, configurable: true } });
     window.requestAnimationFrame = fn => { frames.set(1, fn); return 1; }; window.cancelAnimationFrame = key => frames.delete(key);
     el('layoutFocus').textContent = 'Focus mode';
     const buttons = el('commandDialog');
@@ -27,7 +28,11 @@ describe('Authoring navigator', () => {
     const workspace = { scale: 1, scrollX: 20, scrollY: 40,
       scroll(x, y) { this.scrollX = x; this.scrollY = y; }, setScale(s) { this.scale = s; },
       getMetrics: () => ({ viewWidth: 140, viewHeight: 140, viewLeft: 0, viewTop: 0, contentWidth: 232, contentHeight: 136, contentLeft: 0, contentTop: 0 }),
-      getAllBlocks: () => ['one', 'two'].map(id => ({ id, getRelativeToSurfaceXY: () => ({ x: 10, y: 12 }), width: 15, height: 16 })),
+      getAllBlocks: () => ['one', 'two', 'hidden', 'outside'].map((id, i) => ({
+        id, type: i === 1 ? 'npc_choice' : 'npc_say', getSvgRoot: () => ({ getClientRects: () => id === 'hidden' ? [] : [1] }),
+        getFieldValue: key => i === 0 && key === 'TEXT' ? 'First' : i === 1 && key === 'LABEL' ? 'Second choice' : null,
+        getColour: () => '#1565c0', getParent: () => i === 1 ? { id: 'one' } : null,
+        getRelativeToSurfaceXY: () => ({ x: i === 3 ? 500 : 10, y: 12 + i * 40 }), width: 80, height: 32 })),
       getBlockById: id => id === 'one' ? { getBoundingRectangle: () => ({ left: 0, right: 200, top: 0, bottom: 200 }) } : null,
       centerOnBlock(id) { picks.push(id); } };
     let allowed = true;
@@ -79,11 +84,53 @@ describe('Authoring navigator', () => {
   });
   it('maps visible branches, centers on clicks and fits the current selection', () => {
     const { el, workspace, picks, frames, drawings, nav, update } = setup();
-    el('navMap').click(); el('navCanvas').click(); nav.event(); frames.get(1)();
-    assert.deepEqual(drawings[0], [14, 16, 15, 16]);
-    el('navCanvas').onclick({ offsetX: 14, offsetY: 14 }); assert.equal(workspace.scrollX, 60);
+    const canvas = el('navCanvas');
+    el('navMap').click(); nav.event(); frames.get(1)();
+    assert.deepEqual(drawings[0], [18, 20, 80, 24]);
+    const point = { offsetX: 14, offsetY: 14, button: 0 };
+    canvas.onpointerdown(point); canvas.onpointerup(point); assert.equal(workspace.scrollX, 64);
     el('navFit').click(); assert.equal(workspace.scale, 0.5); assert.equal(picks.at(-1), 'one');
     update('two'); el('navFit').click(); assert.equal(picks.length, 1);
+  });
+  it('explores the map without modifying workspace scale and guards stale, missing and unmapped targets', async () => {
+    const { el, window, nav, frames, workspace, picks, index, update } = setup();
+    const canvas = el('navCanvas'), paint = () => frames.get(1)();
+    const point = (offsetX, offsetY, options = {}) => ({ offsetX, offsetY, pointerId: 1, button: 0, ...options });
+    const first = point(24, 25), second = point(24, 64);
+    const click = p => { canvas.onpointerdown(p); canvas.onpointerup(p); };
+    el('navMap').click(); click(first); el('mapPlus').click();
+    canvas.onpointermove(first); assert.equal(el('mapCaption').textContent, 'Minimap');
+    Object.defineProperty(canvas, 'clientWidth', { value: 0 }); paint();
+    Object.defineProperty(canvas, 'clientWidth', { value: 248 }); paint();
+    canvas.onpointermove(second); assert.equal(el('mapCaption').textContent, 'Second choice');
+    canvas.onpointermove(point(0, 0)); assert.equal(el('mapCaption').textContent, 'First');
+    click(first); await Promise.resolve(); assert.deepEqual(picks, ['one']);
+    paint(); click(second); assert.deepEqual(picks, ['one']);
+    workspace.getBlockById = () => ({ select() { picks.push('native'); } });
+    index.lookupBlock = () => null; click(second); assert.deepEqual(picks.slice(-2), ['native', 'two']);
+    canvas.onpointerdown(point(0, 0, { button: 2 }));
+    canvas.onpointerdown(first); canvas.onpointerdown(second);
+    canvas.onpointermove(point(30, 30, { pointerId: 2 })); canvas.onpointermove(point(25, 26));
+    canvas.onpointerup(point(40, 40, { pointerId: 2 }));
+    canvas.onpointermove(point(44, 35)); canvas.onpointermove(first); canvas.onpointermove(point(44, 35));
+    assert.deepEqual([workspace.scrollX, workspace.scrollY], [-20, -10]);
+    canvas.onpointerup(first);
+    canvas.onpointerdown(point(24, 25, { shiftKey: true })); canvas.onpointermove(point(34, 35)); paint();
+    canvas.onlostpointercapture(); canvas.onpointermove(point(100, 50)); assert.equal(el('mapCaption').textContent, 'First');
+    el('mapFit').click(); paint();
+    canvas.onpointerdown(first); window.dispatchEvent(new window.Event('resize')); canvas.onpointermove(second);
+    canvas.onpointerup(second); paint();
+    for (const deltaY of [-1, 1]) canvas.onwheel({ ...first, preventDefault() {}, deltaY });
+    el('mapPlus').click(); window.dispatchEvent(new window.Event('resize')); paint();
+    assert.equal(el('mapFit').textContent, '150%'); assert.equal(workspace.scale, 1);
+    el('mapMinus').click(); el('mapExpand').click(); paint();
+    assert.equal(el('mapExpand').getAttribute('aria-pressed'), 'true');
+    assert.equal(el('mapFit').textContent, '100%');
+    canvas.onkeydown({ key: 'Enter' }); canvas.onkeydown({ key: 'ArrowDown', preventDefault() {} });
+    assert.equal(workspace.scrollY, -70);
+    nav.event({ type: 'viewport_change' }); update('missing'); paint();
+    assert.equal(el('mapCaption').textContent, 'Minimap');
+    canvas.onkeydown({ key: 'Escape' }); assert.equal(el('mapPanel').hidden, true);
   });
   it('routes commands and both F8 directions without evaluating authored strings', async () => {
     const { key, el, index, picks, update } = setup();
