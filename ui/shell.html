@@ -70,6 +70,11 @@
     <label><input id="ribCreate" type="radio" name="ribbon" aria-controls="barCreate"><span data-authoring-message="ribCreate"></span></label>
     <label><input id="ribReview" type="radio" name="ribbon" aria-controls="barReview"><span data-authoring-message="ribReview"></span></label>
     <label><input id="ribView" type="radio" name="ribbon" aria-controls="barView"><span data-authoring-message="ribView"></span></label>
+    <button id="manualMenu" type="button" popovertarget="manualPopup" aria-controls="manualPopup" aria-keyshortcuts="F1">?</button>
+    <div id="manualPopup" popover>
+      <button id="manualOpen" type="button"><span data-i18n="Help">Help</span><kbd>F1</kbd></button>
+      <button id="manualKeys" type="button" data-authoring-message="manualKeys"></button>
+    </div>
     <label class="fold"><input type="checkbox" id="ribFold"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg><span class="srOnly" data-authoring-message="ribFold"></span></label>
   </div>
   <div id="barFile" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="homeTitle"><svg class="glyph" aria-hidden="true"><use href="#icon-home"/></svg><span data-authoring-message="homeTitle"></span></button>
@@ -119,6 +124,32 @@
 <input id="inspectorWidth" type="hidden" value="340" /></div><p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p></div>
 </section>
 
+<div id="manualTip" role="tooltip" hidden></div>
+<dialog id="manualZoom" aria-labelledby="zoomClose">
+  <form method="dialog"><button id="zoomClose" class="btn btn-secondary" data-authoring-message="homeClose"></button></form>
+  <div id="zoomContent"></div>
+</dialog>
+<dialog id="manualDialog" aria-labelledby="manualHeading">
+  <div class="manualBar">
+    <h2 id="manualHeading" data-authoring-message="manualTitle"></h2>
+    <button id="manualClose" type="button" class="btn btn-secondary" data-authoring-message="homeClose"></button>
+  </div>
+  <div class="manualBody">
+    <div class="manualIndex">
+      <label class="srOnly" for="manualSearch" data-authoring-message="manualSearch"></label>
+      <input id="manualSearch" type="search" autocomplete="off" autofocus>
+      <nav id="manualContents" aria-labelledby="manualHeading"></nav>
+    </div>
+    <div id="manualReader" tabindex="0">
+      <p id="manualContext"></p>
+      <div id="manualArticle" aria-live="polite"></div>
+      <div id="manualPager">
+        <button id="manualPrev" type="button" data-authoring-message="manualPrev"></button>
+        <button id="manualNext" type="button" data-authoring-message="manualNext"></button>
+      </div>
+    </div>
+  </div>
+</dialog>
 <dialog id="bridgeDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="homeClose"></button></form>
 <h2 data-authoring-message="bridgeTitle"></h2><p data-authoring-message="bridgeHint"></p>
 <label for="bridgeProfile" data-authoring-message="bridgeProfile"></label><input id="bridgeProfile" multiple type="file" accept=".json"><select id="bridgeServer" aria-labelledby="bridgeTitle"></select>
@@ -314,7 +345,7 @@
       <label><input id="authoringEnabled" type="checkbox" /> <span data-authoring-message="enabled">Block enabled</span></label></div>
       <fieldset><legend data-authoring-message="properties">Block fields</legend><div id="authoringFields"></div></fieldset>
       <details><summary data-authoring-message="references">Declared cross-references</summary><div id="authoringReferences"></div></details>
-      <details><summary data-authoring-message="contextHelp">Contextual block help</summary><p id="authoringContextHelp"></p></details>
+      <details class="quickHelp"><summary data-authoring-message="contextHelp">Contextual block help</summary><p id="authoringContextHelp"></p><button id="manualSelection" type="button" data-authoring-message="manualTitle"></button></details>
       <details id="groupPanel"><summary data-authoring-message="groupTitle"></summary>
         <p data-authoring-message="groupHint"></p><output id="groupCount"></output>
         <div id="groupOperations"></div>

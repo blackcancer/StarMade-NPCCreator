@@ -437,6 +437,26 @@ See the [quality of life checklist](docs/QOL.md).
 ### Command ribbon
 
 Use Dialogue, Logic and Test to switch views without changing tools.
+### Offline help and guided workflow
+
+Open **? → Help** on the ribbon or press **F1** while the editor has focus.
+If the operating system or browser reserves F1, use the menu. F1 follows the
+focused panel or selected block. The inspector’s contextual help links to
+the selected block’s reference entry. Hover over a command or focus it with
+the keyboard for a hint. Escape closes an enlarged screenshot first, then
+the manual and returns focus to the editor.
+
+Start with **Tutorial · Your first NPC** to edit the Welcome Kiosk, run
+a local test and export the result. The 33 chapters also cover project
+history, dialogue graphs, Blockly, quests, catalogues, shops, service
+revisions, translation, simulation, diagnostics, deployment and recovery.
+Search by topic, field, block ID or diagnostic such as
+`INVALID_PERSISTENCE_SCOPE`. The reference follows all 105 registered NPC
+blocks. The manual uses the interface language independently of the dialogue
+export locale. Select a numbered screenshot to enlarge it.
+
+### Ribbon and workspace
+
 The five ribbon tabs keep commands close to the current task.
 
 | Tab | Commands |

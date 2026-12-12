@@ -73,7 +73,7 @@ Blockly.Blocks['npc_say'] = {
     this.setPreviousStatement(true, null);
     this.setNextStatement(true, null);
     this.setColour('#1565c0');
-    this.setTooltip('SAY\nNPC speaks then auto-advances to the next block after the duration.\nPlaceholders: {name} {partner} {faction} {owner} {self}');
+    this.setTooltip('SAY\nIf another action follows, the player selects Continue. Duration controls display time.\nPlaceholders: {name} {partner} {faction} {owner} {self}');
   }
 };
 

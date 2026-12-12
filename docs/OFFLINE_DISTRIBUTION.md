@@ -20,7 +20,8 @@ npm run test:browser
 requirement. The resulting browser distribution contains:
 
 - `ui/index.html`: embedded pinned Blockly 10.4.3, business core and the capture,
-  preview and storage Workers.
+  preview and storage Workers. The illustrated manual and its localized WebP
+  screenshots are embedded in the same file.
 - `ui/assets/blockly/`: the exact public dependency media files.
 - `ui/THIRD_PARTY_NOTICES.txt`: public dependency license notices.
 
@@ -211,3 +212,15 @@ a coherent whole-world backup, including player data; do not combine an old
 player save with a newer database. Replacing this browser build does not migrate
 or restore a world. Native installation/assignment and final rollback rehearsal
 still use the separately qualified game contracts and remain L16 work.
+
+
+### Updating the illustrated manual
+
+After a layout change, build the editor with `node ui/build.mjs`, run
+`node tools/capture-manual.mjs` with the project Playwright Chromium installed,
+then rebuild. The capture tool opens fresh offline contexts for all six
+locales. It uses only the bundled Welcome Kiosk, measures two controls per
+crop and writes `ui/src/manualScreens.json`. Inspect the crops and position
+of the arrows before committing. The editor never captures a user's project.
+Run `node --test test/browser/manual.qualification.mjs` to check the embedded
+images, chapter navigation, reference entries and unchanged draft and Lua.

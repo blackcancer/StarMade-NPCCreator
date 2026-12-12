@@ -159,7 +159,7 @@ visibility, project recovery and Lua stability across view changes.
 
 | Scope | Passed | Lines and branches per file |
 | --- | ---: | --- |
-| Authoring modules and tests | 167 | 100% |
+| Authoring modules and tests | 168 | 100% |
 | Offline builder and tests | 8 | 100% |
 | Distribution qualification driver | 2 | 100% |
 | Chromium drivers for authoring, campaign inspector, catalogue, layout, offline editor, projects, services, simulation and texts | 24 | 100% |
@@ -189,3 +189,18 @@ the layout driver. Chromium verified all 105 NPC block symbols, the 17 menu
 icons and their matching category markers, plus the compact minimap bounds.
 The HTTPS preview was checked in dark, light and high contrast modes and at
 390, 920, 1120 and 1600 CSS pixels without horizontal sidebar overflow.
+
+## Illustrated manual verification, 2026-12-12
+
+The authoring suite passed 168 tests. The browser check covered 33 chapters
+and 105 NPC entries in each of six languages. Chromium decoded 15 partial
+screenshots per language, opened the zoom dialog, checked focus restoration
+and confirmed that browsing did not change the saved draft or Lua. A second
+scenario edited the kiosk, entered its first submenu, returned to the choices
+and downloaded project JSON and Lua. This exercises the isolated simulator.
+
+The per-file c8 gate passed for the authoring modules and tests, manual,
+editor, authoring and layout browser drivers, the offline build and archive
+checks, and the screenshot generator run on a separate local copy. The
+generator captures a fresh example in Chromium. Screenshot pixels depend on
+fonts and the browser build. The checked-in images are the build inputs.

@@ -32,24 +32,30 @@ export function installBlockTools(browser, Blockly, workspace, controller, autho
     catch { el('authoringStatus').textContent = message('layoutStorage'); }
   };
   const refresh = () => star.setAttribute('aria-pressed', String(lists.toolStars.includes(types.value)));
-  function filter() {
-    const search = fold(input.value.trim()), compatible = el('toolMatch').checked;
-    const owner = workspace.getBlockById(authoring.selection().blockId);
-    const socket = port.value === '$next' ? owner?.nextConnection : owner?.getInput(port.value)?.connection;
-    const previous = types.value;
-    const choices = [];
-    if ((search || compatible) && !preview.size) {
+  function reference() {
+    if (!preview.size) {
       const sample = new Blockly.Workspace();
       Blockly.Events.disable();
       try {
         for (const type of names.filter(type => type.startsWith('npc_'))) {
           const block = sample.newBlock(type);
           const connector = block.outputConnection ?? block.previousConnection;
-          preview.set(type, { search: fold([type, aliases[type], block.tooltip, ...block.inputList.flatMap(row =>
-            row.fieldRow.map(field => field.getText()))].join(' ')), kind: connector?.type, checks: connector?.getCheck() });
+          const fields = block.inputList.flatMap(row => row.fieldRow);
+          preview.set(type, { tooltip: block.tooltip, fields: fields.map(field => field.name).filter(Boolean),
+            search: fold([type, aliases[type], block.tooltip, ...fields.map(field => field.getText())].join(' ')),
+            kind: connector?.type, checks: connector?.getCheck() });
         }
       } finally { sample.dispose(); Blockly.Events.enable(); }
     }
+    return preview;
+  }
+  function filter() {
+    const search = fold(input.value.trim()), compatible = el('toolMatch').checked;
+    const owner = workspace.getBlockById(authoring.selection().blockId);
+    const socket = port.value === '$next' ? owner?.nextConnection : owner?.getInput(port.value)?.connection;
+    const previous = types.value;
+    const choices = [];
+    if (search || compatible) reference();
     for (const name of names) {
       const data = preview.get(name);
       if (search && !(data?.search ?? fold(name)).includes(search)) continue;
@@ -80,7 +86,7 @@ export function installBlockTools(browser, Blockly, workspace, controller, autho
   el('toolInsert').onclick = () => edit(false);
   el('toolReplace').onclick = () => edit(true);
   refresh();
-  return { event(event) {
+  return { reference, event(event) {
     if (event.type === Blockly.Events.SELECTED && el('toolMatch').checked) filter();
     if (event.type !== Blockly.Events.BLOCK_CREATE || event.ids.length !== 1) return;
     const type = workspace.getBlockById(event.blockId)?.type;

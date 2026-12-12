@@ -2,6 +2,10 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Open contextual help with F1 or the offline manual from the ? menu.
+  Search 33 chapters and 105 block entries, enlarge annotated screenshots
+  and read command hints on hover or keyboard focus in six languages.
+  Correct the Say tooltip to explain the Continue button.
 - Match block and category icons to the project tree, pair category markers
   with icon colors and simplify block outlines. Reduce the minimap footprint
   and group inspector fields and project actions in the right sidebar.

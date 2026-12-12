@@ -1,3 +1,4 @@
+import { installManual } from './authoringManual.js';
 import { installBlockGlyphs, paintToolbox } from './authoringGlyphs.js';
 import { installBridge } from './projectBridgeUi.js';
 import { installShop } from './projectShop.js';
@@ -95,6 +96,7 @@ const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, s
   resize: () => window.dispatchEvent(new window.Event('resize')) });
 const groups = installGroups(window, Blockly, workspace, projectUI.controller, authoring);
 const blockTools = installBlockTools(window, Blockly, workspace, projectUI.controller, authoring);
+const disposeManual = installManual(document, authoring, workspace, blockTools.reference);
 const layout = installLayout(window, workspace, projectUI.controller);
 const catalog = createProjectCatalogUI({ projectUI, document });
 const simulation = createSimulationUI({ projectUI, authoring, document, catalog });
@@ -184,7 +186,7 @@ window.addEventListener('beforeunload', event => {
 window.addEventListener('pagehide', event => {
   preview.cancel(); projectUI.cancelCapture(); views.invalidate();
   if (event.persisted) editorWork.suspend();
-  else { blockTools.dispose(); navigatorUI.dispose(); layout.dispose(); editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
+  else { disposeManual(); blockTools.dispose(); navigatorUI.dispose(); layout.dispose(); editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
 });
 window.addEventListener('pageshow', event => { if (event.persisted) editorWork.changed(); });
 

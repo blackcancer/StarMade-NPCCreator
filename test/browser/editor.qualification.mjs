@@ -128,7 +128,7 @@ test('real browser: rejected imports and renderer rollback preserve project, vie
   try {
     const context = await browser.newContext({ offline: true }); const page = await open(context);
     await page.locator('#codeTools summary').click();
-    await page.getByText('Help', { exact: true }).click();
+    await page.locator('#codeTools').getByText('Help', { exact: true }).click();
     await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].setFieldValue("Private draft", "TEXT")');
     await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("Private draft") && !window._npcProject.hasUnsavedWork()');
     const original = await snapshot(page), business = await draft(page), name = await page.locator('#scriptName').inputValue();
