@@ -12,6 +12,11 @@ test('workspace preferences survive reload without changing the saved project or
     const ready = () => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork() && document.getElementById("luaOutput").dataset.previewState === "current"');
     await ready();
     const lua = await page.locator('#luaOutput').textContent();
+    await page.click("#homeTitle"); await page.waitForSelector("#homeCards button");
+    await page.fill("#homeName", "Offline save"); await page.click("#homePin");
+    await page.waitForFunction(() => document.getElementById("homeVersions").textContent.includes("Offline save"));
+    await page.click("#homeCompare"); assert.equal(await page.locator("#homeReport").textContent(), "[]");
+    await page.keyboard.press("Escape");
     await page.keyboard.press('Control+Shift+p');
     await page.fill('#commandSearch', 'type:node');
     await page.locator('#commandList button').first().click();

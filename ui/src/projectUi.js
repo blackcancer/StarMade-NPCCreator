@@ -165,7 +165,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       legacy, JSON.stringify(Blockly.serialization.workspaces.save(workspace)), JSON.stringify(diagnostics)];
     if (lastView === null || stamp.some((value, index) => value !== lastView[index])) { lastView = stamp; return onView(); }
   };
-  const save = checkpoint => lifetime.track(async () => { status('saving'); try { await controller.save(checkpoint); } finally { await refreshView(); } });
+  const save = checkpoint => lifetime.track(async () => { status('saving'); try { await controller.save(checkpoint); document.dispatchEvent(new browser.Event("npc-saved")); } finally { await refreshView(); } });
   const finish = async result => {
     lifetime.assertActive();
     if (result.opened) { jsonDirty = false; legacy = false; pending = null; element('pendingProject').hidden = true; epoch++; await refreshView(true); regenerate(); await save(false).catch(failure); }
@@ -254,6 +254,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       return [String(index), loaded?.project?.project.name ?? String(row.key)];
     }));
     if (!savedRows.length) status('noSaved');
+    return rows;
   };
   const run = action => async (...args) => { try { return await lifetime.track(() => action(...args)); } catch (error) { failure(error); return false; } };
   const onFileLoad = run(readFileEvent);
@@ -433,7 +434,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   };
 
   return {
-    duplicate, selectDialogue, exportPackage, resources,
+    duplicate, selectDialogue, exportPackage, resources, homeRows: refreshSaved, homeIndex: key => savedRows.indexOf(key),
     businessDraft,
     /** Prewarm complete exact-byte admission only; every actual read still uses all live guards. */
     async prepareBusinessView(pacing) {

@@ -1,3 +1,4 @@
+import { installHome } from './projectHome.js';
 // main.js — Entry point for StarMade NPC Creator (Blockly edition)
 // The build embeds the locked public Blockly dependency as window.Blockly.
 
@@ -95,6 +96,7 @@ const simulation = createSimulationUI({ projectUI, authoring, document, catalog 
 installWizards(window, projectUI, catalog);
 installHealth(window, projectUI, workspace, authoring);
 installGrid(window, projectUI);
+installHome(window, projectUI);
 const texts = createProjectTextsUI({ projectUI, document });
 const viewTasks = createProjectTaskScheduling(window);
 const views = createProjectViewScheduling({ schedule: viewTasks.schedule,

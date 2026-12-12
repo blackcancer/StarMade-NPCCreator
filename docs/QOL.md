@@ -108,16 +108,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Projects
 
-- [ ] 081 Home with recents, examples, templates and backups
-- [ ] 082 Thumbnails
-- [ ] 083 Named annotated checkpoints
-- [ ] 084 Timeline
-- [ ] 085 Version comparison
-- [ ] 086 Selective restore
-- [ ] 087 Trash and reference recovery
-- [ ] 088 Server, world and campaign folders
-- [ ] 089 Directory autosave
-- [ ] 090 Storage management
+- [x] 081 Home with recents, examples, templates and backups
+- [x] 082 Thumbnails
+- [x] 083 Named annotated checkpoints
+- [x] 084 Timeline
+- [x] 085 Version comparison
+- [x] 086 Selective restore
+- [x] 087 Trash and reference recovery
+- [x] 088 Server, world and campaign folders
+- [x] 089 Directory autosave
+- [x] 090 Storage management
 
 ## Publication
 

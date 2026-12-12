@@ -69,6 +69,7 @@
   <button class="btn btn-success" onclick="downloadLua()" data-i18n="⬇ Download">⬇ Download</button>
 
   <button type="button" class="btn btn-secondary" id="layoutOpen" data-authoring-message="layout"></button>
+  <button type="button" class="btn btn-secondary" id="homeTitle" data-authoring-message="homeTitle"></button>
   <button type="button" class="btn btn-secondary" id="layoutFocus" aria-pressed="false" data-authoring-message="focusMode"></button>
   <input type="file" id="fileInput" accept=".json,.lua" style="display:none" onchange="onFileLoad(event)" />
 </header>
@@ -81,6 +82,18 @@
 </nav>
 <p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
 
+<dialog id="homeDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="homeClose"></button></form>
+<h2 data-authoring-message="homeTitle"></h2>
+<select id="homeExamples" aria-labelledby="homeExample"></select><button type="button" class="btn btn-secondary" id="homeExample" data-authoring-message="homeExample"></button><button type="button" class="btn btn-secondary" id="homeTemplate" data-authoring-message="homeTemplate"></button><button type="button" class="btn btn-secondary" id="homeBackup" data-authoring-message="homeBackup"></button>
+<h3 data-authoring-message="homeRecent"></h3><div id="homeCards"></div>
+<label for="homeFolder" data-authoring-message="homeFolder"></label><input id="homeFolder" maxlength="140"><button type="button" class="btn btn-secondary" id="homeMove" data-authoring-message="homeMove"></button>
+<hr><label for="homeName" data-authoring-message="homeName"></label><input id="homeName" maxlength="80"><label for="homeMemo" data-authoring-message="homeMemo"></label><input id="homeMemo" maxlength="300"><button type="button" class="btn btn-secondary" id="homePin" data-authoring-message="homePin"></button>
+<p><label for="homeVersions" data-authoring-message="homeVersions"></label><select id="homeVersions"></select><button type="button" class="btn btn-secondary" id="homeRemove" data-authoring-message="homeRemove"></button></p>
+<label for="homeTrash" data-authoring-message="homeTrash"></label><input id="homeTrash" type="checkbox"><button type="button" class="btn btn-secondary" id="homeCompare" data-authoring-message="homeCompare"></button>
+<select multiple id="homeChanges" aria-labelledby="homeRecover"></select><button type="button" class="btn btn-secondary" id="homeRecover" data-authoring-message="homeRecover"></button>
+<pre role="status" id="homeReport"></pre>
+<h3 data-authoring-message="homeStorage"></h3><output id="homeStorage"></output>
+<button type="button" class="btn btn-secondary" id="homeDirectory" data-authoring-message="homeDirectory"></button><button type="button" class="btn btn-secondary" id="homeOff" data-authoring-message="homeOff"></button><output id="homeDirectoryStatus"></output></dialog>
 <dialog id="gridDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="layoutClose"></button></form>
 <label for="gridLocales" data-authoring-message="gridLocales"></label><input id="gridLocales" type="text">
 <button type="button" class="btn btn-secondary" id="gridLoad" data-authoring-message="gridLoad"></button>
