@@ -111,7 +111,14 @@ export function catalogView(document, requestSearch) {
     target.dispatchEvent(new browser.Event('change', { bubbles: true }));
     target.focus(); target = null;
   };
-  return { results, clear, reset, attach(hash, data) {
+  return { results, clear, reset, recipe(catalog, trusted) {
+    if (!selected?.recipe.length) throw new Error('CATALOG_RECIPE_UNAVAILABLE');
+    const items = new Map(catalog.search('').map(item => [item.key, item.typeId]));
+    return selected.recipe.map(({ type, count }) => {
+      const item = catalog.requireItem(items.get(type), trusted);
+      return { name: item.name, typeId: item.typeId, count };
+    });
+  }, attach(hash, data) {
     for (const url of sheets.values()) browser.URL.revokeObjectURL(url);
     sheets.clear(); metadata.set(hash, data); reset();
   } };

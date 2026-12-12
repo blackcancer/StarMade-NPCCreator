@@ -43,6 +43,15 @@ test('workspace preferences survive reload without changing the saved project or
     assert.ok(await page.locator('#storyBoard .route').count() > 0);
     await page.fill('#storyNote', 'author note'); await page.click('#storyGraph');
     await page.click('#workspaceTablogic');
+    await page.locator('#wizardPanel summary').click();
+    await page.fill('#wizard-name', 'Test NPC');
+    await page.fill('#wizard-projectId', 'test_qol');
+    await page.fill('#wizard-moduleId', 'guide');
+    await page.selectOption('#wizard-role', 'wizardGuide');
+    await page.click('#wizardReview');
+    assert.match(await page.locator('#wizardReport').textContent(), /Test NPC/);
+    await page.fill('#wizard-name', 'Modified'); assert.equal(await page.locator('#wizardApply').isDisabled(), true);
+    await page.locator('#wizardPanel summary').click();
     const snapshot = await page.evaluate('window._npcProject.export()');
     const width = async () => (await page.locator('#blocklyDiv').boundingBox()).width;
     const initial = await width();

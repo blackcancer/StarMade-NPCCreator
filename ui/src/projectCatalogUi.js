@@ -8,7 +8,7 @@ import { catalogMessage as message } from './projectCatalogMessages.js';
 
 export function createProjectCatalogUI({ projectUI, document }) {
   const element = id => document.getElementById(id), resources = projectUI.resources;
-  let generation = 0, busy = false;
+  let generation = 0, busy = false, recipe;
   document.querySelectorAll('[data-catalog-message]').forEach(node => { node.textContent = message(node.dataset.catalogMessage); });
   const report = error => { element('catalogStatus').textContent = message('refused') + ': ' + (error.message === 'CATALOG_EFFECTIVE_CONFIG_REQUIRED' ? message('effective') : String(error.message)); };
   const clear = () => { view.clear(); element('catalogResults').replaceChildren(); element('catalogSelectedId').value = ''; element('catalogProvenance').textContent = ''; };
@@ -57,6 +57,7 @@ export function createProjectCatalogUI({ projectUI, document }) {
           if (!catalog.targetMatchesProject || !trusted) throw new Error('CATALOG_TARGET_MISMATCH');
           const selected = catalog.requireItem(item.typeId, trusted, shop);
           element('catalogSelectedId').value = String(selected.typeId);
+          recipe = () => { unchanged(draft.stamp, token); return view.recipe(catalog, trusted); };
           select(() => {
             try { unchanged(draft.stamp, token); return String(selected.typeId); }
             catch (error) { report(error); return null; }
@@ -128,6 +129,10 @@ export function createProjectCatalogUI({ projectUI, document }) {
   element('catalogQuery').addEventListener('input', requestSearch);
   return {
     import: importCatalog, search,
+    recipe() {
+      if (!recipe) throw new Error('CATALOG_RECIPE_UNAVAILABLE');
+      return recipe();
+    },
     refresh() {
       generation++; clear();
       let draft;

@@ -9,6 +9,7 @@ import { showTab, generateAndShow, generateAndShowAsync, showPreviewPending, ret
 import { createProjectUI }                            from './projectUi.js';
 import { installBlockTools, extendToolbox } from './authoringBlockTools.js';
 import { installGroups } from './authoringGroups.js';
+import { installWizards } from './authoringWizards.js';
 import { installStory } from './authoringStory.js';
 import { installNavigator } from './authoringNavigator.js';
 import { installLayout } from './authoringLayout.js';
@@ -89,6 +90,7 @@ const blockTools = installBlockTools(window, Blockly, workspace, projectUI.contr
 const layout = installLayout(window, workspace, projectUI.controller);
 const simulation = createSimulationUI({ projectUI, authoring, document });
 const catalog = createProjectCatalogUI({ projectUI, document });
+installWizards(window, projectUI, catalog);
 const texts = createProjectTextsUI({ projectUI, document });
 const viewTasks = createProjectTaskScheduling(window);
 const views = createProjectViewScheduling({ schedule: viewTasks.schedule,

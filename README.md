@@ -469,6 +469,16 @@ automatic loop have different markers. These are structural hints. Reading
 time assumes 15 characters per second and warns above 180 characters.
 Author notes stay in browser storage, outside project exports and Lua.
 
+NPC and quest assistants preview the records added to the current draft.
+Profession templates supply editable opening lines. A cloned NPC receives new
+module scopes and can share central texts or copy them. External authorizations
+are preserved and incompatible links block creation. Cloned structured quests
+receive new internal IDs and require an unused storage key. Delivery objectives
+can use the selected verified block's direct ingredients. Reward presets and
+the scenario library last for the editor session. Personality notes are local.
+Scenario rebinding accepts portable actor fixtures. Replay targets, persistent
+addresses, custom stubs and node-specific assertions need explicit review.
+
 The five service families also have typed bindings, semantic diffs,
 append-only revisions and all-or-nothing explicit instance migration. Existing
 pins, other NPCs and namespace identities stay unchanged. An exclusive node entry

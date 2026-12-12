@@ -56,16 +56,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Content
 
-- [ ] 041 NPC role wizard
-- [ ] 042 Profession templates
-- [ ] 043 Quest wizard
-- [ ] 044 Clone NPC and handle references
-- [ ] 045 Clone quest with new identities
-- [ ] 046 Dependency map
-- [ ] 047 Quest timeline
-- [ ] 048 Reward presets
-- [ ] 049 Personality and vocabulary notes
-- [ ] 050 Scenario library and rebinding
+- [x] 041 NPC role wizard
+- [x] 042 Profession templates
+- [x] 043 Quest wizard
+- [x] 044 Clone NPC and handle references
+- [x] 045 Clone quest with new identities
+- [x] 046 Dependency map
+- [x] 047 Quest timeline
+- [x] 048 Reward presets
+- [x] 049 Personality and vocabulary notes
+- [x] 050 Scenario library and rebinding
 
 ## Catalogues
 
@@ -138,7 +138,7 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 - [x] 102 Compare vanilla and custom configurations
 - [ ] 103 Shop by category
 - [x] 104 Recipe profitability
-- [ ] 105 Collection quests from recipes
+- [x] 105 Collection quests from recipes
 - [x] 106 Obsolescence after updates
 - [ ] 107 Server profiles
 - [ ] 108 Actual volume simulation

@@ -110,7 +110,7 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
   it('reads only authorized paths, searches localized aliases, computes totals and reconnects exact snapshots', async () => {
     const test = setup(), el = test.element;
     assert.equal(await test.file(source), true); test.prepare(); el('catalogSetTarget').checked = true;
-    const blockConfig = '<Config><Element><General><Ore><Block icon="274" type="MOD_ORE" name="Ore"><Consistence><Item count="2">BASE</Item></Consistence><Mass>0.5</Mass><Volume>3</Volume><Price>25</Price><Deprecated>false</Deprecated><InShop>true</InShop></Block><Block name="Base" type="BASE"><Price>2</Price></Block></Ore></General></Element></Config>';
+    const blockConfig = '<Config><Element><General><Ore><Block icon="274" type="MOD_ORE" name="Ore"><Consistence><Item count="2">BASE</Item></Consistence><Mass>0.5</Mass><Volume>3</Volume><Price>25</Price><Deprecated>false</Deprecated><InShop>true</InShop></Block><Block name="Base" type="BASE"><Deprecated>false</Deprecated><Price>2</Price></Block></Ore></General></Element></Config>';
     const pack = '<Language><Element var="#BLOCK_30001_BLOCKNAME"><Translation><![CDATA[Minéral]]></Translation><Original>Ore</Original><Arguments/></Element><Element var="other"/></Language>\n';
     const local = (path, data) => Object.assign(new Blob([data], { type: 'image/png' }), { webkitRelativePath: 'game/' + path });
     const files = [local('version.txt', input.build), local('data/config/BlockTypes.properties', properties + '\nBASE=123'),
@@ -130,6 +130,7 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
     assert.equal(el('catalogResults').querySelectorAll('button').length, 1);
     assert.equal(el('catalogResults').querySelector('.catalogIcon').style.backgroundPosition, '-80px -40px');
     el('catalogResults').querySelector('button').click();
+    assert.deepEqual(test.catalog.recipe(), [{ name: 'Base', typeId: 123, count: 2 }]);
     assert.match(el('catalogTotals').textContent, /25 cr/);
     el('catalogQuantity').value = '4'; el('catalogQuantity').oninput();
     assert.match(el('catalogTotals').textContent, /100 cr.*2 t.*12 m³/s);
@@ -165,7 +166,10 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
   it('pages and filters favorites by exact key plus ID and compares conflicting mod identities', async () => {
     const test = setup(), el = test.element;
     await imported(test);
+    assert.throws(() => test.catalog.recipe(), /RECIPE_UNAVAILABLE/);
     const results = el('catalogResults');
+    results.querySelector('[data-catalog-item="30001"]').click();
+    assert.throws(() => test.catalog.recipe(), /RECIPE_UNAVAILABLE/);
     results.querySelector('[data-catalog-item="30001"]').parentElement.querySelector('input').click();
     el('catalogFavorites').click(); await settle(() => results.querySelectorAll('button').length === 1);
     results.querySelector('input').click(); await settle(() => results.querySelector('p'));
