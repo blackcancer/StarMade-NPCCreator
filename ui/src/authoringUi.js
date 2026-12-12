@@ -360,7 +360,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
       if (saved?.version !== 1 || saved.projectId !== projectId || saved.dialogueId !== controller.dialogueId()) return;
       if (index.lookup(saved.selected)) selected = saved.selected;
       if (['dialogue', 'logic', ...(simulationAvailable ? ['test'] : [])].includes(saved.view)) activeView = saved.view;
-      if (typeof saved.width === 'string' && /^\d{3}$/.test(saved.width) && Number(saved.width) >= 240 && Number(saved.width) <= 600) element('inspectorWidth').value = saved.width;
+      if (!element('split-right') && typeof saved.width === 'string' && /^\d{3}$/.test(saved.width) && Number(saved.width) >= 240 && Number(saved.width) <= 600) element('inspectorWidth').value = saved.width;
     } catch { /* Untrusted optional navigation hints cannot select a project or execute source. */ }
   };
   const updateSelection = () => {

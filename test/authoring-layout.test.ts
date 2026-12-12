@@ -10,6 +10,7 @@ describe('Local editor layouts', () => {
   function setup() {
     const { window } = new JSDOM(shell, { url: 'https://layout.test/' });
     windows.push(window);
+    window.HTMLElement.prototype.setPointerCapture = function (id) { this.captured = id; };
     const el = id => window.document.getElementById(id);
     const dialog = el('layoutDialog');
     dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
@@ -19,6 +20,30 @@ describe('Local editor layouts', () => {
     const input = (id, value) => { el(id).value = value; el(id).dispatchEvent(new window.Event('input')); };
     return { window, el, dialog, theme, install, input, root: window.document.documentElement };
   }
+
+  it('supports pixel steps, swapped sides, pointer ownership and restoring automatic heights', () => {
+    const { window, el, install, root } = setup(), layout = install();
+    const left = el('split-left'), right = el('split-right'), row = el('split-1');
+    const press = (node, key, shiftKey = false) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey }));
+    const point = (type, pointerId, clientX, button = 0) => left.dispatchEvent(Object.assign(
+      new window.MouseEvent(type, { bubbles: true, clientX, button }), { pointerId }));
+    const value = node => Number(node.getAttribute('aria-valuenow'));
+    point('pointerdown', 1, 0, 2); assert.equal(root.dataset.resizing, undefined);
+    point('pointerdown', 1, 0); point('pointerdown', 2, 50); point('pointermove', 2, 10); point('pointerup', 2, 10);
+    assert.equal(left.captured, 1); assert.equal(value(left), 220); assert.equal(root.dataset.resizing, 'columns');
+    point('pointermove', 1, 17); assert.equal(value(left), 237);
+    point('lostpointercapture', 1, 17); assert.equal(root.dataset.resizing, undefined);
+    press(left, 'ArrowUp'); press(left, 'ArrowLeft'); assert.equal(value(left), 236);
+    press(right, 'ArrowLeft', true); assert.equal(value(right), 350);
+    el('layoutSide').click(); press(right, 'ArrowRight'); assert.equal(value(right), 351);
+    press(left, 'ArrowRight'); assert.equal(value(left), 235);
+    Object.defineProperty(el('authoringInspector'), 'offsetHeight', { value: 225 });
+    press(row, 'ArrowDown'); assert.equal(value(row), 226);
+    for (const grip of [left, right, row]) grip.dispatchEvent(new window.MouseEvent('dblclick'));
+    assert.equal(value(left), 220); assert.equal(value(right), 340); assert.equal(value(row), 225);
+    assert.equal(el('authoringInspector').style.height, '');
+    layout.dispose(); assert.equal(el('split-right'), null);
+  });
 
   it('restores named layouts, validates saved values and resizes, reorders and collapses panels', async () => {
     const { window, el, dialog, theme, install, input, root } = setup(), layout = install();
@@ -43,16 +68,16 @@ describe('Local editor layouts', () => {
     input('layout-theme', 'light'); input('layout-density', 'compactMode'); input('layout-blockFont', '15');
     assert.equal(theme.fontStyle.size, 15); assert.equal(root.dataset.theme, 'light');
     input('layout-accent', '#aa5511'); assert.equal(root.dataset.theme, 'custom');
-    input('inspectorWidth', '380'); assert.equal(el('layout-right').value, '380');
+    input('inspectorWidth', '380'); assert.equal(el('split-right').getAttribute('aria-valuenow'), '380');
     el('layout-projectExplorer').click(); assert.equal(el('projectExplorer').open, false);
     el('projectExplorer').open = true; el('projectExplorer').dispatchEvent(new window.Event('toggle'));
     assert.equal(el('layout-projectExplorer').checked, true);
     const doc = window.document;
     doc.dispatchEvent(event('pointermove', 12, 0)); doc.dispatchEvent(event('pointerup', 0, 0));
     el('split-left').dispatchEvent(event('pointerdown', 5, 5)); doc.dispatchEvent(event('pointermove', 35, 5));
-    doc.dispatchEvent(event('pointerup', 35, 5)); assert.equal(el('layout-left').value, '250');
+    doc.dispatchEvent(event('pointerup', 35, 5)); assert.equal(el('split-left').getAttribute('aria-valuenow'), '250');
     el('split-right').dispatchEvent(event('pointerdown', 5, 5)); doc.dispatchEvent(event('pointermove', 35, 5));
-    assert.equal(el('layout-right').value, '350'); doc.dispatchEvent(event('pointercancel', 35, 5));
+    assert.equal(el('split-right').getAttribute('aria-valuenow'), '350'); doc.dispatchEvent(event('pointercancel', 35, 5));
     el('split-1').dispatchEvent(event('pointerdown', 10, 10)); doc.dispatchEvent(event('pointermove', 10, 250));
     assert.equal(el('authoringInspector').style.height, '240px'); doc.dispatchEvent(event('pointerup', 10, 250));
     const a = el('authoringInspector').querySelector('summary'), b = el('codeTools').querySelector('summary');
@@ -65,7 +90,7 @@ describe('Local editor layouts', () => {
     el('layoutName').value = 'Writing'; el('layoutSave').click(); el('layoutReset').click();
     assert.equal(root.dataset.theme, 'dark');
     el('layoutLoad').click(); assert.equal(root.dataset.density, 'compactMode');
-    assert.equal(el('layout-left').value, '250'); assert.equal(el('layout-right').value, '350');
+    assert.equal(el('split-left').getAttribute('aria-valuenow'), '250'); assert.equal(el('split-right').getAttribute('aria-valuenow'), '350');
     const stored = JSON.parse(window.localStorage.getItem(key));
     stored.layouts.push(['invalid', { ...stored.current, order: ['projectControls'] }]);
     window.localStorage.setItem(key, JSON.stringify(stored)); layout.dispose();

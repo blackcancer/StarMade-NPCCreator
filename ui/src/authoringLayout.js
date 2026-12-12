@@ -58,15 +58,13 @@ export function installLayout(browser, workspace, controller) {
     root.style.fontSize = current.uiFont + 'px';
     root.style.setProperty('--layout-accent', current.accent);
     root.style.setProperty('--layout-lua', current.luaFont + 'px');
-    root.style.setProperty('--explorer-width', current.left + 'px');
-    root.style.setProperty('--inspector-width', current.right + 'px');
-    el('inspectorWidth').value = current.right;
+    for (const apply of splitters.values()) apply();
     for (const [key, input] of Object.entries(inputs)) input.value = current[key];
     for (const [index, id] of panels.entries()) {
       const panel = el(id);
       panel.open = current.visible[index];
       el('layout-' + id).checked = panel.open;
-      panel.style.height = current.heights[index] ? current.heights[index] + 'px' : '';
+
     }
     current.order.forEach((id, i) => { el(id).style.order = String(i); });
     if (lastFont !== current.blockFont) {
@@ -107,12 +105,12 @@ export function installLayout(browser, workspace, controller) {
   });
   const choices = { theme: ['layoutDark', 'layoutLight', 'StarMade', 'layoutContrast', 'layoutCustom'], density: densities };
   for (const [key, title] of Object.entries({ theme: 'layoutTheme', accent: 'layoutCustom', density: 'density',
-    uiFont: 'uiFont', blockFont: 'blockFont', luaFont: 'luaFont', left: 'layoutWidth', right: 'inspectorWidth' })) {
+    uiFont: 'uiFont', blockFont: 'blockFont', luaFont: 'luaFont' })) {
     const input = make(choices[key] ? 'select' : 'input', 'layout-' + key);
     if (choices[key]) choices[key].forEach((label, index) => input.add(new browser.Option(
       label === 'StarMade' ? label : message(label), key === 'theme' ? themes[index] : label)));
     else if (ranges[key]) {
-      input.type = 'range'; [input.min, input.max] = ranges[key]; input.step = key === 'right' ? '10' : '1';
+      input.type = 'range'; [input.min, input.max] = ranges[key]; input.step = '1';
     } else input.type = 'color';
     add(key, input, title);
     input.oninput = () => {
@@ -121,31 +119,76 @@ export function installLayout(browser, workspace, controller) {
       change();
     };
   }
+  const splitters = new Map();
   const boundary = (key, target, header, horizontal) => {
     const grip = make('div', 'split-' + key);
-    grip.className = 'layoutGrip ' + (horizontal ? 'rows' : 'columns');
+    const [min, max] = horizontal ? [80, 2000] : ranges[key];
+    const axis = horizontal ? 'rows' : 'columns';
+    const direction = () => horizontal || (key === 'left') !== current.swap ? 1 : -1;
+    const size = () => horizontal ? target.offsetHeight : target.offsetWidth || current[key];
+    grip.className = 'layoutGrip ' + axis;
     grip.title = header;
-    target.append(grip);
-    listen(grip, 'pointerdown', event => {
+    grip.tabIndex = 0;
+    grip.setAttribute('role', 'separator');
+    grip.setAttribute('aria-label', header);
+    grip.setAttribute('aria-orientation', horizontal ? 'horizontal' : 'vertical');
+    grip.setAttribute('aria-valuemin', min);
+    grip.setAttribute('aria-valuemax', max);
+    // Keep column handles out of scrolling panels, even with the sides swapped.
+    (horizontal ? target : document.querySelector('.main')).append(grip);
+    cleanups.push(() => grip.remove());
+    const apply = () => {
+      const value = horizontal ? current.heights[key] : current[key];
+      if (horizontal) target.style.height = value ? value + 'px' : '';
+      else {
+        root.style.setProperty(key === 'left' ? '--explorer-width' : '--inspector-width', value + 'px');
+        if (key === 'right') el('inspectorWidth').value = value;
+      }
+      grip.setAttribute('aria-valuenow', value || Math.max(min, size()));
+    };
+    splitters.set(key, apply);
+    const adjust = value => {
+      const next = Math.max(min, Math.min(max, Math.round(value)));
+      if (horizontal) current.heights[key] = next;
+      else current[key] = next;
+      apply(); resize();
+    };
+    listen(grip, 'keydown', event => {
+      const keys = horizontal ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+      const index = keys.indexOf(event.key);
+      if (index < 0) return;
       event.preventDefault();
-      drag = { key, horizontal, x: event.clientX, y: event.clientY, size: horizontal ? target.offsetHeight : current[key] };
+      adjust(size() + (index * 2 - 1) * direction() * (event.shiftKey ? 10 : 1));
+      persist();
+    });
+    listen(grip, 'dblclick', () => {
+      if (horizontal) current.heights[key] = 0;
+      else current[key] = defaults[key];
+      apply(); resize(); persist();
+    });
+    listen(grip, 'pointerdown', event => {
+      if (event.button !== 0 || drag) return;
+      event.preventDefault();
+      grip.setPointerCapture(event.pointerId);
+      root.dataset.resizing = axis;
+      grip.classList.add('dragging');
+      const initial = size(), start = horizontal ? event.clientY : event.clientX;
+      drag = { grip, id: event.pointerId, move: point =>
+        adjust(initial + direction() * ((horizontal ? point.clientY : point.clientX) - start)) };
     });
   };
   boundary('left', document.querySelector('.explorer-panel'), message('layoutWidth'), false);
   boundary('right', document.querySelector('.output-panel'), message('inspectorWidth'), false);
   listen(document, 'pointermove', event => {
-    if (!drag) return;
-    const { horizontal, key, x, y, size } = drag;
-    if (horizontal) current.heights[key] = Math.min(2000, Math.max(80, Math.round(size + event.clientY - y)));
-    else {
-      const [min, max] = ranges[key], sign = (key === 'left') !== current.swap ? 1 : -1;
-      current[key] = Math.max(min, Math.min(max, Math.round((size + sign * (event.clientX - x)) / 10) * 10));
-    }
-    render();
+    if (drag && drag.id === event.pointerId) drag.move(event);
   });
-  const stop = () => { if (drag) { drag = null; persist(); } };
-  listen(document, 'pointerup', stop); listen(document, 'pointercancel', stop);
-  listen(el('inspectorWidth'), 'input', event => { current.right = +event.target.value; inputs.right.value = current.right; persist(); });
+  const stop = event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    drag.grip.classList.remove('dragging'); delete root.dataset.resizing;
+    drag = null; persist();
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) listen(document, type, stop);
+  listen(el('inspectorWidth'), 'input', event => { current.right = +event.target.value; splitters.get('right')(); persist(); });
   for (const [index, id] of panels.entries()) {
     const panel = el(id), input = make('input', 'layout-' + id), label = make('label', 'toggle-' + id, message(titles[index]));
     input.type = 'checkbox'; label.append(input); controls.append(label);
@@ -216,6 +259,6 @@ export function installLayout(browser, workspace, controller) {
     observer.observe(source, { childList: true, attributeFilter: ['data-preview-state'] });
   render(); refresh(); update();
   return { dispose() {
-    observer.disconnect(); cleanups.forEach(remove => remove()); detached?.close();
+    delete root.dataset.resizing; observer.disconnect(); cleanups.forEach(remove => remove()); detached?.close();
   } };
 }

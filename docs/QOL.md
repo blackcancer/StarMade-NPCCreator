@@ -159,7 +159,7 @@ visibility, project recovery and Lua stability across view changes.
 
 | Scope | Passed | Lines and branches per file |
 | --- | ---: | --- |
-| Authoring modules and tests | 161 | 100% |
+| Authoring modules and tests | 162 | 100% |
 | Offline builder and tests | 8 | 100% |
 | Distribution qualification driver | 2 | 100% |
 | Chromium drivers for authoring, campaign inspector, catalogue, layout, offline editor, projects, services, simulation and texts | 24 | 100% |
@@ -167,3 +167,8 @@ visibility, project recovery and Lua stability across view changes.
 The checks use c8 with `--per-file --100`. The browser percentage measures
 the Node drivers. The authoring suite measures the editor modules separately.
 These figures do not certify the entire release or native gameplay.
+
+The follow-up divider check reran the authoring, layout, offline build and
+distribution suites. Chromium verified pointer capture, independent scrollbar
+and splitter hit areas, keyboard steps, double-click reset, saved widths and
+matching native and Blockly thumb colours in dark and light modes.

@@ -809,6 +809,11 @@ describe('Single-authority accessible authoring UI', () => {
       ...['240', '600', '239', '601', [340], {}, 'abc', ''].map(width => JSON.stringify({ version: 1, projectId: project.project.id, dialogueId,
         selected: project.semantics.nodes[1].id, view: 'dialogue', width })),
       JSON.stringify({ version: 1, projectId: project.project.id, dialogueId, selected: 'missing', view: 'test', width: '350' })];
+    const managed = setup(), grip = managed.document.createElement('div');
+    grip.id = 'split-right'; managed.document.body.append(grip);
+    managed.browser.localStorage.setItem(navigationKey, hints.at(-1));
+    await managed.load(serializeNpcProject(project));
+    assert.equal(managed.element('inspectorWidth').value, '340');
     for (const raw of hints) {
       const test = setup(); if (raw !== null) test.browser.localStorage.setItem(navigationKey, raw);
       await test.load(serializeNpcProject(project));

@@ -445,7 +445,7 @@ The five ribbon tabs keep commands close to the current task.
 | Edit | Navigation history, commands, favourites, references, framing, minimap and groups |
 | Insert | Blocks, NPC and quest wizards, project definitions and item catalogue |
 | Review | Project checks, next diagnostic, translation grid, dialogue texts and StarMade workshop |
-| View | Layout preferences, focus mode, language and inspector width |
+| View | Layout preferences, focus mode and language |
 
 Select the chevron to fold the ribbon. Select any ribbon tab to expand it.
 Use the arrow keys on a focused tab to change tools. Insert commands open the
@@ -456,7 +456,10 @@ when the explorer shows only the entity type and caption. Open Selection
 details in the inspector to read the full identifier.
 
 Workspace layout preferences are local to the browser. Drag the side dividers
-or bottom grips to resize panels. Drag inspector, project and code summaries
+or bottom grips to resize panels. Focus a divider and press an arrow key to
+move one pixel, or hold Shift to move ten. Double-click to restore the default
+width or automatic height. The side dividers appear above 800 CSS pixels.
+Drag inspector, project and code summaries
 or use the up and down arrow keys to reorder them. The layout dialog also
 swaps sides, saves named arrangements, selects colors and density, adjusts
 three font sizes and opens a synchronized text-only Lua window. Escape exits
