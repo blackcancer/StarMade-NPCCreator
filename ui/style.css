@@ -932,13 +932,43 @@ header .script-name-wrap { margin-right:auto; border-left:1px solid var(--border
 #projectExplorer > summary,#authoringInspector > summary,#codeTools > summary,#projectControls > summary { font-size:.84rem; padding:9px 0; font-weight:600; }
 #navPlaces { margin-bottom:5px; color:var(--text-secondary); }
 #authoringSearch,#authoringKind { padding:9px; margin:4px 0; font-size:.8rem; }
-#explorerResults button { border:0; display:block; text-align:left; background:none; padding:8px 10px; }
-#explorerResults button small,#explorerResults button span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-#explorerResults button small { color:var(--text-secondary); font:500 .69rem var(--font-ui); margin-bottom:3px; }
-#explorerResults button span { font:500 .8rem var(--font-ui); color:var(--text-primary); }
-#explorerResults button:hover { background:var(--bg-hover); }
-#explorerResults button[aria-pressed=true] { background:var(--accent-glow); box-shadow:inset 3px 0 var(--accent-bright); }
-#explorerResults button[aria-pressed=true] small { color:var(--accent-bright); }
+.iconSheet { position:absolute; pointer-events:none; }
+.glyph { width:17px; height:17px; flex:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none; }
+#workspaceTabs .glyph { margin-right:6px; vertical-align:middle; }
+.treeFilter { display:flex; align-items:center; gap:3px; }
+.treeFilter button {
+  display:grid; place-items:center; width:27px; height:30px; flex:none;
+  color:var(--text-secondary); background:transparent; border:none; border-radius:5px; cursor:pointer;
+}
+.treeFilter button:hover { color:var(--accent-bright); background:var(--bg-hover); }
+#explorerResults { margin:8px -8px; }
+#explorerResults li { margin:1px 0; }
+#explorerResults [role=treeitem] {
+  display:flex; align-items:center; width:100%; min-width:0; text-align:left; border:none;
+  background:transparent; border-radius:5px; color:var(--text-primary); cursor:pointer;
+  font:500 .8rem/1.35 var(--font-ui); padding:0 6px 0 calc(var(--depth) * 12px);
+  min-height:31px; gap:5px;
+}
+:root[data-density=compactMode] #explorerResults [role=treeitem] { min-height:25px; }
+:root[data-density=comfortMode] #explorerResults [role=treeitem] { min-height:38px; }
+#explorerResults [role=treeitem] span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#explorerResults small { margin-left:auto; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+#explorerResults [role=treeitem]:hover { background:var(--bg-hover); }
+#explorerResults [role=treeitem][aria-pressed=true] { background:var(--accent-glow); box-shadow:inset 3px 0 var(--accent-bright); }
+#explorerResults [role=treeitem]:focus-visible { outline:2px solid var(--accent-bright); outline-offset:-2px; }
+#explorerResults button:disabled { opacity:.6; }
+.treeArrow { display:grid; place-items:center; width:19px; align-self:stretch; flex:none; margin-right:-4px; color:var(--text-secondary); }
+[aria-expanded] > .treeArrow::before {
+  content:''; width:6px; height:6px; border-right:1.5px solid; border-bottom:1.5px solid; transform:rotate(-45deg);
+}
+[aria-expanded=true] > .treeArrow::before { transform:rotate(45deg); }
+[aria-expanded] > .treeArrow:hover { background:var(--bg-active); color:var(--text-primary); border-radius:4px; }
+#explorerResults .glyph { color:var(--accent-bright); }
+#explorerResults :is([data-icon=npc],[data-icon=dialogue],[data-icon=variable],[data-icon=namespace]) .glyph { color:#b79aff; }
+#explorerResults :is([data-icon=choice],[data-icon=back],[data-icon=scenario]) .glyph { color:#47dabb; }
+#explorerResults :is([data-icon=folder],[data-icon=greeting],[data-icon=quest],[data-icon=reward],[data-icon=action]) .glyph { color:#f6bf66; }
+:root:is([data-theme=light],[data-theme=contrast]) #explorerResults [data-icon] .glyph { color:var(--accent-bright); }
+@media(max-width:800px) { #workspaceTabs .glyph { display:none; } }
 #authoringInspector,#codeTools { padding:9px 17px; font-size:.8rem; }
 #authoringInspector > details { border-top:1px solid var(--border-subtle); }
 #authoringInspector > details > summary { font-weight:500; padding:10px 0; }

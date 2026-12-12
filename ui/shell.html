@@ -7,6 +7,44 @@
   <!-- BLOCKLY -->
 </head>
 <body>
+<!-- Local VectorCraft glyphs, shared by the tree and ribbon. -->
+<svg class="iconSheet" aria-hidden="true" width="0" height="0">
+  <symbol id="icon-npc" viewBox="0 0 24 24"><path d="M5 10 L5 8 C5 4.69 8.13 2 12 2 C15.87 2 19 4.69 19 8 L19 10 M5 9 L19 9 L19 14 L15 18 L9 18 L5 14 Z M9 12 L10 12 M14 12 L15 12 M3 10 L3 14 M21 10 L21 14 M4 22 L7 19 M17 19 L20 22"/></symbol>
+  <symbol id="icon-dialogue" viewBox="0 0 24 24"><path d="M4 3 L16 3 C17.1 3 18 3.9 18 5 L18 13 C18 14.1 17.1 15 16 15 L9 15 L4 19 L4 15 C2.9 15 2 14.1 2 13 L2 5 C2 3.9 2.9 3 4 3 Z M7 8 L13 8 M10 11 L13 11 M12 18 L16 18 L20 21 L20 18 L22 18 L22 8"/></symbol>
+  <symbol id="icon-greeting" viewBox="0 0 24 24"><path d="M4 12 L4 6 L12 2 L20 6 L20 12 C20 17 15 20 12 22 C9 20 4 17 4 12 Z M8 11 L11 14 L16 8"/></symbol>
+  <symbol id="icon-node" viewBox="0 0 24 24"><path d="M5 4 L19 4 C20.66 4 22 5.34 22 7 L22 15 C22 16.66 20.66 18 19 18 L10 18 L4 22 L4 18 L2 16 L2 7 C2 5.34 3.34 4 5 4 Z M7 9 L17 9 M7 13 L13 13"/></symbol>
+  <symbol id="icon-choice" viewBox="0 0 24 24"><path d="M4 4 L4 14 C4 16.67 5.33 18 8 18 L20 18 M15 13 L20 18 L15 22 M4 10 C4 7.33 5.33 6 8 6 L18 6 M15 3 L18 6 L15 9"/></symbol>
+  <symbol id="icon-back" viewBox="0 0 24 24"><path d="M9 4 L2 11 L9 18 M3 11 L14 11 C18.67 11 21 13.33 21 18 L21 20"/></symbol>
+  <symbol id="icon-variable" viewBox="0 0 24 24"><path d="M8 3 L6 3 C4.67 3 4 4 4 6 L4 9 L2 12 L4 15 L4 18 C4 20 4.67 21 6 21 L8 21 M16 3 L18 3 C19.33 3 20 4 20 6 L20 9 L22 12 L20 15 L20 18 C20 20 19.33 21 18 21 L16 21 M9 9 L15 15 M15 9 L9 15"/></symbol>
+  <symbol id="icon-text" viewBox="0 0 24 24"><path d="M4 7 L4 4 L20 4 L20 7 M12 4 L12 20 M8 20 L16 20"/></symbol>
+  <symbol id="icon-quest" viewBox="0 0 24 24"><path d="M5,22 5,3 13,3 15,6 21,6 18,11 21,16 13,16 11,13 5,13"/></symbol>
+  <symbol id="icon-namespace" viewBox="0 0 24 24"><path d="M3 7 L12 2 L21 7 L12 12 Z M3 12 L12 17 L21 12 M3 17 L12 22 L21 17"/></symbol>
+  <symbol id="icon-module" viewBox="0 0 24 24"><path d="M3 6 L12 2 L21 6 L21 18 L12 22 L3 18 Z M3 6 L12 11 L21 6 M12 11 L12 22 M8 4 L17 9 L17 13"/></symbol>
+  <symbol id="icon-moduleInstance" viewBox="0 0 24 24"><path d="M3 3 L10 3 L10 10 L3 10 Z M14 3 L21 3 L21 10 L14 10 Z M3 14 L10 14 L10 21 L3 21 Z M14 17 L21 17 M18 14 L18 21"/></symbol>
+  <symbol id="icon-catalog" viewBox="0 0 24 24"><path d="M3 4 L10 4 L10 20 L3 20 Z M6 8 L7 8 M12 5 L18 3 L22 19 L16 21 Z M15 9 L19 8"/></symbol>
+  <symbol id="icon-scenario" viewBox="0 0 24 24"><path d="M4,3 20,12 4,21z"/></symbol>
+  <symbol id="icon-resource" viewBox="0 0 24 24"><path d="M4 6 L10 6 L12 9 L21 9 L21 19 L3 19 L3 6 Z M3 6 L3 4 L10 4 L12 6 L19 6 L19 9"/></symbol>
+  <symbol id="icon-draft" viewBox="0 0 24 24"><path d="M4 16 L17 3 L21 7 L8 20 L3 21 Z M14 6 L18 10 M12 21 L21 21"/></symbol>
+  <symbol id="icon-original" viewBox="0 0 24 24"><path d="M5 2 L14 2 L19 7 L19 22 L5 22 Z M14 2 L14 8 L19 8 M9 12 L15 12 M9 16 L13 16"/></symbol>
+  <symbol id="icon-opaque" viewBox="0 0 24 24"><path d="M7 2 L17 2 L22 7 L22 17 L17 22 L7 22 L2 17 L2 7 Z M12 7 L12 13 M12 17 L12 17.2"/></symbol>
+  <symbol id="icon-stage" viewBox="0 0 24 24"><path d="M5 2 L5 22 M5 5 L17 5 L21 9 L17 13 L5 13"/></symbol>
+  <symbol id="icon-objective" viewBox="0 0 24 24"><path d="M20 12 C20 16.42 16.42 20 12 20 C7.58 20 4 16.42 4 12 C4 7.58 7.58 4 12 4 M16 12 C16 14.21 14.21 16 12 16 C9.79 16 8 14.21 8 12 C8 9.79 9.79 8 12 8 M12 12 L21 3 M17 7 L17 3 M17 7 L21 7"/></symbol>
+  <symbol id="icon-reward" viewBox="0 0 24 24"><path d="M3 9 L21 9 L21 13 L3 13 Z M5 13 L5 21 L19 21 L19 13 M12 9 L12 21 M12 9 C-2 7 8 -4 12 9 C16 -4 26 7 12 9"/></symbol>
+  <symbol id="icon-transition" viewBox="0 0 24 24"><path d="M3 7 L20 7 M16 3 L20 7 L16 11 M21 17 L4 17 L8 21 M4 17 L8 13"/></symbol>
+  <symbol id="icon-action" viewBox="0 0 24 24"><path d="M14,2 4,14 11,14 10,22 20,9 13,9z"/></symbol>
+  <symbol id="icon-condition" viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z M10 10 C10.13 9.08 10.88 8.37 11.81 8.29 C12.74 8.21 13.6 8.78 13.89 9.67 C14.17 10.56 13.8 11.52 13 12 L12 13 M12 16 L12 16.1"/></symbol>
+  <symbol id="icon-market" viewBox="0 0 24 24"><path d="M2 4 L5 4 L8 16 L18 16 L21 7 L6 7 M9 19 C9.55 19 10 19.45 10 20 C10 20.55 9.55 21 9 21 C8.45 21 8 20.55 8 20 C8 19.45 8.45 19 9 19 M17 19 C17.55 19 18 19.45 18 20 C18 20.55 17.55 21 17 21 C16.45 21 16 20.55 16 20 C16 19.45 16.45 19 17 19"/></symbol>
+  <symbol id="icon-wait" viewBox="0 0 24 24"><path d="M21 12 C21 16.97 16.97 21 12 21 C7.03 21 3 16.97 3 12 C3 7.03 7.03 3 12 3 C16.97 3 21 7.03 21 12 M12 6 L12 12 L16 14"/></symbol>
+  <symbol id="icon-layout" viewBox="0 0 24 24"><path d="M3 4 L21 4 L21 20 L3 20 Z M3 9 L21 9 M9 9 L9 20"/></symbol>
+  <symbol id="icon-focus" viewBox="0 0 24 24"><path d="M3 9 L3 3 L9 3 M15 3 L21 3 L21 9 M3 15 L3 21 L9 21 M15 21 L21 21 L21 15 M9 12 L15 12 M12 9 L12 15"/></symbol>
+  <symbol id="icon-health" viewBox="0 0 24 24"><path d="M2,12 7,12 10,4 14,20 17,12 22,12"/></symbol>
+  <symbol id="icon-wand" viewBox="0 0 24 24"><path d="M3 18 L15 6 L18 9 L6 21 Z M12 9 L15 12 M5 3 L5 9 M2 6 L8 6 M19 14 L19 20 M16 17 L22 17 M19 2 L19 5 M18 3 L21 3"/></symbol>
+  <symbol id="icon-grid" viewBox="0 0 24 24"><path d="M3 3 L21 3 L21 21 L3 21 Z M3 9 L21 9 M3 15 L21 15 M10 9 L10 21"/></symbol>
+  <symbol id="icon-home" viewBox="0 0 24 24"><path d="M2 11 L12 2 L22 11 M5 9 L5 21 L10 21 L10 14 L14 14 L14 21 L19 21 L19 9"/></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M2 6 L9 6 L12 9 L22 9 L19 20 L2 20 Z M2 7 L2 4 L10 4 L12 6 L20 6 L20 9"/></symbol>
+  <symbol id="icon-collapse" viewBox="0 0 24 24"><path d="M5 3 L12 9 L19 3 M5 21 L12 15 L19 21"/></symbol>
+  <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M5 9 L12 3 L19 9 M5 15 L12 21 L19 15"/></symbol>
+</svg>
 <a id="authoringSkip" class="skip-link" href="#workspaceTabs" data-authoring-message="skipEditor">Skip to authoring workspace</a>
 
 <!-- ── Header ──────────────────────────────────────────────────────────────── -->
@@ -17,9 +55,9 @@
     <input id="scriptName" type="text" value="my-npc" placeholder="my-npc" autocomplete="off" spellcheck="false" />
   </div>
   <nav id="workspaceTabs" class="workspace-tabs" role="tablist" aria-labelledby="authoringSkip">
-  <button id="workspaceTabdialogue" type="button" role="tab" aria-controls="workspacedialogue" aria-selected="false" tabindex="-1" data-authoring-view="dialogue" data-authoring-message="dialogue">Dialogue</button>
-  <button id="workspaceTablogic" type="button" role="tab" aria-controls="workspacelogic" aria-selected="true" tabindex="0" data-authoring-view="logic" data-authoring-message="logic">Logic</button>
-  <button id="workspaceTabtest" type="button" role="tab" aria-controls="workspacetest" aria-selected="false" aria-disabled="true" aria-describedby="simulationAvailability" disabled tabindex="-1" data-authoring-message="test">Test</button>
+  <button id="workspaceTabdialogue" type="button" role="tab" aria-controls="workspacedialogue" aria-selected="false" tabindex="-1" data-authoring-view="dialogue"><svg class="glyph" aria-hidden="true"><use href="#icon-dialogue"/></svg><span data-authoring-message="dialogue">Dialogue</span></button>
+  <button id="workspaceTablogic" type="button" role="tab" aria-controls="workspacelogic" aria-selected="true" tabindex="0" data-authoring-view="logic"><svg class="glyph" aria-hidden="true"><use href="#icon-moduleInstance"/></svg><span data-authoring-message="logic">Logic</span></button>
+  <button id="workspaceTabtest" type="button" role="tab" aria-controls="workspacetest" aria-selected="false" aria-disabled="true" aria-describedby="simulationAvailability" disabled tabindex="-1"><svg class="glyph" aria-hidden="true"><use href="#icon-scenario"/></svg><span data-authoring-message="test">Test</span></button>
 </nav>
   <button class="btn" id="getLua" onclick="downloadLua()"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span data-authoring-message="ribLua"></span></button>
 </header>
@@ -32,7 +70,7 @@
     <label><input id="ribView" type="radio" name="ribbon" aria-controls="barView"><span data-authoring-message="ribView"></span></label>
     <label class="fold"><input type="checkbox" id="ribFold"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg><span class="srOnly" data-authoring-message="ribFold"></span></label>
   </div>
-  <div id="barFile" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="homeTitle" data-authoring-message="homeTitle"></button>
+  <div id="barFile" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="homeTitle"><svg class="glyph" aria-hidden="true"><use href="#icon-home"/></svg><span data-authoring-message="homeTitle"></span></button>
 <button class="btn btn-secondary" onclick="importWorkspace()" data-i18n="📥 Import">📥 Import</button>
   <button class="btn btn-secondary" onclick="exportWorkspace()" data-i18n="📤 Export">📤 Export</button>
   <button class="btn btn-secondary" onclick="clearWorkspace()" data-i18n="🗑 Clear">🗑 Clear</button>
@@ -57,15 +95,15 @@
 <button type="button" id="navNext" data-nav="navNext"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16l-7-7m7 7l-7 7"/></svg></button></div><div class="ribGroup"><button type="button" id="navCommands" data-nav="navCommands"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg><span data-authoring-message="navCommands"></span></button>
 <button type="button" id="navStar" data-nav="navStar"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></button>
 <button type="button" id="navCycle" data-nav="navCycle"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v9a4 4 0 0 0 4 4h11m-5-5 5 5-5 5"/></svg></button></div><div class="ribGroup"><button type="button" id="navFit" data-nav="navFit"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M9 9h6v6H9z"/></svg><span data-authoring-message="navFit"></span></button>
-<button type="button" id="navMap" aria-controls="mapPanel" aria-pressed="false" data-nav="navMap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span data-authoring-message="navMap"></span></button></div><div class="ribGroup"><button type="button" data-panel="groupPanel" aria-controls="groupPanel" data-authoring-message="groupTitle"></button></div></div>
-  <div id="barCreate" class="ribBar"><div class="ribGroup"><button type="button" data-panel="authoringCommands" aria-controls="authoringCommands" data-authoring-message="addBlock"></button>
-<button type="button" data-panel="wizardPanel" aria-controls="wizardPanel" data-authoring-message="wizardTitle"></button></div><div class="ribGroup"><button type="button" data-panel="authoringCreationPanel" aria-controls="authoringCreationPanel" data-authoring-message="creationTitle"></button>
-<button type="button" data-panel="projectCatalogPanel" aria-controls="projectCatalogPanel" data-authoring-message="catalogShort"></button></div></div>
-  <div id="barReview" class="ribBar"><div class="ribGroup"><button type="button" data-panel="healthPanel" aria-controls="healthPanel" data-authoring-message="healthCheck"></button>
-<button type="button" id="navError" data-nav="navError"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20zM12 10v4m0 3v.1"/></svg><span data-authoring-message="navError"></span></button></div><div class="ribGroup"><button type="button" id="gridTitle" class="btn btn-secondary" data-authoring-message="gridTitle"></button>
-<button type="button" data-panel="projectTextsPanel" aria-controls="projectTextsPanel" data-authoring-message="textShort"></button></div><div class="ribGroup"><button type="button" class="btn btn-secondary" id="bridgeTitle" data-authoring-message="bridgeTitle"></button></div></div>
-  <div id="barView" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="layoutOpen" data-authoring-message="layout"></button>
-<button type="button" class="btn btn-secondary" id="layoutFocus" aria-pressed="false" data-authoring-message="focusMode"></button></div><div class="ribGroup"><div class="script-name-wrap">
+<button type="button" id="navMap" aria-controls="mapPanel" aria-pressed="false" data-nav="navMap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span data-authoring-message="navMap"></span></button></div><div class="ribGroup"><button type="button" data-panel="groupPanel" aria-controls="groupPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-namespace"/></svg><span data-authoring-message="groupTitle"></span></button></div></div>
+  <div id="barCreate" class="ribBar"><div class="ribGroup"><button type="button" data-panel="authoringCommands" aria-controls="authoringCommands"><svg class="glyph" aria-hidden="true"><use href="#icon-moduleInstance"/></svg><span data-authoring-message="addBlock"></span></button>
+<button type="button" data-panel="wizardPanel" aria-controls="wizardPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-wand"/></svg><span data-authoring-message="wizardTitle"></span></button></div><div class="ribGroup"><button type="button" data-panel="authoringCreationPanel" aria-controls="authoringCreationPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-npc"/></svg><span data-authoring-message="creationTitle"></span></button>
+<button type="button" data-panel="projectCatalogPanel" aria-controls="projectCatalogPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-catalog"/></svg><span data-authoring-message="catalogShort"></span></button></div></div>
+  <div id="barReview" class="ribBar"><div class="ribGroup"><button type="button" data-panel="healthPanel" aria-controls="healthPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-health"/></svg><span data-authoring-message="healthCheck"></span></button>
+<button type="button" id="navError" data-nav="navError"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20zM12 10v4m0 3v.1"/></svg><span data-authoring-message="navError"></span></button></div><div class="ribGroup"><button type="button" id="gridTitle" class="btn btn-secondary"><svg class="glyph" aria-hidden="true"><use href="#icon-grid"/></svg><span data-authoring-message="gridTitle"></span></button>
+<button type="button" data-panel="projectTextsPanel" aria-controls="projectTextsPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-text"/></svg><span data-authoring-message="textShort"></span></button></div><div class="ribGroup"><button type="button" class="btn btn-secondary" id="bridgeTitle"><svg class="glyph" aria-hidden="true"><use href="#icon-module"/></svg><span data-authoring-message="bridgeTitle"></span></button></div></div>
+  <div id="barView" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="layoutOpen"><svg class="glyph" aria-hidden="true"><use href="#icon-layout"/></svg><span data-authoring-message="layout"></span></button>
+<button type="button" class="btn btn-secondary" id="layoutFocus" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#icon-focus"/></svg><span data-authoring-message="focusMode"></span></button></div><div class="ribGroup"><div class="script-name-wrap">
     <label for="languageSelect" data-i18n="Language">Language</label>
     <select id="languageSelect" title="Language" data-i18n-title="Language">
       <option value="en" data-i18n="English">English</option>
@@ -145,12 +183,15 @@
       <button id="navDelete" type="button" data-authoring-message="navDelete"></button>
     </details>
     <details id="projectExplorer" open>
-      <summary data-authoring-message="explorer">Project explorer</summary>
+      <summary id="treeTitle" data-authoring-message="explorer">Project explorer</summary>
       <label for="authoringSearch" data-authoring-message="search">Search names, IDs and references</label>
       <input id="authoringSearch" type="search" autocomplete="off" />
       <label for="authoringKind" data-authoring-message="all">All types</label>
-      <select id="authoringKind"></select>
-      <ul id="explorerResults" class="entity-list"></ul>
+      <div class="treeFilter"><select id="authoringKind"></select>
+        <button id="treeExpand" type="button" data-nav="treeExpand"><svg class="glyph" aria-hidden="true"><use href="#icon-expand"/></svg></button>
+        <button id="treeCollapse" type="button" data-nav="treeCollapse"><svg class="glyph" aria-hidden="true"><use href="#icon-collapse"/></svg></button>
+      </div>
+      <ul role="tree" aria-labelledby="treeTitle" id="explorerResults" class="entity-list"></ul>
     </details>
   </aside>
   <section class="authoring-workspace">

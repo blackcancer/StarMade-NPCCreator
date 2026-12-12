@@ -452,10 +452,21 @@ Use the arrow keys on a focused tab to change tools. Insert commands open the
 corresponding inspector section and move keyboard focus to it. Close that
 section from its heading. In Logic, **Blocks** toggles the toolbox. It starts
 collapsed at widths up to 1150 CSS pixels. Search by ID is still available
-when the explorer shows only the entity type and caption. Open Selection
+when the explorer shows only the icon and caption. Open Selection
 details in the inspector to read the full identifier.
 
-Navigation and Project Explorer scroll together in the sidebar.
+Navigation and Project Explorer scroll together in the sidebar. Each row
+shows a local SVG icon and a single-line caption. Hover to read its type,
+full label and identifier. The SVG symbols are embedded in `ui/shell.html`
+and need no external fonts, VectorCraft installation or network connection.
+
+The tree groups NPCs, dialogues, nodes and choices by ownership. Shared
+destinations and loops remain in the dialogue graph. Quest components are
+under their quest. Raw texts are grouped in a collapsed folder. Use the
+chevrons or left/right arrow keys to close and open branches. Up/down moves
+between visible rows. Home and End reach the first and last visible item.
+Search and type filters include hidden descendants. Clearing the filters
+restores the tree.
 Workspace layout preferences are local to the browser. Drag the side dividers
 or bottom grips to resize panels. Focus a divider and press an arrow key to
 move one pixel, or hold Shift to move ten. Double-click to restore the default

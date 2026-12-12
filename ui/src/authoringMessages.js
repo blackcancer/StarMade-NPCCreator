@@ -7,6 +7,9 @@ import { serviceEnglish } from './authoringServiceMessages.js';
 import { tradeEnglish } from './authoringTradeMessages.js';
 
 export const authoringEnglish = Object.freeze({
+    treeExpand: "Expand all",
+    treeCollapse: "Collapse all",
+    treeTexts: "Texts",
     mapHint: "Click to go · Drag to move the view · Wheel to zoom · Shift+drag to pan the map",
     mapFit: "Show all blocks",
     mapExpand: "Enlarge map",

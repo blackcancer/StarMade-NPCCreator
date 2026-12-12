@@ -2,6 +2,8 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Browse project ownership in a collapsible tree with single-line labels,
+  keyboard navigation and locally embedded SVG icons shared with the ribbon.
 - Expand and zoom the Blockly minimap, follow connections, read block labels,
   select blocks and drag the viewport.
 - Resize panels directly with the pointer or arrow keys. Double-click a

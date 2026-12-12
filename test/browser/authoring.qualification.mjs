@@ -66,9 +66,20 @@ test('authoring browser: complete large panels retain their visible owner throug
       'modules', 'moduleInstances', 'catalogs', 'scenarios', 'resources', 'drafts'];
     const records = collections.reduce((total, name) => total + value.semantics[name].length, 0)
       + value.preservation.originals.length + value.preservation.opaque.length;
-    assert.equal(await page.locator('#explorerResults > li').count(), records);
+    assert.equal(await page.locator('#explorerResults > li > button[data-entity-id]').count(), records);
     assert.equal(await page.locator('#dialogueOverview > li[data-node-id]').count(), 128);
     assert.equal(await page.evaluate('Blockly.getMainWorkspace().getAllBlocks(false).length'), 255);
+    const first = page.locator('#explorerResults button').first();
+    await first.locator('.treeArrow').click();
+    assert.equal(await first.getAttribute('aria-expanded'), 'false');
+    await first.press('ArrowRight'); await first.press('ArrowRight');
+    assert.equal(await page.evaluate('document.activeElement.getAttribute("aria-level")'), '2');
+    assert.ok(await page.locator('#explorerResults [aria-level="3"] svg').first().evaluate(svg => svg.getBBox().width > 0));
+    assert.ok((await first.boundingBox()).height < 40);
+    await page.click('#treeCollapse');
+    assert.equal(await page.locator('#explorerResults [aria-level="2"]:visible').count(), 0);
+    await page.click('#treeExpand');
+    assert.ok(await page.locator('#explorerResults [aria-level="4"]:visible').count() > 0);
     const sidebar = page.locator('.explorer-panel');
     await page.click('#navPlaces summary');
     const navigation = page.locator('#navPlaces');

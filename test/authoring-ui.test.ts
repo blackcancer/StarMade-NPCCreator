@@ -5,6 +5,7 @@ import { JSDOM } from 'jsdom';
 import Blockly from 'blockly';
 import { IDBFactory } from 'fake-indexeddb';
 import { createProjectUI } from '../ui/src/projectUi.js';
+import { treeOrder, treeIcon } from '../ui/src/authoringTree.js';
 import { createAuthoringUI } from '../ui/src/authoringUi.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { projectFromDialogue, serializeNpcProject, readPreparedProjectLoad } from '../src/project/NpcProject.js';
@@ -515,6 +516,59 @@ describe('Single-authority accessible authoring UI', () => {
     assert.equal(await test.authoring.selectEntity('missing'), false); assert.match(test.element('authoringStatus').textContent, /AUTHORING_ENTITY_UNAVAILABLE/);
     assert.equal(test.ui.controller.export(), before);
     test.authoring.handleBlocklyEvent({ type: Blockly.Events.SELECTED }); assert.equal(test.authoring.selection().blockId, null);
+  });
+
+  it('keeps unresolved owners visible and assigns distinct icons by Blockly behaviour', () => {
+    const records = [{ id: 'quest', kind: 'quest' }, { id: 'stage', kind: 'stage', campaignRef: 'quest' },
+      { id: 'bad', kind: 'node', dialogueId: 'bad' }, { id: 'orphan', kind: 'choice' }];
+    const index = { graph: { root: null }, lookup: id => records.find(row => row.id === id),
+      links: () => ({ outgoing: [{ property: 'ownerNodeRef', resolved: false }] }) };
+    assert.deepEqual(treeOrder(records, index, false).map(row => row.depth), [1, 2, 1, 1]);
+    assert.equal(treeIcon({ kind: 'choice', blockId: null }, { getBlockById: () => null }), 'choice');
+    const types = { greeting: 'greeting', quest_start: 'quest', stock_sell: 'market', wait_until: 'wait',
+      confirm: 'condition', goback: 'back', choice: 'choice', hire: 'action', say_menu: 'node' };
+    for (const [type, icon] of Object.entries(types)) {
+      assert.equal(treeIcon({ kind: 'node', blockId: type }, { getBlockById: id => ({ type: 'npc_' + id }) }), icon);
+    }
+  });
+
+  it('navigates and folds the project tree, searches closed branches and reveals selections', async () => {
+    const test = setup(), project = dialogueProject();
+    await test.load(serializeNpcProject(project));
+    const list = test.element('explorerResults'), original = test.ui.controller.export();
+    const [npc, dialogue, root, choice, child] = list.querySelectorAll('button');
+    const folder = list.querySelector('div[role=treeitem]');
+    const key = (node, key) => node.dispatchEvent(new test.browser.KeyboardEvent('keydown', { bubbles: true, key }));
+    const active = () => test.document.activeElement;
+    assert.deepEqual([npc, dialogue, root, choice, child].map(b => b.getAttribute('aria-level')), ['1','2','3','4','3']);
+    assert.equal(choice.dataset.entityId, project.semantics.choices[0].id);
+    assert.equal(root.querySelectorAll('svg').length, 1); assert.equal(root.querySelector('span').textContent, 'Hello');
+    assert.equal(folder.getAttribute('aria-expanded'), 'false');
+    key(list, 'Home'); key(npc, 'ArrowRight'); assert.equal(active(), dialogue);
+    key(dialogue, 'ArrowDown'); assert.equal(active(), root);
+    key(root, 'ArrowRight'); assert.equal(active(), choice);
+    key(choice, 'ArrowRight'); key(choice, 'ArrowLeft'); assert.equal(active(), root);
+    key(root, 'ArrowLeft'); assert.equal(choice.parentNode.hidden, true);
+    key(root, 'ArrowRight'); assert.equal(choice.parentNode.hidden, false);
+    key(root, 'ArrowUp'); assert.equal(active(), dialogue);
+    key(dialogue, 'End'); assert.equal(active(), Array.from(list.querySelectorAll('li:not([hidden]) > [role=treeitem]')).at(-1));
+    key(active(), 'Home'); assert.equal(active(), npc);
+    key(npc, 'Tab'); key(npc, 'Enter'); key(npc, 'ArrowUp');
+    folder.click(); assert.equal(folder.getAttribute('aria-expanded'), 'true');
+    key(folder, ' '); assert.equal(folder.getAttribute('aria-expanded'), 'false');
+    key(folder, 'Enter'); assert.equal(folder.getAttribute('aria-expanded'), 'true');
+    npc.querySelector('.treeArrow').click(); assert.equal(dialogue.parentNode.hidden, true);
+    assert.equal(test.authoring.selection().entityId, root.dataset.entityId);
+    test.element('treeExpand').click(); assert.equal(dialogue.parentNode.hidden, false);
+    test.element('treeCollapse').click(); assert.equal(child.parentNode.hidden, true);
+    await test.authoring.selectEntity(child.dataset.entityId);
+    assert.equal(list.querySelector('[aria-selected=true]').parentNode.hidden, false);
+    test.element('treeCollapse').click();
+    test.element('authoringSearch').value = 'Sold'; test.event('authoringSearch', 'input');
+    assert.equal(list.querySelector('button').parentNode.hidden, false);
+    test.element('authoringSearch').value = ''; test.event('authoringSearch', 'input');
+    assert.equal(list.querySelector('button').getAttribute('aria-expanded'), 'false');
+    assert.equal(test.ui.controller.export(), original);
   });
 
   it('searches typed names/IDs/references and preserves focus, scroll and selected view during refresh', async () => {

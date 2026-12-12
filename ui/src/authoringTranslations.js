@@ -5,6 +5,9 @@ import { serviceTranslations } from './authoringServiceMessages.js';
 import { tradeTranslations } from './authoringTradeMessages.js';
 export const authoringTranslations = Object.freeze({
   fr: {
+    treeExpand: "Tout déplier",
+    treeCollapse: "Tout replier",
+    treeTexts: "Textes",
     mapHint: "Clic pour rejoindre · Glisser pour déplacer la vue · Molette pour zoomer · Maj+glisser pour déplacer la carte",
     mapFit: "Afficher tous les blocs",
     mapExpand: "Agrandir la carte",
@@ -229,6 +232,9 @@ export const authoringTranslations = Object.freeze({
     player: 'Joueur', faction: 'Faction', world: 'Monde', actorContext: 'Contexte de l’entité',
   },
   de: {
+    treeExpand: "Alle aufklappen",
+    treeCollapse: "Alle zuklappen",
+    treeTexts: "Texte",
     mapHint: "Klick zum Springen · Ziehen für Ansicht · Mausrad zum Zoomen · Umschalt+Ziehen für Karte",
     mapFit: "Alle Blöcke anzeigen",
     mapExpand: "Karte vergrößern",
@@ -453,6 +459,9 @@ export const authoringTranslations = Object.freeze({
     player: 'Spieler', faction: 'Fraktion', world: 'Welt', actorContext: 'Entitätskontext',
   },
   es: {
+    treeExpand: "Expandir todo",
+    treeCollapse: "Contraer todo",
+    treeTexts: "Textos",
     mapHint: "Clic para ir · Arrastra la vista · Rueda para ampliar · Mayús+arrastrar para mover el mapa",
     mapFit: "Mostrar todos los bloques",
     mapExpand: "Ampliar mapa",
@@ -677,6 +686,9 @@ export const authoringTranslations = Object.freeze({
     player: 'Jugador', faction: 'Facción', world: 'Mundo', actorContext: 'Contexto de la entidad',
   },
   ru: {
+    treeExpand: "Развернуть всё",
+    treeCollapse: "Свернуть всё",
+    treeTexts: "Тексты",
     mapHint: "Щелчок для перехода · Перетащите вид · Колесо для масштаба · Shift и перетаскивание для карты",
     mapFit: "Показать все блоки",
     mapExpand: "Развернуть карту",
@@ -901,6 +913,9 @@ export const authoringTranslations = Object.freeze({
     player: 'Игрок', faction: 'Фракция', world: 'Мир', actorContext: 'Контекст сущности',
   },
   ja: {
+    treeExpand: "すべて展開",
+    treeCollapse: "すべて折りたたむ",
+    treeTexts: "テキスト",
     mapHint: "クリックで移動・ドラッグで表示範囲を移動・ホイールで拡大縮小・Shift＋ドラッグで地図を移動",
     mapFit: "全ブロックを表示",
     mapExpand: "マップを拡大",

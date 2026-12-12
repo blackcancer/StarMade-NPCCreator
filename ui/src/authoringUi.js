@@ -14,6 +14,7 @@ import { createProjectCreationUI } from './authoringCreation.js';
 import { renderCampaignReference } from './authoringCampaignReferences.js';
 import { renderServiceInspector } from './authoringServices.js';
 import { SERVICE_MODULE_PROFILE } from '../../src/project/ServiceModule.ts';
+import { installTree, treeIcon, treeOrder } from './authoringTree.js';
 import { createAuthoringRows } from './authoringRows.js';
 import { createAuthoringBumpPolicy } from './authoringBumpPolicy.js';
 import { createAuthoringViewport } from './authoringViewport.js';
@@ -61,6 +62,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     container.scrollTop = before.top; container.scrollLeft = before.left;
   };
   const entityPanels = ['explorerResults', 'dialogueOverview', 'authoringDiagnostics', 'authoringReferences'].map(element);
+  const tree = installTree(document, entityPanels[0]);
   const entityButtons = new WeakMap();
   // Only fully published panels can be updated in place. A foreign DOM edit
   // or interrupted paired render requires the normal reconciliation path.
@@ -106,6 +108,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   const renderRows = (renderer, container, models, build, before, restore, pacing) => {
     const publish = (result, focus) => {
       if (result === null) return false;
+      if (renderer === explorerRows) tree.publish(projectId, selected, result.targets);
       if (result.changed) restore(container, focus, result.targets);
       return true;
     };
@@ -118,17 +121,33 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     const container = element('explorerResults'), rows = searchAuthoring(index, element('authoringSearch').value, element('authoringKind').value);
     // Only actual DOM dependencies enter detached row descriptors. The full
     // records/references stay in the live index; this is no admission shortcut.
-    const models = rows.length ? rows.map(record => ({ key: record.id, id: record.id, label: describe(record),
-      kind: message(record.kind), caption: caption(record),
-      pressed: selected === record.id, disabled: index.lookup(record.id) === null }))
+    const filtered = element('authoringSearch').value.trim() !== '' || element('authoringKind').value !== 'all';
+    const models = rows.length ? treeOrder(rows, index, filtered).map(({ record, depth, count }) => record
+      ? { key: record.id, id: record.id, label: describe(record), icon: treeIcon(record, workspace),
+        caption: caption(record), depth, count, pressed: selected === record.id, disabled: index.lookup(record.id) === null }
+      : { key: null, folder: true, caption: message('treeTexts'), icon: 'folder', depth, count })
       : [{ key: 'empty', empty: message(projectReadView(controller) ? 'noResults' : 'noProject') }];
     return renderRows(explorerRows, container, models, model => {
       const targets = new Map();
       if (model.empty) return { node: create('p', model.empty), targets };
-      const node = create('li', null), button = entityButton(container, model, model.label, targets);
-      button.title = model.label;
-      button.setAttribute('aria-label', model.label);
-      button.replaceChildren(create('small', model.kind), create('span', model.caption));
+      const node = create('li', null, { role: 'none' });
+      const button = model.folder ? create('div', null, { tabindex: 0 }) : entityButton(container, model, model.label, targets);
+      button.title = model.label ?? model.caption;
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('role', 'treeitem');
+      if (!model.folder) button.setAttribute('aria-selected', String(model.pressed));
+      button.setAttribute('aria-level', model.depth);
+      button.style.setProperty('--depth', model.depth - 1);
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const use = document.createElementNS(svg.namespaceURI, 'use');
+      use.setAttribute('href', '#icon-' + model.icon);
+      svg.setAttribute('class', 'glyph'); svg.setAttribute('aria-hidden', 'true'); svg.append(use);
+      button.dataset.icon = model.icon;
+      button.replaceChildren(create('i', null, { class: 'treeArrow', 'aria-hidden': 'true' }), svg, create('span', model.caption));
+      if (model.count) {
+        button.setAttribute('aria-expanded', 'true');
+        button.append(create('small', model.count));
+      }
       node.append(button);
       return { node, targets };
     }, before, restore, pacing);
@@ -370,6 +389,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     selectionView = null;
     observer.disconnect();
     for (const rows of [explorerRows, graphRows]) rows.select(view.selected, selected);
+    tree.reveal(selected);
     if (index.diagnostics.length) renderDiagnostics(rememberFocus(panels[2]), restoreFocus);
     withLocale(getLocale(), renderInspector);
     published(); navigation();
@@ -522,7 +542,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   return { refresh, selectEntity, showView, dispose() {
     for (const panel of entityPanels) panel.removeEventListener('click', activateEntity);
     observer.disconnect(); selectionView = null;
-    disposed = true; indexRevision++; indexOwner = null; panelRevision++; explorerRows.cancel(); graphRows.cancel(); creation.dispose(); bumpPolicy.dispose(); viewport.dispose();
+    tree.dispose(); disposed = true; indexRevision++; indexOwner = null; panelRevision++; explorerRows.cancel(); graphRows.cancel(); creation.dispose(); bumpPolicy.dispose(); viewport.dispose();
   },
     selection: () => ({ projectId, dialogueId: controller.dialogueId(), entityId: selected, blockId, view: activeView }),
     handleBlocklyEvent(event) {
