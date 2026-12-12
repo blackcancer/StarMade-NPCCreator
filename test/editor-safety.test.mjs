@@ -211,10 +211,6 @@ describe("Editor safety with Blockly 10.4.3", () => {
     readers = [];
     accept = true;
     confirmations = 0;
-    // Blockly shares its event group across workspaces and test suites.
-    const group = Blockly.Events.getGroup();
-    restore.push(() => Blockly.Events.setGroup(group));
-    Blockly.Events.setGroup(false);
     Blockly.Events.disable();
     workspace = new Blockly.Workspace();
     dom = new JSDOM('<input id="scriptName" value="original"><input id="fileInput"><pre id="luaOutput">original output</pre><div id="statusBar">original status</div><div id="recoveryStatus"></div><span id="copyBadge"></span><button class="tab"></button><button class="tab active"></button><section class="tab-content" id="tab-lua"></section><section class="tab-content active" id="tab-help"></section><div id="helpOutput"></div><select id="languageSelect"></select>', { url: "https://editor.invalid/" });
