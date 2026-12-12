@@ -89,15 +89,9 @@
     <optgroup label="── Basic" data-i18n-label="── Basic">
       <option value="welcome_kiosk" data-i18n="📋 Welcome Kiosk">📋 Welcome Kiosk</option>
       <option value="toll_booth" data-i18n="🚧 Toll Booth">🚧 Toll Booth</option>
-    </optgroup>
-    <optgroup label="── Intermediate" data-i18n-label="── Intermediate">
       <option value="crew_recruiter" data-i18n="👥 Crew Recruiter">👥 Crew Recruiter</option>
-    </optgroup>
-    <optgroup label="── Advanced" data-i18n-label="── Advanced">
       <option value="delivery_quest" data-i18n="📜 Delivery Quest">📜 Delivery Quest</option>
       <option value="reputation_shop" data-i18n="⭐ Reputation Shop">⭐ Reputation Shop</option>
-    </optgroup>
-    <optgroup label="── Very Advanced" data-i18n-label="── Very Advanced">
       <option value="guild_faction_hub" data-i18n="🏛 Guild Faction Hub">🏛 Guild Faction Hub</option>
     </optgroup>
   </select>
@@ -107,7 +101,7 @@
 <button type="button" id="navStar" data-nav="navStar"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></button>
 <button type="button" id="navCycle" data-nav="navCycle"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v9a4 4 0 0 0 4 4h11m-5-5 5 5-5 5"/></svg></button></div><div class="ribGroup"><button type="button" id="navFit" data-nav="navFit"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M9 9h6v6H9z"/></svg><span data-authoring-message="navFit"></span></button>
 <button type="button" id="navMap" aria-controls="mapPanel" aria-pressed="false" data-nav="navMap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span data-authoring-message="navMap"></span></button></div><div class="ribGroup"><button type="button" data-panel="groupPanel" aria-controls="groupPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-namespace"/></svg><span data-authoring-message="groupTitle"></span></button></div></div>
-  <div id="barCreate" class="ribBar"><div class="ribGroup"><button type="button" data-panel="authoringCommands" aria-controls="authoringCommands"><svg class="glyph" aria-hidden="true"><use href="#icon-moduleInstance"/></svg><span data-authoring-message="addBlock"></span></button>
+  <div id="barCreate" class="ribBar"><div class="ribGroup"><button id="toolNote" type="button" class="btn btn-secondary"><svg class="glyph" aria-hidden="true"><use href="#icon-text"/></svg><span data-authoring-message="toolNote"></span></button><button type="button" data-panel="authoringCommands" aria-controls="authoringCommands"><svg class="glyph" aria-hidden="true"><use href="#icon-moduleInstance"/></svg><span data-authoring-message="addBlock"></span></button>
 <button type="button" data-panel="wizardPanel" aria-controls="wizardPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-wand"/></svg><span data-authoring-message="wizardTitle"></span></button></div><div class="ribGroup"><button type="button" data-panel="authoringCreationPanel" aria-controls="authoringCreationPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-npc"/></svg><span data-authoring-message="creationTitle"></span></button>
 <button type="button" data-panel="projectCatalogPanel" aria-controls="projectCatalogPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-catalog"/></svg><span data-authoring-message="catalogShort"></span></button></div></div>
   <div id="barReview" class="ribBar"><div class="ribGroup"><button type="button" data-panel="healthPanel" aria-controls="healthPanel"><svg class="glyph" aria-hidden="true"><use href="#icon-health"/></svg><span data-authoring-message="healthCheck"></span></button>
@@ -172,6 +166,7 @@
 <pre id="bridgeResult" role="status"></pre></dialog>
 <dialog id="homeDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="homeClose"></button></form>
 <h2 data-authoring-message="homeTitle"></h2>
+<label for="homeDescription" data-authoring-message="projectDescription"></label><textarea rows="3" maxlength="2000" id="homeDescription"></textarea><button type="button" id="homeDescribe" class="btn btn-secondary" data-authoring-message="saveDescription"></button><hr>
 <select id="homeExamples" aria-labelledby="homeExample"></select><button type="button" class="btn btn-secondary" id="homeExample" data-authoring-message="homeExample"></button><button type="button" class="btn btn-secondary" id="homeTemplate" data-authoring-message="homeTemplate"></button><button type="button" class="btn btn-secondary" id="homeBackup" data-authoring-message="homeBackup"></button>
 <h3 data-authoring-message="homeRecent"></h3><div id="homeCards"></div>
 <label for="homeFolder" data-authoring-message="homeFolder"></label><input id="homeFolder" maxlength="140"><button type="button" class="btn btn-secondary" id="homeMove" data-authoring-message="homeMove"></button>

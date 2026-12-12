@@ -5,8 +5,15 @@
 Open **File → Projects with test scenarios** or use the project home selector.
 Save pending edits before switching. Select **Test**, pick a saved scenario,
 load it and replay it. Compare each assertion with the recorded result.
-The 15 projects contain 30 NPC scripts and 24 scenarios. The six original
-workspace examples remain available separately.
+The 18 projects contain 66 NPC scripts and 27 scenarios. **Tutorials** groups
+the original Kiosk (18 blocks), Toll (11), Recruiter (19), Delivery (26),
+Shop (33) and Guild (54). For the last three, retain the original workspace
+and use the explicit compatibility export.
+
+**File → Project home** saves a project description and displays it on recent
+cards. **Insert → Comment** adds a movable, resizable note to the current
+editable dialogue. Edit its text directly. Save the project to keep the notes.
+Descriptions and comments do not appear in generated Lua.
 
 | Project | What to try |
 | --- | --- |
@@ -21,6 +28,46 @@ workspace examples remain available separately.
 | Shops | Deploy both sellers. Each has three units of block 5. Prices are 25 and 40, with separate stock. |
 | Airlock | Place an activatable block at local (1, 2, 3) on the NPC's structure. Pay 25 and verify after activation. A player with only 10 is refused even when the block is active. |
 | Delivery | Recruiter → trader → commander. Visiting the trader hands over three blocks of type 5. Claim 25 credits. Bob has only two blocks. |
+
+### Large campaigns
+
+Each project contains 12 linked ports with four contracts per port. Each
+dialogue opens separately in Logic. The counts below sum the actual Blockly
+blocks loaded across all twelve workspaces, excluding workspace comments.
+These projects use a common contract generator. The two economic campaigns
+share a decision tree and use different requirements and resource flows.
+
+| Project | Blocks | Decision |
+| --- | ---: | --- |
+| Quarantine protocol | 2,616 | Compare two records and issue a verdict. |
+| The last tug | 3,384 | Trade cargo for credits or recover armor for later jobs. |
+| The mechanic’s debt | 3,384 | Deliver armor or demonstrate solvency without spending credits. |
+
+Start with **Orion 1**. Confirm the mission, then speak to the NPC again
+after each action. Each port unlocks contracts in order. Contract 4 also
+requires contract 1 at the next port, with Aquila linking back to Orion.
+The opening menu shows the prerequisites. Follow the note above the root
+block for the local route. Deploy all twelve scripts together. Each player
+has independent progress. Jobs can be replayed after a 60-second cooldown.
+
+* **Quarantine** — Select Continue and read either record. Return to Continue
+  and choose the other record marked with an arrow from the first. In the
+  verdict menu seal the dock only if the codes differ. A wrong verdict fails
+  the job. At Orion 1 the codes are 102 and 103. The correct decision pays 45
+  credits. Dock closure is a story outcome with no physical switch.
+* **Tug** — Select Continue, choose convoy or shuttle and confirm. Return to
+  the offer and deliver the listed armor. The convoy pays more and consumes
+  one to six blocks. A shuttle takes one block and returns two. An escort can
+  switch to rescue before handover. The reverse route is closed.
+* **Debt** — Select Continue and accept repairs. Deliver the listed armor or
+  switch to a guarantee before delivery. A guarantee checks 80 to 151 credits
+  and leaves the balance intact. It pays 20 credits less than repairs.
+  The two economic projects pay at handover. Use Close contract to close
+  the contract and unlock the next one. Closing does not pay a second time.
+
+Each saved replay challenges the second contract before and after the first,
+then checks both credit balances and armor counts. The replay covers Orion.
+Compilation and projection cover the entire network.
 
 ### Frontier
 
@@ -70,6 +117,37 @@ HSQLDB classes in disposable JVMs. The fixtures provide isolated actors,
 a minimal catalog and controlled activation ticks. The tests check block 5
 against the installed properties. Browser playback and native API tests are
 distinct from a networked session with two clients.
+
+### Two-client check on 2026-12-12
+
+Two graphical clients connected to the same isolated local StarMade server.
+The test used a ship NPC with scripts assigned in sequence, two distinct
+recruitable NPCs and a switch remapped to the test ship. Test setup supplied
+the initial balances and armor. Server dialogue selections, hook results
+and player balances provided the observations. Both clients opened and
+closed all six tutorials. That check covers entry and exit only.
+
+For the projects, the two clients exercised both Frontier routes (240 and
+175 credits), evacuation including failure and cancellation, and the shorter
+examples. Java dispatch used the real clock plus separate test copies with
+controlled times and an invalid zone. A second pilot received success when
+recruiting a previously hired NPC. Do not rely on exclusive recruitment.
+
+For each large campaign both pilots tried Orion 2 before Orion 1. In
+Quarantine one sealed the dock and the other incorrectly opened the corridor.
+The two economic projects yielded 145 and 125 credits each, starting at 100.
+After correcting the second record display, both clients repeated the
+investigation in opposite reading orders. The successful pilot earned an
+additional 45 credits. Economic menu labels were clarified after the live run.
+
+After clean shutdown a read-only check on a copy of the world found 11
+campaign rows across the three schemas and no outstanding effect locks.
+Orion 1 was complete for both players in both economic projects. Quarantine
+recorded one completion and one failure. Only the successful pilot had an
+active Orion 2 investigation. The saved players had 190 and 125 credits,
+with two and one armor blocks respectively. This check covers the first
+contract and access to the second at Orion. The other ports and later
+contracts still need live playthroughs.
 
 ## TypeScript examples
 

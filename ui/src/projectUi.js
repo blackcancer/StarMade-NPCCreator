@@ -1,3 +1,4 @@
+import { authoringMessage } from './authoringMessages.js';
 import { buildSample, sampleNames } from './projectExamples.js';
 /** Durable project workflow for the default browser; no game/network/Java execution. */
 import { createProjectEditor } from './projectEditor.js';
@@ -206,7 +207,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     options(element('pendingDialogue'), [['', message('choose')], ...dialogues.map(dialogue => [dialogue.id, dialogue.name])], '');
     element('pendingProject').hidden = false; status('selectDialogue'); return false;
   };
-  const fromWorkspace = async (raw, displayName, confirm = confirmation, locale = 'en', originalBlob = new browser.Blob([raw], { type: 'application/json' })) => {
+  const fromWorkspace = async (raw, displayName, confirm = confirmation, locale = 'en', originalBlob = new browser.Blob([raw], { type: 'application/json' }), summary = '') => {
     lifetime.assertActive();
     retireImports();
     if (raw.length > PROJECT_PACED_BYTES) {
@@ -241,6 +242,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     const migrated = importProjectWorkspace(Blockly, raw, displayName, targets, allocate);
     const project = locale === 'en' ? migrated.project : { ...migrated.project, semantics: { ...migrated.project.semantics, dialogueLocale: locale,
       texts: migrated.project.semantics.texts.map(text => ({ ...text, values: { [locale]: text.values.en } })) } };
+    if (summary) project.presentation.navigation.description = summary;
     return open(serializeNpcProject(project), project.semantics.dialogues[0].id, confirm, false, originalBlob);
   };
   const loadExample = async (key, confirm = confirmation) => {
@@ -250,7 +252,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     }
     if (!Object.hasOwn(examples, key)) throw new Error('PROJECT_UNKNOWN_EXAMPLE');
     const state = localizeWorkspaceState(examples[key]);
-    return fromWorkspace(JSON.stringify(state), key, confirm, getLocale());
+    return fromWorkspace(JSON.stringify(state), key, confirm, getLocale(), undefined, state.blocks.blocks[0].fields.TEXT ?? authoringMessage('guildSummary'));
   };
   const refreshSaved = async () => {
     const rows = await store.list(); lifetime.assertActive(); savedRows = rows.map(row => row.key);

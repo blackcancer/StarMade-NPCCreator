@@ -16,6 +16,7 @@ export function projectWorkspaceSemantics(state: ProjectObject): ProjectObject {
       ...(inputs !== undefined ? { inputs: object(inputs) ? Object.fromEntries(Object.entries(inputs).map(([key, child]) => [key, input(child)])) : inputs } : {}),
       ...(next !== undefined ? { next: input(next) } : {}) };
   };
-  return { ...state, ...(object(state.blocks ?? null) && Array.isArray((state.blocks as ProjectObject).blocks)
+  const { npcnotes, ...content } = state;
+  return { ...content, ...(object(state.blocks ?? null) && Array.isArray((state.blocks as ProjectObject).blocks)
     ? { blocks: { ...state.blocks as ProjectObject, blocks: ((state.blocks as ProjectObject).blocks as readonly ProjectJson[]).map(block) } } : {}) };
 }

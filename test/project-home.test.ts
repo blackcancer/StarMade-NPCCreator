@@ -71,6 +71,31 @@ describe('Version library and folder backups', () => {
     Object.defineProperty(window, 'localStorage', { get() { throw Error('denied'); } }); home.saved();
     window.close();
   });
+  it('saves a trimmed project summary through the stamped draft and refuses concurrent changes', async () => {
+    const {window} = new JSDOM(readFileSync('ui/shell.html','utf8'),{url:'https://test.local/'});
+    window.indexedDB = new IDBFactory();
+    const el = key => window.document.getElementById('home'+key);
+    el('Dialog').showModal = () => {};
+    let current = document(), draft = structuredClone(current), dirty = true, staged, accept = false;
+    installHome(window,{controller:{projectView:()=>current,history:()=>({history:[]})},homeRows:async()=>[{key:current.project.id,record:{current:serializeNpcProject(current)}}],
+      businessView:()=>({project:draft,dirty,stamp:1}),
+      stageBusinessEdit(p,stamp) { assert.equal(stamp,1); staged=p; return {stamp:2}; },
+      async applyBusinessDraft(stamp) { assert.equal(stamp,2); if (accept) current=staged; return accept; }});
+    await el('Title').onclick();
+    el('Description').value = '  Orion  ';
+    await el('Describe').onclick(); assert.ok(el('Report').textContent);
+    dirty=false; draft.project.id='other'; await el('Describe').onclick();
+    draft=structuredClone(current); draft.presentation.navigation.description='concurrent';
+    await el('Describe').onclick(); assert.equal(staged,undefined);
+    draft=structuredClone(current);
+    await el('Describe').onclick(); assert.ok(staged); assert.notEqual(current,staged);
+    accept=true; await el('Describe').onclick();
+    assert.equal(current.presentation.navigation.description,'Orion');
+    assert.match(el('Report').textContent,/Description saved|Description enregistrée/);
+    assert.equal(el('Cards').querySelector('.projectSummary').textContent,'Orion');
+    await el('Title').onclick(); assert.equal(el('Description').value,'Orion');
+    window.close();
+  });
   it('limits directory writes to approved immutable snapshots, coalesces saves and aborts failures', async () => {
     const project = document(), writes = [], status = [];
     let approved = false, callback, blocked, failure, stale, aborts = 0, trigger, raw = 'A';

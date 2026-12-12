@@ -2,9 +2,12 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
-- Add 15 editable projects with 24 recorded scenarios, including two branching
+- Add 18 editable projects with 27 recorded scenarios, including five branching
   campaigns and two LuaJava dispatch scripts. Add installed-game API checks
   for generated dialogue states and outcomes in isolated worlds.
+- Separate six tutorials from the project library. Add Quarantine protocol,
+  The last tug and The mechanic’s debt with 48 contracts per campaign.
+  Save project summaries and movable Blockly comments with the document.
 - Complete File icons and separate project and save status, Lua generation
   and diagnostics across the responsive status bar.
 - Open contextual help with F1 or the offline manual from the ? menu.

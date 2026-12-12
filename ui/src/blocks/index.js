@@ -1,3 +1,4 @@
+import { registerComments } from '../projectComments.js';
 // blocks/index.js — Register all Blockly block definitions by category
 
 import { registerDialogBlocks } from './dialog.js';
@@ -20,6 +21,7 @@ import { registerImportConversion } from '../importConversion.js';
 import { parseLuaToBlocklyState } from '../parser/lua-to-blocks.js';
 
 export function registerAllBlocks(Blockly) {
+  registerComments(Blockly);
   registerImportConversion(Blockly, parseLuaToBlocklyState);
   registerDialogBlocks(Blockly);
   registerVariablesBlocks(Blockly);

@@ -181,6 +181,11 @@ export function projectBlocklyProjection(Blockly, project, dialogueId, allocate)
     const dialogue = project.semantics.dialogues.find(item => item.id === dialogueId);
     const namespace = project.semantics.namespaces.find(item => item.id === dialogue.namespaceRef);
     const greeting = state.blocks.blocks.find(block => isDialogueRootBlock({ type: block.type, campaignRoot_: block.extraState?.campaignRoot }));
+    const hint = project.presentation.navigation.hints?.[dialogueId];
+    if (typeof hint === 'string') {
+      state.npcnotes = [{id:allocate(),text:hint,x:24,y:12,width:480,height:130}];
+      greeting.y = 170;
+    }
     if (namespace) Object.assign(greeting.fields, { PROJECT_ID: namespace.projectId, MODULE_ID: namespace.moduleId });
     workspace = new Blockly.Workspace(); loadWorkspaceSilently(Blockly, state, workspace);
     const visual = compileWorkspace(workspace, dialogue.name, { project, dialogueId });

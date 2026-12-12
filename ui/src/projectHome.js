@@ -115,7 +115,11 @@ export function installHome(browser, ui) {
   const dialog = el('Dialog'), report = el('Report'), timeline = el('Versions');
   const folder = id => 'npc.folder.' + id, recent = id => 'npc.recent.' + id;
   const copies = directoryCopies(browser, ui, text => { el('DirectoryStatus').textContent = text; });
-  let versions, draft, previous, origin;
+  let versions, draft, previous, origin, descriptionOwner;
+  const description = project => {
+    const value = project?.presentation.navigation.description;
+    return typeof value === 'string' ? value : '';
+  };
   const bind = (key, action) => el(key).onclick = async () => {
     report.textContent = '';
     try { await action(); } catch (error) { report.textContent = error.message; }
@@ -145,6 +149,10 @@ export function installHome(browser, ui) {
       const thumb = create('span', '');
       for (const n of s.nodes.slice(0, 24)) thumb.append(create('i', n.choiceRefs.length ? '◆' : '●'));
       button.append(thumb, create('small', '♟ ' + s.npcs.length + '   ☰ ' + s.dialogues.length + '   ◉ ' + s.nodes.length));
+      const summary = create('small', description(p));
+      summary.className = 'projectSummary';
+      summary.title = summary.textContent;
+      button.append(summary);
       button.onclick = () => { dialog.close(); get('savedProjects').value = String(ui.homeIndex(key)); get('projectOpenSaved').click(); };
       folders.get(path).append(button);
     }
@@ -159,8 +167,23 @@ export function installHome(browser, ui) {
   }
   bind('Title', async () => {
     dialog.showModal();
+    descriptionOwner = ui.controller.projectView();
+    el('Description').value = description(descriptionOwner);
+    el('Describe').disabled = !descriptionOwner;
     el('Examples').replaceChildren(...Array.from(get('exampleSelect').children, child => child.cloneNode(true)));
     await refresh();
+  });
+  bind('Describe', async () => {
+    const view = ui.businessView();
+    if (view.dirty || view.project.project.id !== descriptionOwner.project.id ||
+        description(view.project) !== description(descriptionOwner)) throw new Error(message('descriptionConflict'));
+    const candidate = structuredClone(view.project);
+    candidate.presentation.navigation.description = el('Description').value.trim();
+    const staged = ui.stageBusinessEdit(candidate, view.stamp);
+    if (!await ui.applyBusinessDraft(staged.stamp)) throw new Error(message('descriptionConflict'));
+    descriptionOwner = ui.controller.projectView();
+    await refresh();
+    report.textContent = message('descriptionSaved');
   });
   bind('Backup', () => { dialog.close(); get('projectFile').click(); });
   bind('Example', () => { dialog.close(); return ui.loadNamedExample(el('Examples').value); });

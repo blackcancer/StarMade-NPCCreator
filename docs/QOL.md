@@ -215,7 +215,7 @@ three rows. Full values remain available on hover.
 
 The [project examples](EXAMPLES.md#editor-projects-with-recorded-scenarios)
 are shared between File and Project home. The project suite checks editable
-Blockly projections for all 30 dialogues and admission in all six languages.
-The offline browser recipe checks the file actions, replays all 24 scenarios
+Blockly projections for all 66 dialogues and admission in all six languages.
+The offline browser recipe checks the file actions, replays all 27 scenarios
 and measures the status strip at 1600, 960 and 390 pixels. The installed
 engine checks run separately through `npm run test:examples:native`.

@@ -1,3 +1,4 @@
+import { addComment } from './projectComments.js';
 import { authoringMessage as message } from './authoringMessages.js';
 import { rewriteBlock } from './authoringConnections.js';
 
@@ -83,6 +84,13 @@ export function installBlockTools(browser, Blockly, workspace, controller, autho
       fresh.select(); authoring.showView('logic');
     } catch (error) { el('authoringStatus').textContent = String(error.message); }
   }
+  el('toolNote').onclick = () => {
+    if (!controller.editable()) return;
+    authoring.showView('logic');
+    const view = workspace.getMetrics();
+    addComment(Blockly, workspace, {text:message('toolNote'), width:270, height:118,
+      x:(view.viewLeft + 32) / workspace.scale, y:(view.viewTop + 40) / workspace.scale});
+  };
   el('toolInsert').onclick = () => edit(false);
   el('toolReplace').onclick = () => edit(true);
   refresh();

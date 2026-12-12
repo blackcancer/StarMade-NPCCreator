@@ -84,7 +84,8 @@ function campaign(project, fixture) {
     if (row.kind === 'result') {
       const index = project.semantics.dialogues.findIndex(d => d.npcRef === ref);
       const root = 'scripts[' + (index + 1) + '](' + target + ')';
-      const state = project.semantics.dialogues[index].rootNodeRef === row.nodeId ? root : 'choose(' + root + ',0)';
+      const state = fixture.steps.filter(step => step.actor === row.actor && step.kind === 'choose')
+        .reduce((current,step) => 'choose(' + current + ',' + step.index + ')', root);
       calls.push('enter(' + state + ',' + target + ',' + row.code + ')');
     } else if (row.kind === 'credits') {
       const count = fixture.expected.find(r => r.kind === 'inventory' && r.actor === row.actor).value;

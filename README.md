@@ -457,8 +457,16 @@ export locale. Select a numbered screenshot to enlarge it.
 
 ### Example projects
 
-In **File**, load one of [15 complete projects](docs/EXAMPLES.md#editor-projects-with-recorded-scenarios).
-The **Test** tab includes 24 saved scenarios. Start Frontier at Delta and
+In **File**, load one of [18 complete projects](docs/EXAMPLES.md#editor-projects-with-recorded-scenarios).
+The **Test** tab includes 27 saved scenarios. **Large campaigns** contains
+three 12-port projects with 2,616 to 3,384 editable Blockly blocks each.
+Start at Orion 1 and reopen the conversation after each decision. Six short
+workspace examples are grouped under **Tutorials**.
+
+Edit the description in **File → Project home**. Add movable workspace notes
+with **Insert → Comment**. Both stay in the project file and outside Lua.
+
+Start Frontier at Delta and
 export from Nova to include all seven NPCs. Start Last shuttle at Beacon.
 The two Java dispatch projects use declared LuaJava hooks with simulated
 outcomes in the browser. F1 under Project home explains the workflow.

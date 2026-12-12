@@ -2,7 +2,7 @@
  * @fileoverview Built-in Blockly workspace examples.
  *
  * Each example lives in its own module.
- * Difficulty: Basic (2) → Intermediate (1) → Advanced (2) → Very Advanced (1).
+ * Six standalone tutorials, separate from multi-NPC projects.
  *
  * @author InitSysRev
  * @version 1.0.0

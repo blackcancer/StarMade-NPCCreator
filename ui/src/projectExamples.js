@@ -1,3 +1,4 @@
+import { saga, sagas } from './projectSagas.js';
 import { javaSample } from './projectJavaExamples.js';
 import { campaignSample } from './projectCampaignExamples.js';
 /** Complete projects use the same validated constructors as the editor.
@@ -16,7 +17,7 @@ export const sampleNames = {
   polyglot: 'sampleWelcome', balance: 'sampleBalance', routes: 'sampleRoutes',
   clearance: 'sampleCheck', waiting: 'sampleWait', daily: 'sampleDaily', visits: 'sampleVisits',
   recruits: 'sampleCrew', supplies: 'sampleShop', airlock: 'sampleGate', convoy: 'sampleDelivery',
-  frontier:'sampleFrontier', rescue:'sampleRescue', shift:'sampleShift', beacon:'sampleBeacon'
+  frontier:'sampleFrontier', rescue:'sampleRescue', shift:'sampleShift', beacon:'sampleBeacon', cordon:'cordon', tug:'tug', debt:'debt'
 };
 
 function dialogue(key, targets, allocate) {
@@ -135,31 +136,40 @@ function scenario(key, semantics, dialogue, allocate) {
 
 export function buildSample(key, targets, allocate, locale) {
   return withLocale(locale, () => {
-    if (key === 'beacon' || key === 'shift') return javaSample(key, message(sampleNames[key]), targets, allocate, locale);
-    if (key === 'frontier' || key === 'rescue') return campaignSample(key, message(sampleNames[key]), targets, allocate, locale);
-    if (key === 'convoy') {
-      const project = structuredClone(delivery);
-      project.project = { id:allocate(), name:message('sampleDelivery') };
-      const lines = ['sampleDeliveryAccept','sampleDeliveryHand','sampleDeliveryClaim','sampleDeliveryAccepted',
-        'sampleRefused','sampleDeliveryReceived','sampleRefused','sampleDeliveryReward','sampleRefused'];
-      const data = project.semantics;
-      data.dialogueLocale = locale;
-      data.texts.forEach((text, index) => { text.values[locale] = message(lines[index]); });
-      data.dialogues.forEach((row, index) => { row.name = 'convoy_' + ['accept','deliver','reward'][index]; });
-      data.scenarios[0].name = project.project.name;
-      return project;
-    }
-    const project = key === 'polyglot' ? createLocalizedDialogueSample(targets, allocate, locale)
-      : key === 'balance' ? createLocalizedDisplaySample(targets, allocate, locale)
-      : ['supplies','airlock','recruits'].includes(key) ? serviceProject(key, targets, allocate)
-      : dialogue(key, targets, allocate);
-    project.project.name = message(sampleNames[key]);
+    const sample = makeSample(key, targets, allocate, locale);
+    const summaries = {frontier:'sampleStation',rescue:'sampleLaunch',convoy:'sampleDeliveryHand',shift:'manualDispatch',
+      beacon:'manualDispatch',airlock:'sampleConfirm',supplies:'sampleBuy',routes:'sampleDockLine',visits:'sampleStanding'};
+    sample.presentation.navigation.description = message(sagas.includes(key) ? key+'Brief' : summaries[key] ?? sampleNames[key]);
+    return sample;
+  });
+}
+
+function makeSample(key, targets, allocate, locale) {
+  if (sagas.includes(key)) return saga(key,targets,allocate,locale);
+  if (key === 'beacon' || key === 'shift') return javaSample(key, message(sampleNames[key]), targets, allocate, locale);
+  if (key === 'frontier' || key === 'rescue') return campaignSample(key, message(sampleNames[key]), targets, allocate, locale);
+  if (key === 'convoy') {
+    const project = structuredClone(delivery);
+    project.project = { id:allocate(), name:message('sampleDelivery') };
+    const lines = ['sampleDeliveryAccept','sampleDeliveryHand','sampleDeliveryClaim','sampleDeliveryAccepted',
+      'sampleRefused','sampleDeliveryReceived','sampleRefused','sampleDeliveryReward','sampleRefused'];
     const data = project.semantics;
     data.dialogueLocale = locale;
-    if (key !== 'polyglot' && key !== 'balance') {
-      for (const text of data.texts) text.values = { [locale]:text.values.en };
-    }
-    data.scenarios = data.dialogues.map(row => scenario(key, data, row, allocate));
+    data.texts.forEach((text, index) => { text.values[locale] = message(lines[index]); });
+    data.dialogues.forEach((row, index) => { row.name = 'convoy_' + ['accept','deliver','reward'][index]; });
+    data.scenarios[0].name = project.project.name;
     return project;
-  });
+  }
+  const project = key === 'polyglot' ? createLocalizedDialogueSample(targets, allocate, locale)
+    : key === 'balance' ? createLocalizedDisplaySample(targets, allocate, locale)
+    : ['supplies','airlock','recruits'].includes(key) ? serviceProject(key, targets, allocate)
+    : dialogue(key, targets, allocate);
+  project.project.name = message(sampleNames[key]);
+  const data = project.semantics;
+  data.dialogueLocale = locale;
+  if (key !== 'polyglot' && key !== 'balance') {
+    for (const text of data.texts) text.values = { [locale]:text.values.en };
+  }
+  data.scenarios = data.dialogues.map(row => scenario(key, data, row, allocate));
+  return project;
 }

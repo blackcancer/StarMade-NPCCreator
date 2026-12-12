@@ -1,7 +1,7 @@
 /**
  * @fileoverview Guild Faction Hub example workspace.
  *
- * Very advanced: conditional greeting by reputation, daily cooldown reward, multi-step quest, vault access with AND condition, world state events, conversation state and live stats.
+ * Conditional greeting by reputation, daily cooldown reward, multi-step quest, vault access with AND condition, world state events, conversation state and live stats.
  *
  * @author InitSysRev
  * @version 1.0.0

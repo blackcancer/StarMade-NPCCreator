@@ -69,10 +69,16 @@ describe('Connected Blockly operations', () => {
     workspace.registerToolboxCategoryCallback = (name, callback) => callbacks.set(name, callback);
     workspace.removeToolboxCategoryCallback = name => callbacks.delete(name);
     workspace.getToolbox = () => ({ refreshSelection() {} });
-    const install = () => installBlockTools(browser, Blockly, workspace, { editable: () => true },
+    let editable = true;
+    workspace.getMetrics = () => ({viewLeft:10,viewTop:15});
+    workspace.scale = 1;
+    const install = () => installBlockTools(browser, Blockly, workspace, { editable: () => editable },
       { selection: () => ({ blockId: root.id }), showView: view => assert.equal(view, 'logic') });
     const tools = install();
     try {
+      el('toolNote').click();
+      editable = false; el('toolNote').click(); editable = true;
+      assert.equal(workspace.getTopComments().length,1);
       input.value = 'parler'; input.oninput(); assert.equal(types.value, 'npc_say');
       el('toolStars').click(); assert.equal(callbacks.get('toolStars')()[0].type, 'npc_say');
       el('toolStars').click(); assert.equal(callbacks.get('toolStars')().length, 0);

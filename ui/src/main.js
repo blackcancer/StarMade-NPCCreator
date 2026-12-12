@@ -1,3 +1,4 @@
+import { sagas } from "./projectSagas.js";
 import { sampleNames } from './projectExamples.js';
 import { authoringMessage } from './authoringMessages.js';
 import { installManual } from './authoringManual.js';
@@ -44,12 +45,15 @@ const Blockly = window.Blockly;
 
 installBlocklyI18n(Blockly);
 applyStaticI18n();
+const large = document.createElement('optgroup');
+large.label = authoringMessage('sagaGroup');
 const samples = document.createElement('optgroup');
 samples.label = authoringMessage('sampleGroup');
-for (const [key,label] of Object.entries(sampleNames)) samples.append(new window.Option(authoringMessage(label), key));
+for (const [key,label] of Object.entries(sampleNames)) (sagas.includes(key) ? large : samples).append(new window.Option(authoringMessage(label), key));
 const exampleList = document.getElementById('exampleSelect');
 for (const option of exampleList.options) option.textContent = option.textContent.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
-exampleList.append(samples);
+exampleList.firstElementChild.label = authoringMessage('tutorialGroup');
+exampleList.append(samples,large);
 wireLocaleSelector();
 registerAllBlocks(Blockly);
 installBlockGlyphs(Blockly);

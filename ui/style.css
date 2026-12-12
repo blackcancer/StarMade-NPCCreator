@@ -1164,3 +1164,6 @@ header .script-name-wrap { margin-right:auto; border-left:1px solid var(--border
 #manualZoom form { text-align:right; position:sticky; top:0; left:0; z-index:1; }
 #zoomContent { padding:55px 16px 16px; width:max-content; }
 #zoomContent figcaption { margin-top:56px; }
+#homeDescription { display:block; width:100%; resize:vertical; min-height:4rem; margin:.4rem 0; box-sizing:border-box; }
+#homeCards .projectSummary { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; white-space:pre-wrap; margin:.35rem 0; }
+.blocklyWorkspace .blocklyCommentTextarea { color:#172331; background:#fff0ba; padding:6px; font:14px/1.35 sans-serif; }
