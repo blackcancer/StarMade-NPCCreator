@@ -2,6 +2,9 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Add server actions to all 80 chapters of the five other campaigns.
+  Deploy shared derelicts with coordinates, release public cargo, relay
+  sector signals, send private archive mail and treat injured divers.
 - Let Juno negotiate peace and alliances in Parliament of Exiles. Authors
   can set an NPC faction to accept, require trust, refuse or use native
   diplomacy. Player factions retain control over their response.

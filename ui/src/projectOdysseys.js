@@ -1,3 +1,4 @@
+import {encounter} from './projectEncounters.js';
 import {senateDiplomacy} from './projectDiplomacy.js';
 import {createNpcProject} from '../../src/project/NpcProject.ts';
 import {createIsolatedSimulationScenario} from '../../src/simulation/SimulationDefaults.ts';
@@ -37,6 +38,8 @@ const fragments = {kind:'table-number',table,column:'FRAGMENTS',defaultValue:0};
 
 export function odyssey(key,targets,allocate,locale) {
   const [roster,primary,alternative,...features] = stories[key], cast = roster.split(' ');
+  const sharedEncounter=['derby','glass','choir'].includes(key);
+  if (sharedEncounter && key!=='choir') features.push('world-state');
   const project = createNpcProject(t(key),targets,allocate), data = project.semantics;
   const hints = project.presentation.navigation.hints = {};
   data.dialogueLocale = locale;
@@ -241,6 +244,17 @@ export function odyssey(key,targets,allocate,locale) {
     const destination=ending=>final?acts[ending]:(i%4===3?'★ '+word('Aid')+' → ':'')+next;
     main(finish,'gold',pathA+' +'+pay+' cr','home',null,pathA+' · '+destination(4)+' +'+pay+' cr',[],pay);
     main(finish,'silver',pathB+' +15 cr +1 × #5','safe',null,pathB+' · '+destination(5)+' +15 cr +1 × #5',[],15,1);
+    if (key!=='senate') {
+      const customEffect=encounter(key,npc,signal,scene,quantity);
+      const label=t('field'+key);
+      const reservation=sharedEncounter
+        ? {kind:'world-text',key:'encounter/'+npc,defaultValue:''}
+        : {kind:'memory-text',key:'encounter/'+npc,defaultValue:''};
+      branch(audit,label,saved(reservation,''),'III · A · '+label,t('fieldUsed'));
+      const edges=customEffect.contract.results.map(({code,meaning})=>[code,leaf(t('field'+(code===0?key+'Done':meaning)))]);
+      option(resolve,label,node('field',t('sampleChecking'),{customEffect},edges));
+      hints[dialogueRef]+='\nIII · A · '+label+' — '+t('field'+key+'Done');
+    }
     if (key==='senate' && final) {
       const embassy=menu(finish,t('dipTitle'),t('dipHelp'));
       hints[dialogueRef]+='\nIV · '+t('dipHelp')+'\n'+t('dipPolicy');

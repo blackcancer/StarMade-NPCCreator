@@ -7,6 +7,21 @@ import { serviceEnglish } from './authoringServiceMessages.js';
 import { tradeEnglish } from './authoringTradeMessages.js';
 
 export const authoringEnglish = Object.freeze({
+    fieldderby: "Deploy a shared wreck",
+    fieldderbyDone: "Derelict Alpha requested. Look for NPCC_Wreck_ in this sector.",
+    fieldtides: "Emergency care · +25 HP",
+    fieldtidesDone: "Care delivered during the dive.",
+    fieldchoir: "Broadcast the beacon",
+    fieldchoirDone: "Signal sent to other pilots in this sector.",
+    fieldarchiveRun: "Receive a private copy",
+    fieldarchiveRunDone: "Check your StarMade inbox for this chapter.",
+    fieldglass: "Drop shared armor",
+    fieldglassDone: "Armor released ahead of you. Anyone can pick it up.",
+    fieldLocked: "Choose A in II, then act before completing III.",
+    fieldUsed: "Already reserved. Check the game before retrying.",
+    fieldBlocked: "Conditions unmet or site unavailable.",
+    fieldUnavailable: "Check the server. Delivery is unconfirmed.",
+    fieldManual: "III on route A offers a live action before hand-in. Once per chapter per world for wrecks, public cargo and tuned signals with listeners. Once per pilot for mail and healing during an active dive with air. Use a clear sector for wrecks.",
     dipAccepted: "NPC agreement queued. Check the actual relation shortly.",
     dipInsufficient: "Juno needs more trust. Hold another hearing.",
     dipRefused: "The NPC faction refuses this agreement.",

@@ -462,7 +462,14 @@ The **Test** tab includes 33 saved scenarios. **Large campaigns** contains
 three 12-port projects starting at Orion 1 and [six 16-chapter campaigns](docs/EXAMPLES.md#six-16-chapter-campaigns)
 starting at chapter 01. Reopen the conversation after each decision.
 In Wreck race, two pilots compete for a single salvage lot at each stop.
-The other pilot can still finish by rescuing passengers. Six short workspace
+In **III** the winner can deploy a real neutral Derelict Alpha in a clear
+sector. Both pilots can request its coordinates during the chapter. The
+other pilot can still finish by rescuing passengers. The other campaigns
+offer [live actions](docs/EXAMPLES.md#live-actions-in-step-iii) including
+healing, sector broadcasts, private mail and public drops. Test these
+scripts in a disposable world before installing them on a server.
+
+Six short workspace
 examples are grouped under **Tutorials**.
 
 Edit the description in **File → Project home**. Add movable workspace notes

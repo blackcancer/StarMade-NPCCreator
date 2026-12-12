@@ -55,21 +55,70 @@ available at other stops. The recorded pilots start with 100 credits and
 | Campaign | Start → finish | Blockly blocks | Decisions and consequences |
 | --- | --- | ---: | --- |
 | Parliament of Exiles | Iona → Juno | 2,326 | Pledge, then hold one to three hearings to reach the listed trust threshold. Keep at least one point with the preceding delegate. Local autonomy costs armor. Trust is saved per player and delegate in project HSQLDB. Juno offers optional faction diplomacy before the treaty reward. |
-| Drowned clocks | Nautilus → Atlantis | 3,136 | Wind the 90-second timer and fill the air reserve. The timer must still be active in III. Wind it again or build a dry crossing with armor. The optional health check waits up to five seconds. |
-| Beacon choir | Do → Echo | 2,266 | Broadcast the current and preceding tones. Another player may mute a relay. A private echo bypasses interference. A pilot can also take B directly. |
-| Library of the missing | Ada → Jude | 2,464 | Sign at the current desk and transcribe until your cumulative fragment count reaches the chapter number. Sealing the record unlocks B and blocks restoration until the seal is cleared. |
-| Glass caravan | Seed → Eden | 2,048 | Each depot sells three blocks to the whole world. Prices rise from 8 to 23 credits. Bring one to three blocks for reinforcement or take the detour. The local relief fund pays 25 credits per player every 24 hours. |
-| Wreck race · PvP / PvE | Keel → Haven | 3,088 | Open the depot. The first buyer spends 5 credits and gets one block and access to A. Hand in one block in III. Others choose B, use + → B to rescue two to four passengers, show one block in III and return to III to land. |
+| Drowned clocks | Nautilus → Atlantis | 3,440 | Wind the 90-second timer and fill the air reserve. The timer must still be active in III. Wind it again or build a dry crossing with armor. The optional health check waits up to five seconds. |
+| Beacon choir | Do → Echo | 3,322 | Broadcast the current and preceding tones. Another player may mute a relay. A private echo bypasses interference. A pilot can also take B directly. |
+| Library of the missing | Ada → Jude | 3,584 | Sign at the current desk and transcribe until your cumulative fragment count reaches the chapter number. Sealing the record unlocks B and blocks restoration until the seal is cleared. |
+| Glass caravan | Seed → Eden | 3,120 | Each depot sells three blocks to the whole world. Prices rise from 8 to 23 credits. Bring one to three blocks for reinforcement or take the detour. The local relief fund pays 25 credits per player every 24 hours. |
+| Wreck race · PvP / PvE | Keel → Haven | 3,392 | Open the depot. The first buyer spends 5 credits and gets one block and access to A. Hand in one block in III. Others choose B, use + → B to rescue two to four passengers, show one block in III and return to III to land. |
 
-The counts total **15,328 Blockly blocks** across 96 editable workspaces,
+The counts total **19,184 Blockly blocks** across 96 editable workspaces,
 excluding notes. They include shared menus, graph references and repeated
-quest patterns. The six opening workspaces together use 42 block types.
+quest patterns. The six opening workspaces together use 43 block types.
 
-The race is an economic contest. The shared lot never refills on reopening.
-Rescues are dialogue actions tracked per pilot. The script does not spawn
-wrecks, detect kills or enforce combat rules. Each saved replay runs the first
-pilot through A and the second through B, including rejected purchases at
-every wreck. Player actions are ordered, with no simultaneous input claim.
+#### Live actions in step III
+
+Choose A in II, reopen the chapter and use the extra option in III
+**before** handing in the objective. This optional action appears in
+all sixteen chapters of each campaign below. It runs on the server.
+The saved simulator routes still exercise the economic and quest paths.
+
+| Campaign | Action | Limit per chapter |
+| --- | --- | --- |
+| Wreck race | The salvage winner requests a neutral Derelict Alpha station marked as scrap. Use the same option to recall the sector and local XYZ while the chapter is active, including on the rescue route. | One station per world |
+| Drowned clocks | Recover up to 25 HP during the 90-second dive with air. Full health, death or spawn protection blocks treatment. | Once per pilot |
+| Beacon choir | Transmit the tuned note and pilot name to other pilots in the sector. A muted relay or an empty audience blocks transmission. | Once per world |
+| Library of the missing | Receive a private StarMade message containing the current delegate and act text. Sealing the record blocks delivery. | Once per pilot |
+| Glass caravan | Release one to three grey armor blocks as a single public pickup two units ahead. Any nearby pilot can take it. | Once per world |
+
+Use a clear, unprotected sector for wrecks. The server needs its own
+`blueprints-npc/neutral/stations/Derelict Alpha`. The hook checks sixteen
+locations around the sector against loaded objects and refuses a busy
+spawn queue. Existing installations and sector sizes can leave no room.
+Keep a backup and budget for large structures. The requested coordinates
+identify the deployment site. They do not track later movement or removal.
+The race rewards the purchase and hand-in. Salvaging the station is optional.
+Rescues remain dialogue actions and kills are not counted.
+
+Open the logbook and inspect the action to check its reservation.
+Before dispatch the project reserves a unique HSQLDB key in world state
+for shared actions or in the pilot's chapter memory for private ones. A reservation prevents repeated rewards, including after
+restart. A failure after reservation can consume the action. Inspect the
+world and server log before attempting recovery. The server queue and the
+quest database do not share an atomic commit. Restore a coherent world.
+
+#### Live action checks on 2026-12-12
+
+Two graphical StarMade 0.304.7 clients joined an isolated loopback world.
+The tests used the opening chapters and continued the race through Wake.
+The game loaded Keel as neutral scrap with 186,253 blocks at local
+(1500, 0, 0) in sector (30, 30, 30). After a clean save and restart the
+same wreck was still present and a second deployment was blocked.
+Wake used a different location near (1061, 0, 1061). The pilot who lost
+the lot and chose rescue received the same coordinates as the winner.
+
+A fresh run with the logbook enabled verified 40 conversations including
+the five reservation checks. The server disconnected the second client
+during the rescue choice with a network framing error. Reconnecting that
+client to the same world allowed the choice to complete. Both pilots
+received Keel's coordinates and only one station was created. No Lua error
+was logged. The cause of the network disconnect remains undetermined.
+
+The second client received Do's signal. Ada sent a private in-game message.
+Seed created a type 5 pickup in the sector. Nautilus declined treatment
+during spawn protection. With a test pilot prepared at 50 HP outside that
+protection, treatment raised health to 75. A repeat was blocked. These
+checks cover representative live actions. They do not establish crash
+atomicity, simultaneous dispatch or salvage of the entire station.
 
 #### Juno and native faction relations
 

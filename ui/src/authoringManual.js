@@ -49,7 +49,7 @@ function chapters(document, reference) {
   add('start', start.cloneNode(true));
   guide('tour', 'manualTour', message('manualKiosk'), message('manualKioskReply'), message('manualKioskDone'));
   guide('recovery', 'manualRecovery', message('manualRestore'), message('manualScope'), message('healthScope'));
-  guide('home', 'homeTitle', message('manualHome'), message('manualLarge'), message('odysseyManual'), message('dipManual'), message('dipPolicy'), message('odysseyHelp'), message('manualMissions'), message('manualDispatch'), message('manualCopy'));
+  guide('home', 'homeTitle', message('manualHome'), message('manualLarge'), message('odysseyManual'), message('fieldManual'), message('dipManual'), message('dipPolicy'), message('odysseyHelp'), message('manualMissions'), message('manualDispatch'), message('manualCopy'));
   guide('wizard', 'wizardTitle', message('manualWizard'), message('wizardRefs'));
   guide('story', 'storyGraph', message('manualStory'), message('storyShared'));
   guide('insert', 'addBlock', message('manualInsert'), message('manualEdit'));

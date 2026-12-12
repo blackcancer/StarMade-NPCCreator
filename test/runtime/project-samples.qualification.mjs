@@ -179,6 +179,20 @@ function campaign(project, fixture) {
   const visits = fixture.steps.filter(step => step.kind !== 'play');
   const nodes = new Map(project.semantics.nodes.map(n => [n.id,n]));
   const choices = new Map(project.semantics.choices.map(c => [c.id,c.nodeRef]));
+  const fieldChecks=new Map();
+  // Every optional field action must reject a pilot before chapter entry.
+  for (const [i,dialogue] of project.semantics.dialogues.entries()) {
+    const field=nodes.get(dialogue.npcRef+'-field');
+    if (!field) continue;
+    const child=(owner,index)=>nodes.get(choices.get(owner.choiceRefs[index]));
+    const menu=child(child(nodes.get(dialogue.rootNodeRef),0),2);
+    const option=menu.choiceRefs.findIndex(id=>choices.get(id)===field.id);
+    assert.ok(option>=0);
+    assert.deepEqual(field.reactions.map(edge=>edge.code),[0,1,2,3,4]);
+    const locked='enter(choose(choose(choose(scripts['+(i+1)+'](native),0),2),'+option+'),native,1)';
+    calls.push(locked);
+    fieldChecks.set(dialogue.npcRef,locked);
+  }
   for (const row of fixture.expected) {
     const actor = fixture.actors[row.actor], ref = actor.npcDefinitionId;
     const target = actor.runtimePlayerId === fixture.ports.players[0].runtimePlayerId ? 'native' : 'nativeOther';
@@ -201,6 +215,8 @@ function campaign(project, fixture) {
         node = nodes.get(node.reactions.find(edge => edge.code === 0).nodeRef);
       }
       calls.push('enter(' + state + ',' + target + ',' + row.code + ')');
+      if (fieldChecks.has(ref) && row.nodeId===ref+'-gold') calls.push(fieldChecks.get(ref));
+      if (fieldChecks.has(ref) && row.nodeId===ref+'-second') calls.push(fieldChecks.get(ref).replaceAll('native','nativeOther'));
       if (senate && row.nodeId === 'Juno-aDone') calls.push(mandate);
       if (senate && row.nodeId === 'Juno-gold') calls.push('diplomacy(native,2,7)');
     } else if (row.kind === 'credits') {
