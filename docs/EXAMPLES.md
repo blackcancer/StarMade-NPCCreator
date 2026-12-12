@@ -54,14 +54,14 @@ available at other stops. The recorded pilots start with 100 credits and
 
 | Campaign | Start → finish | Blockly blocks | Decisions and consequences |
 | --- | --- | ---: | --- |
-| Parliament of Exiles | Iona → Juno | 2,200 | Pledge, then hold one to three hearings to reach the listed trust threshold. Keep at least one point with the preceding delegate. Local autonomy costs armor. Trust is saved per player and delegate in project HSQLDB. Neither ending changes StarMade faction relations. |
+| Parliament of Exiles | Iona → Juno | 2,326 | Pledge, then hold one to three hearings to reach the listed trust threshold. Keep at least one point with the preceding delegate. Local autonomy costs armor. Trust is saved per player and delegate in project HSQLDB. Juno offers optional faction diplomacy before the treaty reward. |
 | Drowned clocks | Nautilus → Atlantis | 3,136 | Wind the 90-second timer and fill the air reserve. The timer must still be active in III. Wind it again or build a dry crossing with armor. The optional health check waits up to five seconds. |
 | Beacon choir | Do → Echo | 2,266 | Broadcast the current and preceding tones. Another player may mute a relay. A private echo bypasses interference. A pilot can also take B directly. |
 | Library of the missing | Ada → Jude | 2,464 | Sign at the current desk and transcribe until your cumulative fragment count reaches the chapter number. Sealing the record unlocks B and blocks restoration until the seal is cleared. |
 | Glass caravan | Seed → Eden | 2,048 | Each depot sells three blocks to the whole world. Prices rise from 8 to 23 credits. Bring one to three blocks for reinforcement or take the detour. The local relief fund pays 25 credits per player every 24 hours. |
 | Wreck race · PvP / PvE | Keel → Haven | 3,088 | Open the depot. The first buyer spends 5 credits and gets one block and access to A. Hand in one block in III. Others choose B, use + → B to rescue two to four passengers, show one block in III and return to III to land. |
 
-The counts total **15,202 Blockly blocks** across 96 editable workspaces,
+The counts total **15,328 Blockly blocks** across 96 editable workspaces,
 excluding notes. They include shared menus, graph references and repeated
 quest patterns. The six opening workspaces together use 42 block types.
 
@@ -70,6 +70,34 @@ Rescues are dialogue actions tracked per pilot. The script does not spawn
 wrecks, detect kills or enforce combat rules. Each saved replay runs the first
 pilot through A and the second through B, including rejected purchases at
 every wreck. Player actions are ordered, with no simultaneous input claim.
+
+#### Juno and native faction relations
+
+Assign Juno to the target faction. Finish step III of chapter 16 on route A,
+then open **IV → Faction diplomacy** before claiming the reward. A member
+with diplomatic permission can negotiate peace during war or propose an
+alliance while neutral. The relation affects both entire factions. The
+reward remains available even if negotiations fail.
+
+In Blockly, edit **Literal parameter bindings (JSON)** on
+`parliament_peace` and `parliament_alliance` independently. The defaults are
+
+```json
+[{"name":"decision","value":"reputation"},{"name":"threshold","value":3}]
+```
+
+| Decision | Behaviour for a StarMade NPC faction |
+| --- | --- |
+| `reputation` | Request the change when the pilot's saved trust with Juno reaches the integer threshold. Hold another hearing to gain one point. |
+| `force` | Request the change regardless of trust. The mandate and permissions still apply. |
+| `refuse` | Reject the proposal without sending it. |
+| `native` | Send a regular StarMade offer and leave the outcome to the engine. |
+
+Player factions always receive regular offers. An outstanding offer in
+either direction blocks another proposal. Check the relationship after
+the server processes the request. The dialogue reports submission and
+confirmed alliance separately. Test world changes on a dedicated save.
+The recorded simulator route skips this optional menu.
 
 #### Three 12-port campaigns
 
@@ -213,6 +241,29 @@ schema retained an effect lock. The copy also contained one reputation point,
 a dive timer, a muted transmitter and one fragment. StarMade-Decoder read
 117 and 132 credits and four and five armor blocks from the saved players.
 This initial network check covered chapter 01.
+
+#### Juno diplomacy replay on 2026-12-12
+
+A separate run on an isolated StarMade 0.304.7 world used two graphical
+clients and 142 verified conversations, including 20 diplomacy checks.
+Alice completed route A from Iona to Juno. Test setup assigned Juno to
+each target faction in turn. The test switched between generated scripts
+with different author settings and checked the server result and client
+message at each step.
+
+- Traders stayed neutral after refusal and became allies under `force`
+  with one trust point.
+- Scavengers remained below the acceptance threshold at two points.
+  A third hearing brought trust to three and the server confirmed alliance.
+- Bob's player faction received one offer. A repeat was blocked while
+  pending. Bob refused, then accepted a new proposal. Both pilots' factions
+  became allies.
+- Test setup placed the Outcasts at war with Alice's faction. An alliance
+  was blocked. A peace request restored neutrality. Collecting the final
+  reward closed the mandate.
+
+The run verified the live relation after each change. It did not check
+later AI decisions or reload the diplomatic state after restart.
 
 #### Full two-client replay on 2026-12-12
 

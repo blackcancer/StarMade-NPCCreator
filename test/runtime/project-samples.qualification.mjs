@@ -73,11 +73,109 @@ local function check(actor,credits,count)
 end
 `;
 
+const parliament = `
+local pkg="org.schema.game.common.data.player.faction."
+local m=pkg.."FactionManager"
+local player=native:getEntity()
+local state=player:getState()
+local manager=state:getFactionManager()
+local factions=luajava.newInstance("it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap")
+local offers=luajava.newInstance("it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap")
+local relations=luajava.newInstance("it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap")
+local queue=luajava.newInstance("java.util.ArrayList")
+field(m,manager,"factionMap",factions)
+field(m,manager,"relationShipOffers",offers)
+field(m,manager,"relations",relations)
+field(m,manager,"relationOffersToAdd",queue)
+local function diplomacy(who,choice,code)
+  local root=scripts[16](who)
+  local menu=choose(choose(choose(root,0),3),2)
+  enter(choose(menu,choice),who,code)
+end
+local body=partner(native,"JUNO")
+diplomacy(native,0,5)
+local function faction(id)
+  local f=luajava.newInstance(pkg.."Faction",state,id,"Test"..id,"Test")
+  factions:put(id,f)
+  return f
+end
+local source=faction(10001)
+faction(10002)
+player:getFactionController():setFactionId(10001)
+field(transform,body,"factionId",luajava.newInstance("java.lang.Integer",10002))
+diplomacy(native,0,0)
+diplomacy(native,2,6)
+local function role(rank)
+  source:getMembersUID():put(player:getName(),luajava.newInstance(pkg.."FactionPermission",player:getName(),rank,0))
+end
+role(0)
+diplomacy(native,2,6)
+role(4)
+diplomacy(native,2,7)
+`;
+
+const mandate = `
+diplomacy(native,1,0)
+diplomacy(native,2,4)
+assert(queue:size()==1)
+local pending=queue:get(0)
+assert(pending.a==10001 and pending.b==10002 and pending:isFriend() and pending:getInitiator()=="Alice")
+diplomacy(native,2,3)
+assert(queue:size()==1)
+queue:clear()
+offers:put(pending:getCode(),pending)
+diplomacy(native,0,3)
+diplomacy(native,2,3)
+offers:clear()
+local function relation(code)
+  local r=luajava.newInstance(pkg.."FactionRelation",10001,10002,code)
+  relations:put(r:getCode(),r)
+end
+relation(1)
+diplomacy(native,2,1)
+diplomacy(native,1,4)
+assert(queue:size()==1 and queue:get(0):isNeutral())
+queue:clear()
+relation(2)
+diplomacy(native,0,2)
+diplomacy(native,2,2)
+assert(queue:isEmpty())
+relations:clear()
+local npc=allocate("org.schema.game.server.data.simulation.npc.NPCFaction")
+local id=luajava.newInstance("java.lang.Integer",-9999998)
+field(pkg.."Faction",npc,"factionId",id)
+field(transform,body,"factionId",id)
+factions:put(-9999998,npc)
+local changes=luajava.newInstance("java.util.ArrayList")
+field(m,manager,"relationsToAdd",changes)
+diplomacy(native,2,10)
+local _,env=scripts[16](native)
+assert(env.parliament_alliance(native,"refuse",3)==11)
+assert(env.parliament_alliance(native,"invalid",3)==8)
+assert(env.parliament_alliance(native,"reputation",1.5)==8)
+assert(queue:isEmpty() and changes:isEmpty())
+assert(env.parliament_alliance(native,"force",3)==9)
+assert(changes:size()==1 and changes:get(0):isFriend())
+changes:clear()
+assert(env.parliament_alliance(native,"reputation",1)==9)
+assert(changes:size()==1 and changes:get(0):isFriend())
+changes:clear()
+assert(env.parliament_alliance(native,"native",3)==4)
+assert(queue:size()==1 and changes:isEmpty())
+queue:clear()
+field(transform,body,"factionId",luajava.newInstance("java.lang.Integer",10002))
+assert(env.parliament_alliance(native,"force",3)==4)
+assert(queue:size()==1 and changes:isEmpty())
+queue:clear()
+`;
+
 function campaign(project, fixture) {
   const calls = [];
   for (const [i,player] of fixture.ports.players.entries()) {
     calls.push('prepare(' + ['native','nativeOther'][i] + ',100,' + (player.inventory[5] ?? 0) + ')');
   }
+  const senate = project.semantics.dialogues.at(-1).name === 'senate_Juno';
+  if (senate) calls.push(parliament);
   const visits = fixture.steps.filter(step => step.kind !== 'play');
   const nodes = new Map(project.semantics.nodes.map(n => [n.id,n]));
   const choices = new Map(project.semantics.choices.map(c => [c.id,c.nodeRef]));
@@ -103,6 +201,8 @@ function campaign(project, fixture) {
         node = nodes.get(node.reactions.find(edge => edge.code === 0).nodeRef);
       }
       calls.push('enter(' + state + ',' + target + ',' + row.code + ')');
+      if (senate && row.nodeId === 'Juno-aDone') calls.push(mandate);
+      if (senate && row.nodeId === 'Juno-gold') calls.push('diplomacy(native,2,7)');
     } else if (row.kind === 'credits') {
       const count = fixture.expected.find(r => r.kind === 'inventory' && r.actor === row.actor).value;
       calls.push('check(' + target + ',' + row.value + ',' + count + ')');

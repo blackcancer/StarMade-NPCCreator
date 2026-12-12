@@ -2,6 +2,9 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Let Juno negotiate peace and alliances in Parliament of Exiles. Authors
+  can set an NPC faction to accept, require trust, refuse or use native
+  diplomacy. Player factions retain control over their response.
 - Keep the block palette at its opening size when zooming the design canvas.
 - Add 24 editable projects with 33 recorded scenarios, including six new
   16-chapter campaigns and two LuaJava dispatch scripts. Add installed-game API checks

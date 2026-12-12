@@ -1,3 +1,4 @@
+import {senateDiplomacy} from './projectDiplomacy.js';
 import {createNpcProject} from '../../src/project/NpcProject.ts';
 import {createIsolatedSimulationScenario} from '../../src/simulation/SimulationDefaults.ts';
 import {authoringMessage as t} from './authoringMessages.js';
@@ -240,6 +241,15 @@ export function odyssey(key,targets,allocate,locale) {
     const destination=ending=>final?acts[ending]:(i%4===3?'★ '+word('Aid')+' → ':'')+next;
     main(finish,'gold',pathA+' +'+pay+' cr','home',null,pathA+' · '+destination(4)+' +'+pay+' cr',[],pay);
     main(finish,'silver',pathB+' +15 cr +1 × #5','safe',null,pathB+' · '+destination(5)+' +15 cr +1 × #5',[],15,1);
+    if (key==='senate' && final) {
+      const embassy=menu(finish,t('dipTitle'),t('dipHelp'));
+      hints[dialogueRef]+='\nIV · '+t('dipHelp')+'\n'+t('dipPolicy');
+      for (const action of ['status','peace','alliance']) {
+        const customEffect=senateDiplomacy(action);
+        const edges=customEffect.contract.results.map(({code,meaning})=>[code,leaf(t('dip'+meaning))]);
+        option(embassy,t('dip'+action),node(action,t('sampleChecking'),{customEffect},edges));
+      }
+    }
     branch(prep,word('Read'),requirement,ready,guide);
     display(journal,'cr',{kind:'player-value',property:'credits'});
     branch(log,word('Aid'),armor(quantity),word('Aid')+' ✓',t('samplePoor')+' · #5');
