@@ -461,6 +461,14 @@ can be pasted into another project as disabled drafts with new block IDs.
 Review variable and business references before enabling them. Closing the editor
 discards session fragments.
 
+Open Story graph in Dialogue for a layered view of enabled connections.
+Selecting a card opens an editor and bubble preview. Text changes use the
+central text record. Simple menu owners can receive replies pointing to an
+existing or new node. A return through a player choice and a potentially
+automatic loop have different markers. These are structural hints. Reading
+time assumes 15 characters per second and warns above 180 characters.
+Author notes stay in browser storage, outside project exports and Lua.
+
 The five service families also have typed bindings, semantic diffs,
 append-only revisions and all-or-nothing explicit instance migration. Existing
 pins, other NPCs and namespace identities stay unchanged. An exclusive node entry

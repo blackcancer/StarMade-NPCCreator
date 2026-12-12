@@ -7,6 +7,22 @@ import { serviceEnglish } from './authoringServiceMessages.js';
 import { tradeEnglish } from './authoringTradeMessages.js';
 
 export const authoringEnglish = Object.freeze({
+    storyGraph: "Story graph",
+    storyRoutes: "Paths to selection",
+    storyBranch: "Isolate branch",
+    storyAll: "Show all",
+    storyReturn: "Player-controlled return",
+    storyLoop: "Potential automatic loop",
+    storyLong: "Long line",
+    storyNote: "Author note (local)",
+    storyApply: "Apply text",
+    storyReply: "Reply label",
+    storyNew: "New target text",
+    storyAdd: "Add reply",
+    storyPreview: "Player preview",
+    storyTarget: "Destination",
+    storyStaged: "Changes staged in project JSON",
+    storyShared: "Shared text. Changes affect every use.",
     groupTitle: "Block groups",
     groupToggle: "Add or remove selected block",
     groupClear: "Clear selection",

@@ -743,3 +743,17 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #groupPanel button { white-space:normal; margin:3px; }
 #groupCount { display:block; font-weight:700; color:var(--accent-bright); }
 #toolStars[aria-pressed=true] { border-color:#ffd466; color:#ffd466; }
+#storyPanel button { padding:6px; border:1px solid var(--border-muted); border-radius:5px; background:var(--bg-raised); color:var(--text-primary); cursor:pointer; }
+#storyPanel button:hover, #storyPanel button[aria-pressed=true] { border-color:var(--accent); color:var(--accent-bright); }
+#storyToolbar { display:flex; flex-wrap:wrap; gap:5px; margin-block:6px; }
+#storyEdit { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr)); gap:7px; align-items:end; font-size:.78rem; }
+#storyEdit :is(select,input,textarea) { display:block; width:100%; min-width:0; color:inherit; background:var(--bg-raised); border:1px solid var(--border-muted); padding:6px; }
+#storyEdit blockquote { background:var(--bg-active); padding:10px; white-space:pre-wrap; overflow-wrap:anywhere; border-radius:12px 12px 12px 0; }
+#storyScroll { overflow:auto; max-height:56vh; margin-top:1rem; }
+#storyBoard { position:relative; display:grid; align-items:start; gap:20px 70px; grid-auto-columns:220px; width:max-content; padding:24px; }
+#storyBoard svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; fill:none; stroke-width:2px; }
+#storyBoard article { position:relative; display:grid; border:1px solid var(--border-muted); background:var(--bg-surface); border-radius:10px; padding:10px; gap:5px; font-size:.76rem; overflow-wrap:anywhere; }
+#storyBoard article.route { box-shadow:0 0 0 2px var(--accent); }
+#storyBoard button { text-align:left; overflow-wrap:anywhere; }
+#storyBoard strong { color:#ef9d4c; }
+#dialogueOverview[hidden] { display:none; }

@@ -132,6 +132,14 @@
       <ul id="authoringDiagnostics"></ul>
     </details>
     <section id="workspacedialogue" role="tabpanel" aria-labelledby="workspaceTabdialogue" hidden tabindex="0">
+      <button id="storyGraph" type="button" class="btn btn-secondary" aria-pressed="false" data-authoring-message="storyGraph"></button>
+      <section id="storyPanel" hidden>
+        <div id="storyToolbar"><button id="storyAll" type="button" data-authoring-message="storyAll"></button>
+        <button id="storyRoutes" type="button" data-authoring-message="storyRoutes"></button>
+        <button id="storyBranch" type="button" data-authoring-message="storyBranch"></button></div>
+        <p id="storyStatus" role="status"></p><div id="storyEdit"></div>
+        <div id="storyScroll"><div id="storyBoard"></div></div>
+      </section>
       <ol id="dialogueOverview"></ol>
     </section>
     <section id="workspacelogic" role="tabpanel" aria-labelledby="workspaceTablogic">

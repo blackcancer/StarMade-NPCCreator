@@ -43,16 +43,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Story
 
-- [ ] 031 Interactive graph
-- [ ] 032 Automatic graph layout
-- [ ] 033 Inline editing
-- [ ] 034 Create replies and targets
-- [ ] 035 Bubble preview
-- [ ] 036 Highlight paths to a node
-- [ ] 037 Isolate a branch
-- [ ] 038 Classify cycles and returns
-- [ ] 039 Reading time and long lines
-- [ ] 040 Author-only notes
+- [x] 031 Interactive graph
+- [x] 032 Automatic graph layout
+- [x] 033 Inline editing
+- [x] 034 Create replies and targets
+- [x] 035 Bubble preview
+- [x] 036 Highlight paths to a node
+- [x] 037 Isolate a branch
+- [x] 038 Classify cycles and returns
+- [x] 039 Reading time and long lines
+- [x] 040 Author-only notes
 
 ## Content
 

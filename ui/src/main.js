@@ -9,6 +9,7 @@ import { showTab, generateAndShow, generateAndShowAsync, showPreviewPending, ret
 import { createProjectUI }                            from './projectUi.js';
 import { installBlockTools, extendToolbox } from './authoringBlockTools.js';
 import { installGroups } from './authoringGroups.js';
+import { installStory } from './authoringStory.js';
 import { installNavigator } from './authoringNavigator.js';
 import { installLayout } from './authoringLayout.js';
 import { createAuthoringUI }                          from './authoringUi.js';
@@ -79,8 +80,9 @@ const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => editor
   onView: () => { simulation.invalidate(); return views.refresh(); }, settlePublication: () => editorWork.flush(),
   publicationPending: () => editorWork.status().pending || views.pending() });
 // Project construction registers handlers only; no view callback runs before this binding exists.
+const story = installStory(window, projectUI, id => authoring.selectEntity(id));
 const navigatorUI = installNavigator(window, workspace, (id, logic) => authoring.selectEntity(id, logic));
-const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true, onSelection: navigatorUI.update,
+const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true, onSelection(...args) { navigatorUI.update(...args); story.update(...args); },
   resize: () => window.dispatchEvent(new window.Event('resize')) });
 const groups = installGroups(window, Blockly, workspace, projectUI.controller, authoring);
 const blockTools = installBlockTools(window, Blockly, workspace, projectUI.controller, authoring);

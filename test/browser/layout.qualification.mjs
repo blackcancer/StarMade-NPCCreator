@@ -37,6 +37,12 @@ test('workspace preferences survive reload without changing the saved project or
     await page.click('#toolStars');
     assert.equal(await page.locator('#toolStars').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.evaluate('Blockly.getMainWorkspace().getToolboxCategoryCallback("toolStars")()[0].type'), 'npc_say');
+    await page.click('#workspaceTabdialogue'); await page.click('#storyGraph');
+    assert.ok(await page.locator('#storyBoard article').count() > 0);
+    await page.click('#storyRoutes');
+    assert.ok(await page.locator('#storyBoard .route').count() > 0);
+    await page.fill('#storyNote', 'author note'); await page.click('#storyGraph');
+    await page.click('#workspaceTablogic');
     const snapshot = await page.evaluate('window._npcProject.export()');
     const width = async () => (await page.locator('#blocklyDiv').boundingBox()).width;
     const initial = await width();
