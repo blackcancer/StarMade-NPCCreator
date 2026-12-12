@@ -2,7 +2,7 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
-- Add an original NPC Creator logo to the editor header and browser tab. The offline build embeds the SVG.
+- Use the NPC block and speech bubble in the editor and README. The offline build embeds the full logo and a square favicon.
 - Add server actions to all 80 chapters of the five other campaigns.
   Deploy shared derelicts with coordinates, release public cargo, relay
   sector signals, send private archive mail and treat injured divers.

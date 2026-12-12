@@ -13,6 +13,7 @@ function fixture(shell = '<head><!-- BLOCKLY --></head><!-- BUNDLE -->') {
     ['/offline/node_modules/blockly/blockly.min.js', 'globalThis.Blockly = "$& </ScRiPt>";'],
     ['/offline/ui/style.css', '.test::after {content:"$&";}'],
     ['/offline/ui/shell.html', shell],
+    ['/offline/ui/favicon.svg', Buffer.from('<svg/>')],
     ['/offline/ui/npccreator.svg', Buffer.from('<svg/>')],
     ...BLOCKLY_MEDIA.map(name => ['/offline/node_modules/blockly/media/' + name, Buffer.from(name)]),
   ]);
@@ -88,7 +89,10 @@ test('actual build wrapper produces byte-identical HTML on repeated builds and e
   execFileSync(process.execPath, ['ui/build.mjs'], { cwd: root });
   const first = readFileSync(new URL('../ui/index.html', import.meta.url));
   const logo = 'data:image/svg+xml;base64,' + readFileSync(new URL('../ui/npccreator.svg', import.meta.url)).toString('base64');
-  assert.ok(first.includes('<link rel="icon" type="image/svg+xml" href="' + logo + '">'));
+  const icon = 'data:image/svg+xml;base64,' + readFileSync(new URL('../ui/favicon.svg', import.meta.url)).toString('base64');
+  assert.notEqual(logo, icon);
+  assert.ok(first.includes('<link rel="icon" type="image/svg+xml" href="' + icon + '">'));
+  assert.ok(!first.includes('"favicon.svg"'));
   assert.ok(first.includes('<img src="' + logo + '"'));
   assert.ok(!first.includes('"npccreator.svg"'));
   execFileSync(process.execPath, ['ui/build.mjs'], { cwd: root });

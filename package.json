@@ -31,6 +31,7 @@
     "LICENSE",
     "ui/index.html",
     "ui/npccreator.svg",
+    "ui/favicon.svg",
     "ui/assets/blockly",
     "ui/THIRD_PARTY_NOTICES.txt"
   ],

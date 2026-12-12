@@ -24,8 +24,10 @@ export async function buildOfflineUi({ build, readFile, writeFile, mkdir, direct
   const assets = BLOCKLY_MEDIA.map(name => [name, readFile(join(dependency, 'media', name))]);
   const css = readFile(join(directory, 'style.css'), 'utf8');
   let shell = readFile(join(directory, 'shell.html'), 'utf8');
-  const logo = readFile(join(directory, 'npccreator.svg'));
-  shell = shell.replaceAll('"npccreator.svg"', '"data:image/svg+xml;base64,' + logo.toString('base64') + '"');
+  for (const name of ['npccreator.svg', 'favicon.svg']) {
+    const svg = readFile(join(directory, name));
+    shell = shell.replaceAll('"' + name + '"', '"data:image/svg+xml;base64,' + svg.toString('base64') + '"');
+  }
   for (const marker of ['<!-- BLOCKLY -->', '<!-- BUNDLE -->']) {
     if (shell.split(marker).length !== 2) throw new Error('INVALID_BROWSER_BUILD_MARKER: ' + marker);
   }

@@ -1,17 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <title>NPC Creator</title>
-  <defs>
-    <linearGradient id="shell" x1="25%" y1="0%" x2="65%" y2="100%">
-      <stop stop-color="#8ffbf2"/>
-      <stop offset=".45" stop-color="#38c9ff"/>
-      <stop offset="1" stop-color="#3471ff"/>
-    </linearGradient>
-  </defs>
-  <path fill="#091931" stroke="#091931" stroke-width="8" stroke-linejoin="round" d="M37 16H76L115 54V76Q115 103 88 103H56L24 121V100Q7 94 7 76V46Q7 16 37 16Z"/>
-  <path fill="url(#shell)" d="M38 16H77Q77 32 91 37Q97 55 115 55V76Q115 103 88 103H56L24 121V100Q7 94 7 76V46Q7 16 38 16Z"/>
-  <path fill="#c6fffa" d="M12 38Q17 16 38 16H77L78 21H39Q22 21 12 38Z"/>
-  <path fill="#0a1a34" d="M39 43H82L101 59V69Q101 87 83 87H39Q21 87 21 69V61Q21 43 39 43Z"/>
-  <path fill="#204372" d="M26 61Q26 47 41 47H78L68 55H42Q32 55 26 61Z"/>
-  <path fill="#a5fff4" d="M40 63a6 6 0 0 1 12 0v8a6 6 0 0 1-12 0Zm30 0a6 6 0 0 1 12 0v8a6 6 0 0 1-12 0Z"/>
-  <path fill="#ffb540" stroke="#091931" stroke-width="6" stroke-linejoin="round" d="M103 4Q107 22 124 25Q107 29 103 46Q99 29 82 25Q99 21 103 4Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="490" height="112" viewBox="0 0 490 112">
+<title>StarMade NPC Creator</title>
+<rect width="490" height="112" rx="8" fill="#101823"/>
+<path fill="#91efff" d="M5 42 46 21 87 42 46 63Z"/>
+<path fill="#31d4ff" d="M5 47 44 67V110L5 90Z"/>
+<path fill="#408aff" d="M48 67 87 47V90L48 110Z"/>
+<g fill="#101823" fill-rule="evenodd">
+<path transform="translate(10 56) skewY(27.15) scale(.46 .93)" d="M0 32V0H8L22 18V0H30V32H22L8 14V32Z M35 32V0H59L64 5V17L59 22H43V32ZM43 7V15H55L56 14V8L55 7Z"/>
+<path transform="translate(54 70) skewY(-27.15) scale(.94 .93)" d="M6 0H29V7H10L8 9V23L10 25H29V32H6L0 26V6Z"/>
+</g>
+<path fill="#ff9e38" stroke="#101823" stroke-width="4" d="M51 4H101L109 12V32L101 40H75L52 55V40H51L43 32V12Z"/>
+<path fill="#ffd68a" d="M52 6H100L105 11H47Z"/>
+<path fill="#101823" d="M57 18H65V26H57ZM72 18H80V26H72ZM87 18H95V26H87Z"/><path fill="#43769d" d="M314 25H480L476 29H314Z"/>
+<g transform="translate(129 18) skewX(-9) scale(.544 .54)" fill="#b3c9df" fill-rule="evenodd">
+<path d="M5 0H28V7H8V12H23L28 17V27L23 32H0V25H20V19H5L0 14V5Z"/>
+<path transform="translate(39)" d="M0 0H28V7H18V32H10V7H0Z"/>
+<path transform="translate(78)" d="M0 32 11 0H21L32 32H23L21 26H11L9 32ZM13 19H19L16 9Z"/>
+<path transform="translate(122)" d="M0 0H24L29 5V16L24 21H22L29 32H19L13 21H8V32H0ZM8 7V14H21V7Z"/>
+<path transform="translate(164)" d="M0 32V0H10L18 15 26 0H36V32H28V12L20 26H16L8 12V32Z"/>
+<path transform="translate(211)" d="M0 32 11 0H21L32 32H23L21 26H11L9 32ZM13 19H19L16 9Z"/>
+<path transform="translate(255)" d="M0 0H23L30 7V25L23 32H0ZM8 7V25H19L22 22V10L19 7Z"/>
+<path transform="translate(297)" d="M0 0H27V7H8V12H23V19H8V25H27V32H0Z"/>
+</g>
+<g transform="translate(125 49) skewX(-9) scale(1.077 1.22)" fill="#f2f8ff" fill-rule="evenodd">
+<path d="M0 32V0H8L22 18V0H30V32H22L8 14V32Z"/>
+<path transform="translate(35)" d="M0 32V0H24L29 5V17L24 22H8V32ZM8 7V15H20L21 14V8L20 7Z"/>
+<path transform="translate(68)" d="M6 0H29V7H10L8 9V23L10 25H29V32H6L0 26V6Z"/>
+<g fill="#46c9ff">
+<path transform="translate(105)" d="M6 0H29V7H10L8 9V23L10 25H29V32H6L0 26V6Z"/>
+<path transform="translate(138)" d="M0 32V0H24L29 5V16L24 21H22L30 32H20L13 21H8V32ZM8 7V14H20L21 13V8L20 7Z"/>
+<path transform="translate(172)" d="M0 0H27V7H8V12H23V19H8V25H27V32H0Z"/>
+<path transform="translate(202)" d="M0 32 11 0H22L33 32H24L22 26H11L9 32ZM13 19H20L16.5 8Z"/>
+<path transform="translate(233)" d="M0 0H28V7H18V32H10V7H0Z"/>
+<path transform="translate(265)" d="M6 0H24L30 6V26L24 32H6L0 26V6ZM10 7 8 9V23L10 25H20L22 23V9L20 7Z"/>
+<path transform="translate(300)" d="M0 32V0H24L29 5V16L24 21H22L30 32H20L13 21H8V32ZM8 7V14H20L21 13V8L20 7Z"/>
+</g></g>
 </svg>
