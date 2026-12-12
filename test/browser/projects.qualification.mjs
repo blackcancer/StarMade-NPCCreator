@@ -240,7 +240,7 @@ test('real project browser: explicit duplication shares or remaps progression wi
     await page.reload(); await ready(page); assert.equal(await draft(page), remapped);
     const backup = await downloaded(page, () => page.locator('#projectExport').click());
     assert.equal(backup.toString(), remapped);
-    await page.locator('#exampleSelect').selectOption('delivery_quest');
+    await page.click('#ribFile'); await page.locator('#exampleSelect').selectOption('delivery_quest');
     await page.locator('button[onclick^="loadExample("]').click();
     await page.waitForFunction('window._npcProject.project().project.name === "delivery_quest" && !window._npcProject.hasUnsavedWork()');
     const advanced = await draft(page);

@@ -19,7 +19,7 @@ test('offline private catalogue: import, literal mod ID, reload, consent, backup
     });
     await page.goto(new URL('../../ui/index.html', import.meta.url).href);
     await page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
-    await page.locator('#projectCatalogPanel summary').first().click();
+    await page.click('#ribCreate'); await page.click('[data-panel="projectCatalogPanel"]');
     await page.locator('#projectCatalogPanel details summary').click();
     for (const [key, value] of Object.entries({ id: 'private-catalog', resourceId: 'private-resource', path: 'private/catalog.json', name: 'Catalogue mod de test', build: 'synthetic-mod#1' })) {
       await page.locator('#catalogImport-' + key).fill(value);
@@ -47,7 +47,7 @@ test('offline private catalogue: import, literal mod ID, reload, consent, backup
     assert.doesNotMatch(await page.locator('#luaOutput').textContent(), /-- ERREUR|-- ERROR/);
     await page.reload();
     await page.waitForFunction('window._npcProject?.project()?.semantics.catalogs.length === 1 && !window._npcProject.hasUnsavedWork()');
-    await page.locator('#projectCatalogPanel summary').first().click();
+    await page.click('#ribCreate'); await page.click('[data-panel="projectCatalogPanel"]');
     await page.locator('#catalogChoice').selectOption('private-catalog'); await page.locator('#catalogQuery').fill('30001');
     await item.click(); assert.equal(await page.locator('#catalogSelectedId').inputValue(), '30001');
     const downloads = [];
@@ -68,7 +68,7 @@ test('offline private catalogue: import, literal mod ID, reload, consent, backup
     await restored.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
     await restored.locator('#projectFile').setInputFiles({ name: 'private.npc-backup.json', mimeType: 'application/json', buffer: Buffer.from(contents) });
     await restored.waitForFunction('window._npcProject.project().semantics.catalogs.length === 1 && !window._npcProject.hasUnsavedWork()');
-    await restored.locator('#projectCatalogPanel summary').first().click();
+    await restored.click('#ribCreate'); await restored.click('[data-panel="projectCatalogPanel"]');
     await restored.locator('#catalogChoice').selectOption('private-catalog'); await restored.locator('#catalogQuery').fill('30001');
     const restoredItem = restored.locator('[data-catalog-item="30001"]'); await restoredItem.waitFor();
     assert.equal(await restoredItem.isDisabled(), true);

@@ -21,7 +21,7 @@ test('offline central translations keep the UI language separate, export the cho
     await page.waitForFunction(id => window._npcProject.project().project.id === id && !window._npcProject.hasUnsavedWork(), project.project.id);
     assert.equal(await page.evaluate('window._npcProject.dialogueId()'), project.semantics.dialogues[0].id);
     assert.equal(await page.locator('#languageSelect').inputValue(), 'fr'); assert.equal(await page.locator('#projectExportLocale').inputValue(), 'en');
-    await page.locator('#projectTextsPanel summary').first().click();
+    await page.click('#ribReview'); await page.click('[data-panel="projectTextsPanel"]');
     await page.locator('#textEdit-textRef').selectOption(project.semantics.texts[0].id);
     const values = { ...project.semantics.texts[0].values, fr: 'Salut {name}, prêt à 100%.' };
     await page.locator('#textEdit-values').fill(JSON.stringify(values)); await page.locator('#textCheck').click();
@@ -39,7 +39,7 @@ test('offline central translations keep the UI language separate, export the cho
     assert.equal(packed.locale, 'fr'); assert.equal(packed.scripts.length, 1); assert.match(packed.scripts[0].lua, /Salut %s/);
     await page.reload();
     await page.waitForFunction('window._npcProject?.project()?.semantics.dialogueLocale === "fr" && !window._npcProject.hasUnsavedWork()');
-    await page.locator('#projectTextsPanel summary').first().click();
+    await page.click('#ribReview'); await page.click('[data-panel="projectTextsPanel"]');
     assert.equal(await page.locator('#textEdit-textRef').inputValue(), project.semantics.texts[0].id);
     await page.locator('#textEdit-placeholders').fill('[{"name":"name","type":"number"}]'); await page.locator('#textCheck').click();
     assert.match(await page.locator('#textStatus').textContent(), /PROJECT_TEXT_PLACEHOLDER_TYPE/);
@@ -71,7 +71,7 @@ test('offline live display controls follow the chosen authored locale and centra
     assert.equal(await page.locator('#languageSelect').inputValue(), 'fr');
     assert.match(await page.locator('#luaOutput').textContent(), /残高を確認中…/);
     assert.match(await page.locator('#luaOutput').textContent(), /続ける/);
-    await page.locator('#projectTextsPanel summary').first().click();
+    await page.click('#ribReview'); await page.click('[data-panel="projectTextsPanel"]');
     await page.locator('#textEdit-textRef').selectOption(project.semantics.texts[2].id);
     const values = { ...project.semantics.texts[2].values, ja: '口座の残高を確認中…' };
     await page.locator('#textEdit-values').fill(JSON.stringify(values)); await page.locator('#textApply').click();

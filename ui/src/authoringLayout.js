@@ -82,6 +82,23 @@ export function installLayout(browser, workspace, controller) {
     root.classList.toggle('layoutFocus', toggle);
     el('layoutFocus').setAttribute('aria-pressed', String(toggle)); resize();
   }
+  // Native radio navigation also handles arrow keys and accessible selection.
+  const fold = el('ribFold');
+  listen(fold, 'change', resize);
+  listen(el('toggleBlocks'), 'change', () => workspace.resize());
+  for (const tab of document.querySelectorAll('.ribTabs input[type=radio]')) {
+    listen(tab, 'click', () => { fold.checked = false; resize(); });
+  }
+  for (const command of document.querySelectorAll('#ribbon [data-panel]')) {
+    listen(command, 'click', () => {
+      focus(false);
+      el('authoringInspector').open = true;
+      const panel = el(command.dataset.panel);
+      panel.open = true;
+      panel.querySelector('summary').focus();
+      panel.scrollIntoView({ block: 'start' });
+    });
+  }
   el('layoutFocus').onclick = () => focus(!root.classList.contains('layoutFocus'));
   el('layoutOpen').onclick = () => dialog.showModal();
   listen(document, 'keydown', event => {

@@ -125,7 +125,7 @@ test('offline services: two NPCs, isolated instance keys, refused overrides, per
     // Create two different service families through actual French controls.
     // Existing merchant rules/pins/prices must survive both complete commands.
     const previousInstances = await page.evaluate('window._npcProject.project().semantics.moduleInstances');
-    await page.locator('#authoringCreationPanel summary').click();
+    await page.click('#ribCreate'); await page.click('[data-panel="authoringCreationPanel"]');
     const fillCreation = async (kind, values) => {
       for (const [key, value] of Object.entries(values)) {
         const control = page.locator('[data-service-creation-field="' + kind + '.' + key + '"]');

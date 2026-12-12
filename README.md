@@ -434,6 +434,27 @@ and the authorized local installation in `/srv/StarMade` to cross-check block
 properties and recipe inputs. The offline editor has no SDK runtime dependency.
 See the [quality of life checklist](docs/QOL.md).
 
+### Command ribbon
+
+Use Dialogue, Logic and Test to switch views without changing tools.
+The five ribbon tabs keep commands close to the current task.
+
+| Tab | Commands |
+| --- | --- |
+| File | Project home, import, export, clear, examples and Lua copy |
+| Edit | Navigation history, commands, favourites, references, framing, minimap and groups |
+| Insert | Blocks, NPC and quest wizards, project definitions and item catalogue |
+| Review | Project checks, next diagnostic, translation grid, dialogue texts and StarMade workshop |
+| View | Layout preferences, focus mode, language and inspector width |
+
+Select the chevron to fold the ribbon. Select any ribbon tab to expand it.
+Use the arrow keys on a focused tab to change tools. Insert commands open the
+corresponding inspector section and move keyboard focus to it. Close that
+section from its heading. In Logic, **Blocks** toggles the toolbox. It starts
+collapsed at widths up to 1150 CSS pixels. Search by ID is still available
+when the explorer shows only the entity type and caption. Open Selection
+details in the inspector to read the full identifier.
+
 Workspace layout preferences are local to the browser. Drag the side dividers
 or bottom grips to resize panels. Drag inspector, project and code summaries
 or use the up and down arrow keys to reorder them. The layout dialog also
@@ -446,7 +467,7 @@ Use Ctrl+Shift+P for commands and entity searches. The explorer accepts one
 prefix per search, including `type:node`, `npc:`, `quest:`, `item:488`,
 `variable:`, `text:`, `error:`, `disabled:` and `unused:`. The latter finds
 rows with no declared incoming reference. It cannot infer custom Lua uses.
-F8 and Shift+F8 cycle diagnostics. The navigation bar opens the minimap,
+F8 and Shift+F8 cycle diagnostics. The Edit tab opens the minimap,
 fits a selected branch and follows declared incoming references. Dialogue tabs
 remember session views. Named bookmarks and favorite selections use local
 browser storage scoped by project ID and are skipped if their target is gone.

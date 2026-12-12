@@ -14,7 +14,7 @@ describe('Local editor layouts', () => {
     const dialog = el('layoutDialog');
     dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
     const theme = { fontStyle: {}, setFontStyle(value) { this.fontStyle = value; } };
-    const workspace = { getTheme: () => theme, render() {}, refreshTheme() {}, getAllBlocks: () => [1, 2] };
+    const workspace = { resize() { theme.resized = true; }, getTheme: () => theme, render() {}, refreshTheme() {}, getAllBlocks: () => [1, 2] };
     const install = () => installLayout(window, workspace, { projectView: () => ({ project: { name: 'Local' } }) });
     const input = (id, value) => { el(id).value = value; el(id).dispatchEvent(new window.Event('input')); };
     return { window, el, dialog, theme, install, input, root: window.document.documentElement };
@@ -25,6 +25,18 @@ describe('Local editor layouts', () => {
     const key = 'npcc.layout.v1', event = (name, x, y) => new window.MouseEvent(name, { clientX: x, clientY: y, bubbles: true });
     const press = (node, key, ctrlKey = false) => node.dispatchEvent(new window.KeyboardEvent('keydown', { key, ctrlKey, bubbles: true }));
     el('layoutFocus').click(); assert.equal(root.classList.contains('layoutFocus'), true);
+    el('toggleBlocks').click(); assert.equal(theme.resized, true);
+    el('ribFold').click(); assert.equal(el('ribFold').checked, true);
+    el('ribCreate').click(); assert.equal(el('ribFold').checked, false);
+    el('authoringInspector').open = false;
+    let position;
+    el('wizardPanel').scrollIntoView = options => { position = options.block; };
+    window.document.querySelector('[data-panel="wizardPanel"]').click();
+    assert.equal(position, 'start'); assert.equal(el('wizardPanel').open, true);
+    assert.equal(el('authoringInspector').open, true);
+    assert.equal(window.document.activeElement, el('wizardPanel').querySelector('summary'));
+    assert.equal(root.classList.contains('layoutFocus'), false);
+    el('layoutFocus').click();
     el('layoutOpen').click(); assert.equal(dialog.open, true); press(dialog, 'Escape'); dialog.close();
     press(root, 'Escape'); assert.equal(root.classList.contains('layoutFocus'), false);
     el('layoutFocus').click(); press(root, 'k', true); assert.equal(root.classList.contains('layoutFocus'), false);

@@ -11,8 +11,18 @@ test('workspace preferences survive reload without changing the saved project or
     await page.goto(new URL('../../ui/index.html', import.meta.url).href);
     const ready = () => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork() && document.getElementById("luaOutput").dataset.previewState === "current"');
     await ready();
+    const canvasHeight = async () => (await page.locator('#blocklyDiv').boundingBox()).height;
+    const expanded = await canvasHeight();
+    await page.click('#ribFold');
+    assert.ok(await canvasHeight() > expanded);
+    await page.click('#ribEdit');
+    assert.equal(await canvasHeight(), expanded);
+    await page.click('#toggleBlocks');
+    assert.equal(await page.locator('.blocklyToolboxDiv').isVisible(), false);
+    await page.click('#toggleBlocks');
+    assert.equal(await page.locator('.blocklyToolboxDiv').isVisible(), true);
     const lua = await page.locator('#luaOutput').textContent();
-    await page.click("#homeTitle"); await page.waitForSelector("#homeCards button");
+    await page.click('#ribFile'); await page.click("#homeTitle"); await page.waitForSelector("#homeCards button");
     await page.fill("#homeName", "Offline save"); await page.click("#homePin");
     await page.waitForFunction(() => document.getElementById("homeVersions").textContent.includes("Offline save"));
     await page.click("#homeCompare"); assert.equal(await page.locator("#homeReport").textContent(), "[]");
@@ -20,7 +30,7 @@ test('workspace preferences survive reload without changing the saved project or
     await page.keyboard.press('Control+Shift+p');
     await page.fill('#commandSearch', 'type:node');
     await page.locator('#commandList button').first().click();
-    await page.click('#bridgeTitle');
+    await page.click('#ribReview'); await page.click('#bridgeTitle');
     await page.setInputFiles('#bridgeProfile', { name: 'local.json', mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify({ format: 'npc-server-profile', version: 1, build: 'test',
         blockConfigSha256: 'a'.repeat(64), blockTypesSha256: 'b'.repeat(64), ids: [5], sample: null,
@@ -34,15 +44,15 @@ test('workspace preferences survive reload without changing the saved project or
     const report = JSON.parse(await page.locator('#bridgeResult').textContent());
     assert.equal(report.deployed, false); assert.ok(report.warnings.includes('BUILD_MISMATCH'));
     await page.keyboard.press('Escape');
-    await page.click('#navMap');
+    await page.click('#ribEdit'); await page.click('#navMap');
     await page.waitForFunction('document.getElementById("navCanvas").getContext("2d").getImageData(0,0,240,144).data.some(value=>value)');
-    await page.click('#navFit'); await page.click('#navMap');
+    await page.click('#navFit'); await page.click('#ribEdit'); await page.click('#navMap');
     await page.click('#navStar'); await page.click('#navPlaces summary');
     assert.equal(await page.locator('#navMarks option').count(), 1);
     await page.fill('#navName', 'Saved view'); await page.click('#navMark');
     await page.click('#navJump');
     await page.click('#navPlaces summary');
-    await page.locator('#groupPanel summary').click();
+    await page.click('#ribEdit'); await page.click('[data-panel="groupPanel"]');
     await page.click('[data-group="groupToggle"]');
     assert.equal(await page.locator('#groupCount').textContent(), '1');
     await page.fill('#groupName', 'Intro'); await page.click('[data-group="groupZone"]');
@@ -50,7 +60,7 @@ test('workspace preferences survive reload without changing the saved project or
     assert.equal(await page.locator('#blocklyDiv .npcGroup').count(), 1);
     await page.click('[data-group="groupRemove"]');
     await page.locator('#groupPanel summary').click();
-    await page.locator('#authoringCommands summary').click();
+    await page.click('#ribCreate'); await page.click('[data-panel="authoringCommands"]');
     await page.fill('#toolFind', 'parler');
     await page.selectOption('#authoringBlockType', 'npc_say');
     await page.click('#toolStars');
@@ -62,7 +72,7 @@ test('workspace preferences survive reload without changing the saved project or
     assert.ok(await page.locator('#storyBoard .route').count() > 0);
     await page.fill('#storyNote', 'author note'); await page.click('#storyGraph');
     await page.click('#workspaceTablogic');
-    await page.locator('#wizardPanel summary').click();
+    await page.click('#ribCreate'); await page.click('[data-panel="wizardPanel"]');
     await page.fill('#wizard-name', 'Test NPC');
     await page.fill('#wizard-projectId', 'test_qol');
     await page.fill('#wizard-moduleId', 'guide');
@@ -71,23 +81,23 @@ test('workspace preferences survive reload without changing the saved project or
     assert.match(await page.locator('#wizardReport').textContent(), /Test NPC/);
     await page.fill('#wizard-name', 'Modified'); assert.equal(await page.locator('#wizardApply').isDisabled(), true);
     await page.locator('#wizardPanel summary').click();
-    await page.click('#gridTitle');
+    await page.click('#ribReview'); await page.click('#gridTitle');
     await page.fill('#gridLocales', 'en,fr'); await page.click('#gridLoad');
     assert.equal(await page.locator('#gridTable tr').first().locator('td').count(), 3);
     await page.click('#gridPreview');
     await page.keyboard.press('Escape');
-    await page.locator('#healthPanel summary').click(); await page.click('#healthCheck');
+    await page.click('#ribReview'); await page.click('[data-panel="healthPanel"]'); await page.click('#healthCheck');
     assert.match(await page.locator('#healthStatus').textContent(), /Error 0/);
     const snapshot = await page.evaluate('window._npcProject.export()');
     const width = async () => (await page.locator('#blocklyDiv').boundingBox()).width;
     const initial = await width();
-    await page.click('#layoutFocus'); assert.ok(await width() > initial);
+    await page.click('#ribView'); await page.click('#layoutFocus'); assert.ok(await width() > initial);
     await page.keyboard.press('Escape');
     const grip = await page.locator('#split-left').boundingBox();
     await page.mouse.move(grip.x + 2, grip.y + 10); await page.mouse.down();
     await page.mouse.move(grip.x + 52, grip.y + 10); await page.mouse.up();
     assert.equal(await width(), initial - 50);
-    await page.click('#layoutOpen');
+    await page.click('#ribView'); await page.click('#layoutOpen');
     await page.selectOption('#layout-theme', 'light'); await page.selectOption('#layout-density', 'compactMode');
     const blockSize = () => page.locator('#blocklyDiv .blocklyBlockCanvas .blocklyText').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize));
     const previousSize = await blockSize();
@@ -101,7 +111,7 @@ test('workspace preferences survive reload without changing the saved project or
     await page.reload(); await ready();
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
     assert.equal(await page.locator('#luaOutput').textContent(), lua);
-    await page.click('#layoutOpen'); await page.click('#layoutReset'); await page.click('#layoutLoad');
+    await page.click('#ribView'); await page.click('#layoutOpen'); await page.click('#layoutReset'); await page.click('#layoutLoad');
     assert.equal(await page.locator('#layout-left').inputValue(), '270');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

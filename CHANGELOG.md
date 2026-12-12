@@ -2,6 +2,8 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Group commands in a collapsible five-tab ribbon. Give the canvas more room
+  with a folding toolbox and move entity IDs into selection details.
 - Add workspace layouts, navigation, block grouping, an interactive story graph,
   NPC and quest creation tools, project preflight and translation review.
 - Add a reversible simulation lab with player profiles, branch observations,

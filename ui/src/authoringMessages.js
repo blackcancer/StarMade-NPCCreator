@@ -7,6 +7,19 @@ import { serviceEnglish } from './authoringServiceMessages.js';
 import { tradeEnglish } from './authoringTradeMessages.js';
 
 export const authoringEnglish = Object.freeze({
+    ribBlocks: "Blocks",
+    catalogShort: "Item catalogue",
+    textShort: "Dialogue texts",
+    ribFile: "File",
+    ribEdit: "Edit",
+    ribCreate: "Insert",
+    ribReview: "Review",
+    ribView: "View",
+    ribFold: "Collapse ribbon",
+    ribFind: "Search…",
+    ribLua: "Download Lua",
+    ribAdvanced: "Timing, events and failures",
+    ribDetails: "Selection details",
     bridgeTitle: "StarMade workshop",
     bridgeProfile: "Local server profile",
     bridgeStructure: "Blueprint and attachment",

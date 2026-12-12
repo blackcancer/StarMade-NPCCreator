@@ -46,7 +46,8 @@ async function editField(page, name, value) {
 }
 async function command(page, type, port) {
   if (await page.locator('#authoringCommands').getAttribute('open') === null) {
-    await page.locator('#authoringCommands summary').focus(); await page.keyboard.press('Enter');
+    await page.locator('#ribCreate').focus(); await page.keyboard.press('Space');
+    await page.locator('[data-panel="authoringCommands"]').focus(); await page.keyboard.press('Enter');
   }
   await page.locator('#authoringBlockType').selectOption(type); await page.locator('#authoringPort').selectOption(port);
   await page.locator('#authoringAdd').focus(); await page.keyboard.press('Enter');
@@ -145,7 +146,7 @@ test('authoring browser: a 1,000-node edit preserves all unchanged creation cont
       .every((node, index, current) => current.length === handles.length && node === handles[index]), controls), true);
     assert.equal(await form.innerHTML(), original);
     assert.equal(await page.locator('#luaOutput').textContent(), lua.replaceAll('"PERF_NODE_0"', '"Current retained forms"'));
-    await page.locator('#authoringCreationPanel summary').click();
+    await page.click('#ribCreate'); await page.click('[data-panel="authoringCreationPanel"]');
     await page.locator('[data-creation-field="npc.name"]').fill('Retained draft input');
     const staged = JSON.parse(await page.locator('#projectJson').evaluate(input => input.value));
     assert.equal(staged.presentation.navigation.creation.npc.name, 'Retained draft input');
@@ -274,6 +275,12 @@ test('authoring browser: all six locales, desktop/narrow actions and visible blo
       }
       for (const width of [1280, 768, 320]) {
         await page.setViewportSize({ width, height: 900 });
+        for (const tab of ['File', 'Create', 'Review', 'View', 'Edit']) {
+          await page.click('#rib' + tab);
+          assert.equal(await page.locator('.ribBar:visible').count(), 1);
+          assert.ok(await page.locator('#bar' + tab).isVisible());
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), locale + tab + width);
+        }
         // This fixed harness expression runs in Chromium, not the Node driver.
         // It never contains imported/authored project source.
         const layout = await page.evaluate(`(() => ({ viewport: innerWidth, page: document.documentElement.scrollWidth,

@@ -39,7 +39,8 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
     return node;
   };
-  const describe = record => message(record.kind) + ': ' + (record.label ?? message('missingText')) + ' [' + record.id + ']';
+  const caption = record => record.label ?? message('missingText');
+  const describe = record => message(record.kind) + ': ' + caption(record) + ' [' + record.id + ']';
   const status = text => { element('authoringStatus').textContent = text; };
   const failure = error => status(message('failure') + ': ' + String(error.message));
   const creation = createProjectCreationUI({ projectUI, document, report: failure });
@@ -88,7 +89,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   };
   for (const panel of entityPanels) panel.addEventListener('click', activateEntity);
   const entityButton = (panel, record, label, targets, extra) => {
-    const button = create('button', label, { type: 'button', 'data-entity-id': record.id });
+    const button = create('button', label, { type: 'button', 'data-entity-id': record.id, title: record.id });
     // First DOM occurrence wins, including graph targets repeated as headings.
     // The map lives only for this render; arbitrary IDs never become selectors.
     if (targets) {
@@ -118,12 +119,17 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     // Only actual DOM dependencies enter detached row descriptors. The full
     // records/references stay in the live index; this is no admission shortcut.
     const models = rows.length ? rows.map(record => ({ key: record.id, id: record.id, label: describe(record),
+      kind: message(record.kind), caption: caption(record),
       pressed: selected === record.id, disabled: index.lookup(record.id) === null }))
       : [{ key: 'empty', empty: message(projectReadView(controller) ? 'noResults' : 'noProject') }];
     return renderRows(explorerRows, container, models, model => {
       const targets = new Map();
       if (model.empty) return { node: create('p', model.empty), targets };
-      const node = create('li', null); node.append(entityButton(container, model, model.label, targets));
+      const node = create('li', null), button = entityButton(container, model, model.label, targets);
+      button.title = model.label;
+      button.setAttribute('aria-label', model.label);
+      button.replaceChildren(create('small', model.kind), create('span', model.caption));
+      node.append(button);
       return { node, targets };
     }, before, restore, pacing);
   };
@@ -136,12 +142,12 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     }
     const chrome = ['root', 'disabled', 'opaque', 'unresolved', 'missingText'].map(message);
     const models = index.graph.nodes.map(record => ({ key: record.id, id: record.id, enabled: record.enabled,
-      contentKind: record.contentKind, label: describe(record), root: record.id === index.graph.root,
+      contentKind: record.contentKind, label: caption(record), root: record.id === index.graph.root,
       pressed: selected === record.id, disabled: index.lookup(record.id) === null, chrome,
       edges: (outgoing.get(record.id) ?? []).map(edge => {
         const target = index.lookup(edge.to);
         return { to: edge.to, enabled: edge.enabled, resolved: edge.resolved, edgeLabel: edge.label,
-          targetId: target?.id ?? null, label: target ? describe(target) : null, pressed: selected === edge.to };
+          targetId: target?.id ?? null, label: target ? caption(target) : null, pressed: selected === edge.to };
       }) }));
     if (!models.length) models.push({ key: 'empty', empty: message('noSelection') });
     return renderRows(graphRows, container, models, model => {
@@ -178,6 +184,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     }
     if (!index.diagnostics.length) fragment.append(create('li', message('noDiagnostics')));
     container.replaceChildren(fragment); restore(container, before, targets);
+    container.hidden = !index.diagnostics.length;
     element('authoringDiagnosticCount').textContent = message('diagnostics') + ': ' + index.diagnostics.length;
   };
   // Read every panel's focus/scroll before changing any of their DOM. Restoring
@@ -469,6 +476,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     if (!indexIsCurrent()) return refresh();
     return renderPanels(navigation);
   };
+  element('authoringSearch').placeholder = message('ribFind');
   element('authoringSearch').addEventListener('input', filterExplorer);
   kinds.addEventListener('change', filterExplorer);
   element('workspaceTabtest').disabled = !simulationAvailable;

@@ -720,16 +720,16 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 }
 .layoutFocus .main { grid-template-columns:1fr; }
 .layoutFocus :is(.explorer-panel,.output-panel,#authoringDiagnosticPanel,.keyboard-help,#layoutStatus) { display:none; }
-#navButtons,#dialogueTabs,#authoringBreadcrumb { display:flex; flex:none; gap:4px; align-items:center; overflow-x:auto; }
-#navButtons { padding:5px 8px; background:var(--bg-surface); }
-#dialogueTabs { flex:1; }
-:is(#navButtons,#navPlaces,#authoringBreadcrumb,#commandList) button {
+#dialogueTabs,#authoringBreadcrumb { display:flex; flex:none; gap:4px; align-items:center; overflow-x:auto; }
+
+
+:is(#navPlaces,#authoringBreadcrumb,#commandList) button {
   flex:none; max-width:18rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:4px;
   color:var(--text-primary); background:var(--bg-raised); border:1px solid var(--border-muted); padding:4px 8px; cursor:pointer; font:inherit;
 }
-#navButtons, #navPlaces { font-size:.75rem; }
-#navButtons button[aria-pressed=true], #commandList button:hover { color:var(--accent-bright); border-color:currentColor; }
-#navButtons button:disabled { opacity:.45; cursor:default; }
+ #navPlaces { font-size:.75rem; }
+#commandList button:hover { color:var(--accent-bright); border-color:currentColor; }
+
 #authoringBreadcrumb button+button::before { content:'› '; color:var(--accent-bright); }
 #workspacelogic { position:relative; }
 #navCanvas { position:absolute; bottom:10px; right:80px; width:min(240px,40%); background:#071726eb; border:1px solid var(--border-focus); cursor:crosshair; }
@@ -822,3 +822,127 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #workspacetest details { padding:.65rem; margin:.6rem 0; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:8px; }
 #workspacetest summary { cursor:pointer; }
 #workspacetest #simulationChoices button { border-left:3px solid var(--accent-bright); }
+
+/* Application frame and command ribbon */
+.srOnly,.explorer-panel label[for^=authoring] {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+header { padding:9px 18px; gap:12px; background:var(--bg-base); }
+.wordmark { display:flex; gap:5px; align-items:center; font-size:.9rem; letter-spacing:-.02em; }
+.wordmark svg { width:26px; height:26px; color:var(--accent-bright); margin-right:4px; }
+.wordmark span { color:var(--text-secondary); font-weight:500; }
+header .script-name-wrap { margin-right:auto; border-left:1px solid var(--border-muted); padding-left:14px; }
+#scriptName { background:none; border-color:transparent; font:inherit; font-size:.84rem; }
+#scriptName:is(:focus,:hover) { border-color:var(--border-muted); }
+#workspaceTabs { padding:3px; border:1px solid var(--border-subtle); border-radius:9px; gap:2px; background:var(--bg-surface); }
+#workspaceTabs button { padding:6px 14px; background:none; border:none; font:500 .83rem var(--font-ui); color:var(--text-secondary); border-radius:6px; }
+#workspaceTabs button[aria-selected=true] { color:var(--text-primary); background:var(--bg-active); }
+#getLua { display:inline-flex; align-items:center; gap:8px; background:var(--accent-bright); border:none; color:#06192c; padding:9px 14px; font-size:.81rem; }
+#getLua:hover { filter:brightness(1.12); }
+#ribbon { flex:none; background:var(--bg-surface); border-bottom:1px solid var(--border-muted); font-size:.82rem; }
+.ribTabs,.ribGroup,.ribBar { display:flex; align-items:center; }
+.ribTabs { padding:0 12px; gap:4px; border-bottom:1px solid var(--border-subtle); flex-wrap:wrap; }
+.ribTabs label { position:relative; padding:8px 14px; border-bottom:2px solid transparent; cursor:pointer; color:var(--text-secondary); }
+.ribTabs input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.ribTabs label:has(:checked) { color:var(--accent-bright); border-color:currentColor; }
+.ribTabs label:has(:focus-visible) { outline:2px solid var(--accent-bright); outline-offset:-2px; }
+.ribTabs .fold { margin-left:auto; display:flex; }
+.fold:has(:checked) svg { transform:rotate(180deg); }
+.ribBar { display:none; padding:6px 12px; gap:8px; flex-wrap:wrap; }
+#ribbon:not(:has(#ribFold:checked)) :is(
+  .ribTabs:has(#ribFile:checked) ~ #barFile,.ribTabs:has(#ribEdit:checked) ~ #barEdit,
+  .ribTabs:has(#ribCreate:checked) ~ #barCreate,.ribTabs:has(#ribReview:checked) ~ #barReview,
+  .ribTabs:has(#ribView:checked) ~ #barView) { display:flex; }
+.ribGroup { gap:4px; flex-wrap:wrap; max-width:100%; }
+.ribGroup+.ribGroup { border-left:1px solid var(--border-muted); padding-left:8px; }
+.ribGroup button { display:flex; align-items:center; justify-content:center; gap:7px; color:var(--text-primary); background:transparent;
+  font:500 .8rem var(--font-ui); border:0; border-radius:6px; min-height:32px; padding:6px 10px; white-space:normal; cursor:pointer; }
+.ribGroup svg { color:var(--accent-bright); }
+.ribGroup button[aria-pressed=true],.ribGroup button:enabled:hover,.ribTabs label:hover,#workspaceTabs button:enabled:hover { background:var(--bg-hover); color:var(--accent-bright); }
+.ribGroup button:disabled { opacity:.4; cursor:default; }
+.ribGroup button[data-panel]::after { content:'›'; color:var(--accent-bright); }
+.ribGroup select { padding:6px; color:var(--text-primary); background:var(--bg-raised); border:1px solid var(--border-muted); border-radius:6px; max-width:100%; }
+.ribGroup input { accent-color:var(--accent); }
+#layoutStatus { order:5; border-top:1px solid var(--border-muted); padding:7px 16px; }
+#authoringDiagnosticPanel { order:2; border-top:1px solid var(--border-subtle); border-bottom:0; padding:8px 14px; color:var(--text-secondary); }
+#authoringDiagnosticPanel:has(ul[hidden]) .layoutGrip { display:none; }
+#authoringDiagnosticPanel:has(ul[hidden]) summary { color:var(--success); }
+#authoringStatus:empty,#dialogueTabs:empty,#dialogueTabs:has(>button:only-child) { display:none; }
+#dialogueTabs { padding:6px 12px; overflow:auto; }
+#dialogueTabs button { background:var(--bg-raised); color:var(--text-primary); border:0; padding:6px 10px; border-radius:5px; cursor:pointer; }
+#dialogueTabs button[aria-pressed=true] { color:var(--accent-bright); }
+#authoringBreadcrumb { padding:6px; flex:1; min-width:0; }
+#authoringBreadcrumb button { background:none; border:0; color:var(--text-secondary); padding:4px; }
+#authoringBreadcrumb button:last-child { color:var(--text-primary); }
+#authoringBreadcrumb button:hover { color:var(--accent-bright); }
+.explorer-panel,.output-panel { background:var(--bg-surface); scrollbar-width:thin; }
+.explorer-panel { padding:10px 14px; }
+#projectExplorer > summary,#authoringInspector > summary,#codeTools > summary,#projectControls > summary { font-size:.84rem; padding:9px 0; font-weight:600; }
+#navPlaces { margin-bottom:5px; color:var(--text-secondary); }
+#authoringSearch,#authoringKind { padding:9px; margin:4px 0; font-size:.8rem; }
+#explorerResults { max-height:none; }
+#explorerResults button { border:0; display:block; text-align:left; background:none; padding:8px 10px; }
+#explorerResults button small,#explorerResults button span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#explorerResults button small { color:var(--text-secondary); font:500 .69rem var(--font-ui); margin-bottom:3px; }
+#explorerResults button span { font:500 .8rem var(--font-ui); color:var(--text-primary); }
+#explorerResults button:hover { background:var(--bg-hover); }
+#explorerResults button[aria-pressed=true] { background:var(--accent-glow); box-shadow:inset 3px 0 var(--accent-bright); }
+#explorerResults button[aria-pressed=true] small { color:var(--accent-bright); }
+#authoringInspector,#codeTools { padding:9px 17px; font-size:.8rem; }
+#authoringInspector > details { border-top:1px solid var(--border-subtle); }
+#authoringInspector > details > summary { font-weight:500; padding:10px 0; }
+#authoringInspector > details:not([open]):has(>summary):is(#authoringCommands,#wizardPanel,#groupPanel,#authoringCreationPanel,#healthPanel,#projectCatalogPanel,#projectTextsPanel) { display:none; }
+#authoringInspector fieldset { border:none; padding:0 0 16px; min-width:0; }
+#authoringInspector legend { font-weight:600; margin-top:12px; padding-top:10px; }
+#authoringInspector label { margin:12px 0 6px; color:var(--text-secondary); }
+#authoringInspector input:not([type=checkbox]),#authoringInspector select { padding:9px; margin-top:4px; border-radius:6px; }
+#authoringInspector input[type=checkbox] { accent-color:var(--accent); }
+#authoringInspector .btn,#projectControls .btn,dialog .btn { margin:5px 3px 5px 0; padding:7px 10px; white-space:normal; }
+#authoringInspector .btn:disabled { opacity:.52; }
+#workspacetest { padding:16px; }
+#simulationAvailability { display:block; margin-bottom:12px; color:var(--text-secondary); }
+#workspacetest > details { padding:12px; }
+.simulation-controls { gap:8px; margin:10px 0; }
+#homeDialog :is(input,select),#bridgeDialog :is(input,select) { margin:6px 4px; }
+@media(max-width:1050px) {
+  header { gap:8px; padding:8px 10px; }
+  .wordmark span,header .script-name-wrap label { display:none; }
+  #workspaceTabs button { padding:6px 9px; }
+}
+@media(max-width:800px) {
+  #workspaceTabs { order:4; margin-inline:auto; max-width:100%; justify-content:center; }
+  .ribTabs { padding:0 4px; gap:0; }
+  .ribTabs label { padding:9px 7px; font-size:.76rem; }
+  .ribBar { padding:5px; gap:4px; }
+  .ribGroup button { padding:6px; }
+  #barEdit button span { display:none; }
+  .ribGroup+.ribGroup { border:none; padding:0; }
+  #barEdit { flex-wrap:nowrap; overflow:auto; }
+  #barEdit .ribGroup { flex:none; flex-wrap:nowrap; }
+  #layoutStatus { max-width:100vw; }
+  .wordmark { font-size:.8rem; }
+  #getLua { margin-left:auto; }
+}
+.trail { display:flex; flex:none; align-items:center; gap:4px; padding-left:10px; border-bottom:1px solid var(--border-subtle); }
+.blockSwitch { display:flex; align-items:center; gap:6px; padding:6px; font-size:.78rem; color:var(--text-secondary); cursor:pointer; }
+.blockSwitch input { color:inherit; appearance:none; width:15px; height:14px; border-radius:3px; border:1px solid currentColor; box-shadow:inset 4px 0 currentColor; cursor:pointer; }
+.blockSwitch:hover,.blockSwitch:has(input:not(:checked)) { color:var(--accent-bright); }
+.authoring-workspace:has(#workspacelogic[hidden]) .blockSwitch,
+.authoring-workspace:has(#toggleBlocks:checked) .blocklyToolboxDiv { display:none !important; }
+.blocklyToolboxDiv .blocklyTreeRow { height:30px; line-height:30px; border-left-width:4px !important; }
+@media(max-width:1150px) {
+  #scriptName { width:145px; }
+  .authoring-workspace:has(#toggleBlocks:not(:checked)) .blocklyToolboxDiv { display:none !important; }
+  .authoring-workspace:has(#toggleBlocks:checked) .blocklyToolboxDiv { display:block !important; }
+  .blockSwitch:has(input:not(:checked)) { color:var(--text-secondary); }
+  .blockSwitch:has(input:checked) { color:var(--accent-bright); }
+}
+
+#dialogueOverview { margin-top:12px; line-height:1.55; font-size:.86rem; }
+#dialogueOverview > li { padding:16px; }
+#dialogueOverview h3 button { font-size:.93rem; line-height:1.45; }
+#dialogueOverview button { background:none; border:0; padding:4px 7px; }
+#dialogueOverview button:is(:hover,[aria-pressed=true]) { background:var(--accent-glow); color:var(--accent-bright); }
+#dialogueOverview ul { padding-left:12px; margin:10px 0 0 8px; border-left:2px solid var(--border-muted); list-style:none; }
+#dialogueOverview li li > span:first-child { color:var(--accent-bright); }
+#dialogueOverview p { padding-left:7px; font-size:.75rem; color:var(--text-secondary); }

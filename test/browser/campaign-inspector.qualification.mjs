@@ -120,7 +120,7 @@ test('central creation and attachment: six locales, explicit ownership, disabled
       await page.locator('#projectFile').setInputFiles({ name: 'campaign.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(original)) });
       await page.locator('#pendingDialogue').selectOption('dialogue-trader'); await page.locator('#pendingOpen').click();
       await page.waitForFunction('window._npcProject.project()?.project.id === "browser-campaign" && !window._npcProject.hasUnsavedWork()');
-      await page.locator('#authoringCreationPanel summary').click();
+      await page.click('#ribCreate'); await page.click('[data-panel="authoringCreationPanel"]');
       assert.equal(await page.locator('#authoringCreationPanel summary').textContent(), dictionary.creationTitle);
       for (const entry of await page.locator('[data-creation-field]').evaluateAll(nodes => nodes.map(node => [node.dataset.creationField.split('.').at(-1), node.getAttribute('aria-label')]))) assert.equal(entry[1], dictionary['creation_' + entry[0]]);
       for (const [key, value] of Object.entries({ name: 'Created NPC', dialogueName: 'Greeting', text: 'Hello new NPC', projectId: 'browser_campaign', moduleId: 'created' })) await page.locator('[data-creation-field="npc.' + key + '"]').fill(value);
@@ -143,7 +143,7 @@ test('central creation and attachment: six locales, explicit ownership, disabled
       await page.waitForFunction('!window._npcProject.hasUnsavedWork()');
       const rootId = await page.evaluate('window._npcProject.project().semantics.dialogues.at(-1).rootNodeRef');
       await page.evaluate(id => window._npcAuthoring.selectEntity(id), rootId);
-      await page.locator('#authoringCommands summary').click();
+      await page.click('#ribCreate'); await page.click('[data-panel="authoringCommands"]');
       await page.locator('#authoringBlockType').selectOption('npc_choice'); await page.locator('#authoringPort').selectOption('CHOICES'); await page.locator('#authoringAdd').click();
       await page.waitForFunction('Blockly.getSelected()?.type === "npc_choice" && window._npcProject.project().semantics.choices.length === 1 && !window._npcProject.hasUnsavedWork()');
       await page.locator('#authoringBlockType').selectOption('npc_campaign_transition'); await page.locator('#authoringPort').selectOption('ACTIONS'); await page.locator('#authoringAdd').click();

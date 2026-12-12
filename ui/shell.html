@@ -11,23 +11,32 @@
 
 <!-- ── Header ──────────────────────────────────────────────────────────────── -->
 <header>
-  <div class="brand">
-    <div class="brand-title">
-      <h1>⚙ StarMade NPC Creator</h1>
-      <div class="subtitle" data-i18n="Visual Lua dialog builder">Visual Lua dialog builder</div>
-    </div>
-  </div>
-
-  <div class="hdivider"></div>
-
+  <h1 class="wordmark"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 22 7v10l-10 5-10-5V7zM2 7l10 5 10-5M12 12v10M7 4.5l10 5"/></svg><span>StarMade</span> NPC Creator</h1>
   <div class="script-name-wrap">
     <label for="scriptName" data-i18n="Script">Script</label>
     <input id="scriptName" type="text" value="my-npc" placeholder="my-npc" autocomplete="off" spellcheck="false" />
   </div>
-
-  <div class="hdivider"></div>
-
-  <select id="exampleSelect" title="Load an example" data-i18n-title="Load an example">
+  <nav id="workspaceTabs" class="workspace-tabs" role="tablist" aria-labelledby="authoringSkip">
+  <button id="workspaceTabdialogue" type="button" role="tab" aria-controls="workspacedialogue" aria-selected="false" tabindex="-1" data-authoring-view="dialogue" data-authoring-message="dialogue">Dialogue</button>
+  <button id="workspaceTablogic" type="button" role="tab" aria-controls="workspacelogic" aria-selected="true" tabindex="0" data-authoring-view="logic" data-authoring-message="logic">Logic</button>
+  <button id="workspaceTabtest" type="button" role="tab" aria-controls="workspacetest" aria-selected="false" aria-disabled="true" aria-describedby="simulationAvailability" disabled tabindex="-1" data-authoring-message="test">Test</button>
+</nav>
+  <button class="btn" id="getLua" onclick="downloadLua()"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span data-authoring-message="ribLua"></span></button>
+</header>
+<section id="ribbon">
+  <div class="ribTabs">
+    <label><input id="ribFile" type="radio" name="ribbon" aria-controls="barFile"><span data-authoring-message="ribFile"></span></label>
+    <label><input id="ribEdit" type="radio" name="ribbon" aria-controls="barEdit" checked><span data-authoring-message="ribEdit"></span></label>
+    <label><input id="ribCreate" type="radio" name="ribbon" aria-controls="barCreate"><span data-authoring-message="ribCreate"></span></label>
+    <label><input id="ribReview" type="radio" name="ribbon" aria-controls="barReview"><span data-authoring-message="ribReview"></span></label>
+    <label><input id="ribView" type="radio" name="ribbon" aria-controls="barView"><span data-authoring-message="ribView"></span></label>
+    <label class="fold"><input type="checkbox" id="ribFold"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg><span class="srOnly" data-authoring-message="ribFold"></span></label>
+  </div>
+  <div id="barFile" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="homeTitle" data-authoring-message="homeTitle"></button>
+<button class="btn btn-secondary" onclick="importWorkspace()" data-i18n="📥 Import">📥 Import</button>
+  <button class="btn btn-secondary" onclick="exportWorkspace()" data-i18n="📤 Export">📤 Export</button>
+  <button class="btn btn-secondary" onclick="clearWorkspace()" data-i18n="🗑 Clear">🗑 Clear</button>
+<input type="file" id="fileInput" accept=".json,.lua" style="display:none" onchange="onFileLoad(event)" /></div><div class="ribGroup"><select id="exampleSelect" title="Load an example" data-i18n-title="Load an example">
     <optgroup label="── Basic" data-i18n-label="── Basic">
       <option value="welcome_kiosk" data-i18n="📋 Welcome Kiosk">📋 Welcome Kiosk</option>
       <option value="toll_booth" data-i18n="🚧 Toll Booth">🚧 Toll Booth</option>
@@ -43,17 +52,20 @@
       <option value="guild_faction_hub" data-i18n="🏛 Guild Faction Hub">🏛 Guild Faction Hub</option>
     </optgroup>
   </select>
-  <button class="btn btn-secondary" onclick="loadExample(document.getElementById('exampleSelect').value)" data-i18n="Load example">Load example</button>
-
-  <div class="hdivider"></div>
-
-  <button class="btn btn-secondary" onclick="importWorkspace()" data-i18n="📥 Import">📥 Import</button>
-  <button class="btn btn-secondary" onclick="exportWorkspace()" data-i18n="📤 Export">📤 Export</button>
-  <button class="btn btn-secondary" onclick="clearWorkspace()" data-i18n="🗑 Clear">🗑 Clear</button>
-
-  <div class="spacer"></div>
-
-  <div class="script-name-wrap">
+  <button class="btn btn-secondary" onclick="loadExample(document.getElementById('exampleSelect').value)" data-i18n="Load example">Load example</button></div><div class="ribGroup"><button class="btn btn-success" onclick="copyLua()" data-i18n="📋 Copy Lua">📋 Copy Lua</button></div></div>
+  <div id="barEdit" class="ribBar"><div class="ribGroup"><button type="button" id="navBack" data-nav="navBack"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4l7-7M4 12l7 7"/></svg></button>
+<button type="button" id="navNext" data-nav="navNext"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16l-7-7m7 7l-7 7"/></svg></button></div><div class="ribGroup"><button type="button" id="navCommands" data-nav="navCommands"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg><span data-authoring-message="navCommands"></span></button>
+<button type="button" id="navStar" data-nav="navStar"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></button>
+<button type="button" id="navCycle" data-nav="navCycle"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v9a4 4 0 0 0 4 4h11m-5-5 5 5-5 5"/></svg></button></div><div class="ribGroup"><button type="button" id="navFit" data-nav="navFit"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M9 9h6v6H9z"/></svg><span data-authoring-message="navFit"></span></button>
+<button type="button" id="navMap" data-nav="navMap"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span data-authoring-message="navMap"></span></button></div><div class="ribGroup"><button type="button" data-panel="groupPanel" aria-controls="groupPanel" data-authoring-message="groupTitle"></button></div></div>
+  <div id="barCreate" class="ribBar"><div class="ribGroup"><button type="button" data-panel="authoringCommands" aria-controls="authoringCommands" data-authoring-message="addBlock"></button>
+<button type="button" data-panel="wizardPanel" aria-controls="wizardPanel" data-authoring-message="wizardTitle"></button></div><div class="ribGroup"><button type="button" data-panel="authoringCreationPanel" aria-controls="authoringCreationPanel" data-authoring-message="creationTitle"></button>
+<button type="button" data-panel="projectCatalogPanel" aria-controls="projectCatalogPanel" data-authoring-message="catalogShort"></button></div></div>
+  <div id="barReview" class="ribBar"><div class="ribGroup"><button type="button" data-panel="healthPanel" aria-controls="healthPanel" data-authoring-message="healthCheck"></button>
+<button type="button" id="navError" data-nav="navError"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20zM12 10v4m0 3v.1"/></svg><span data-authoring-message="navError"></span></button></div><div class="ribGroup"><button type="button" id="gridTitle" class="btn btn-secondary" data-authoring-message="gridTitle"></button>
+<button type="button" data-panel="projectTextsPanel" aria-controls="projectTextsPanel" data-authoring-message="textShort"></button></div><div class="ribGroup"><button type="button" class="btn btn-secondary" id="bridgeTitle" data-authoring-message="bridgeTitle"></button></div></div>
+  <div id="barView" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="layoutOpen" data-authoring-message="layout"></button>
+<button type="button" class="btn btn-secondary" id="layoutFocus" aria-pressed="false" data-authoring-message="focusMode"></button></div><div class="ribGroup"><div class="script-name-wrap">
     <label for="languageSelect" data-i18n="Language">Language</label>
     <select id="languageSelect" title="Language" data-i18n-title="Language">
       <option value="en" data-i18n="English">English</option>
@@ -64,23 +76,9 @@
       <option value="ja" data-i18n="Japanese">日本語</option>
     </select>
   </div>
-
-  <button class="btn btn-success" onclick="copyLua()" data-i18n="📋 Copy Lua">📋 Copy Lua</button>
-  <button class="btn btn-success" onclick="downloadLua()" data-i18n="⬇ Download">⬇ Download</button>
-
-  <button type="button" class="btn btn-secondary" id="layoutOpen" data-authoring-message="layout"></button>
-  <button type="button" class="btn btn-secondary" id="homeTitle" data-authoring-message="homeTitle"></button>
-  <button type="button" class="btn btn-secondary" id="layoutFocus" aria-pressed="false" data-authoring-message="focusMode"></button>
-  <input type="file" id="fileInput" accept=".json,.lua" style="display:none" onchange="onFileLoad(event)" />
-</header>
-
-<nav id="workspaceTabs" class="workspace-tabs" role="tablist" aria-labelledby="authoringSkip">
-  <button id="workspaceTabdialogue" type="button" role="tab" aria-controls="workspacedialogue" aria-selected="false" tabindex="-1" data-authoring-view="dialogue" data-authoring-message="dialogue">Dialogue</button>
-  <button id="workspaceTablogic" type="button" role="tab" aria-controls="workspacelogic" aria-selected="true" tabindex="0" data-authoring-view="logic" data-authoring-message="logic">Logic</button>
-  <button id="workspaceTabtest" type="button" role="tab" aria-controls="workspacetest" aria-selected="false" aria-disabled="true" aria-describedby="simulationAvailability" disabled tabindex="-1" data-authoring-message="test">Test</button>
-  <span id="simulationAvailability" data-simulation-message="notice">Isolated fake-port simulation. No Lua, Java, SQL or game server is executed; this is not native qualification.</span>
-</nav>
-<p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
+<label for="inspectorWidth" data-authoring-message="inspectorWidth">Inspector width</label>
+      <input id="inspectorWidth" type="range" min="240" max="600" step="10" value="340" /></div><p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p></div>
+</section>
 
 <dialog id="bridgeDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="homeClose"></button></form>
 <h2 data-authoring-message="bridgeTitle"></h2><p data-authoring-message="bridgeHint"></p>
@@ -157,18 +155,11 @@
     </details>
   </aside>
   <section class="authoring-workspace">
-    <div id="navButtons">
-      <button type="button" id="navBack" data-nav="navBack">←</button>
-      <button type="button" id="navNext" data-nav="navNext">→</button>
-      <button type="button" id="navStar" data-nav="navStar">★</button>
-      <button type="button" id="navCycle" data-nav="navCycle">⇥</button>
-      <button type="button" id="navFit" data-nav="navFit">⛶</button>
-      <button type="button" id="navError" data-nav="navError">F8</button>
-      <button type="button" id="navMap" data-nav="navMap">▦</button>
-      <button type="button" id="navCommands" data-nav="navCommands">⌘</button>
       <div id="dialogueTabs"></div>
+    <div class="trail">
+      <label class="blockSwitch"><input type="checkbox" id="toggleBlocks" aria-controls="blocklyDiv"><span data-authoring-message="ribBlocks"></span></label>
+      <nav id="authoringBreadcrumb" aria-labelledby="workspaceTabdialogue"></nav>
     </div>
-    <nav id="authoringBreadcrumb" aria-labelledby="workspaceTabdialogue"></nav>
     <details id="authoringDiagnosticPanel" open>
       <summary id="authoringDiagnosticCount" data-authoring-message="diagnostics">Blocking diagnostics</summary>
       <ul id="authoringDiagnostics"></ul>
@@ -188,6 +179,7 @@
       <div id="blocklyDiv"></div><canvas id="navCanvas" width="240" height="144" data-nav="navMap" hidden></canvas>
     </section>
     <section id="workspacetest" role="tabpanel" aria-labelledby="workspaceTabtest" hidden>
+      <span id="simulationAvailability" data-simulation-message="notice">Isolated fake-port simulation. No Lua, Java, SQL or game server is executed; this is not native qualification.</span>
       <div class="simulation-controls">
         <label for="simulationSaved" data-simulation-message="scenario">Scenario fixture</label><select id="simulationSaved"></select>
         <button id="simulationNew" type="button" data-simulation-message="newScenario">New isolated scenario</button>
@@ -204,14 +196,15 @@
         <button id="simulationStart" type="button" data-simulation-execute data-simulation-message="start">Enter dialogue</button>
         <button id="simulationStep" type="button" data-simulation-execute data-simulation-message="step">Step</button>
         <button id="simulationPlay" type="button" data-simulation-execute data-simulation-message="play">Play until choice</button>
-        <button id="simulationPollWait" type="button" data-simulation-execute data-simulation-message="pollWait">Poll one wait head</button>
-        <button id="simulationCancelWait" type="button" data-simulation-execute data-simulation-message="cancelWait">Request wait cancellation</button>
-        <button id="simulationNotifyClose" type="button" data-simulation-execute data-simulation-message="notifyClose">Notify conversation close</button>
-        <button id="simulationDetach" type="button" data-simulation-execute data-simulation-message="detach">Detach conversation</button>
         <button id="simulationRun" type="button" data-simulation-execute data-simulation-message="runScenario">Replay recorded scenario</button>
         <button id="simulationRestart" type="button" data-simulation-execute data-simulation-message="restart">Restart initial state</button>
       </div>
+      <details><summary data-authoring-message="ribAdvanced"></summary>
       <div class="simulation-controls">
+<button id="simulationPollWait" type="button" data-simulation-execute data-simulation-message="pollWait">Poll one wait head</button>
+        <button id="simulationCancelWait" type="button" data-simulation-execute data-simulation-message="cancelWait">Request wait cancellation</button>
+        <button id="simulationNotifyClose" type="button" data-simulation-execute data-simulation-message="notifyClose">Notify conversation close</button>
+        <button id="simulationDetach" type="button" data-simulation-execute data-simulation-message="detach">Detach conversation</button>
         <label for="simulationMilliseconds" data-simulation-message="milliseconds">Milliseconds</label><input id="simulationMilliseconds" type="number" min="0" step="1" value="1000" />
         <button id="simulationAdvance" type="button" data-simulation-execute data-simulation-message="advance">Advance clock</button>
         <label for="simulationFaultPort" data-simulation-message="faultPort">Failure port</label><select id="simulationFaultPort"></select>
@@ -219,6 +212,7 @@
         <button id="simulationInject" type="button" data-simulation-execute data-simulation-message="enableFault">Inject failure</button>
         <button id="simulationClearFault" type="button" data-simulation-execute data-simulation-message="disableFault">Clear failure</button>
       </div>
+      </details>
       <div class="simulation-controls">
         <button id="simulationRecord" type="button" data-simulation-execute data-simulation-message="record">Record commands</button>
         <button id="simulationExportReport" type="button" data-simulation-message="exportReport">Export report</button>
@@ -256,11 +250,11 @@
   <div class="output-panel">
     <details id="authoringInspector" open>
       <summary data-authoring-message="inspector">Property inspector</summary>
-      <label for="inspectorWidth" data-authoring-message="inspectorWidth">Inspector width</label>
-      <input id="inspectorWidth" type="range" min="240" max="600" step="10" value="340" />
+      <details class="selectionInfo"><summary data-authoring-message="ribDetails"></summary>
       <p id="authoringSelection"></p>
-      <p id="authoringPermission"></p>
+
       <p data-authoring-message="scopeWarning">Progression addresses are read-only here. Use the explicit duplication/remapping workflow.</p>
+      </details><p id="authoringPermission"></p>
       <button id="authoringShowLogic" class="btn btn-secondary" type="button" data-authoring-message="showLogic">Show in Logic</button>
       <label><input id="authoringEnabled" type="checkbox" /> <span data-authoring-message="enabled">Block enabled</span></label>
       <fieldset><legend data-authoring-message="properties">Block fields</legend><div id="authoringFields"></div></fieldset>
@@ -283,8 +277,6 @@
         <button id="toolReplace" type="button" class="btn btn-secondary" data-authoring-message="toolReplace"></button>
         <button id="authoringAdd" type="button" class="btn btn-secondary" data-authoring-message="addBlock">Add block</button>
       </details>
-      <button type="button" class="btn btn-secondary" id="bridgeTitle" data-authoring-message="bridgeTitle"></button>
-      <button type="button" id="gridTitle" class="btn btn-secondary" data-authoring-message="gridTitle"></button>
       <details id="wizardPanel"><summary data-authoring-message="wizardTitle"></summary>
         <p data-authoring-message="wizardRefs"></p><div id="wizardControls"></div>
         <pre id="wizardReport"></pre><p id="wizardStatus" role="status"></p>

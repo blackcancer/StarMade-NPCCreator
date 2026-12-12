@@ -149,3 +149,21 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 - [x] 113 Authorized save fixtures
 - [x] 114 Structure scenarios
 - [x] 115 Project-server compatibility report
+
+## Ribbon verification, 2026-12-12
+
+The browser tests check all five command groups in English, French, German,
+Spanish, Russian and Japanese at viewport widths of 320, 768 and 1280 pixels.
+They exercise keyboard insertion, panel focus, ribbon collapse, toolbox
+visibility, project recovery and Lua stability across view changes.
+
+| Scope | Passed | Lines and branches per file |
+| --- | ---: | --- |
+| Authoring modules and tests | 161 | 100% |
+| Offline builder and tests | 8 | 100% |
+| Distribution qualification driver | 2 | 100% |
+| Chromium drivers for authoring, campaign inspector, catalogue, layout, offline editor, projects, services, simulation and texts | 24 | 100% |
+
+The checks use c8 with `--per-file --100`. The browser percentage measures
+the Node drivers. The authoring suite measures the editor modules separately.
+These figures do not certify the entire release or native gameplay.
