@@ -1,3 +1,5 @@
+import { installBridge } from './projectBridgeUi.js';
+import { installShop } from './projectShop.js';
 import { installHome } from './projectHome.js';
 // main.js — Entry point for StarMade NPC Creator (Blockly edition)
 // The build embeds the locked public Blockly dependency as window.Blockly.
@@ -97,6 +99,8 @@ installWizards(window, projectUI, catalog);
 installHealth(window, projectUI, workspace, authoring);
 installGrid(window, projectUI);
 installHome(window, projectUI);
+installShop(window, projectUI, catalog);
+installBridge(window, projectUI, authoring, simulation, Blockly, workspace);
 const texts = createProjectTextsUI({ projectUI, document });
 const viewTasks = createProjectTaskScheduling(window);
 const views = createProjectViewScheduling({ schedule: viewTasks.schedule,
@@ -162,8 +166,7 @@ window._npcPreview = { ...editorWork, mode: preview.mode };
 
 // ── Auto-generate on change ───────────────────────────────────────────────────
 
-workspace.addChangeListener(event => {
-
+workspace.addChangeListener((event = {}) => {
   navigatorUI.event(event);
   authoring.handleBlocklyEvent(event);
   blockTools.event(event);

@@ -218,5 +218,9 @@ export function createSimulationUI({ projectUI, authoring, document, catalog, br
     apply(value) { if (replace(value)) { dirty = true; refresh(); } },
     snapshot: () => initialProject, render });
   refresh();
-  return { refresh, invalidate: () => permit(false), newScenario, load, record, saveScenario, report: () => simulator?.report() ?? null };
+  return { refresh, stageScene(transform) {
+    current();
+    if (!replace(transform(rawFixture(), actor()))) return false;
+    dirty = true; refresh(); return true;
+  }, invalidate: () => permit(false), newScenario, load, record, saveScenario, report: () => simulator?.report() ?? null };
 }

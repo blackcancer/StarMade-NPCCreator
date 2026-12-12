@@ -126,26 +126,26 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 - [x] 093 Stale translation markers
 - [x] 094 Glossary
 - [x] 095 Bulk replace preview
-- [ ] 096 Lua and Blockly source mapping
-- [ ] 097 Offline HSQLDB progression export reader
-- [ ] 098 Game log diagnostics
-- [ ] 099 Deployment wizard and report
-- [ ] 100 Optional controlled StarMade-Admin integration
+- [x] 096 Lua and Blockly source mapping
+- [x] 097 Offline HSQLDB progression export reader
+- [x] 098 Game log diagnostics
+- [x] 099 Deployment wizard and report
+- [x] 100 Optional controlled StarMade-Admin integration
 
 ## Local game data
 
 - [x] 101 Import authorized installation folder
 - [x] 102 Compare vanilla and custom configurations
-- [ ] 103 Shop by category
+- [x] 103 Shop by category
 - [x] 104 Recipe profitability
 - [x] 105 Collection quests from recipes
 - [x] 106 Obsolescence after updates
-- [ ] 107 Server profiles
+- [x] 107 Server profiles
 - [x] 108 Actual volume simulation
-- [ ] 109 Blueprint selection
-- [ ] 110 Activation block viewer
-- [ ] 111 3D coordinate picker
-- [ ] 112 Verify sequence targets
-- [ ] 113 Authorized save fixtures
-- [ ] 114 Structure scenarios
-- [ ] 115 Project-server compatibility report
+- [x] 109 Blueprint selection
+- [x] 110 Activation block viewer
+- [x] 111 3D coordinate picker
+- [x] 112 Verify sequence targets
+- [x] 113 Authorized save fixtures
+- [x] 114 Structure scenarios
+- [x] 115 Project-server compatibility report

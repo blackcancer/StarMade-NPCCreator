@@ -111,7 +111,15 @@ export function catalogView(document, requestSearch) {
     target.dispatchEvent(new browser.Event('change', { bubbles: true }));
     target.focus(); target = null;
   };
-  return { results, clear, reset, volume(catalog, trusted, inventory) {
+  return { results, clear, reset, category(catalog, trusted) {
+    const group = element('Category').value, data = metadata.get(catalog.fingerprint.catalogSha256);
+    if (!group || !data || !trusted || !catalog.targetMatchesProject) throw new Error('CATALOG_CATEGORY_REQUIRED');
+    return catalog.search('').filter(i => i.inShop && i.status === 'present' && data.details.get(i.key)?.category === group
+      && matches(i, translatedNames(i, data), element('Query').value)).map(i => {
+      const item = catalog.requireItem(i.typeId, trusted, true);
+      return { typeId: item.typeId, name: item.name, price: data.details.get(item.key).price };
+    });
+  }, volume(catalog, trusted, inventory) {
     return Object.entries(inventory).reduce((sum, [id, count]) => {
       const item = catalog.requireItem(Number(id), trusted);
       const volume = details?.get(item.key)?.volume;

@@ -9,3 +9,10 @@ coverage/
 *.class
 /StarMade/
 /StarMade-Open/
+# Private user-generated StarMade profiles and world data.
+*.npc-server-profile.json
+*.npc-backup.json
+*.sment
+*.smd3
+*.ent
+*.smbmm

@@ -109,6 +109,7 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
 
   it('reads only authorized paths, searches localized aliases, computes totals and reconnects exact snapshots', async () => {
     const test = setup(), el = test.element;
+    assert.throws(() => test.catalog.category(), /CATEGORY_REQUIRED/);
     assert.equal(await test.file(source), true); test.prepare(); el('catalogSetTarget').checked = true;
     const blockConfig = '<Config><Element><General><Ore><Block icon="274" type="MOD_ORE" name="Ore"><Consistence><Item count="2">BASE</Item></Consistence><Mass>0.5</Mass><Volume>3</Volume><Price>25</Price><Deprecated>false</Deprecated><InShop>true</InShop></Block><Block name="Base" type="BASE"><Deprecated>false</Deprecated><Price>2</Price></Block></Ore></General></Element></Config>';
     const pack = '<Language><Element var="#BLOCK_30001_BLOCKNAME"><Translation><![CDATA[Minéral]]></Translation><Original>Ore</Original><Arguments/></Element><Element var="other"/></Language>\n';
@@ -125,11 +126,13 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
     assert.equal(await test.catalog.import(), false); assert.match(el('catalogStatus').textContent, /merged/); files.pop();
     assert.equal(await test.catalog.import(), true, el('catalogStatus').textContent);
     assert.equal(el('catalogCategory').options[1].value, 'General / Ore');
+    assert.throws(() => test.catalog.category(), /CATEGORY_REQUIRED/);
     el('catalogCategory').selectedIndex = 1;
     el('catalogQuery').value = 'mineral'; await test.catalog.search();
     assert.equal(el('catalogResults').querySelectorAll('button').length, 1);
     assert.equal(el('catalogResults').querySelector('.catalogIcon').style.backgroundPosition, '-80px -40px');
     el('catalogResults').querySelector('button').click();
+    assert.deepEqual(test.catalog.category(), [{ typeId: 30001, name: 'Ore', price: 25 }]);
     assert.equal(test.catalog.volume({ 30001: 5 }), 15);
     assert.throws(() => test.catalog.volume({ 123: 1 }), /VOLUME_UNAVAILABLE/);
     assert.deepEqual(test.catalog.recipe(), [{ name: 'Base', typeId: 123, count: 2 }]);

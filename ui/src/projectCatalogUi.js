@@ -8,7 +8,7 @@ import { catalogMessage as message } from './projectCatalogMessages.js';
 
 export function createProjectCatalogUI({ projectUI, document }) {
   const element = id => document.getElementById(id), resources = projectUI.resources;
-  let generation = 0, busy = false, volume, recipe;
+  let generation = 0, busy = false, volume, recipe, category;
   document.querySelectorAll('[data-catalog-message]').forEach(node => { node.textContent = message(node.dataset.catalogMessage); });
   const report = error => { element('catalogStatus').textContent = message('refused') + ': ' + (error.message === 'CATALOG_EFFECTIVE_CONFIG_REQUIRED' ? message('effective') : String(error.message)); };
   const clear = () => { view.clear(); element('catalogResults').replaceChildren(); element('catalogSelectedId').value = ''; element('catalogProvenance').textContent = ''; };
@@ -45,6 +45,10 @@ export function createProjectCatalogUI({ projectUI, document }) {
     element('catalogProvenance').textContent = JSON.stringify(catalog.fingerprint, null, 2);
     const selectable = catalog.targetMatchesProject && trusted !== undefined;
     element('catalogStatus').textContent = !catalog.targetMatchesProject ? message('mismatch') : trusted ? message('trusted') : message('untrusted');
+    category = () => {
+      unchanged(draft.stamp, token);
+      return view.category(catalog, trusted);
+    };
     const shop = element('catalogShopOnly').checked;
     for (const { row, item, select } of view.results(catalog, previous, draft.project.semantics)) {
       const button = document.createElement('button');
@@ -130,6 +134,10 @@ export function createProjectCatalogUI({ projectUI, document }) {
   element('catalogQuery').addEventListener('input', requestSearch);
   return {
     import: importCatalog, search,
+    category() {
+      if (!category) throw new Error('CATALOG_CATEGORY_REQUIRED');
+      return category();
+    },
     volume(inventory) {
       if (!volume) throw new Error('CATALOG_VOLUME_UNAVAILABLE');
       return volume(inventory);

@@ -82,6 +82,22 @@
 </nav>
 <p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
 
+<dialog id="bridgeDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="homeClose"></button></form>
+<h2 data-authoring-message="bridgeTitle"></h2><p data-authoring-message="bridgeHint"></p>
+<label for="bridgeProfile" data-authoring-message="bridgeProfile"></label><input id="bridgeProfile" multiple type="file" accept=".json"><select id="bridgeServer" aria-labelledby="bridgeTitle"></select>
+<div id="bridgeViews"><section>
+<label for="bridgeStructure" data-authoring-message="bridgeStructure"></label><select id="bridgeStructure"></select><label for="bridgeActive" data-authoring-message="bridgeActive"></label><input type="checkbox" id="bridgeActive" checked>
+<canvas width="540" height="320" id="bridgeCanvas"></canvas>
+<label for="bridgeYaw" data-authoring-message="bridgeYaw"></label><input type="range" min="-180" max="180" value="35" id="bridgeYaw"><label for="bridgeTilt" data-authoring-message="bridgeTilt"></label><input type="range" min="-90" max="90" value="30" id="bridgeTilt">
+<br><label for="bridgePoint" data-authoring-message="bridgePoint"></label><select id="bridgePoint"></select><button type="button" class="btn btn-secondary" id="bridgeApply" data-authoring-message="bridgeApply"></button><button type="button" class="btn btn-secondary" id="bridgeCheck" data-authoring-message="bridgeCheck"></button>
+<br><label for="bridgePlayer" data-authoring-message="bridgePlayer"></label><input id="bridgePlayer" type="checkbox"><button type="button" class="btn btn-secondary" id="bridgeScene" data-authoring-message="bridgeScene"></button>
+</section><section>
+<label for="bridgeLine" data-authoring-message="bridgeLine"></label><input id="bridgeLine" type="number" min="1" value="1"><button type="button" class="btn btn-secondary" id="bridgeGo" data-authoring-message="bridgeGo"></button><button type="button" class="btn btn-secondary" id="bridgeLocate" data-authoring-message="bridgeLocate"></button>
+<pre id="bridgeLua" tabindex="0"></pre>
+<label for="bridgeLog" data-authoring-message="bridgeLog"></label><input id="bridgeLog" type="file" accept=".log,.txt"><br><label for="bridgeProgress" data-authoring-message="bridgeProgress"></label><input id="bridgeProgress" type="file" accept=".csv">
+</section></div>
+<button type="button" class="btn btn-secondary" id="bridgePlan" data-authoring-message="bridgePlan"></button><button type="button" class="btn btn-secondary" id="bridgeReport" data-authoring-message="bridgeReport"></button><button type="button" class="btn btn-secondary" id="bridgePack" data-authoring-message="bridgePack"></button><button type="button" class="btn btn-secondary" id="bridgeAdmin" data-authoring-message="bridgeAdmin"></button>
+<pre id="bridgeResult" role="status"></pre></dialog>
 <dialog id="homeDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="homeClose"></button></form>
 <h2 data-authoring-message="homeTitle"></h2>
 <select id="homeExamples" aria-labelledby="homeExample"></select><button type="button" class="btn btn-secondary" id="homeExample" data-authoring-message="homeExample"></button><button type="button" class="btn btn-secondary" id="homeTemplate" data-authoring-message="homeTemplate"></button><button type="button" class="btn btn-secondary" id="homeBackup" data-authoring-message="homeBackup"></button>
@@ -267,6 +283,7 @@
         <button id="toolReplace" type="button" class="btn btn-secondary" data-authoring-message="toolReplace"></button>
         <button id="authoringAdd" type="button" class="btn btn-secondary" data-authoring-message="addBlock">Add block</button>
       </details>
+      <button type="button" class="btn btn-secondary" id="bridgeTitle" data-authoring-message="bridgeTitle"></button>
       <button type="button" id="gridTitle" class="btn btn-secondary" data-authoring-message="gridTitle"></button>
       <details id="wizardPanel"><summary data-authoring-message="wizardTitle"></summary>
         <p data-authoring-message="wizardRefs"></p><div id="wizardControls"></div>
@@ -290,6 +307,9 @@
         <label for="catalogChoice" data-catalog-message="catalogue"></label><select id="catalogChoice"></select>
         <label for="catalogCompare" data-catalog-message="compare"></label><select id="catalogCompare"></select><pre id="catalogChanges"></pre><pre id="catalogIssues"></pre><label for="catalogCategory" data-catalog-message="category"></label><select id="catalogCategory"></select><label for="catalogFavorites" data-catalog-message="favorites"></label><input id="catalogFavorites" type="checkbox" />
         <label for="catalogQuery" data-catalog-message="query"></label><input id="catalogQuery" type="search" maxlength="1024" />
+        <label for="shopStock" data-authoring-message="trade_stockCount"></label>
+        <input id="shopStock" type="number" min="0" step="1" value="5">
+        <button id="shopStage" type="button" class="btn btn-secondary" data-authoring-message="shopStage"></button>
         <label><input id="catalogShopOnly" type="checkbox" /><span data-catalog-message="shop"></span></label>
         <div id="catalogStatus" role="status" aria-live="polite"></div><pre id="catalogProvenance"></pre>
         <button type="button" id="catalogPrev">◀</button><output id="catalogPage"></output><button type="button" id="catalogNext">▶</button>

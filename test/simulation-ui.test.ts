@@ -71,6 +71,11 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     el('simulationActor').value = 'bob'; click('labapplyProfile');
     assert.equal(JSON.parse(el('simulationFixture').value).ports.players[1].credits, 75);
     await test.simulation.load();
+    assert.equal(test.simulation.stageScene((draft, actor) => ({ ...draft, name: actor })), true);
+    assert.equal(JSON.parse(el('simulationFixture').value).name, 'alice');
+    await test.simulation.load(); await test.simulation.record(); test.accept(false);
+    assert.equal(test.simulation.stageScene(value => value), false);
+    test.accept(true); await test.simulation.load();
     click('labvolumes'); assert.match(el('simulationStatus').textContent, /CAPACITY/);
     el('labCapacity').value = '21'; click('labvolumes'); assert.match(el('simulationStatus').textContent, /BLOCK_IDS_REQUIRED/);
     const draft = JSON.parse(el('simulationFixture').value);
@@ -87,7 +92,7 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     assert.equal(rows[0].report.verdict, 'unasserted'); assert.equal(rows[1].scenario.ports.players[0].credits, 0);
     assert.equal(rows[2].scenario.ports.players[0].available, false);
     assert.ok(rows[0].paths.visited.includes(hello.id + ' ? 0'));
-    draft.steps[0].nodeId = 'unknown'; el('simulationFixture').value = JSON.stringify(draft);
+    draft.steps = [{ kind: 'enter-at', actor: 'alice', invocationId: 'unknown', dialogueRef: draft.dialogueRef, nodeId: 'unknown' }]; el('simulationFixture').value = JSON.stringify(draft);
     await test.simulation.load(); click('labbatch'); assert.match(el('labBatch').textContent, /UNKNOWN_NODE/);
     draft.ports.players.shift(); draft.steps = []; el('simulationFixture').value = JSON.stringify(draft);
     await test.simulation.load(); click('labcapture'); assert.match(el('simulationStatus').textContent, /PLAYER_UNAVAILABLE/);

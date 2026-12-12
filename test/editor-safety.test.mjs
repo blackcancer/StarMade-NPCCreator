@@ -990,6 +990,9 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const unloads = [];
     const pageHides = [], pageShows = [];
     let changed;
+    const categories = new Map();
+    patch(workspace, 'registerToolboxCategoryCallback', (key, fn) => categories.set(key, fn));
+    patch(workspace, 'removeToolboxCategoryCallback', key => categories.delete(key));
     patch(Blockly, "inject", () => workspace);
     patch(workspace, "addChangeListener", (listener) => {
       changed = listener;
@@ -1025,6 +1028,9 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const importBrowserEntry = new Function("url", "return import(url)");
     await importBrowserEntry(entryPoint.href);
     const app = dom.window;
+    assert.deepEqual([...categories.keys()], ['toolStars', 'toolRecent']);
+    changed({ type: Blockly.Events.BLOCK_DELETE, isUiEvent: true });
+    changed({ type: Blockly.Events.FINISHED_LOADING, isUiEvent: true });
     app.showTab("help");
     changed();
     changed({ isUiEvent: true }); changed({ isUiEvent: false });
@@ -1155,6 +1161,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     el('projectJson').dispatchEvent(new dom.window.Event('input'));
     assert.equal(heldViews.length, 1);
     for (const hide of pageHides) hide({ persisted: false });
+    assert.equal(categories.size, 0);
     assert.deepEqual(cancelledViews, [81]);
     assert.equal(await heldPublication, false);
   });

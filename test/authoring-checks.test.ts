@@ -32,6 +32,7 @@ describe('Health preflight and translation workspace', () => {
   it('round-trips CSV quotes, Unicode, formula-like input and embedded line breaks, refusing malformed fields', () => {
     const values = [['name', 'fr'], ['a,b', 'é"\n'], ['=formula', "'test"], ['   +12', '-2']];
     assert.deepEqual(csvRows(translationCsv(values)), values);
+    assert.deepEqual(csvRows("'=literal", false), [["'=literal"]]);
     assert.deepEqual(csvRows('id,key\n123,z\r'), [['id','key'], ['123','z']]);
     assert.deepEqual(csvRows('""'), [['']]);
     for (const text of ['"a', '"a"x', 'a"']) assert.throws(() => csvRows(text), /CSV/);

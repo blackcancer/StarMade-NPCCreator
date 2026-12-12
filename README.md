@@ -1219,3 +1219,38 @@ For cargo, list block IDs in the fixture catalogue, select a trusted block from 
 The home dialog groups local project cards by a server/world/campaign path and shows a compact preview of the first 24 nodes. Open an example, a backup or the template panel there. Named checkpoints in IndexedDB have an annotation and timestamp and are independent of the last 20 ordinary checkpoints. Their resources use existing local hashes. The byte counts cover current documents and named snapshots, excluding binary resources and database overhead. Delete individual named checkpoints only after checking the version.
 
 Compare a checkpoint with the current draft. The trash filter lists deleted business entities. Select earlier entities to stage them with missing references, then inspect the JSON before Apply. Conflicts can require selecting related entities together. This does not roll back HSQLDB progression. On browsers supporting directory selection, opt in to separate timestamped backup files for the active project, including private resources. The permission is used for this session only. Stop folder copies when finished. Browser storage and external copies have independent retention.
+
+### StarMade workshop and deployment
+
+Open **StarMade workshop** next to the translation grid. The editor works offline. A local profile can supply the installed build, block IDs, blueprint grids and an optional anonymous player sample. This input cannot grant catalogue trust. A checked-out copy of the optional adapter uses the public **StarMade-Decoder 2.5.0** API from a built sibling checkout. No SDK, Java source, world save or block textures are embedded in the editor.
+
+From the source checkout, after building, use authorized local data. Keep the output in a private location outside the repository. The following example reads one installed blueprint and omits the player and mod mapping.
+
+```sh
+npm run build
+umask 077
+node tools/export-profile.mjs /srv/StarMade/version.txt \
+  /srv/StarMade/data/config/BlockConfig.xml \
+  /srv/StarMade/data/config/BlockTypes.properties - - \
+  '/srv/StarMade/blueprints-default/Isanth Type-PNR-25-B' \
+  > "$HOME/isanth.npc-server-profile.json"
+```
+
+- Replace the first dash with an authorized offline copy of a player state file to include credits, faction and creative mode. No player name, save path, inventory or raw tags are exported. Treat the derived values and geometry as private.
+- Use effective merged XML and properties for a modded build. Replace the second dash with the path to a JSON array of target mappings such as `[{"modName":"Example","blockName":"ExampleSwitch","id":1234}]`. Names must match the blueprint SMBMM records unambiguously. Unknown blocks and unresolved namespaces stop generation.
+- Append zero or more blueprint directories or `.sment` archives. Attachments have distinct local coordinates. Profiles accept up to 100,000 occupied cells in total. The browser reads up to eight profiles of 8 MiB each per selection. It keeps profiles in memory. Load the intended file again after reopening the editor.
+- Rotate or tilt the projected grid, click a block or pick an exact coordinate from the list. Green and amber indicate active and inactive activatable blocks. Grey cells are other blocks. Apply writes literal X/Y/Z fields on the selected Blockly block. Variable-driven coordinates require manual review. Check targets resolves literal activation and observation coordinates against the selected local grid. A match does not establish a loaded in-game structure or NPC affinity.
+- Load an isolated test scenario first to stage the selected grid and optional player sample. Review the JSON and load it to run. The scenario includes activatable cells only, with the simulator limit of 10,000 blocks per structure. Reusing an existing structure ID requires resolving the conflict first.
+- To build a shop, pick a trusted local catalogue category and narrow the search to 1–24 available shop items. Set stock and review prices. Confirmation stages one persistent merchant offer per item on the active dialogue root. Each offer sells one unit with its own stock and a one-second cooldown. Existing stock is preserved. Apply only after inspecting the draft.
+- Locate a selected node in the freshly compiled Lua or enter a one-based Lua line to reveal its mapped node. Unmapped boilerplate has no corresponding block. Log analysis lists up to 500 warnings, errors and Lua lines, with candidate source nodes for the current dialogue. Check the deployed script hash before relying on a candidate.
+- For an authorized HSQLDB export, select a UTF-8 comma-separated CSV from one project schema. Use the complete column lists below. Rows are displayed locally with literal values and never executed. No database connection is required. Keep world restores coherent across HSQLDB and player files.
+
+```text
+PLAYER,QUEST_ID,STATUS,STEP,STARTED_AT,COMPLETED_AT
+PLAYER,NPC_ID,SCORE
+PLAYER,QUEST_ID,RULE_VERSION,INSTANCE_ID,STATUS,STAGE_ID,REVISION,CLOSED_AT
+```
+
+Inspect deployment, download the review report and export the exact reviewed script package. The report uses the CLI deployment snapshot, including SHA-256, storage scopes and declared dependencies. It lists build, catalogue and sequence warnings separately. Resolve warnings before installation. Custom Lua, engine behaviour and live state still require independent review. Changes to the current draft invalidate the review. For **StarMade-Admin**, confirm export of the selected editable Blockly workspace, limited to 512,000 UTF-8 bytes. Import that JSON in Admin's NPC editor as a draft. Verify that Admin supports the blocks and compare regenerated Lua. This operation never contacts Admin or updates a running server.
+
+Run `npm run test:profile:decoder` after the build to check the optional adapter with a real blueprint, a generated archive, a synthetic player and mod mapping counterexamples. The checklist and adapter are source-checkout tools.

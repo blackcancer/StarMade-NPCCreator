@@ -7,7 +7,8 @@ const quote = value => '"' + value.replace(/^([\s]*[=+@'\-])/, "'$1").replaceAll
 export function translationCsv(rows) {
   return rows.map(row => row.map(quote).join(',')).join('\r\n');
 }
-export function csvRows(source) {
+export function csvRows(source, escaped = true) {
+  const decode = value => escaped ? value.replace(/^'(?=\s*[=+@'\-])/, '') : value;
   const rows = [], row = [];
   let value = '', quoted = false, closed = false;
   for (let i = 0; i < source.length; i++) {
@@ -17,7 +18,7 @@ export function csvRows(source) {
       else if (source[i + 1] === '"') { value += '"'; i++; }
       else { quoted = false; closed = true; }
     } else if (c === ',' || c === '\r' || c === '\n') {
-      row.push(value.replace(/^'(?=\s*[=+@'\-])/, '')); value = ''; closed = false;
+      row.push(decode(value)); value = ''; closed = false;
       if (c !== ',') {
         rows.push(row.splice(0));
         if (c === '\r' && source[i + 1] === '\n') i++;
@@ -27,7 +28,7 @@ export function csvRows(source) {
     else value += c;
   }
   if (quoted) invalid();
-  if (row.length || value || closed) rows.push([...row, value.replace(/^'(?=\s*[=+@'\-])/, '')]);
+  if (row.length || value || closed) rows.push([...row, decode(value)]);
   return rows;
 }
 

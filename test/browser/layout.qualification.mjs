@@ -20,6 +20,20 @@ test('workspace preferences survive reload without changing the saved project or
     await page.keyboard.press('Control+Shift+p');
     await page.fill('#commandSearch', 'type:node');
     await page.locator('#commandList button').first().click();
+    await page.click('#bridgeTitle');
+    await page.setInputFiles('#bridgeProfile', { name: 'local.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ format: 'npc-server-profile', version: 1, build: 'test',
+        blockConfigSha256: 'a'.repeat(64), blockTypesSha256: 'b'.repeat(64), ids: [5], sample: null,
+        structures: [{ id: 'Grid', cells: [[1,2,3,5,true,true]] }] })) });
+    await page.waitForFunction('document.getElementById("bridgePoint").options.length === 1');
+    assert.equal(await page.locator('#bridgePoint').textContent(), '1, 2, 3 · #5 ●');
+    await page.click('#bridgeLocate');
+    assert.ok((await page.locator('#bridgeLua').textContent()).length, await page.locator('#bridgeResult').textContent());
+    await page.click('#bridgePlan');
+    await page.waitForFunction('document.getElementById("bridgeResult").textContent.includes("npc-deployment-plan")');
+    const report = JSON.parse(await page.locator('#bridgeResult').textContent());
+    assert.equal(report.deployed, false); assert.ok(report.warnings.includes('BUILD_MISMATCH'));
+    await page.keyboard.press('Escape');
     await page.click('#navMap');
     await page.waitForFunction('document.getElementById("navCanvas").getContext("2d").getImageData(0,0,240,144).data.some(value=>value)');
     await page.click('#navFit'); await page.click('#navMap');

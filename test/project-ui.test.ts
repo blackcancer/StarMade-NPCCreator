@@ -820,6 +820,8 @@ describe('Default durable project browser workflow', () => {
     assert.equal(test.ui.controller.project().semantics.npcs.length, 2);
     assert.ok(test.ui.controller.project().semantics.texts.some(text => text.values.en === 'Second dialogue'));
     test.element('projectRefresh').click(); await settle(() => test.element('savedProjects').options.length === 1);
+    assert.equal(test.ui.homeIndex(test.ui.controller.project().project.id), 0);
+    assert.equal(test.ui.homeIndex("missing-project"), -1);
     test.element('projectOpenSaved').click(); await settle(() => !test.element('pendingProject').hidden);
     test.element('pendingDialogue').value = firstDialogue; test.element('pendingOpen').click();
     await settle(() => test.element('pendingProject').hidden && !test.ui.hasUnsavedWork());

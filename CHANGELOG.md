@@ -2,6 +2,14 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Add workspace layouts, navigation, block grouping, an interactive story graph,
+  NPC and quest creation tools, project preflight and translation review.
+- Add a reversible simulation lab with player profiles, branch observations,
+  repeatable batches and block volume checks. Add annotated snapshots,
+  selective recovery and opt-in private directory backups.
+- Add local catalogue details, shop creation, blueprint grids, server checks,
+  private player samples, HSQLDB CSV and log inspection. Export reviewed
+  deployment packages and optional Admin drafts without network access.
 - Reduce large workspace import time by sharing verified project reads
   across file selection, session creation and Blockly projection. Avoid
   re-encoding unchanged migration and capture results.

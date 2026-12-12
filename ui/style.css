@@ -787,3 +787,38 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #homeCards button { width:13rem; vertical-align:top; }
 #homeCards span { display:grid; grid-template-columns:repeat(8,1fr); background:#102233; color:#71e1cf; margin:.4rem; }
 #homeChanges { min-width:17rem; vertical-align:middle; }
+#bridgeDialog { color:var(--text,#eee); background:var(--panel,#102232); width:min(94vw,76rem); max-height:90vh; overflow:auto; }
+#bridgeDialog :is(button,input,select) { max-width:100%; margin:.25rem; padding:.3rem; }
+#bridgeDialog form { float:right; }
+#bridgeViews { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,29rem),1fr)); gap:1rem; }
+#bridgeViews section { min-width:0; }
+#bridgeDialog pre { background:#091820; color:#d5ebef; overflow:auto; white-space:pre; max-height:30vh; padding:.6rem; }
+#bridgeCanvas { width:100%; display:block; background:#0b1b2b; cursor:crosshair; }
+#bridgeLine { width:6em; }
+#bridgePoint { max-width:23em; }
+:is(#homeDialog,#bridgeDialog) {
+  margin:auto; padding:clamp(.75rem,2vw,1.5rem); background:var(--bg-surface); color:var(--text-primary);
+  border:1px solid var(--border-muted); border-radius:14px; box-shadow:0 20px 70px #0008;
+  font-size:.875rem; line-height:1.55;
+}
+:is(#homeDialog,#bridgeDialog)::backdrop { background:#04101dd9; }
+:is(#homeDialog,#bridgeDialog) :is(h2,h3,h4) { margin:.4rem 0; }
+:is(#homeDialog,#bridgeDialog) :is(label,small) { color:var(--text-secondary); }
+:is(#homeDialog,#bridgeDialog) hr { margin:1rem 0; border:0; border-top:1px solid var(--border-muted); }
+:is(#homeDialog,#bridgeDialog,#workspacetest) :is(input,textarea,select,button) {
+  background:var(--bg-raised); color:var(--text-primary); border:1px solid var(--border-muted);
+  font-size:.8125rem; border-radius:6px; padding:.4rem .6rem; max-width:100%;
+}
+:is(#homeDialog,#bridgeDialog,#workspacetest) button:not(:disabled) { cursor:pointer; white-space:normal; }
+:is(#homeDialog,#bridgeDialog,#workspacetest) button:not(:disabled):hover { background:var(--bg-hover); border-color:var(--accent); }
+:is(#homeDialog,#bridgeDialog,#workspacetest) button:disabled { opacity:.58; }
+:is(#homeDialog,#bridgeDialog,#workspacetest) :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+#bridgeViews { margin-block:1rem; }
+#bridgeViews section { background:var(--bg-base); padding:.75rem; border-radius:10px; }
+#bridgeCanvas { border-radius:8px; margin:.6rem 0; }
+#bridgeDialog pre:empty,#homeReport:empty { display:none; }
+#bridgeDialog #bridgePlan,#homeDialog #homePin,#workspacetest #simulationStart { color:var(--accent-bright); border-color:var(--accent); }
+#homeStorage { display:block; }
+#workspacetest details { padding:.65rem; margin:.6rem 0; background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:8px; }
+#workspacetest summary { cursor:pointer; }
+#workspacetest #simulationChoices button { border-left:3px solid var(--accent-bright); }
