@@ -10,6 +10,7 @@ export interface SimulationActor extends DialogueActorContext {
 export interface SimulationPlayer {
   worldId: string; playerId: string; runtimePlayerId: number; available: boolean;
   credits: number; inventoryAvailable: boolean; inventoryFull: boolean;
+  storage?: { capacity: number; volumes: Record<string, number> };
   inventory: Record<string, number>; equipment: string[];
   crew: string[]; fleet: string[]; factionId: number; health: number; maxHealth: number;
   sectorId: number; creative: boolean; gravity: boolean;
@@ -31,6 +32,7 @@ export interface SimulationPorts {
 export type SimulationFaultPort = 'player' | 'npc' | 'inventory' | 'notification' | 'credits' | 'persistence' | 'activation' | 'save';
 export type SimulationFaultMode = 'unavailable' | 'refuse' | 'throw-after-write';
 export type SimulationStep =
+  | { readonly kind: 'enter-at'; readonly actor: string; readonly dialogueRef: string; readonly invocationId: string; readonly nodeId: string }
   | { readonly kind: 'enter'; readonly actor: string; readonly dialogueRef: string; readonly invocationId: string }
   | { readonly kind: 'step' | 'play'; readonly actor: string }
   | { readonly kind: 'poll-wait' | 'cancel-wait' | 'notify-close' | 'detach'; readonly actor: string }

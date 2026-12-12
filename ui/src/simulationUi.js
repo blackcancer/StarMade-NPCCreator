@@ -1,4 +1,5 @@
 /** Source-mapped Test panel over the same bounded interpreter used by the headless CLI. */
+import { installLab } from './simulationLab.js';
 import { createProjectSimulator } from '../../src/simulation/ProjectSimulation.ts';
 import { projectReadView } from './projectReadView.js';
 import { createIsolatedSimulationScenario } from '../../src/simulation/SimulationDefaults.ts';
@@ -6,7 +7,7 @@ import { decodeSimulationScenario, SIMULATION_LIMITS } from '../../src/simulatio
 import { projectSemanticSnapshot, serializeNpcProject } from '../../src/project/NpcProject.ts';
 import { simulationMessage as message } from './simulationMessages.js';
 
-export function createSimulationUI({ projectUI, authoring, document, browser = document.defaultView }) {
+export function createSimulationUI({ projectUI, authoring, document, catalog, browser = document.defaultView }) {
   const element = id => document.getElementById(id), controller = projectUI.controller;
   let simulator = null, fixture = null, projectStamp = null, loadedDraft = '', dirty = false, invocation = 0;
   let initialProject = null, savedStamp = '';
@@ -69,6 +70,7 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
   const render = () => {
     const report = simulator.report(), inspection = report.inspection, selected = inspection.conversations[actor()];
     status(message(report.verdict));
+    lab.draw(initialProject.semantics, fixture, inspection, selected);
     element('simulationState').textContent = JSON.stringify({ epochMs: inspection.epochMs, monotonicMs: inspection.monotonicMs,
       ports: inspection.ports, conversations: inspection.conversations, pending: inspection.pending, waits: inspection.waits }, null, 2);
     const choices = element('simulationChoices'); choices.replaceChildren();
@@ -162,7 +164,7 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
   element('simulationActor').addEventListener('change', run(() => { current(); render(); }));
   element('simulationStart').addEventListener('click', run(() => {
     const value = current().record();
-    const used = new Set(value.steps.filter(step => step.kind === 'enter').map(step => step.invocationId));
+    const used = new Set(value.steps.filter(step => step.kind === 'enter' || step.kind === 'enter-at').map(step => step.invocationId));
     while (used.has('ui-invocation-' + (invocation + 1))) invocation++;
     command({ kind: 'enter', actor: actor(), dialogueRef: value.dialogueRef, invocationId: 'ui-invocation-' + ++invocation });
   }));
@@ -211,6 +213,10 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
     download(JSON.stringify({ version: 1, stale, project: serializeNpcProject(initialProject), scenario: simulator.record(), report: simulator.report() }, null, 2),
       fixture.id + (stale ? '.stale' : '') + '.simulation-report.json');
   }));
+  const lab = installLab({ element, run, actor, current, rawFixture, authoring, download, catalog,
+    restore(next) { simulator = next; render(); },
+    apply(value) { if (replace(value)) { dirty = true; refresh(); } },
+    snapshot: () => initialProject, render });
   refresh();
   return { refresh, invalidate: () => permit(false), newScenario, load, record, saveScenario, report: () => simulator?.report() ?? null };
 }

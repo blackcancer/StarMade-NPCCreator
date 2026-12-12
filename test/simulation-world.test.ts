@@ -12,6 +12,17 @@ describe('Explicit world adapters and numeric SQL destinations', () => {
     const world = new SimulationWorld(fixture.ports, fixture.clock);
     return { fixture, ir, context, world, player: world.ports.players[0], npc: world.ports.npcs[0] };
   }
+  it('checks the complete resulting cargo volume before writing and still permits withdrawals', () => {
+    const { world, player, context } = setup();
+    player.storage = { capacity: 0.3, volumes: { 5: 0.1 } };
+    player.inventory = { 5: 2 };
+    assert.throws(() => world.changeInventory(context, 6, 1), /VOLUME_UNKNOWN/);
+    player.storage.volumes[6] = 0.1;
+    assert.equal(world.changeInventory(context, 6, 1), true);
+    assert.equal(world.changeInventory(context, 6, 1), false);
+    assert.deepEqual(player.inventory, { 5: 2, 6: 1 });
+    assert.equal(world.changeInventory(context, 5, -1), true);
+  });
   it('guards the actual SQL result domain, NULL constraints and unsupported schemas before any row write', () => {
     const ir = setup().ir;
     const cell = (type: string, value: unknown) => {

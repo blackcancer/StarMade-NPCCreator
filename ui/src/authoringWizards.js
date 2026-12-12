@@ -120,7 +120,7 @@ function rebindScenario(source, options, allocate) {
   const project = structuredClone(source), s = project.semantics, dialogue = find(s.dialogues, options.dialogueRef);
   const row = structuredClone(decodeSimulationScenario(options.scenario));
   if (row.ports.persistent.length || Object.keys(row.customStubs).length || row.expected.some(item => ['persistent', 'result'].includes(item.kind))
-    || row.steps.some(step => step.kind === 'replay' || step.kind === 'enter' && step.dialogueRef !== row.dialogueRef))
+    || row.steps.some(step => step.kind === 'enter-at' || step.kind === 'replay' || step.kind === 'enter' && step.dialogueRef !== row.dialogueRef))
     throw new Error('SCENARIO_REBIND_REQUIRED');
   row.id = projectCreationIdFactory(project, allocate)(); row.name = options.name; row.dialogueRef = dialogue.id;
   for (const actor of Object.values(row.actors)) actor.npcDefinitionId = dialogue.npcRef;

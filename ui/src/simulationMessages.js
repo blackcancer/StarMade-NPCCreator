@@ -3,6 +3,22 @@ import { getLocale } from './i18n.js';
 import { simulationTranslations } from './simulationTranslations.js';
 
 export const simulationEnglish = Object.freeze({
+    lab: "Simulation lab",
+    at: "Restart at selection",
+    stop: "Toggle breakpoint at selection",
+    resume: "Run to breakpoint",
+    back: "Undo command",
+    profile: "Session player profile",
+    capture: "Capture player",
+    applyProfile: "Apply to draft",
+    capacity: "Cargo capacity (m³)",
+    volumes: "Use selected catalogue volumes for fixture IDs",
+    watch: "Watches and changes",
+    paths: "Narrative branches visited",
+    batch: "Run and export three cases",
+    nominal: "Initial",
+    boundary: "Zero credits",
+    faultCase: "Player offline",
   notice: 'Isolated fake-port simulation. No Lua, Java, SQL or game server is executed; this is not native qualification.',
   scenario: 'Scenario fixture', newScenario: 'New isolated scenario', loadScenario: 'Load fixture', start: 'Enter dialogue',
   restart: 'Restart initial state', step: 'Step', play: 'Play until choice', actor: 'Player / conversation', advance: 'Advance clock',

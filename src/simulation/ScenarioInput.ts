@@ -5,7 +5,8 @@ import { ITEM_METHODS, META_TYPES } from '../core/NativeItemHook.js';
 import { SimulationError, type SimulationScenario } from './SimulationTypes.js';
 
 export const SIMULATION_LIMITS = Object.freeze({ bytes: 8 * 1024 * 1024, steps: 4096, actors: 64, transitions: 10000 });
-type Shape = { kind: 'string'; pattern?: string; max?: number }
+type Shape = { kind: 'optional'; item: Shape }
+  | { kind: 'string'; pattern?: string; max?: number }
   | { kind: 'number'; min: number; max: number; integer: boolean }
   | { kind: 'boolean' | 'scalar' | 'json' }
   | { kind: 'enum'; values: readonly (string | number)[] }
@@ -35,6 +36,7 @@ const address = object({ worldId: id, projectId: namespace, moduleId: namespace,
   }) });
 const actorFields = { worldId: id, playerId: id, npcId: id, npcDefinitionId: id, runtimePlayerId: integer() };
 const step = union('kind', {
+  'enter-at': object({ kind: enumeration('enter-at'), actor: id, dialogueRef: businessId, invocationId: id, nodeId: businessId }),
   enter: object({ kind: enumeration('enter'), actor: id, dialogueRef: businessId, invocationId: id }),
   step: object({ kind: enumeration('step'), actor: id }),
   play: object({ kind: enumeration('play'), actor: id }),
@@ -65,6 +67,7 @@ const shape = object({ id: businessId, name: text, version: enumeration(1), dial
   ports: object({
     players: array(object({ worldId: id, playerId: id, runtimePlayerId: integer(), available: bool,
       credits: integer(), inventoryAvailable: bool, inventoryFull: bool,
+      storage: { kind: 'optional', item: object({ capacity: { ...number, min: 0 }, volumes: map({ ...number, min: 0 }) }) },
       inventory: map(integer(0, 2147483647)), equipment: array(text), crew: array(id), fleet: array(id),
       factionId: integer(-2147483648, 2147483647), health: number, maxHealth: number,
       sectorId: integer(-2147483648, 2147483647), creative: bool, gravity: bool })),
@@ -100,6 +103,7 @@ function check(value: unknown, shape: Shape, path: string): void {
     case 'boolean': if (typeof value !== 'boolean') fail('SIMULATION_BOOLEAN'); return;
     case 'scalar': if (value !== null && !['string', 'boolean', 'number'].includes(typeof value)) fail('SIMULATION_SCALAR'); return;
     case 'enum': if (!shape.values.includes(value as string | number)) fail('SIMULATION_ENUM'); return;
+    case 'optional': if (value !== undefined) check(value, shape.item, path); return;
     case 'nullable': if (value !== null) check(value, shape.item, path); return;
     case 'array':
       if (!Array.isArray(value)) fail('SIMULATION_ARRAY');

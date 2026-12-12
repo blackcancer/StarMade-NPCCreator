@@ -20,7 +20,7 @@ export function createProjectSimulator(project: NpcProject, scenario: unknown): 
   const candidate = typeof scenario === 'string' ? snapshot.semantics.scenarios.find(s => s.id === scenario) : scenario;
   if (candidate === undefined) throw new SimulationError('SIMULATION_UNKNOWN_SCENARIO', String(scenario));
   const fixture = decodeSimulationScenario(candidate);
-  const required = new Set([fixture.dialogueRef, ...fixture.steps.filter(s => s.kind === 'enter').map(s => s.dialogueRef)]);
+  const required = new Set([fixture.dialogueRef, ...fixture.steps.filter(s => s.kind === 'enter' || s.kind === 'enter-at').map(s => s.dialogueRef)]);
   const dialogues: Record<string, unknown> = {}, origins: Record<string, Record<string, string>> = {}, owners: Record<string, string> = {};
   for (const id of required) {
     const projection = projectDialogueIR(snapshot, id);

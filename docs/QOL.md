@@ -95,16 +95,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Simulation
 
-- [ ] 071 StarMade dialogue presentation
-- [ ] 072 Start at selection with initial state
-- [ ] 073 Breakpoints
-- [ ] 074 Watches
-- [ ] 075 Replay backwards
-- [ ] 076 Player profiles
-- [ ] 077 Action deltas
-- [ ] 078 Generate nominal, boundary and error cases
-- [ ] 079 Narrative branch coverage
-- [ ] 080 Batch reports
+- [x] 071 StarMade dialogue presentation
+- [x] 072 Start at selection with initial state
+- [x] 073 Breakpoints
+- [x] 074 Watches
+- [x] 075 Replay backwards
+- [x] 076 Player profiles
+- [x] 077 Action deltas
+- [x] 078 Generate nominal, boundary and error cases
+- [x] 079 Narrative branch coverage
+- [x] 080 Batch reports
 
 ## Projects
 
@@ -141,7 +141,7 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 - [x] 105 Collection quests from recipes
 - [x] 106 Obsolescence after updates
 - [ ] 107 Server profiles
-- [ ] 108 Actual volume simulation
+- [x] 108 Actual volume simulation
 - [ ] 109 Blueprint selection
 - [ ] 110 Activation block viewer
 - [ ] 111 3D coordinate picker

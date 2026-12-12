@@ -90,8 +90,8 @@ const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, s
 const groups = installGroups(window, Blockly, workspace, projectUI.controller, authoring);
 const blockTools = installBlockTools(window, Blockly, workspace, projectUI.controller, authoring);
 const layout = installLayout(window, workspace, projectUI.controller);
-const simulation = createSimulationUI({ projectUI, authoring, document });
 const catalog = createProjectCatalogUI({ projectUI, document });
+const simulation = createSimulationUI({ projectUI, authoring, document, catalog });
 installWizards(window, projectUI, catalog);
 installHealth(window, projectUI, workspace, authoring);
 installGrid(window, projectUI);

@@ -130,6 +130,8 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
     assert.equal(el('catalogResults').querySelectorAll('button').length, 1);
     assert.equal(el('catalogResults').querySelector('.catalogIcon').style.backgroundPosition, '-80px -40px');
     el('catalogResults').querySelector('button').click();
+    assert.equal(test.catalog.volume({ 30001: 5 }), 15);
+    assert.throws(() => test.catalog.volume({ 123: 1 }), /VOLUME_UNAVAILABLE/);
     assert.deepEqual(test.catalog.recipe(), [{ name: 'Base', typeId: 123, count: 2 }]);
     assert.match(el('catalogTotals').textContent, /25 cr/);
     el('catalogQuantity').value = '4'; el('catalogQuantity').oninput();
@@ -166,6 +168,7 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
   it('pages and filters favorites by exact key plus ID and compares conflicting mod identities', async () => {
     const test = setup(), el = test.element;
     await imported(test);
+    assert.throws(() => test.catalog.volume({}), /VOLUME_UNAVAILABLE/);
     assert.throws(() => test.catalog.recipe(), /RECIPE_UNAVAILABLE/);
     const results = el('catalogResults');
     results.querySelector('[data-catalog-item="30001"]').click();

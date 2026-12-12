@@ -111,7 +111,14 @@ export function catalogView(document, requestSearch) {
     target.dispatchEvent(new browser.Event('change', { bubbles: true }));
     target.focus(); target = null;
   };
-  return { results, clear, reset, recipe(catalog, trusted) {
+  return { results, clear, reset, volume(catalog, trusted, inventory) {
+    return Object.entries(inventory).reduce((sum, [id, count]) => {
+      const item = catalog.requireItem(Number(id), trusted);
+      const volume = details?.get(item.key)?.volume;
+      if (!Number.isFinite(volume)) throw new Error('CATALOG_VOLUME_UNAVAILABLE ' + id);
+      return sum + volume * count;
+    }, 0);
+  }, recipe(catalog, trusted) {
     if (!selected?.recipe.length) throw new Error('CATALOG_RECIPE_UNAVAILABLE');
     const items = new Map(catalog.search('').map(item => [item.key, item.typeId]));
     return selected.recipe.map(({ type, count }) => {

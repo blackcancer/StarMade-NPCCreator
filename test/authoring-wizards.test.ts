@@ -81,6 +81,8 @@ describe('Role, quest and scenario assistants', () => {
     assert.equal(imported.steps[0].dialogueRef, dialogue.id); assert.equal(imported.ports.npcs[0].definitionId, dialogue.npcRef);
     scenario.steps.push({ kind: 'replay', actor: 'alice', nodeId: 'old' });
     assert.throws(importScenario, /REBIND/);
+    scenario.steps.pop(); scenario.steps.push({ kind: "enter-at", actor: "alice", dialogueRef: "external", invocationId: "b", nodeId: "old" });
+    assert.throws(importScenario, /REBIND/);
   });
   it('reviews appended identities, reads local personality notes, supports catalog recipes and refuses stale applies', async () => {
     const { window } = new JSDOM(readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8'), { url: 'https://wizard.test/' });

@@ -207,6 +207,14 @@
       </details>
       <p id="simulationStatus" role="status" aria-live="polite"></p>
       <section id="simulationReport" data-stale="false">
+        <details id="simulationLab"><summary data-simulation-message="lab"></summary>
+          <div class="simulation-controls"><button type="button" data-simulation-execute id="labat" data-simulation-message="at"></button><button type="button" data-simulation-execute id="labstop" data-simulation-message="stop"></button><button type="button" data-simulation-execute id="labresume" data-simulation-message="resume"></button><button type="button" data-simulation-execute id="labback" data-simulation-message="back"></button><output id="labStops"></output></div>
+          <div class="simulation-controls"><label for="labName" data-simulation-message="profile"></label><input id="labName" maxlength="64" list="labProfiles"><datalist id="labProfiles"></datalist><button type="button" data-simulation-execute id="labcapture" data-simulation-message="capture"></button><button type="button" data-simulation-execute id="labapplyProfile" data-simulation-message="applyProfile"></button></div>
+          <div class="simulation-controls"><label for="labCapacity" data-simulation-message="capacity"></label><input id="labCapacity" type="number" min="0" step="any" required><button type="button" data-simulation-execute id="labvolumes" data-simulation-message="volumes"></button><button type="button" data-simulation-execute id="labbatch" data-simulation-message="batch"></button></div>
+          <pre id="labBatch"></pre><h4 data-simulation-message="watch"></h4><pre id="labWatch"></pre>
+          <h4 data-simulation-message="paths"></h4><pre id="labPaths"></pre>
+        </details>
+        <div id="labSpeech" hidden></div>
         <h3 data-simulation-message="choices">Player choices</h3><div id="simulationChoices"></div>
         <details open><summary data-simulation-message="trace">Source-mapped trace</summary><ol id="simulationTrace"></ol></details>
         <details><summary data-simulation-message="state">Observed fake state</summary><pre id="simulationState"></pre></details>

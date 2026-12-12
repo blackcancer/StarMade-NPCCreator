@@ -775,3 +775,8 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #gridTable textarea { width:100%; min-width:190px; min-height:4rem; }
 #gridTable textarea.stale { border-color:#ffb443; }
 #gridReport { max-height:15vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+#labSpeech { border-left:4px solid #6be4db; background:#0a232e; color:#edffff; padding:1rem; margin:.6rem 0; white-space: pre-wrap; overflow-wrap:anywhere; }
+#simulationChoices { display:grid; gap:.3rem; }
+#simulationChoices button { text-align:left; background:#143544; color:white; border:1px solid #589fa9; padding:.55rem; }
+#simulationChoices button:is(:hover,:focus-visible) { background:#235e66; }
+#simulationLab pre { max-height:16rem; overflow:auto; }

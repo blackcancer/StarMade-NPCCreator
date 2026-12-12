@@ -1,4 +1,5 @@
 /** Real project/Blockly/JSDOM workflow; no simulation host or persistence authority is mocked. */
+import { speech } from '../ui/src/simulationLab.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -35,7 +36,7 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     const project = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => { authoring.refresh(); simulation.refresh(); } });
     projectInterfaces.push(project);
     authoring = createAuthoringUI({ Blockly, workspace, projectUI: project, document, simulationAvailable: true });
-    simulation = createSimulationUI({ projectUI: project, authoring, document, browser });
+    simulation = createSimulationUI({ projectUI: project, authoring, document, browser, catalog: { volume: row => Number(Object.keys(row)[0]) * 2 } });
     const element = (id: string) => document.getElementById(id), event = (id: string, type = 'click') => element(id).dispatchEvent(new browser.Event(type, { bubbles: true }));
     const load = async (raw: string) => project.onFileLoad({ target: { value: 'selected', files: [{ name: 'test.npc-project.json', size: Buffer.byteLength(raw), arrayBuffer: async () => new TextEncoder().encode(raw) }] } });
     return { browser, document, project, authoring, simulation, workspace, element, event, load, downloads, accept: (value: boolean) => { accept = value; } };
@@ -44,6 +45,54 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     for (let i = 0; i < 100; i++) { if (condition()) return; await new Promise(resolve => setTimeout(resolve, 5)); }
     assert.fail('Simulation UI did not reach the independently asserted state');
   }
+  it('replays from a selected node, stops before effects and inspects actual branches, deltas and profiles', async () => {
+    const test = setup(), doc = merchant(), el = test.element, click = test.event;
+    assert.equal(speech(doc.semantics, { id: 'opaque', textRef: null }), 'opaque');
+    await test.load(serializeNpcProject(doc)); await test.simulation.newScenario();
+    const [hello, pay] = doc.semantics.nodes;
+    await test.authoring.selectEntity(doc.semantics.dialogues[0].id);
+    click('labat'); assert.match(el('simulationStatus').textContent, /SELECT_NODE/);
+    await test.authoring.selectEntity(pay.id);
+    click('labstop'); assert.equal(el('labStops').textContent, pay.id);
+    click('labat'); click('labresume');
+    assert.equal(test.simulation.report().inspection.conversations.alice.nodeId, pay.id);
+    assert.equal(test.simulation.report().inspection.ports.players[0].credits, 100);
+    click('labstop'); click('labresume');
+    assert.match(el('labWatch').textContent, /100 → 75/);
+    click('labback'); click('labback');
+    assert.equal(test.simulation.report().inspection.ports.players[0].credits, 100);
+    click('simulationStep');
+    const recorded = await test.simulation.record();
+    assert.equal(recorded.steps[0].kind, 'enter-at');
+    click('simulationRun'); assert.equal(test.simulation.report().inspection.ports.players[0].credits, 75);
+    click('labcapture'); assert.match(el('simulationStatus').textContent, /PROFILE_NAME/);
+    el('labName').value = 'Test'; click('labapplyProfile'); assert.match(el('simulationStatus').textContent, /PROFILE_UNAVAILABLE/);
+    click('labcapture'); assert.equal(el('labProfiles').children.length, 1);
+    el('simulationActor').value = 'bob'; click('labapplyProfile');
+    assert.equal(JSON.parse(el('simulationFixture').value).ports.players[1].credits, 75);
+    await test.simulation.load();
+    click('labvolumes'); assert.match(el('simulationStatus').textContent, /CAPACITY/);
+    el('labCapacity').value = '21'; click('labvolumes'); assert.match(el('simulationStatus').textContent, /BLOCK_IDS_REQUIRED/);
+    const draft = JSON.parse(el('simulationFixture').value);
+    draft.ports.players[0].inventory = { 5: 2 }; draft.ports.catalog.blockIds = [6];
+    el('simulationFixture').value = JSON.stringify(draft); await test.simulation.load();
+    click('labvolumes'); await test.simulation.load(); assert.match(el('labWatch').textContent, /20 \/ 21/);
+    click('labbatch'); assert.equal(test.downloads.at(-1).name.endsWith('.batch.json'), true);
+    click('simulationStart'); click('labresume'); assert.match(el('labSpeech').textContent, /hello/);
+    assert.match(el('labPaths').textContent, /0 \/ 3/);
+    el('simulationChoices').querySelector('button').click(); click('labresume');
+    assert.match(el('labPaths').textContent, /2 \/ 3/);
+    click('labbatch');
+    const rows = JSON.parse(await test.downloads.at(-1).blob.text()).cases;
+    assert.equal(rows[0].report.verdict, 'unasserted'); assert.equal(rows[1].scenario.ports.players[0].credits, 0);
+    assert.equal(rows[2].scenario.ports.players[0].available, false);
+    assert.ok(rows[0].paths.visited.includes(hello.id + ' ? 0'));
+    draft.steps[0].nodeId = 'unknown'; el('simulationFixture').value = JSON.stringify(draft);
+    await test.simulation.load(); click('labbatch'); assert.match(el('labBatch').textContent, /UNKNOWN_NODE/);
+    draft.ports.players.shift(); draft.steps = []; el('simulationFixture').value = JSON.stringify(draft);
+    await test.simulation.load(); click('labcapture'); assert.match(el('simulationStatus').textContent, /PLAYER_UNAVAILABLE/);
+    click('labbatch'); assert.equal(JSON.parse(await test.downloads.at(-1).blob.text()).cases[0].scenario.steps.length, 2);
+  });
   function merchant() {
     let next = 0;
     return projectFromDialogue(simulationIr([

@@ -112,6 +112,15 @@ export class SimulationWorld {
     if (!this.ports.catalog.blockIds.includes(typeId)) throw new SimulationError('SIMULATION_CATALOG_BLOCK_UNAVAILABLE', String(typeId));
     const inventory = this.inventory(context), before = inventory[String(typeId)] ?? 0, after = before + delta;
     if (after < 0 || delta > 0 && (this.player(context).inventoryFull || this.fault(context.actorName, 'inventory') === 'refuse')) return false;
+    const storage = this.player(context).storage;
+    if (storage && delta > 0) {
+      let used = 0;
+      for (const [id, count] of Object.entries<number>({ ...inventory, [typeId]: after })) {
+        if (!Object.hasOwn(storage.volumes, id)) throw new SimulationError('SIMULATION_VOLUME_UNKNOWN', id);
+        used += storage.volumes[id] * count;
+      }
+      if (used - storage.capacity > Math.max(used, storage.capacity) * 1e-12) return false;
+    }
     simulationNumber(after, 0, INT_MAX, true);
     this.set(inventory, String(typeId), after, 'inventory', JSON.stringify([context.actor.worldId, context.actor.playerId, typeId]));
     if (this.fault(context.actorName, 'inventory') === 'throw-after-write') throw new SimulationError('SIMULATION_INVENTORY_UNCONFIRMED');

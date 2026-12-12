@@ -117,7 +117,7 @@ export class DialogueSimulator {
       blockId: dialogueRef !== null && node !== null ? this.origins[dialogueRef]?.[node.id] ?? null : null,
       kind, result: structuredClone(result), deltas: this.world.drainDeltas() });
   }
-  private enter(step: Extract<SimulationStep, { kind: 'enter' }>): void {
+  private enter(step: Extract<SimulationStep, { kind: 'enter' | 'enter-at' }>): void {
     if (!Object.hasOwn(this.initial.actors, step.actor)) throw new SimulationError('SIMULATION_UNKNOWN_ACTOR', step.actor);
     if (!Object.hasOwn(this.dialogues, step.dialogueRef)) throw new SimulationError('SIMULATION_UNKNOWN_DIALOGUE', step.dialogueRef);
     const actor = this.initial.actors[step.actor];
@@ -125,13 +125,16 @@ export class DialogueSimulator {
       throw new SimulationError('SIMULATION_DIALOGUE_ACTOR_OWNER', step.dialogueRef);
     const identity = JSON.stringify([actor.worldId, actor.playerId, step.invocationId]);
     if (this.invocations.has(identity)) throw new SimulationError('SIMULATION_DUPLICATE_INVOCATION', step.invocationId);
-    this.invocations.add(identity);
     const ir = this.dialogues[step.dialogueRef];
-    this.conversations[step.actor] = { dialogueRef: step.dialogueRef, invocationId: step.invocationId, nodeId: ir.root,
+    const root = step.kind === 'enter' ? ir.root : step.nodeId;
+    const node = this.nodeAt(ir, root);
+    if (!node) throw new SimulationError('SIMULATION_UNKNOWN_NODE', root);
+    this.invocations.add(identity);
+    this.conversations[step.actor] = { dialogueRef: step.dialogueRef, invocationId: step.invocationId, nodeId: root,
       status: 'ready', variables: {}, displayText: null };
     if (ir.campaigns) this.campaigns.attach(this.context(step.actor), step.invocationId);
     this.visited.set(step.actor, new Set());
-    this.emit(step.actor, this.nodeAt(ir, ir.root), '', 'enter', { invocationId: step.invocationId });
+    this.emit(step.actor, node, '', 'enter', { invocationId: step.invocationId });
   }
   private evaluate(actor: string, node: DialogueIRNode): void {
     const context = this.context(actor), conversation = this.conversations[actor];
@@ -242,6 +245,12 @@ export class DialogueSimulator {
   }
   step(actor: string): void { this.execute({ kind: 'step', actor }); }
   play(actor: string): void { this.execute({ kind: 'play', actor }); }
+  /** Stop before evaluating a selected node. Each transition remains individually reversible. */
+  continueUntil(actor: string, stops: ReadonlySet<string>): void {
+    this.context(actor);
+    const conversation = this.conversations[actor];
+    while (conversation.status === 'ready' && !stops.has(conversation.nodeId)) this.step(actor);
+  }
   /**
    * Record a bounded admitted command. Throws SimulationError on invalid commands or unavailable lifecycle state.
    * @param value Data-only SimulationStep; no implicit choice, time advance or native callback is invented.
@@ -251,7 +260,7 @@ export class DialogueSimulator {
     if (this.recorded.length >= SIMULATION_LIMITS.steps) throw new SimulationError('SIMULATION_STEP_LIMIT');
     if ('actor' in step && !Object.hasOwn(this.initial.actors, step.actor)) throw new SimulationError('SIMULATION_UNKNOWN_ACTOR', step.actor);
     switch (step.kind) {
-      case 'enter': this.enter(step); break;
+      case 'enter-at': case 'enter': this.enter(step); break;
       case 'step': this.stepNode(step.actor); break;
       case 'play': this.context(step.actor); while (this.conversations[step.actor].status === 'ready') this.stepNode(step.actor); break;
       case 'choose': {

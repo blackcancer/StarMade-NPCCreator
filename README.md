@@ -1207,3 +1207,9 @@ see the [scoped evidence](docs/PERFORMANCE.md#owned-native-blockly-load-phases--
 ## License
 
 MIT
+
+### Simulation lab
+
+Select a node in the editor and open Test. Load a fixture, then restart at the selection to use the original player and world state with a recorded `enter-at` command. Run to breakpoint stops before an effect. Step past it to resume. Back rebuilds the simulation without its last command, including both players. Player profiles are session-only and preserve the receiving player's identity. Load the updated draft to activate a profile.
+
+For cargo, list block IDs in the fixture catalogue, select a trusted block from the local installation and enter a capacity. The lab copies unit volumes into the fixture for deterministic replay. Grants check resulting block volume, excluding equipment and metadata items. Missing volume data blocks the operation. The lab lists taken and unvisited enabled replies and reactions in the fixture dialogue. Batch export replays the recorded commands or fixture steps with original inputs, zero credits and offline players. Unasserted runs remain unasserted. These are isolated simulations, independent of code coverage and live server qualification.
