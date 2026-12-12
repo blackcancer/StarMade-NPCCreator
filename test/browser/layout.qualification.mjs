@@ -12,6 +12,17 @@ test('workspace preferences survive reload without changing the saved project or
     const ready = () => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork() && document.getElementById("luaOutput").dataset.previewState === "current"');
     await ready();
     const lua = await page.locator('#luaOutput').textContent();
+    await page.keyboard.press('Control+Shift+p');
+    await page.fill('#commandSearch', 'type:node');
+    await page.locator('#commandList button').first().click();
+    await page.click('#navMap');
+    await page.waitForFunction('document.getElementById("navCanvas").getContext("2d").getImageData(0,0,240,144).data.some(value=>value)');
+    await page.click('#navFit'); await page.click('#navMap');
+    await page.click('#navStar'); await page.click('#navPlaces summary');
+    assert.equal(await page.locator('#navMarks option').count(), 1);
+    await page.fill('#navName', 'Saved view'); await page.click('#navMark');
+    await page.click('#navJump');
+    await page.click('#navPlaces summary');
     const snapshot = await page.evaluate('window._npcProject.export()');
     const width = async () => (await page.locator('#blocklyDiv').boundingBox()).width;
     const initial = await width();

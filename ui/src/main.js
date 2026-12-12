@@ -7,6 +7,7 @@ import { syncVariableDisplays,
 import { showTab, generateAndShow, generateAndShowAsync, showPreviewPending, retireLuaOutput, copyLua, downloadLua,
          showImportConversion, exportOriginalSource } from './ui.js';
 import { createProjectUI }                            from './projectUi.js';
+import { installNavigator } from './authoringNavigator.js';
 import { installLayout } from './authoringLayout.js';
 import { createAuthoringUI }                          from './authoringUi.js';
 import { createSimulationUI }                         from './simulationUi.js';
@@ -76,7 +77,8 @@ const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => editor
   onView: () => { simulation.invalidate(); return views.refresh(); }, settlePublication: () => editorWork.flush(),
   publicationPending: () => editorWork.status().pending || views.pending() });
 // Project construction registers handlers only; no view callback runs before this binding exists.
-const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true,
+const navigatorUI = installNavigator(window, workspace, (id, logic) => authoring.selectEntity(id, logic));
+const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true, onSelection: navigatorUI.update,
   resize: () => window.dispatchEvent(new window.Event('resize')) });
 const layout = installLayout(window, workspace, projectUI.controller);
 const simulation = createSimulationUI({ projectUI, authoring, document });
@@ -147,6 +149,7 @@ window._npcPreview = { ...editorWork, mode: preview.mode };
 // ── Auto-generate on change ───────────────────────────────────────────────────
 
 workspace.addChangeListener(event => {
+  navigatorUI.event(event);
   authoring.handleBlocklyEvent(event);
   editorWork.changed(event);
 });
@@ -158,7 +161,7 @@ window.addEventListener('beforeunload', event => {
 window.addEventListener('pagehide', event => {
   preview.cancel(); projectUI.cancelCapture(); views.invalidate();
   if (event.persisted) editorWork.suspend();
-  else { layout.dispose(); editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
+  else { navigatorUI.dispose(); layout.dispose(); editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
 });
 window.addEventListener('pageshow', event => { if (event.persisted) editorWork.changed(); });
 

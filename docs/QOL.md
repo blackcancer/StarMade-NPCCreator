@@ -17,16 +17,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Navigation
 
-- [ ] 011 Blockly minimap
-- [ ] 012 Navigation history
-- [ ] 013 Project entity and block favorites
-- [ ] 014 Named bookmarks
-- [ ] 015 Dialogue tabs
-- [ ] 016 Remember zoom, position and selection per dialogue
-- [ ] 017 Clickable parent breadcrumbs
-- [ ] 018 Cycle reference sites
-- [ ] 019 Command palette and qualified search
-- [ ] 020 Fit selection or branch
+- [x] 011 Blockly minimap
+- [x] 012 Navigation history
+- [x] 013 Project entity and block favorites
+- [x] 014 Named bookmarks
+- [x] 015 Dialogue tabs
+- [x] 016 Remember zoom, position and selection per dialogue
+- [x] 017 Clickable parent breadcrumbs
+- [x] 018 Cycle reference sites
+- [x] 019 Command palette and qualified search
+- [x] 020 Fit selection or branch
 
 ## Blockly
 
@@ -85,7 +85,7 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 - [ ] 061 Plain language explanations
 - [ ] 062 Preview quick fixes
 - [ ] 063 Inline error markers
-- [ ] 064 F8 and Shift+F8 navigation
+- [x] 064 F8 and Shift+F8 navigation
 - [ ] 065 Severity levels
 - [ ] 066 Unused definitions
 - [ ] 067 Unreachable branches

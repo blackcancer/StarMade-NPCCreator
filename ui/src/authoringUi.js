@@ -21,7 +21,7 @@ import { createAuthoringViewport } from './authoringViewport.js';
 const NAVIGATION_KEY = 'starmade-npc-authoring.view-v1';
 
 /** Attach accessible authoring controls; all rendering uses inert DOM text. */
-export function createAuthoringUI({ Blockly, workspace, projectUI, document, browser = document.defaultView, resize = () => {}, simulationAvailable = false }) {
+export function createAuthoringUI({ Blockly, workspace, projectUI, document, browser = document.defaultView, resize = () => {}, simulationAvailable = false, onSelection = () => {} }) {
   const element = id => document.getElementById(id), controller = projectUI.controller;
   const bumpPolicy = createAuthoringBumpPolicy(Blockly, workspace);
   const viewport = createAuthoringViewport(Blockly, workspace);
@@ -71,6 +71,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   };
   const viewKey = () => JSON.stringify([getLocale(), element('authoringSearch').value, element('authoringKind').value]);
   const published = () => {
+    onSelection(index, selected, projectId, indexDialogue, blockId);
     if (indexOwner && index.graph.nodes.length >= 64 && !disposed) {
       selectionView = { selected, key: viewKey(), operation: controller.authoringSnapshot().operation };
       watch();

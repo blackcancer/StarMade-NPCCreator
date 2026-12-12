@@ -720,3 +720,22 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 }
 .layoutFocus .main { grid-template-columns:1fr; }
 .layoutFocus :is(.explorer-panel,.output-panel,#authoringDiagnosticPanel,.keyboard-help,#layoutStatus) { display:none; }
+#navButtons,#dialogueTabs,#authoringBreadcrumb { display:flex; flex:none; gap:4px; align-items:center; overflow-x:auto; }
+#navButtons { padding:5px 8px; background:var(--bg-surface); }
+#dialogueTabs { flex:1; }
+:is(#navButtons,#navPlaces,#authoringBreadcrumb,#commandList) button {
+  flex:none; max-width:18rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:4px;
+  color:var(--text-primary); background:var(--bg-raised); border:1px solid var(--border-muted); padding:4px 8px; cursor:pointer; font:inherit;
+}
+#navButtons, #navPlaces { font-size:.75rem; }
+#navButtons button[aria-pressed=true], #commandList button:hover { color:var(--accent-bright); border-color:currentColor; }
+#navButtons button:disabled { opacity:.45; cursor:default; }
+#authoringBreadcrumb button+button::before { content:'› '; color:var(--accent-bright); }
+#workspacelogic { position:relative; }
+#navCanvas { position:absolute; bottom:10px; right:80px; width:min(240px,40%); background:#071726eb; border:1px solid var(--border-focus); cursor:crosshair; }
+#commandDialog { width:min(92vw,650px); margin:8vh auto auto; max-height:80vh; border:1px solid var(--border-muted); background:var(--bg-surface); color:var(--text-primary); padding:1rem; border-radius:10px; }
+#commandDialog::backdrop { background:#030810b3; }
+#commandSearch { width:100%; margin:.6rem 0; padding:8px; font-size:1rem; color:inherit; background:var(--bg-raised); border:1px solid var(--border-focus); }
+#commandDialog p { font-size:.76rem; margin-bottom:.6rem; }
+#commandList { display:grid; gap:3px; overflow:auto; max-height:50vh; }
+#commandList button { width:100%; max-width:none; text-align:left; font-size:.85rem; }

@@ -442,6 +442,15 @@ three font sizes and opens a synchronized text-only Lua window. Escape exits
 focus mode. The status strip includes JavaScript heap usage when exposed by
 the browser. It is an estimate for the JS environment, not per-project memory.
 
+Use Ctrl+Shift+P for commands and entity searches. The explorer accepts one
+prefix per search, including `type:node`, `npc:`, `quest:`, `item:488`,
+`variable:`, `text:`, `error:`, `disabled:` and `unused:`. The latter finds
+rows with no declared incoming reference. It cannot infer custom Lua uses.
+F8 and Shift+F8 cycle diagnostics. The navigation bar opens the minimap,
+fits a selected branch and follows declared incoming references. Dialogue tabs
+remember session views. Named bookmarks and favorite selections use local
+browser storage scoped by project ID and are skipped if their target is gone.
+
 The five service families also have typed bindings, semantic diffs,
 append-only revisions and all-or-nothing explicit instance migration. Existing
 pins, other NPCs and namespace identities stay unchanged. An exclusive node entry

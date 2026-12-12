@@ -27,6 +27,23 @@ describe('Read-only project authoring index', () => {
     assert.equal(projectSemanticSnapshot(project), before);
   });
 
+  it('filters declared item references, typed rows and diagnostics without searching raw Lua', () => {
+    const project = fixture(), dialogue = project.semantics.dialogues[0];
+    const index = authoringIndex(project, dialogue.id), node = index.lookup(dialogue.rootNodeRef);
+    index.diagnostics.push({ entityId: node.id, code: 'MISSING' });
+    assert.equal(searchAuthoring(index, 'error:miss')[0].id, node.id);
+    assert.equal(searchAuthoring(index, 'type:node', 'node').length, 2);
+    assert.equal(searchAuthoring(index, 'text:welcome').length, 1);
+    assert.equal(searchAuthoring(index, 'disabled:').length, 0);
+    assert.equal(searchAuthoring(index, 'unused:').length, index.records.filter(record => !index.links(record.id).incoming.length).length);
+    const changed = structuredClone(project);
+    changed.semantics.nodes[0].entry = { action: { kind: 'grant-blocks', typeId: 488, count: 2 } };
+    const edited = authoringIndex(changed, dialogue.id);
+    assert.equal(searchAuthoring(edited, 'item:488').length, 1);
+    assert.equal(searchAuthoring(edited, 'item:').length, 1);
+    assert.equal(searchAuthoring(edited, 'item:48').length, 0);
+  });
+
   it('searches labels, IDs and declared references by explicit type and locale, never silently translating dialogue text', () => {
     const project = fixture(), dialogue = project.semantics.dialogues[0];
     const rootText = project.semantics.texts.find(text => text.id === project.semantics.nodes[0].textRef)!;

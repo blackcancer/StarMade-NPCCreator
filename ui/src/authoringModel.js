@@ -61,6 +61,16 @@ function* authoringIndexWork(project, dialogueId, diagnostics) {
   const choices = new Map(semantics.choices.map(choice => [choice.id, choice]));
   const texts = new Map(semantics.texts.map(text => [text.id, text]));
   const value = textId => texts.get(textId)?.values[semantics.dialogueLocale] ?? null;
+  const itemRefs = value => {
+    const found = new Set();
+    function visit(object) {
+      if (object && typeof object === 'object') for (const [field, child] of Object.entries(object)) {
+        if (field === 'typeId' && Number.isInteger(child) && child > 0) found.add(child);
+        else visit(child);
+      }
+    }
+    visit(value); return [...found];
+  };
   const add = record => {
     records.push(record);
     if (record.dialogueId === dialogueId && record.blockId !== null && !blocks.has(record.blockId)) blocks.set(record.blockId, record);
@@ -79,7 +89,8 @@ function* authoringIndexWork(project, dialogueId, diagnostics) {
         : kind === 'text' ? value(entity.id) : kind === 'namespace' ? entity.projectId + '/' + entity.moduleId
           : entity.name ?? entity.path ?? entity.blockId;
       const mapped = kind === 'choice' || kind === 'draft' || kind === 'node' && entity.kind !== 'opaque';
-      add({ id: entity.id, kind, label, dialogueId: owner, blockId: mapped ? presentation.bindings[entity.id] ?? null : null,
+      add({ id: entity.id, kind, label, items: itemRefs(entity.entry ?? entity.definition ?? entity.parameters),
+        dialogueId: owner, blockId: mapped ? presentation.bindings[entity.id] ?? null : null,
         enabled: entity.enabled ?? true, contentKind: kind === 'node' ? entity.kind : null,
         search: [label, entity.id, entity.symbol, entity.storageKey].filter(item => typeof item === 'string').join(' ') });
     }
@@ -238,6 +249,21 @@ function* authoringIndexWork(project, dialogueId, diagnostics) {
 /** Typed search matches authored text/IDs/references without changing locale or project. */
 export function searchAuthoring(index, query, kind = 'all') {
   const needle = query.trim().toLowerCase();
+  const match = /^(type|npc|quest|item|variable|error|unused|disabled|text):(.*)$/s.exec(needle);
+  if (match) {
+    const [, filter, value] = match;
+    const target = value.trim(), errors = new Set(index.diagnostics.filter(issue => issue.code.toLowerCase().includes(target)).map(issue => issue.entityId));
+    return index.records.filter(record => {
+      if (kind !== 'all' && record.kind !== kind) return false;
+      if (filter === 'type') return record.kind.toLowerCase() === target;
+      if (filter === 'error') return errors.has(record.id);
+      if (filter === 'item') return record.items?.some(id => !target || String(id) === target);
+      if (!record.search.toLowerCase().includes(target)) return false;
+      if (filter === 'unused') return !index.links(record.id).incoming.length;
+      if (filter === 'disabled') return ['node', 'choice', 'draft'].includes(record.kind) && !record.enabled;
+      return record.kind === filter;
+    });
+  }
   return index.records.filter(record => (kind === 'all' || record.kind === kind) && record.search.toLowerCase().includes(needle));
 }
 

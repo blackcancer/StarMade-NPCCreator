@@ -81,6 +81,12 @@
 </nav>
 <p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
 
+<dialog id="commandDialog">
+  <form method="dialog"><button class="btn btn-secondary" data-authoring-message="layoutClose"></button></form>
+  <input id="commandSearch" type="search" data-nav="navCommands" autocomplete="off">
+  <p>type: · npc: · quest: · item: · variable: · text: · error: · unused: · disabled:</p>
+  <div id="commandList"></div>
+</dialog>
 <dialog id="layoutDialog" aria-labelledby="layoutTitle">
   <form method="dialog"><h2 id="layoutTitle" data-authoring-message="layout"></h2>
   <button class="btn btn-secondary" data-authoring-message="layoutClose"></button></form>
@@ -92,6 +98,13 @@
 <!-- ── Main ────────────────────────────────────────────────────────────────── -->
 <main class="main">
   <aside class="explorer-panel">
+    <details id="navPlaces"><summary data-authoring-message="navTools"></summary>
+      <input id="navName" type="text" maxlength="80" data-nav="navName">
+      <button id="navMark" type="button" data-authoring-message="navMark"></button>
+      <select id="navMarks" data-nav="navJump"></select>
+      <button id="navJump" type="button" data-authoring-message="navJump"></button>
+      <button id="navDelete" type="button" data-authoring-message="navDelete"></button>
+    </details>
     <details id="projectExplorer" open>
       <summary data-authoring-message="explorer">Project explorer</summary>
       <label for="authoringSearch" data-authoring-message="search">Search names, IDs and references</label>
@@ -102,6 +115,17 @@
     </details>
   </aside>
   <section class="authoring-workspace">
+    <div id="navButtons">
+      <button type="button" id="navBack" data-nav="navBack">←</button>
+      <button type="button" id="navNext" data-nav="navNext">→</button>
+      <button type="button" id="navStar" data-nav="navStar">★</button>
+      <button type="button" id="navCycle" data-nav="navCycle">⇥</button>
+      <button type="button" id="navFit" data-nav="navFit">⛶</button>
+      <button type="button" id="navError" data-nav="navError">F8</button>
+      <button type="button" id="navMap" data-nav="navMap">▦</button>
+      <button type="button" id="navCommands" data-nav="navCommands">⌘</button>
+      <div id="dialogueTabs"></div>
+    </div>
     <nav id="authoringBreadcrumb" aria-labelledby="workspaceTabdialogue"></nav>
     <details id="authoringDiagnosticPanel" open>
       <summary id="authoringDiagnosticCount" data-authoring-message="diagnostics">Blocking diagnostics</summary>
@@ -111,7 +135,7 @@
       <ol id="dialogueOverview"></ol>
     </section>
     <section id="workspacelogic" role="tabpanel" aria-labelledby="workspaceTablogic">
-      <div id="blocklyDiv"></div>
+      <div id="blocklyDiv"></div><canvas id="navCanvas" width="240" height="144" data-nav="navMap" hidden></canvas>
     </section>
     <section id="workspacetest" role="tabpanel" aria-labelledby="workspaceTabtest" hidden>
       <div class="simulation-controls">

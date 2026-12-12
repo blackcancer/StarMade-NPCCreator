@@ -7,6 +7,19 @@ import { serviceEnglish } from './authoringServiceMessages.js';
 import { tradeEnglish } from './authoringTradeMessages.js';
 
 export const authoringEnglish = Object.freeze({
+    navBack: "Back",
+    navNext: "Forward",
+    navStar: "Favorite selection",
+    navName: "Bookmark name",
+    navMark: "Bookmark current view",
+    navJump: "Go to bookmark",
+    navDelete: "Remove bookmark",
+    navCycle: "Next reference",
+    navFit: "Fit branch",
+    navError: "Next diagnostic (F8)",
+    navMap: "Minimap",
+    navCommands: "Commands",
+    navTools: "Navigation",
     layout: "Workspace layout",
     focusMode: "Focus mode",
     layoutSave: "Save layout",
