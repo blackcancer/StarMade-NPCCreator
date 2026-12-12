@@ -30,16 +30,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Blockly
 
-- [ ] 021 Search names, descriptions, aliases and functions
-- [ ] 022 Favorite blocks
-- [ ] 023 Recent blocks
-- [ ] 024 Connection-aware suggestions
-- [ ] 025 Insert preserving chains
-- [ ] 026 Replace retaining compatible fields and sockets
-- [ ] 027 Multi-select operations
-- [ ] 028 Align and distribute
-- [ ] 029 Named colored collapsible zones
-- [ ] 030 Portable reusable fragments
+- [x] 021 Search names, descriptions, aliases and functions
+- [x] 022 Favorite blocks
+- [x] 023 Recent blocks
+- [x] 024 Connection-aware suggestions
+- [x] 025 Insert preserving chains
+- [x] 026 Replace retaining compatible fields and sockets
+- [x] 027 Multi-select operations
+- [x] 028 Align and distribute
+- [x] 029 Named colored collapsible zones
+- [x] 030 Portable reusable fragments
 
 ## Story
 

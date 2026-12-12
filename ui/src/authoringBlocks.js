@@ -63,7 +63,7 @@ export function addAuthoringBlock(Blockly, workspace, editable, type, attachment
   }
   const previousGroup = Blockly.Events.getGroup();
   const createdId = Blockly.utils.idGenerator.genUid();
-  Blockly.Events.setGroup(true);
+  Blockly.Events.setGroup(previousGroup || true);
   let block;
   try {
     block = workspace.newBlock(type, createdId);

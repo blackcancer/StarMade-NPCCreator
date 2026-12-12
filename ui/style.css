@@ -739,3 +739,7 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #commandDialog p { font-size:.76rem; margin-bottom:.6rem; }
 #commandList { display:grid; gap:3px; overflow:auto; max-height:50vh; }
 #commandList button { width:100%; max-width:none; text-align:left; font-size:.85rem; }
+.npcGroup > .blocklyPath { stroke:var(--npc-group) !important; stroke-width:3px !important; }
+#groupPanel button { white-space:normal; margin:3px; }
+#groupCount { display:block; font-weight:700; color:var(--accent-bright); }
+#toolStars[aria-pressed=true] { border-color:#ffd466; color:#ffd466; }

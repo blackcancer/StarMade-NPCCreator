@@ -208,9 +208,21 @@
       <fieldset><legend data-authoring-message="properties">Block fields</legend><div id="authoringFields"></div></fieldset>
       <details><summary data-authoring-message="references">Declared cross-references</summary><div id="authoringReferences"></div></details>
       <details><summary data-authoring-message="contextHelp">Contextual block help</summary><p id="authoringContextHelp"></p></details>
+      <details id="groupPanel"><summary data-authoring-message="groupTitle"></summary>
+        <p data-authoring-message="groupHint"></p><output id="groupCount"></output>
+        <div id="groupOperations"></div>
+        <label for="groupName" data-authoring-message="groupName"></label><input id="groupName" maxlength="80">
+        <input type="color" id="groupColor" value="#40c0e0">
+        <div id="groupZones"></div><div id="groupFragments"></div>
+      </details>
       <details id="authoringCommands"><summary data-authoring-message="addBlock">Add block</summary>
+        <label for="toolFind" data-authoring-message="toolFind"></label><input id="toolFind" type="search">
+        <label><input id="toolMatch" type="checkbox"><span data-authoring-message="toolMatch"></span></label>
+        <button id="toolStars" type="button" class="btn btn-secondary" data-authoring-message="toolStars"></button>
         <label for="authoringBlockType" data-authoring-message="blockType">Block type</label><select id="authoringBlockType"></select>
         <label for="authoringPort" data-authoring-message="attachment">Attach to socket</label><select id="authoringPort"></select>
+        <button id="toolInsert" type="button" class="btn btn-secondary" data-authoring-message="toolInsert"></button>
+        <button id="toolReplace" type="button" class="btn btn-secondary" data-authoring-message="toolReplace"></button>
         <button id="authoringAdd" type="button" class="btn btn-secondary" data-authoring-message="addBlock">Add block</button>
       </details>
       <details id="authoringCreationPanel"><summary data-authoring-message="creationTitle">Create project definitions</summary><div id="authoringCreation"></div></details>

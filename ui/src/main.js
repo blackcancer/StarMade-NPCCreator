@@ -7,6 +7,8 @@ import { syncVariableDisplays,
 import { showTab, generateAndShow, generateAndShowAsync, showPreviewPending, retireLuaOutput, copyLua, downloadLua,
          showImportConversion, exportOriginalSource } from './ui.js';
 import { createProjectUI }                            from './projectUi.js';
+import { installBlockTools, extendToolbox } from './authoringBlockTools.js';
+import { installGroups } from './authoringGroups.js';
 import { installNavigator } from './authoringNavigator.js';
 import { installLayout } from './authoringLayout.js';
 import { createAuthoringUI }                          from './authoringUi.js';
@@ -40,7 +42,7 @@ initHelpPanel();
 const workspace = Blockly.inject('blocklyDiv', {
   media: './assets/blockly/',
   sounds: false,
-  toolbox: createToolboxElement(),
+  toolbox: extendToolbox(createToolboxElement()),
   grid:    { spacing: 20, length: 3, colour: '#1a2540', snap: true },
   zoom:    { controls: true, wheel: true, startScale: 0.9, maxScale: 3, minScale: 0.3, scaleSpeed: 1.2 },
   theme: Blockly.Theme.defineTheme('starmade', {
@@ -80,6 +82,8 @@ const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => editor
 const navigatorUI = installNavigator(window, workspace, (id, logic) => authoring.selectEntity(id, logic));
 const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true, onSelection: navigatorUI.update,
   resize: () => window.dispatchEvent(new window.Event('resize')) });
+const groups = installGroups(window, Blockly, workspace, projectUI.controller, authoring);
+const blockTools = installBlockTools(window, Blockly, workspace, projectUI.controller, authoring);
 const layout = installLayout(window, workspace, projectUI.controller);
 const simulation = createSimulationUI({ projectUI, authoring, document });
 const catalog = createProjectCatalogUI({ projectUI, document });
@@ -149,8 +153,11 @@ window._npcPreview = { ...editorWork, mode: preview.mode };
 // ── Auto-generate on change ───────────────────────────────────────────────────
 
 workspace.addChangeListener(event => {
+
   navigatorUI.event(event);
   authoring.handleBlocklyEvent(event);
+  blockTools.event(event);
+  if (event.type === Blockly.Events.BLOCK_DELETE || event.type === Blockly.Events.FINISHED_LOADING) groups.render();
   editorWork.changed(event);
 });
 
@@ -161,7 +168,7 @@ window.addEventListener('beforeunload', event => {
 window.addEventListener('pagehide', event => {
   preview.cancel(); projectUI.cancelCapture(); views.invalidate();
   if (event.persisted) editorWork.suspend();
-  else { navigatorUI.dispose(); layout.dispose(); editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
+  else { blockTools.dispose(); navigatorUI.dispose(); layout.dispose(); editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
 });
 window.addEventListener('pageshow', event => { if (event.persisted) editorWork.changed(); });
 

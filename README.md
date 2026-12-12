@@ -451,6 +451,16 @@ fits a selected branch and follows declared incoming references. Dialogue tabs
 remember session views. Named bookmarks and favorite selections use local
 browser storage scoped by project ID and are skipped if their target is gone.
 
+In Add block, search localized tooltips, names and aliases, or choose a socket
+and filter compatible types. The toolbox includes favorite and recent block
+categories. Insertion needs an occupied next connection. Replacement checks
+all connected sockets and refuses to replace progression roots or graph
+identities. Use block groups to move detached stacks, align, distribute, color
+and collapse named zones. Zones follow the current live blocks. Session fragments
+can be pasted into another project as disabled drafts with new block IDs.
+Review variable and business references before enabling them. Closing the editor
+discards session fragments.
+
 The five service families also have typed bindings, semantic diffs,
 append-only revisions and all-or-nothing explicit instance migration. Existing
 pins, other NPCs and namespace identities stay unchanged. An exclusive node entry
