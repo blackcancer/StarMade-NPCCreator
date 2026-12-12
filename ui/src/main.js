@@ -61,12 +61,19 @@ initHelpPanel();
 
 // ── Toolbox ───────────────────────────────────────────────────────────────────
 
+const openingScale = 0.9;
+// Let Blockly measure the palette at a stable scale, including its drag targets.
+class BlockPalette extends Blockly.VerticalFlyout {
+  getFlyoutScale() { return openingScale; }
+}
+
 const workspace = Blockly.inject('blocklyDiv', {
+  plugins: { flyoutsVerticalToolbox: BlockPalette },
   media: './assets/blockly/',
   sounds: false,
   toolbox: extendToolbox(createToolboxElement()),
   grid:    { spacing: 20, length: 3, colour: '#1a2540', snap: true },
-  zoom:    { controls: true, wheel: true, startScale: 0.9, maxScale: 3, minScale: 0.3, scaleSpeed: 1.2 },
+  zoom:    { controls: true, wheel: true, startScale: openingScale, maxScale: 3, minScale: 0.3, scaleSpeed: 1.2 },
   theme: Blockly.Theme.defineTheme('starmade', {
     'base': Blockly.Themes.Classic,
     'componentStyles': {

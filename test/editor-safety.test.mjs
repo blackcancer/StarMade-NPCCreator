@@ -993,7 +993,12 @@ describe("Editor safety with Blockly 10.4.3", () => {
     const categories = new Map();
     patch(workspace, 'registerToolboxCategoryCallback', (key, fn) => categories.set(key, fn));
     patch(workspace, 'removeToolboxCategoryCallback', key => categories.delete(key));
-    patch(Blockly, "inject", () => workspace);
+    patch(Blockly, "inject", (id, options) => {
+      const palette = options.plugins.flyoutsVerticalToolbox.prototype;
+      assert.ok(palette instanceof Blockly.VerticalFlyout);
+      assert.equal(palette.getFlyoutScale.call({targetWorkspace:{scale:0.3}}), options.zoom.startScale);
+      return workspace;
+    });
     patch(workspace, "addChangeListener", (listener) => {
       changed = listener;
     });

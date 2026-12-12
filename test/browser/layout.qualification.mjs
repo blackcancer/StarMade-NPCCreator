@@ -22,7 +22,20 @@ test('workspace preferences survive reload without changing the saved project or
     const category = page.locator('.blocklyTreeRow').first();
     await category.click();
     assert.ok(await page.locator('.blocklyFlyout [data-icon="greeting"] use[href="#icon-greeting"]').first().isVisible());
+    const size = async () => {
+      const {width,height} = await page.locator('.blocklyFlyout [data-icon="greeting"]').first().boundingBox();
+      return [width,height];
+    };
+    const standard = await size();
+    assert.ok(standard[0] > 0 && standard[1] > 0);
     await category.click();
+    for (const scale of [0.3,3,0.9]) {
+      await page.evaluate(value => Blockly.getMainWorkspace().setScale(value),scale);
+      assert.equal(await page.evaluate('Blockly.getMainWorkspace().scale'),scale);
+      await category.click();
+      assert.deepEqual(await size(),standard);
+      await category.click();
+    }
     assert.deepEqual(await page.evaluate(`(() => {
       const workspace = Blockly.getMainWorkspace(), missing = [];
       const types = Object.keys(Blockly.Blocks).filter(type => type.startsWith('npc_'));
