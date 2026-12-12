@@ -5,6 +5,7 @@ import Blockly from 'blockly';
 import { IDBFactory } from 'fake-indexeddb';
 import { createHash } from 'node:crypto';
 import { createProjectUI } from '../ui/src/projectUi.js';
+import { localMetadata, differences, translatedNames, catalogIssues, production } from '../ui/src/projectCatalogTools.js';
 import { createProjectCatalogUI } from '../ui/src/projectCatalogUi.js';
 import { catalogEnglish, catalogMessage } from '../ui/src/projectCatalogMessages.js';
 import { catalogTranslations } from '../ui/src/projectCatalogTranslations.js';
@@ -69,6 +70,122 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
     assert.equal(await test.catalog.import(), true, test.element('catalogStatus').textContent);
     return test.ui.controller.project();
   }
+
+  it('bounds auxiliary XML, rejects DTDs and never aliases a modded ID to a vanilla name', async () => {
+    const parse = text => localMetadata(xml, new Map([['fr', new Blob([text])]]), new Map());
+    await assert.rejects(parse('<!DOCTYPE Language><Language/>'), /DTD_FORBIDDEN/);
+    await assert.rejects(parse('<x>'.repeat(65) + '</x>'.repeat(65)), /XML_LIMIT/);
+    const meta = await parse('<Language><Element var="#BLOCK_12_BLOCKNAME"><Translation>Bloc</Translation><Original>Block</Original></Element></Language>');
+    assert.equal(translatedNames({ typeId: 12, name: 'Custom' }, meta).size, 0);
+    const a = { typeId: 12, key: 'MOD_ORE', name: null, status: 'removed' };
+    const b = { ...a, name: 'Custom', status: 'present' };
+    const after = await localMetadata(xml.replace('<InShop>', '<Price>15</Price><InShop>'), new Map(), new Map());
+    assert.match(differences([a], [b], meta, after)[0][1], /name — → Custom.*price — → 15/);
+    assert.deepEqual(differences([b], [b], undefined, after), []);
+  });
+
+  it('identifies stale references across dialogue, campaign, inventory, scenario and draft data', () => {
+    const data = { nodes: [{ id: 'node', entry: { typeId: 12, amount: null } }], quests: [{ id: 'quest', rewards: [{ typeId: 0 }, { typeId: 99 }] }],
+      scenarios: [{ id: 'test', ports: { players: [{ inventory: { 5: 1, 42: 2 } }] }, steps: [{ typeId: 777 }] }],
+      modules: [], moduleInstances: [], drafts: [{ id: 'draft', fields: { ITEM: 'helmet', TYPE_ID: 12 } }] };
+    const items = [{ typeId: 5, status: 'present', key: 'HULL' }, { typeId: 12, status: 'present', key: 'MOD' },
+      { typeId: 99, status: 'deprecated' }, { typeId: 42, status: 'removed' }];
+    const issues = catalogIssues(data, items, [{ typeId: 12, key: 'OLD' }]);
+    assert.deepEqual(issues.map(row => row[0]), ['collision', 'deprecated', 'removed', 'absent', 'collision']);
+    assert.match(issues[0][1], /OLD → MOD.*nodes\/node.entry.typeId/);
+    assert.match(issues[2][1], /players.0.inventory.42/);
+  });
+
+  it('compares direct ingredient cost with output value and refuses incomplete or fractional recipes', async () => {
+    const meta = await localMetadata('<Config><Element><Block type="A"><Price>10</Price><Consistence><Item count="2">B</Item><Item count="1">C</Item></Consistence></Block><Block type="B"><Price>4</Price></Block><Block type="C"><Price>3</Price></Block></Element></Config>', new Map(), new Map());
+    const product = meta.details.get('A');
+    assert.deepEqual(production(product, meta.details, 5), { cost: 55, margin: -5, inputs: ['B × 10', 'C × 5'] });
+    for (const count of [0, 0.5]) {
+      product.recipe[0].count = count; assert.equal(production(product, meta.details, 1), null);
+    }
+    assert.equal(production(product, new Map(), 1), null);
+    assert.equal(production({ recipe: product.recipe }, meta.details, 1), null);
+  });
+
+  it('reads only authorized paths, searches localized aliases, computes totals and reconnects exact snapshots', async () => {
+    const test = setup(), el = test.element;
+    assert.equal(await test.file(source), true); test.prepare(); el('catalogSetTarget').checked = true;
+    const blockConfig = '<Config><Element><General><Ore><Block icon="274" type="MOD_ORE" name="Ore"><Consistence><Item count="2">BASE</Item></Consistence><Mass>0.5</Mass><Volume>3</Volume><Price>25</Price><Deprecated>false</Deprecated><InShop>true</InShop></Block><Block name="Base" type="BASE"><Price>2</Price></Block></Ore></General></Element></Config>';
+    const pack = '<Language><Element var="#BLOCK_30001_BLOCKNAME"><Translation><![CDATA[Minéral]]></Translation><Original>Ore</Original><Arguments/></Element><Element var="other"/></Language>\n';
+    const local = (path, data) => Object.assign(new Blob([data], { type: 'image/png' }), { webkitRelativePath: 'game/' + path });
+    const files = [local('version.txt', input.build), local('data/config/BlockTypes.properties', properties + '\nBASE=123'),
+      local('data/config/BlockConfig.xml', blockConfig), local('language/french/pack.xml', pack),
+      local('data/image-resource/build-icons-01-16x16-gui-.png', 'fixture'), { webkitRelativePath: 'game/StarMade.jar' }];
+    Object.defineProperty(el('catalogFolder'), 'files', { value: files });
+    assert.equal(await test.catalog.import(true), false);
+    assert.match(el('catalogStatus').textContent, /CATALOG_REFERENCE/);
+    files.push(files[0]); assert.equal(await test.catalog.import(), false);
+    assert.match(el('catalogStatus').textContent, /DUPLICATE_FILE/); files.pop();
+    files.push(local('customBlockConfig/BlockConfigImport.xml', ''));
+    assert.equal(await test.catalog.import(), false); assert.match(el('catalogStatus').textContent, /merged/); files.pop();
+    assert.equal(await test.catalog.import(), true, el('catalogStatus').textContent);
+    assert.equal(el('catalogCategory').options[1].value, 'General / Ore');
+    el('catalogCategory').selectedIndex = 1;
+    el('catalogQuery').value = 'mineral'; await test.catalog.search();
+    assert.equal(el('catalogResults').querySelectorAll('button').length, 1);
+    assert.equal(el('catalogResults').querySelector('.catalogIcon').style.backgroundPosition, '-80px -40px');
+    el('catalogResults').querySelector('button').click();
+    assert.match(el('catalogTotals').textContent, /25 cr/);
+    el('catalogQuantity').value = '4'; el('catalogQuantity').oninput();
+    assert.match(el('catalogTotals').textContent, /100 cr.*2 t.*12 m³/s);
+    assert.match(el('catalogTotals').textContent, /BASE × 8.*16 cr.*84 cr/s);
+    for (const value of ['0', '']) {
+      el('catalogQuantity').value = value; el('catalogQuantity').oninput(); assert.equal(el('catalogTotals').textContent, '');
+    }
+    const inputField = test.document.createElement('input'); inputField.value = '30001'; test.document.body.append(inputField);
+    const pick = async () => {
+      inputField.dispatchEvent(new test.browser.Event('catalog-pick', { bubbles: true }));
+      await settle(() => el('catalogResults').querySelector('button'));
+      el('catalogResults').querySelector('button').click();
+    };
+    await pick(); inputField.disabled = true; el('catalogApply').click(); inputField.disabled = false;
+    await pick(); inputField.value = '0'; el('catalogApply').click(); assert.equal(inputField.value, '30001');
+    await pick();
+    const read = test.ui.businessView;
+    test.ui.businessView = () => ({ stamp: 'changed' });
+    inputField.value = '100'; el('catalogApply').click(); assert.equal(inputField.value, '100');
+    assert.match(el('catalogStatus').textContent, /STALE/);
+    test.ui.businessView = read; inputField.value = '30001';
+    await pick(); inputField.remove(); el('catalogApply').click();
+    files[0] = local('version.txt', 'wrong');
+    assert.equal(await test.catalog.import(true), false);
+    assert.match(el('catalogStatus').textContent, /TARGET_MISMATCH/);
+    files[0] = local('version.txt', input.build);
+    el('catalogReconnect').click(); await settle(() => !el('catalogImport').disabled);
+    assert.match(el('catalogStatus').textContent, /Verified/);
+    assert.equal(test.ui.controller.project().semantics.catalogs.length, 1);
+    assert.equal(el('catalogResults').querySelectorAll('.catalogIcon').length, 1);
+  });
+
+  it('pages and filters favorites by exact key plus ID and compares conflicting mod identities', async () => {
+    const test = setup(), el = test.element;
+    await imported(test);
+    const results = el('catalogResults');
+    results.querySelector('[data-catalog-item="30001"]').parentElement.querySelector('input').click();
+    el('catalogFavorites').click(); await settle(() => results.querySelectorAll('button').length === 1);
+    results.querySelector('input').click(); await settle(() => results.querySelector('p'));
+    assert.equal(results.querySelectorAll('button').length, 0);
+    el('catalogFavorites').click(); await settle(() => results.querySelectorAll('button').length === 5);
+    for (const key of ['id', 'resourceId', 'path']) el('catalogImport-' + key).value += '2';
+    test.putFile('catalogTypes', 'REPLACEMENT=30001\nMOD_ORE=1\nOLD=2\n' + Array.from({ length: 102 }, (_, i) => 'M_' + i + '=' + (10 + i)).join('\n'));
+    test.putFile('catalogConfig', '<Config><Element><Block name="Changed" type="MOD_ORE"><Deprecated>false</Deprecated></Block></Element></Config>');
+    assert.equal(await test.catalog.import(), true);
+    assert.equal(el('catalogPage').textContent, '1 / 2');
+    el('catalogNext').click(); await settle(() => el('catalogPage').textContent === '2 / 2');
+    assert.equal(results.querySelectorAll('button').length, 5);
+    el('catalogPrev').click(); await settle(() => el('catalogPage').textContent === '1 / 2');
+    el('catalogCompare').value = 'catalog'; el('catalogCompare').onchange();
+    await settle(() => el('catalogChanges').textContent);
+    assert.match(el('catalogChanges').textContent, /ID collision · 30001 MOD_ORE → REPLACEMENT/);
+    assert.match(el('catalogChanges').textContent, /Changed · MOD_ORE typeId 30001 → 1/);
+    assert.match(el('catalogChanges').textContent, /Removed · OLD/);
+    assert.match(el('catalogChanges').textContent, /Removed · UNKNOWN/);
+  });
 
   it('imports an authorized modded catalogue, preserves literal IDs and inert names, and survives a new browser controller', async () => {
     const factory = new IDBFactory(), test = setup(factory), project = await imported(test);

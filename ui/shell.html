@@ -188,16 +188,20 @@
           <label for="catalogImport-path" data-catalog-message="path"></label><input id="catalogImport-path" type="text" maxlength="1024" />
           <label for="catalogImport-name" data-catalog-message="name"></label><input id="catalogImport-name" type="text" maxlength="1024" />
           <label for="catalogImport-build" data-catalog-message="build"></label><input id="catalogImport-build" type="text" maxlength="1024" />
-          <label for="catalogConfig" data-catalog-message="config"></label><input id="catalogConfig" type="file" accept=".xml" />
+          <label for="catalogFolder" data-catalog-message="folder"></label><input id="catalogFolder" type="file" webkitdirectory multiple /><p data-catalog-message="session"></p><button type="button" class="btn btn-secondary" id="catalogReconnect" data-catalog-message="reconnect"></button>
+        <label for="catalogConfig" data-catalog-message="config"></label><input id="catalogConfig" type="file" accept=".xml" />
           <label for="catalogTypes" data-catalog-message="types"></label><input id="catalogTypes" type="file" accept=".properties" />
           <label><input id="catalogSetTarget" type="checkbox" /><span data-catalog-message="setTarget"></span></label>
           <button id="catalogImport" type="button" class="btn btn-secondary" data-catalog-message="import"></button>
         </details>
         <label for="catalogChoice" data-catalog-message="catalogue"></label><select id="catalogChoice"></select>
+        <label for="catalogCompare" data-catalog-message="compare"></label><select id="catalogCompare"></select><pre id="catalogChanges"></pre><pre id="catalogIssues"></pre><label for="catalogCategory" data-catalog-message="category"></label><select id="catalogCategory"></select><label for="catalogFavorites" data-catalog-message="favorites"></label><input id="catalogFavorites" type="checkbox" />
         <label for="catalogQuery" data-catalog-message="query"></label><input id="catalogQuery" type="search" maxlength="1024" />
         <label><input id="catalogShopOnly" type="checkbox" /><span data-catalog-message="shop"></span></label>
         <div id="catalogStatus" role="status" aria-live="polite"></div><pre id="catalogProvenance"></pre>
+        <button type="button" id="catalogPrev">◀</button><output id="catalogPage"></output><button type="button" id="catalogNext">▶</button>
         <div id="catalogResults"></div>
+        <label for="catalogQuantity" data-catalog-message="quantity"></label><input id="catalogQuantity" type="number" value="1" min="1" max="2147483647" step="1" /><output id="catalogTotals"></output><button type="button" class="btn btn-secondary" id="catalogApply" data-catalog-message="applyItem"></button>
         <label for="catalogSelectedId" data-catalog-message="selected"></label><input id="catalogSelectedId" type="text" readonly />
       </details>
       <details id="projectTextsPanel"><summary data-text-message="title"></summary>

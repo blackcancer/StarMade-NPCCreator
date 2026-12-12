@@ -24,7 +24,7 @@ test('offline private catalogue: import, literal mod ID, reload, consent, backup
     for (const [key, value] of Object.entries({ id: 'private-catalog', resourceId: 'private-resource', path: 'private/catalog.json', name: 'Catalogue mod de test', build: 'synthetic-mod#1' })) {
       await page.locator('#catalogImport-' + key).fill(value);
     }
-    const config = '\uFEFF<Config><Element><Block type="MOD_ORE" name="Minerai local"><Deprecated>false</Deprecated><InShop>true</InShop></Block></Element></Config>';
+    const config = '\uFEFF<Config><Element><Block type="MOD_ORE" name="Minerai local"><Volume>0.25</Volume><Mass>0.5</Mass><Price>25</Price><Deprecated>false</Deprecated><InShop>true</InShop></Block></Element></Config>';
     await page.locator('#catalogConfig').setInputFiles({ name: 'BlockConfig.xml', mimeType: 'text/xml', buffer: Buffer.from(config) });
     await page.locator('#catalogTypes').setInputFiles({ name: 'BlockTypes.properties', mimeType: 'text/plain', buffer: Buffer.from('MOD_ORE=30001\nREMOVED=30002') });
     await page.locator('#catalogSetTarget').check(); await page.locator('#catalogImport').click();
@@ -33,6 +33,13 @@ test('offline private catalogue: import, literal mod ID, reload, consent, backup
     await page.locator('#catalogQuery').fill('30001');
     const item = page.locator('[data-catalog-item="30001"]');
     await item.click(); assert.equal(await page.locator('#catalogSelectedId').inputValue(), '30001');
+    await page.locator('#catalogQuantity').fill('4');
+    assert.match(await page.locator('#catalogTotals').textContent(), /Prix.*100 cr.*Masse.*2 t.*Volume.*1 m³/s);
+    await page.locator('#catalogResults input[type=checkbox]').check();
+    await page.locator('#catalogFavorites').check();
+    await page.locator('#catalogQuery').fill('');
+    await page.waitForFunction('document.querySelector("#catalogResults p")?.textContent.endsWith(" 1")');
+    assert.equal(await page.locator('#catalogResults button').count(), 1);
     assert.match(await page.locator('#catalogStatus').textContent(), /Vérifié par rapport/);
     assert.equal(await page.locator('#catalogProvenance').evaluate(node => getComputedStyle(node).whiteSpace), 'pre-wrap');
     assert.equal(await page.locator('#catalogProvenance').evaluate(node => node.scrollWidth <= node.clientWidth), true, 'full provenance remains inside the inspector');

@@ -419,6 +419,21 @@ and import consent, including the retained-original export route. Such a backup
 restores bytes, not independent catalogue trust: a different browser must reimport
 the authorized configuration before selecting an ID. Documents cannot declassify
 locally private content, including different paths referring to the same hash.
+The folder picker reads the selected installation's version, block definitions,
+ID table, matching language packs and local icon sheets. Active override files
+require an effective merged configuration with its own ID mapping. Reconnect
+the same files to a saved catalogue to restore session details and verify the
+exact fingerprint. Favorites are session-local and bound to both ID and key.
+Compare an older catalogue against the selected one to find changed properties,
+removed IDs and collisions in structured project references. Opaque Lua is
+outside this scan. Recipe estimates use direct Consistence inputs at config
+prices, excluding manufacturing time and server market adjustments.
+
+Run `npm run test:catalog:decoder` with a built sibling StarMade-Decoder checkout
+and the authorized local installation in `/srv/StarMade` to cross-check block
+properties and recipe inputs. The offline editor has no SDK runtime dependency.
+See the [quality of life checklist](docs/QOL.md).
+
 The five service families also have typed bindings, semantic diffs,
 append-only revisions and all-or-nothing explicit instance migration. Existing
 pins, other NPCs and namespace identities stay unchanged. An exclusive node entry

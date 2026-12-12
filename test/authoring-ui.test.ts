@@ -661,6 +661,17 @@ describe('Single-authority accessible authoring UI', () => {
     assert.match(explorer.textContent, /No matching/); assert.equal(explorer.scrollTop, 22);
   });
 
+  it('opens the catalogue on the selected numeric Blockly field', async () => {
+    const test = setup(); await test.importWorkspace();
+    const block = test.workspace.newBlock('npc_give_type');
+    test.authoring.handleBlocklyEvent({ type: Blockly.Events.SELECTED, newElementId: block.id });
+    const input = test.document.querySelector('[data-field-name=TYPE_ID]');
+    let picked;
+    test.document.addEventListener('catalog-pick', event => { picked = event.target; });
+    input.parentElement.nextElementSibling.click();
+    assert.equal(picked, input);
+  });
+
   it('edits real validators, retains uncommitted focused text, rejects stale controls and locks HSQLDB addresses', async () => {
     const test = setup(); await test.importWorkspace(); const block = test.workspace.getBlocksByType('npc_greeting', false)[0];
     const field = test.element('authoringFields').querySelector('[data-field-name="TEXT"]');

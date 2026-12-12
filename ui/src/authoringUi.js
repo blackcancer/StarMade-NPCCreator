@@ -4,6 +4,7 @@
  * Test is enabled only when the host supplies the admitted simulation panel.
  */
 import { AUTHORING_KINDS, authoringIndex, prepareAuthoringIndexAsync, searchAuthoring, authoringReferences } from './authoringModel.js';
+import { catalogMessage } from './projectCatalogMessages.js';
 import { getLocale, withLocale } from './i18n.js';
 import { projectReadView } from './projectReadView.js';
 import { authoringBlockFields, authoringBlockPorts, editAuthoringField, addAuthoringBlock } from './authoringBlocks.js';
@@ -317,6 +318,12 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
         return result.accepted;
       }));
       label.append(input); container.append(label);
+      if (field.type === 'number' && ['ITEM_TYPE', 'TYPE_ID', 'ITEM', 'REWARD_ITEM'].includes(field.name)) {
+        const pick = create('button', catalogMessage('catalogue'), { type: 'button' });
+        pick.disabled = input.disabled;
+        pick.onclick = () => input.dispatchEvent(new document.defaultView.Event('catalog-pick', { bubbles: true }));
+        container.append(pick);
+      }
     }
     renderReferences(references);
     const ports = element('authoringPort'); ports.replaceChildren(create('option', message('detached'), { value: '' }));

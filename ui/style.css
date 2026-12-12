@@ -654,3 +654,9 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 /* Reports and translation JSON stay within the resizable inspector. */
 #projectTextsPanel textarea { display: block; width: 100%; min-height: 100px; box-sizing: border-box; }
 #textReport, #textStatus { white-space: pre-wrap; overflow-wrap: anywhere; }
+#catalogChanges, #catalogIssues { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; }
+#catalogTotals { display: block; white-space: pre-line; font-variant-numeric: tabular-nums; }
+#catalogResults .catalogIcon { flex: 0 0 40px; height: 40px; background-size: 640px 640px; }
+#catalogResults label { display: flex; gap: .3rem; align-items: center; }
+#catalogResults input[type=checkbox] { width: auto; }
+#catalogPage { margin-inline: .5rem; }

@@ -1,15 +1,17 @@
 /** Local, inert catalogue authoring. Saved projects never grant themselves target trust. */
 import { importProjectBlockCatalog, openProjectBlockCatalog } from '../../src/project/ProjectCatalog.ts';
 import { businessReadView } from './projectReadView.js';
-import { CATALOG_LIMITS } from '../../src/project/BlockCatalogParser.ts';
+import { installation, localMetadata, readLocal } from './projectCatalogTools.js';
+import { catalogView } from './projectCatalogView.js';
+import { createNpcProject } from '../../src/project/NpcProject.ts';
 import { catalogMessage as message } from './projectCatalogMessages.js';
 
 export function createProjectCatalogUI({ projectUI, document }) {
   const element = id => document.getElementById(id), resources = projectUI.resources;
   let generation = 0, busy = false;
   document.querySelectorAll('[data-catalog-message]').forEach(node => { node.textContent = message(node.dataset.catalogMessage); });
-  const report = error => { element('catalogStatus').textContent = message('refused') + ': ' + String(error.message); };
-  const clear = () => { element('catalogResults').replaceChildren(); element('catalogSelectedId').value = ''; element('catalogProvenance').textContent = ''; };
+  const report = error => { element('catalogStatus').textContent = message('refused') + ': ' + (error.message === 'CATALOG_EFFECTIVE_CONFIG_REQUIRED' ? message('effective') : String(error.message)); };
+  const clear = () => { view.clear(); element('catalogResults').replaceChildren(); element('catalogSelectedId').value = ''; element('catalogProvenance').textContent = ''; };
   // Search/selection only read admitted data. Re-run the full live guard at
   // every boundary without allocating an unused mutable whole-project copy.
   const unchanged = (stamp, token) => {
@@ -28,6 +30,14 @@ export function createProjectCatalogUI({ projectUI, document }) {
     const entry = entries.find(entry => entry.path === resource.path);
     const bytes = Uint8Array.from(atob(entry.content), char => char.charCodeAt(0));
     const catalog = await openProjectBlockCatalog(draft.project, id, bytes);
+    const compare = element('catalogCompare').value;
+    let previous;
+    if (compare) {
+      const ref = draft.project.semantics.catalogs.find(c => c.id === compare).resourceRef;
+      const path = draft.project.semantics.resources.find(r => r.id === ref).path;
+      previous = await openProjectBlockCatalog(draft.project, compare,
+        Uint8Array.from(atob(entries.find(e => e.path === path).content), char => char.charCodeAt(0)));
+    }
     const trusted = await resources.target(resource.sha256);
     unchanged(draft.stamp, token);
     if (trusted && Object.keys(catalog.fingerprint).some(key => trusted[key] !== catalog.fingerprint[key]))
@@ -35,12 +45,9 @@ export function createProjectCatalogUI({ projectUI, document }) {
     element('catalogProvenance').textContent = JSON.stringify(catalog.fingerprint, null, 2);
     const selectable = catalog.targetMatchesProject && trusted !== undefined;
     element('catalogStatus').textContent = !catalog.targetMatchesProject ? message('mismatch') : trusted ? message('trusted') : message('untrusted');
-    const shop = element('catalogShopOnly').checked, items = catalog.search(element('catalogQuery').value);
-    const count = document.createElement('p'); count.textContent = message('count') + ': ' + items.length;
-    element('catalogResults').append(count);
-    for (const item of items.slice(0, 100)) {
-      const row = document.createElement('div'), label = document.createElement('span'), button = document.createElement('button');
-      label.textContent = item.typeId + ' — ' + item.key + ' — ' + (item.name ?? '') + ' — ' + message(item.status);
+    const shop = element('catalogShopOnly').checked;
+    for (const { row, item, select } of view.results(catalog, previous, draft.project.semantics)) {
+      const button = document.createElement('button');
       button.type = 'button'; button.textContent = message('use'); button.dataset.catalogItem = String(item.typeId);
       button.disabled = !selectable || item.status !== 'present' || shop && item.inShop !== true;
       button.addEventListener('click', () => {
@@ -50,9 +57,13 @@ export function createProjectCatalogUI({ projectUI, document }) {
           if (!catalog.targetMatchesProject || !trusted) throw new Error('CATALOG_TARGET_MISMATCH');
           const selected = catalog.requireItem(item.typeId, trusted, shop);
           element('catalogSelectedId').value = String(selected.typeId);
+          select(() => {
+            try { unchanged(draft.stamp, token); return String(selected.typeId); }
+            catch (error) { report(error); return null; }
+          });
         } catch (error) { report(error); }
       });
-      row.append(label, button); element('catalogResults').append(row);
+      row.append(button); element('catalogResults').append(row);
     }
     return true;
   }
@@ -60,7 +71,8 @@ export function createProjectCatalogUI({ projectUI, document }) {
     // A completed older query must not overwrite a newer query's status/results.
     if (token === generation) report(error);
   }); };
-  async function importCatalog() {
+  const view = catalogView(document, requestSearch);
+  async function importCatalog(reconnect = false) {
     if (busy) return false;
     busy = true; element('catalogImport').disabled = true;
     const token = ++generation;
@@ -68,18 +80,34 @@ export function createProjectCatalogUI({ projectUI, document }) {
     try {
       const draft = projectUI.businessDraft();
       const options = Object.fromEntries(['id', 'resourceId', 'path', 'name'].map(key => [key, element('catalogImport-' + key).value]));
-      const build = element('catalogImport-build').value, setTarget = element('catalogSetTarget').checked;
-      const files = ['catalogConfig', 'catalogTypes'].map(id => element(id).files?.[0]);
-      if (files.some(file => !file)) throw new Error('CATALOG_FILES_REQUIRED');
-      if (files.some(file => file.size > CATALOG_LIMITS.sourceBytes)) throw new Error('CATALOG_SOURCE_LIMIT');
-      const contents = await Promise.all(files.map(file => file.arrayBuffer()));
+      const setTarget = element('catalogSetTarget').checked, choice = element('catalogChoice').value;
+      const folder = element('catalogFolder').files;
+      const { files, icons, packs } = folder.length ? installation(folder)
+        : { files: ['catalogConfig', 'catalogTypes'].map(id => element(id).files?.[0]), icons: new Map(), packs: new Map() };
+      const version = element('catalogImport-build').value;
+      const [blockConfig, blockTypes, installed] = await Promise.all(files.map(readLocal));
+      const build = installed?.trim() ?? version;
       unchanged(draft.stamp, token);
-      // Preserve a UTF-8 BOM in the string so re-encoding binds the actual
-      // imported bytes, not a silently normalized configuration snapshot.
-      const [blockConfig, blockTypes] = contents.map(bytes => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+      if (reconnect) {
+        const row = draft.project.semantics.catalogs.find(c => c.id === choice);
+        if (!row) throw new Error('CATALOG_REFERENCE');
+        const resource = draft.project.semantics.resources.find(r => r.id === row.resourceRef);
+        const empty = createNpcProject('Verification', draft.project.semantics.targets, () => 'verification');
+        const check = await importProjectBlockCatalog(empty, { build, blockConfig, blockTypes },
+          { id: row.id, resourceId: resource.id, path: resource.path, name: row.name });
+        if (resource.sha256 !== check.fingerprint.catalogSha256) throw new Error('CATALOG_TARGET_MISMATCH');
+        const meta = await localMetadata(blockConfig, packs, icons);
+        const entries = await resources.entries(draft.project);
+        unchanged(draft.stamp, token);
+        await resources.save(draft.project, entries, true, check.fingerprint);
+        unchanged(draft.stamp, token);
+        view.attach(resource.sha256, meta);
+        return await search();
+      }
       const source = setTarget ? { ...draft.project, semantics: { ...draft.project.semantics,
         targets: { ...draft.project.semantics.targets, engine: build } } } : draft.project;
       const imported = await importProjectBlockCatalog(source, { build, blockConfig, blockTypes }, options);
+      const meta = await localMetadata(blockConfig, packs, icons);
       const entries = await resources.entries(draft.project);
       unchanged(draft.stamp, token);
       await resources.save(imported.project, [...entries, imported.entry], true, imported.fingerprint);
@@ -89,11 +117,12 @@ export function createProjectCatalogUI({ projectUI, document }) {
       const staged = projectUI.stageBusinessEdit(imported.project, draft.stamp);
       applied = await projectUI.applyBusinessDraft(staged.stamp);
       element('catalogStatus').textContent = message(applied ? 'imported' : 'staged');
-      if (applied) { element('catalogChoice').value = options.id; await search(); }
+      if (applied) { view.attach(imported.fingerprint.catalogSha256, meta); element('catalogChoice').value = options.id; await search(); }
     } catch (error) { report(error); applied = false; }
     finally { busy = false; element('catalogImport').disabled = false; }
     return applied;
   }
+  element('catalogReconnect').onclick = () => void importCatalog(true);
   element('catalogImport').addEventListener('click', () => void importCatalog());
   for (const id of ['catalogChoice', 'catalogShopOnly']) element(id).addEventListener('change', requestSearch);
   element('catalogQuery').addEventListener('input', requestSearch);
@@ -105,9 +134,11 @@ export function createProjectCatalogUI({ projectUI, document }) {
       try { draft = businessReadView(projectUI); }
       catch (error) { report(error); return; }
       const selected = element('catalogChoice').value;
-      element('catalogChoice').replaceChildren();
+      view.reset();
+      const compare = element('catalogCompare');
+      compare.replaceChildren(); element('catalogChoice').replaceChildren();
       for (const [value, label] of [['', message('choose')], ...draft.project.semantics.catalogs.map(row => [row.id, row.name])]) {
-        const option = document.createElement('option'); option.value = value; option.textContent = label; element('catalogChoice').append(option);
+        const option = document.createElement('option'); option.value = value; option.textContent = label; element('catalogChoice').append(option); compare.append(option.cloneNode(true));
       }
       element('catalogChoice').value = draft.project.semantics.catalogs.some(row => row.id === selected) ? selected : '';
       // Refresh already admitted the full current draft and cleared the result.
