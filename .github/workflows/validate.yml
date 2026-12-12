@@ -1,0 +1,60 @@
+name: NPC Creator validation
+on:
+  push:
+    branches: [main, Update3.0.0]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [distribution, authoring, campaigns, chromium]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '20.20.2'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Check committed offline editor
+        run: git diff --exit-code -- ui/index.html ui/assets
+      - name: Audit, offline build and package
+        if: matrix.suite == 'distribution'
+        run: |
+          npm run test:security
+          npm run test:coverage:offline-build
+          npm run test:distribution
+          npm run test:example
+          npm run test:coverage:lua-preview
+      - name: Editor and live test driver
+        if: matrix.suite == 'authoring'
+        run: |
+          npm run test:live:unit
+          npm run test:coverage:authoring
+      - name: Campaigns and simulation
+        if: matrix.suite == 'campaigns'
+        run: |
+          npm run test:coverage:campaigns
+          npm run test:coverage:campaign-runtime
+          npm run test:coverage:simulation
+          npm run test:coverage:performance
+      - name: Offline browser
+        if: matrix.suite == 'chromium'
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          npm run test:browser

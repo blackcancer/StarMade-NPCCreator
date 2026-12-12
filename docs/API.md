@@ -1,7 +1,7 @@
 # API Reference — StarMade NPC Creator Library
 
 > TypeScript fluent API for generating StarMade NPC Lua dialog scripts.  
-> Package: `starmade-npccreator` · Version: `3.0.0-dev.0` (local development build)
+> Package: `starmade-npccreator` · Version: `3.0.0`
 
 ---
 

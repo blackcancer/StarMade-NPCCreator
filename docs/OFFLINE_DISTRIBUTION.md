@@ -1,7 +1,5 @@
-# Offline browser candidate
+# Offline browser distribution 3.0.0
 
-The local `3.0.0-dev.0` build is for qualification. Integrated native
-acceptance, an independent review and live rollback still remain open.
 The optional connector is deferred. This build cannot activate it.
 
 ## Build and copy

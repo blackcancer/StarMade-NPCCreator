@@ -2,8 +2,22 @@
 
 > Visual Lua dialog builder for StarMade NPC scripts.
 
-This checkout builds `3.0.0-dev.0` locally. The published 2.0.0 release remains
-separate. Use [the offline guide](docs/OFFLINE_DISTRIBUTION.md) to verify a
+## Install 3.0.0
+
+Download the [offline editor and checksums](https://github.com/blackcancer/StarMade-NPCCreator/releases/tag/v3.0.0)
+and open `ui/index.html` after extraction. Keep the assets folder beside it.
+For the TypeScript API and command line, choose one registry.
+
+```sh
+# npmjs
+npm install starmade-npccreator@3.0.0
+# GitHub Packages with an authenticated @blackcancer scope
+npm install @blackcancer/starmade-npccreator@3.0.0 --@blackcancer:registry=https://npm.pkg.github.com
+```
+
+Both packages provide `npx starmade-npc --help`. Use the installed package name
+in imports. StarMade game files are not included. Back up the entire world
+before upgrading scripts. Use [the offline guide](docs/OFFLINE_DISTRIBUTION.md) to verify a
 package, compare scripts and review world migration requirements.
 The source checkout includes a [three-NPC delivery campaign](examples/projects/delivery.json)
 and [migration examples with replay instructions](docs/RELEASE_3.0.0.md).
@@ -100,7 +114,7 @@ or whole-heap retention, live-world execution or responsiveness acceptance.
 Detailed measurements, rejected trials and source-bound receipts are in
 [the performance evidence](docs/PERFORMANCE.md#codec-owned-dialogue-derivation-and-pinned-json-invocation--2026-10-09).
 
-## Current development checkpoint — 2026-10-08
+## Historical development checkpoint — 2026-10-08
 
 `Update3.0.0` includes the integrated L12 services/catalogue/localization work and
 L13 bounded typed waits across project data, fluent API, Blockly, strict imports,

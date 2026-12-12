@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
+## [3.0.0] - 2026-12-12
 
 - Use the NPC block and speech bubble in the editor and README. The offline build embeds the full logo and a square favicon.
 - Add server actions to all 80 chapters of the five other campaigns.
@@ -69,7 +69,7 @@
 - Refresh the development dependency lock and serialization regression test.
   The production database provider remains world-bound HSQLDB.
 
-## Development checkpoint — Chromium responsiveness, 2026-12-11
+### Development notes — Chromium responsiveness, 2026-12-11
 
 - Index workspace blocks by type during variable synchronization and preserve
   binding and block order. Dispatch large captured projects in their own host
@@ -109,7 +109,7 @@
   workloads in offline Chromium. Release qualification requires the
   functional checks and coverage. Timing results are recorded for comparison.
 
-## Development checkpoint — SDK interoperability, 2026-12-11
+### Development notes — SDK interoperability, 2026-12-11
 
 - Add a local qualification command for Decoder 2.3.0 catalogue parity and
   StarMade-DB 2.1.0 read-only inspection of disposable NPC Creator HSQLDB data.
@@ -119,7 +119,7 @@
   non-deterministic warmups invalidate a run. Warmup times stay outside the
   reported warm percentiles.
 
-## Development checkpoint — bounded scale and SQL profiles, 2026-10-09
+### Development notes — bounded scale and SQL profiles, 2026-10-09
 
 - Observe actual native hooks and per-invocation tables directly on every one of
   the twelve original graph workloads: 252 complete opens, original independent
@@ -514,7 +514,7 @@
   maximum 128 custom tables in actual LuaJ/native FSM checks. These scoped results
   do not close L14, offline packaging, final native qualification or publication.
 
-## Development checkpoint — bounded sequences, 2026-10-07
+### Development notes — bounded sequences, 2026-10-07
 
 - Integrate the L13 typed bounded-wait contract across shared IR/input, fluent
   authoring, project data, Blockly, strict Lua import, source maps and FIFO
@@ -539,7 +539,7 @@
 
 All notable changes to StarMade-NPCCreator are documented in this file.
 
-## Development branch — shared core (not released)
+### Development notes — shared core
 
 - Add mandatory `test:services:native`: five-family installed graph construction
   with distinct hooks for two NPC definitions/two players, exact native merchant

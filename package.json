@@ -1,7 +1,13 @@
 {
   "name": "starmade-npccreator",
-  "version": "3.0.0-dev.0",
+  "version": "3.0.0",
   "description": "TypeScript fluent API to generate StarMade NPC Lua dialog scripts — supports world-scoped HSQLDB state, advanced branching, and full dialogObject coverage",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/blackcancer/StarMade-NPCCreator.git"
+  },
+  "homepage": "https://github.com/blackcancer/StarMade-NPCCreator#readme",
+  "bugs": "https://github.com/blackcancer/StarMade-NPCCreator/issues",
   "type": "module",
   "license": "MIT",
   "author": "InitSysRev <init-sys-rev@hotmail.com>",

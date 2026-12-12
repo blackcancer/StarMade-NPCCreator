@@ -1,8 +1,8 @@
-# Native 3.0 development qualification
+# StarMade NPC Creator 3.0.0
 
-This is a development checkpoint. Full qualification on one revision,
-live two-player testing and independent approval remain open. The optional
-connector is deferred. No release or platform certification is implied.
+The target engine is StarMade 0.304.7. The optional connector is deferred.
+See [live campaign checks and limitations](EXAMPLES.md#live-action-checks-on-2026-12-12).
+The procedures below describe the scope of each check.
 
 ## Replay the delivery campaign
 

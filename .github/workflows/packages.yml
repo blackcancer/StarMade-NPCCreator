@@ -1,0 +1,61 @@
+name: GitHub Packages
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable version tag
+        type: string
+        required: true
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: package-${{ inputs.tag || github.event.release.tag_name }}
+jobs:
+  publish:
+    if: github.repository == 'blackcancer/StarMade-NPCCreator' && (github.event_name == 'release' && !github.event.release.prerelease || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      REGISTRY: https://npm.pkg.github.com
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '20.20.2'
+          registry-url: https://npm.pkg.github.com
+          scope: '@blackcancer'
+      - name: Verify the exact scoped release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" = "$TAG"
+          file="blackcancer-starmade-npccreator-${TAG#v}.tgz"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$file" -p SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar -xOzf "$file" package/package.json > manifest.json
+          node <<'JS'
+          const assert = require('node:assert/strict')
+          const pkg = require('./manifest.json')
+          assert.equal(pkg.name, '@blackcancer/starmade-npccreator')
+          assert.equal('v' + pkg.version, process.env.TAG)
+          assert.equal(pkg.publishConfig.registry, process.env.REGISTRY)
+          JS
+          echo "FILE=$file" >> "$GITHUB_ENV"
+      - name: Publish latest and verify integrity
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          spec="@blackcancer/starmade-npccreator@${TAG#v}"
+          expected="sha512-$(openssl dgst -sha512 -binary "$FILE" | openssl base64 -A)"
+          if ! npm view "$spec" version --registry="$REGISTRY" --prefer-online >/dev/null 2>lookup.log; then
+            grep -q E404 lookup.log || { cat lookup.log; exit 1; }
+            npm publish "./$FILE" --registry="$REGISTRY" --ignore-scripts --tag latest
+          fi
+          test "$(npm view "$spec" dist.integrity --registry="$REGISTRY" --prefer-online)" = "$expected"
+          test "$(npm view @blackcancer/starmade-npccreator@latest version --registry="$REGISTRY" --prefer-online)" = "${TAG#v}"
