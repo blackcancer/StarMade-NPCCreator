@@ -2,6 +2,9 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Match block and category icons to the project tree, pair category markers
+  with icon colors and simplify block outlines. Reduce the minimap footprint
+  and group inspector fields and project actions in the right sidebar.
 - Browse project ownership in a collapsible tree with single-line labels,
   keyboard navigation and locally embedded SVG icons shared with the ribbon.
 - Expand and zoom the Blockly minimap, follow connections, read block labels,

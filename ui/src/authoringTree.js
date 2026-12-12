@@ -8,12 +8,18 @@ const icons = [
   [/greeting/, 'greeting'], [/goback/, 'back'], [/choice/, 'choice'],
   [/quest|campaign/, 'quest'], [/stock|sell|credits/, 'market'],
   [/wait|cooldown|delayed/, 'wait'], [/check|cond|confirm/, 'condition'],
-  [/^npc_(say|graph)/, 'node']
+  [/^npc_(say|graph|send_message)/, 'node'], [/hire|crew/, 'npc'],
+  [/rep_|_rep|give_type|give_meta/, 'reward'], [/sqlite|memory/, 'namespace'],
+  [/var|player_value/, 'variable'], [/flag|world/, 'stage'], [/sequence/, 'transition'],
+  [/inventory|take_item/, 'module'], [/custom_hook/, 'draft']
 ];
 export function treeIcon(record, workspace) {
   if (record.kind !== 'node' && record.kind !== 'choice') return record.kind;
   const type = workspace.getBlockById(record.blockId)?.type;
   if (!type) return record.kind;
+  return blockIcon(type);
+}
+export function blockIcon(type) {
   return icons.find(([pattern]) => pattern.test(type))?.[1] ?? 'action';
 }
 

@@ -526,7 +526,7 @@ describe('Single-authority accessible authoring UI', () => {
     assert.deepEqual(treeOrder(records, index, false).map(row => row.depth), [1, 2, 1, 1]);
     assert.equal(treeIcon({ kind: 'choice', blockId: null }, { getBlockById: () => null }), 'choice');
     const types = { greeting: 'greeting', quest_start: 'quest', stock_sell: 'market', wait_until: 'wait',
-      confirm: 'condition', goback: 'back', choice: 'choice', hire: 'action', say_menu: 'node' };
+      confirm: 'condition', goback: 'back', choice: 'choice', hire: 'npc', activate_block: 'action', say_menu: 'node' };
     for (const [type, icon] of Object.entries(types)) {
       assert.equal(treeIcon({ kind: 'node', blockId: type }, { getBlockById: id => ({ type: 'npc_' + id }) }), icon);
     }

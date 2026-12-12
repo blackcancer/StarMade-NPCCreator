@@ -277,8 +277,7 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
   border-top: 1px solid var(--border-subtle);
   font-size: 0.75rem;
   flex-shrink: 0;
-  max-height: 48vh;
-  overflow: auto;
+  overflow: visible;
   overflow-wrap: anywhere;
 }
 #projectControls summary { cursor: pointer; }
@@ -358,43 +357,59 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
   .blocklyScrollbarHandle { fill:ButtonText !important; }
 }
 
-/* Toolbox */
+/* Blockly category rail and SVG workspace */
 .blocklyToolboxDiv {
-  background: #141921 !important;
-  border-right: 1px solid #1f2d40 !important;
+  background:var(--bg-surface) !important;
+  border-right:1px solid var(--border-subtle) !important;
 }
-.blocklyTreeLabel {
-  color: #8a9bb5 !important;
-  font-size: 0.78rem !important;
-  font-family: 'Inter', sans-serif !important;
+.blocklyToolboxDiv .blocklyTreeRow {
+  border-left-width:3px !important; height:32px; line-height:32px;
+  padding-right:10px; margin:1px 0;
 }
-.blocklyTreeRow:hover        { background: #243044 !important; }
-.blocklyTreeSelected > .blocklyTreeRow { background: #1c2433 !important; }
-.blocklyTreeSelected .blocklyTreeLabel { color: #e2e8f0 !important; }
+.blocklyTreeRowContentContainer { display:flex; align-items:center; gap:5px; }
+.blocklyTreeRow .blocklyTreeIcon {
+  visibility:visible;
+  display:inline-flex !important; width:17px; height:17px; margin-left:9px;
+  background:none; color:var(--accent-bright); align-items:center;
+}
+.blocklyTreeLabel { color:var(--text-primary) !important; font:500 .78rem var(--font-ui) !important; }
+.blocklyTreeRow:hover { background:var(--bg-hover) !important; }
+.blocklyTreeRow.blocklyTreeSelected { background:var(--bg-active) !important; }
+.blocklyFlyoutBackground { fill:var(--bg-surface) !important; fill-opacity:1 !important; opacity:1 !important; }
 
-/* Flyout */
-.blocklyFlyoutBackground { fill: #141921 !important; opacity: 1 !important; }
-
-/* ── Block text ───────────────────────────────────────────────────────────────
-   Force text to black everywhere — readable on all block colours.
-   1px stroke = subtle dark halo, keeps emoji visible near dark block edges.
-   paint-order: stroke fill ensures stroke draws BEHIND the fill, not over it.
-*/
-.blocklyText {
-  fill: #000000 !important;
-  paint-order: stroke fill !important;
-  stroke: rgba(0, 0, 0, 0.35) !important;
-  stroke-width: 1px !important;
-  stroke-linejoin: round !important;
+/* Preserve Blockly's connector geometry, warnings, group and selection outlines. */
+:root {
+  --icon-blue:#81bdff; --icon-mint:#5ee1c1; --icon-gold:#ffcb78; --icon-purple:#c4a4ff; --icon-coral:#ffa18d;
 }
-.blocklyEditableText text,
-.blocklyNonEditableText text {
-  fill: #000000 !important;
-  paint-order: stroke fill !important;
-  stroke: rgba(0, 0, 0, 0.35) !important;
-  stroke-width: 1px !important;
-  stroke-linejoin: round !important;
+:root[data-theme=light] :is(#explorerResults,.blocklyToolboxDiv) {
+  --icon-blue:#125bac; --icon-mint:#007465; --icon-gold:#935600; --icon-purple:#7240b5; --icon-coral:#ad3921;
 }
+[data-icon] { --ink:var(--icon-blue); }
+:is([data-icon=choice],[data-icon=back],[data-icon=condition],[data-icon=scenario]) { --ink:var(--icon-mint); }
+:is([data-icon=quest],[data-icon=action],[data-icon=greeting],[data-icon=reward],[data-icon=folder],[data-icon=favorite]) { --ink:var(--icon-gold); }
+:is([data-icon=npc],[data-icon=variable],[data-icon=namespace],[data-icon=wait],[data-icon=dialogue]) { --ink:var(--icon-purple); }
+:is([data-icon=market],[data-icon=module],[data-icon=stage]) { --ink:var(--icon-coral); }
+[data-icon] .glyph { color:var(--ink); }
+.blocklyToolboxDiv .blocklyTreeRow[data-icon] { border-left-color:var(--ink) !important; }
+.blocklyTreeRow[data-icon].blocklyTreeSelected { background:color-mix(in srgb,var(--ink) 16%,var(--bg-surface)) !important; }
+.blocklyTreeSelected[data-icon] .blocklyTreeLabel { color:var(--ink) !important; }
+#blocklyDiv [data-icon] > :is(.blocklyPathLight,.blocklyPathDark) { display:none; }
+#blocklyDiv [data-icon]:not(.blocklyDisabled) > .blocklyPath {
+  fill:color-mix(in srgb,var(--ink) 15%,#101e31);
+}
+#blocklyDiv [data-icon]:not(.blocklySelected,.npcGroup,.npcIssue,.blocklyDisabled) > .blocklyPath {
+  stroke:color-mix(in srgb,var(--ink) 57%,#15253a); stroke-width:1;
+}
+#blocklyDiv [data-icon].blocklySelected > .blocklyPath { stroke:#ffda8b; stroke-width:2; }
+#blocklyDiv .blocklyText { fill:#edf5ff !important; stroke:none; }
+#blocklyDiv .blocklyFieldRect { fill:#0d1929; fill-opacity:1; stroke:#60778e; stroke-width:.8; }
+#blocklyDiv .blocklyEditableText:hover .blocklyFieldRect { stroke:var(--ink); }
+#blocklyDiv .blocklyDropdownText { fill:#edf5ff !important; }
+#blocklyDiv .blocklyDropdownArrow { fill:var(--ink); }
+#blocklyDiv .glyph { pointer-events:none; }
+:root[data-theme=contrast] [data-icon] { --ink:#fff; }
+:root[data-theme=light] .blocklyMainBackground { fill:#e7edf5 !important; }
+:root[data-theme=star] .blocklyMainBackground { fill:var(--bg-base) !important; }
 
 /* Tooltip */
 .blocklyTooltipDiv {
@@ -766,11 +781,14 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #blocklyDiv { isolation:isolate; }
 #mapPanel {
   position:absolute; z-index:8; right:min(72px,8%); bottom:22px;
-  width:min(340px,84%); height:min(360px,75%); display:flex; flex-direction:column;
+  width:min(250px,82%); height:min(212px,65%); display:flex; flex-direction:column;
   background:var(--bg-surface); border:1px solid var(--border-muted); border-radius:12px;
   overflow:hidden; box-shadow:0 10px 32px #0006; font-size:.78rem;
 }
 #mapPanel[hidden] { display:none; }
+#mapPanel:not(.large) #mapHint { display:none; }
+#mapPanel:not(.large) .mapBar { padding:2px 6px; gap:1px; }
+#mapPanel:not(.large) #mapCaption { padding:5px 8px; font-size:.72rem; }
 #mapPanel.large { inset:4%; width:auto; height:auto; }
 .mapBar { display:flex; gap:3px; align-items:center; padding:5px 8px; }
 .mapBar strong { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -963,23 +981,52 @@ header .script-name-wrap { margin-right:auto; border-left:1px solid var(--border
 }
 [aria-expanded=true] > .treeArrow::before { transform:rotate(45deg); }
 [aria-expanded] > .treeArrow:hover { background:var(--bg-active); color:var(--text-primary); border-radius:4px; }
-#explorerResults .glyph { color:var(--accent-bright); }
-#explorerResults :is([data-icon=npc],[data-icon=dialogue],[data-icon=variable],[data-icon=namespace]) .glyph { color:#b79aff; }
-#explorerResults :is([data-icon=choice],[data-icon=back],[data-icon=scenario]) .glyph { color:#47dabb; }
-#explorerResults :is([data-icon=folder],[data-icon=greeting],[data-icon=quest],[data-icon=reward],[data-icon=action]) .glyph { color:#f6bf66; }
-:root:is([data-theme=light],[data-theme=contrast]) #explorerResults [data-icon] .glyph { color:var(--accent-bright); }
 @media(max-width:800px) { #workspaceTabs .glyph { display:none; } }
-#authoringInspector,#codeTools { padding:9px 17px; font-size:.8rem; }
+/* Keep unpinned sections in the output column's single scroll flow. */
+.output-panel { container-type:inline-size; }
+.output-panel > :is(#authoringInspector,#codeTools,#projectControls) {
+  padding:4px 12px; font-size:.78rem; border-bottom:1px solid var(--border-muted); border-top:none;
+}
+.output-panel > :is(#authoringInspector,#codeTools)[open]:not([style*="height:"]) { max-height:none; overflow:visible; }
+.output-panel > details > summary {
+  display:flex; align-items:center; gap:8px; cursor:pointer; padding:8px 0; font-weight:600; list-style:none;
+}
+.output-panel > details > summary::before {
+  content:''; width:6px; height:6px; border:solid var(--accent-bright); border-width:0 1.5px 1.5px 0;
+  transform:rotate(-45deg); flex:none; margin:0 4px;
+}
+.output-panel > details[open] > summary::before { transform:rotate(45deg); }
 #authoringInspector > details { border-top:1px solid var(--border-subtle); }
-#authoringInspector > details > summary { font-weight:500; padding:10px 0; }
-#authoringInspector > details:not([open]):has(>summary):is(#authoringCommands,#wizardPanel,#groupPanel,#authoringCreationPanel,#healthPanel,#projectCatalogPanel,#projectTextsPanel) { display:none; }
-#authoringInspector fieldset { border:none; padding:0 0 16px; min-width:0; }
-#authoringInspector legend { font-weight:600; margin-top:12px; padding-top:10px; }
-#authoringInspector label { margin:12px 0 6px; color:var(--text-secondary); }
-#authoringInspector input:not([type=checkbox]),#authoringInspector select { padding:9px; margin-top:4px; border-radius:6px; }
+#authoringInspector > details > summary { font-weight:500; padding:7px 0; }
+#authoringInspector > details:not([open]):is(#authoringCommands,#wizardPanel,#groupPanel,#authoringCreationPanel,#healthPanel,#projectCatalogPanel,#projectTextsPanel) { display:none; }
+#authoringInspector fieldset { border:none; padding:0 0 9px; min-width:0; }
+#authoringInspector legend { font-weight:600; padding:6px 0 3px; }
+#authoringInspector label { margin:7px 0 3px; color:var(--text-secondary); }
+#authoringInspector input:not([type=checkbox]),#authoringInspector select { padding:6px 8px; margin-top:3px; border-radius:5px; }
 #authoringInspector input[type=checkbox] { accent-color:var(--accent); }
-#authoringInspector .btn,#projectControls .btn,dialog .btn { margin:5px 3px 5px 0; padding:7px 10px; white-space:normal; }
+#authoringInspector .btn,#projectControls .btn,dialog .btn { margin:4px 2px 4px 0; padding:6px 9px; white-space:normal; }
 #authoringInspector .btn:disabled { opacity:.52; }
+#authoringPermission:empty { display:none; }
+.selectionActions { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+#authoringInspector .selectionActions label { margin:0; display:flex; align-items:center; }
+#authoringFields > label:has(>[data-field-name]),.projectBasics {
+  display:grid; grid-template-columns:minmax(68px,32%) minmax(0,1fr); align-items:center; gap:5px;
+  margin:4px 0; font-size:.73rem; overflow-wrap:anywhere;
+}
+#authoringFields > label > [data-field-name] { margin:0; font-size:.79rem; }
+#authoringFields > label:has(>[data-field-name=TEXT],>[data-field-name=LABEL]) { grid-template-columns:1fr; gap:3px; }
+#authoringFields > label > input:disabled { background:transparent; color:var(--text-secondary); border-color:var(--border-subtle); }
+#projectControls .projectBasics label { margin:0; color:var(--text-secondary); }
+.projectActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin:8px 0; }
+#projectControls .projectActions .btn { margin:0; font-size:.73rem; padding:6px; line-height:1.35; justify-content:center; }
+#projectControls > details { margin:8px 0; }
+#projectControls > details > summary { padding:6px 0; }
+.output-panel .layoutGrip.rows { height:9px; }
+.output-panel details:not([style*="height:"]) > .layoutGrip.rows { position:relative; }
+@container (max-width:275px) {
+  .projectActions,.projectBasics { grid-template-columns:1fr; }
+  #authoringFields > label:has(>[data-field-name]) { grid-template-columns:1fr; gap:3px; }
+}
 #workspacetest { padding:16px; }
 #simulationAvailability { display:block; margin-bottom:12px; color:var(--text-secondary); }
 #workspacetest > details { padding:12px; }
@@ -1010,7 +1057,7 @@ header .script-name-wrap { margin-right:auto; border-left:1px solid var(--border
 .blockSwitch:hover,.blockSwitch:has(input:not(:checked)) { color:var(--accent-bright); }
 .authoring-workspace:has(#workspacelogic[hidden]) .blockSwitch,
 .authoring-workspace:has(#toggleBlocks:checked) .blocklyToolboxDiv { display:none !important; }
-.blocklyToolboxDiv .blocklyTreeRow { height:30px; line-height:30px; border-left-width:4px !important; }
+
 @media(max-width:1150px) {
   #scriptName { width:145px; }
   .authoring-workspace:has(#toggleBlocks:not(:checked)) .blocklyToolboxDiv { display:none !important; }

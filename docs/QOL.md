@@ -159,7 +159,7 @@ visibility, project recovery and Lua stability across view changes.
 
 | Scope | Passed | Lines and branches per file |
 | --- | ---: | --- |
-| Authoring modules and tests | 165 | 100% |
+| Authoring modules and tests | 167 | 100% |
 | Offline builder and tests | 8 | 100% |
 | Distribution qualification driver | 2 | 100% |
 | Chromium drivers for authoring, campaign inspector, catalogue, layout, offline editor, projects, services, simulation and texts | 24 | 100% |
@@ -182,3 +182,10 @@ The project tree check reran 165 authoring tests, seven Chromium scenarios
 Each scope passed the per-file c8 gate. Chromium checked rendered SVG geometry,
 row height, expansion, keyboard navigation and entity counts on 128 nodes,
 plus selection stability and retained controls on 1,000 nodes.
+
+The block styling check passed the per-file c8 gate for 167 authoring tests,
+37 entry-point tests, eight offline build tests, two distribution checks and
+the layout driver. Chromium verified all 105 NPC block symbols, the 17 menu
+icons and their matching category markers, plus the compact minimap bounds.
+The HTTPS preview was checked in dark, light and high contrast modes and at
+390, 920, 1120 and 1600 CSS pixels without horizontal sidebar overflow.

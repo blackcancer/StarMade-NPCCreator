@@ -486,6 +486,13 @@ F8 and Shift+F8 cycle diagnostics. The Edit tab opens the minimap,
 fits a selected branch and follows declared incoming references. Dialogue tabs
 remember session views.
 
+The Blocks menu, project tree and workspace share local SVG symbols. Each
+category pairs its icon with a matching edge marker. High contrast mode uses
+white symbols on black. The inspector aligns short fields with their labels
+and gives dialogue text a full row. Project actions sit next to the relevant
+export, saved project or history controls.
+
+The compact minimap occupies at most 250 × 212 CSS pixels.
 In Edit → Minimap, expand the map for labels and hover over a block to read
 its caption. Teal marks choices, gold marks the selected block and the pale
 frame shows the viewport. Click a block to select it or empty space to center

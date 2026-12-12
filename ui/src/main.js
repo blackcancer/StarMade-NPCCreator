@@ -1,3 +1,4 @@
+import { installBlockGlyphs, paintToolbox } from './authoringGlyphs.js';
 import { installBridge } from './projectBridgeUi.js';
 import { installShop } from './projectShop.js';
 import { installHome } from './projectHome.js';
@@ -42,6 +43,7 @@ installBlocklyI18n(Blockly);
 applyStaticI18n();
 wireLocaleSelector();
 registerAllBlocks(Blockly);
+installBlockGlyphs(Blockly);
 initHelpPanel();
 
 // ── Toolbox ───────────────────────────────────────────────────────────────────
@@ -67,6 +69,7 @@ const workspace = Blockly.inject('blocklyDiv', {
   trashcan:    true,
   scrollbars:  true,
 });
+paintToolbox(document);
 
 // ── Core generate function ────────────────────────────────────────────────────
 

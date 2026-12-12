@@ -34,6 +34,8 @@
   <symbol id="icon-action" viewBox="0 0 24 24"><path d="M14,2 4,14 11,14 10,22 20,9 13,9z"/></symbol>
   <symbol id="icon-condition" viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z M10 10 C10.13 9.08 10.88 8.37 11.81 8.29 C12.74 8.21 13.6 8.78 13.89 9.67 C14.17 10.56 13.8 11.52 13 12 L12 13 M12 16 L12 16.1"/></symbol>
   <symbol id="icon-market" viewBox="0 0 24 24"><path d="M2 4 L5 4 L8 16 L18 16 L21 7 L6 7 M9 19 C9.55 19 10 19.45 10 20 C10 20.55 9.55 21 9 21 C8.45 21 8 20.55 8 20 C8 19.45 8.45 19 9 19 M17 19 C17.55 19 18 19.45 18 20 C18 20.55 17.55 21 17 21 C16.45 21 16 20.55 16 20 C16 19.45 16.45 19 17 19"/></symbol>
+  <symbol id="icon-favorite" viewBox="0 0 24 24"><path d="M12 2 15 8.5 22 9.5 17 14.5 18.2 21.5 12 18.2 5.8 21.5 7 14.5 2 9.5 9 8.5Z"/></symbol>
+  <symbol id="icon-recent" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2"/></symbol>
   <symbol id="icon-wait" viewBox="0 0 24 24"><path d="M21 12 C21 16.97 16.97 21 12 21 C7.03 21 3 16.97 3 12 C3 7.03 7.03 3 12 3 C16.97 3 21 7.03 21 12 M12 6 L12 12 L16 14"/></symbol>
   <symbol id="icon-layout" viewBox="0 0 24 24"><path d="M3 4 L21 4 L21 20 L3 20 Z M3 9 L21 9 M9 9 L9 20"/></symbol>
   <symbol id="icon-focus" viewBox="0 0 24 24"><path d="M3 9 L3 3 L9 3 M15 3 L21 3 L21 9 M3 15 L3 21 L9 21 M15 21 L21 21 L21 15 M9 12 L15 12 M12 9 L12 15"/></symbol>
@@ -308,8 +310,8 @@
 
       <p data-authoring-message="scopeWarning">Progression addresses are read-only here. Use the explicit duplication/remapping workflow.</p>
       </details><p id="authoringPermission"></p>
-      <button id="authoringShowLogic" class="btn btn-secondary" type="button" data-authoring-message="showLogic">Show in Logic</button>
-      <label><input id="authoringEnabled" type="checkbox" /> <span data-authoring-message="enabled">Block enabled</span></label>
+      <div class="selectionActions"><button id="authoringShowLogic" class="btn btn-secondary" type="button" data-authoring-message="showLogic">Show in Logic</button>
+      <label><input id="authoringEnabled" type="checkbox" /> <span data-authoring-message="enabled">Block enabled</span></label></div>
       <fieldset><legend data-authoring-message="properties">Block fields</legend><div id="authoringFields"></div></fieldset>
       <details><summary data-authoring-message="references">Declared cross-references</summary><div id="authoringReferences"></div></details>
       <details><summary data-authoring-message="contextHelp">Contextual block help</summary><p id="authoringContextHelp"></p></details>
@@ -398,32 +400,40 @@
     <div id="statusBar" data-i18n="Ready — drag blocks from the toolbox.">Ready — drag blocks from the toolbox.</div>
     <details id="projectControls" open>
       <summary data-project-message="projects">Projects</summary>
-      <label for="projectDialogue" data-project-message="dialogue">Dialogue</label>
+      <div class="projectBasics"><label for="projectDialogue" data-project-message="dialogue">Dialogue</label>
       <select id="projectDialogue"></select>
       <label for="projectExportLocale" data-project-message="exportLocale">Dialogue export locale</label>
-      <input id="projectExportLocale" type="text" maxlength="64" size="6" value="en" />
+      <input id="projectExportLocale" type="text" maxlength="64" size="6" value="en" /></div>
       <input id="projectFile" type="file" accept=".json,.lua" hidden />
       <div id="pendingProject" hidden>
         <label for="pendingDialogue" data-project-message="selectDialogue">Select a dialogue before opening this project</label>
         <select id="pendingDialogue"></select>
         <button id="pendingOpen" class="btn btn-secondary" data-project-message="openSaved">Open selected saved project</button>
       </div>
+      <div class="projectActions">
       <button id="projectExport" class="btn btn-secondary" data-project-message="export">Export project backup</button>
       <button id="projectExportPackage" class="btn btn-secondary" data-project-message="exportPackage">Export native script package</button>
       <button id="projectOriginal" class="btn btn-secondary" data-project-message="original">Export retained original</button>
       <button id="projectCheckpoint" class="btn btn-secondary" data-project-message="checkpoint">Save checkpoint</button>
-      <button id="projectForkPreserve" class="btn btn-secondary" data-project-message="forkPreserve">Duplicate and share progression</button>
-      <button id="projectForkRemap" class="btn btn-secondary" data-project-message="forkRemap">Duplicate with other progression IDs</button>
-      <button id="projectUndo" class="btn btn-secondary" data-project-message="undo">Undo project change</button>
-      <button id="projectRedo" class="btn btn-secondary" data-project-message="redo">Redo project change</button>
+      </div>
       <label for="savedProjects" data-project-message="saved">Locally saved projects</label>
       <select id="savedProjects"></select>
+      <div class="projectActions">
       <button id="projectRefresh" class="btn btn-secondary" data-project-message="refresh">Refresh saved projects</button>
       <button id="projectOpenSaved" class="btn btn-secondary" data-project-message="openSaved">Open selected saved project</button>
+      </div>
+      <div class="projectActions">
+      <button id="projectForkPreserve" class="btn btn-secondary" data-project-message="forkPreserve">Duplicate and share progression</button>
+      <button id="projectForkRemap" class="btn btn-secondary" data-project-message="forkRemap">Duplicate with other progression IDs</button>
+      </div>
       <label for="projectHistory" data-project-message="history">Version history</label>
       <select id="projectHistory"></select>
+      <div class="projectActions">
+      <button id="projectUndo" class="btn btn-secondary" data-project-message="undo">Undo project change</button>
+      <button id="projectRedo" class="btn btn-secondary" data-project-message="redo">Redo project change</button>
       <button id="projectHistoryLoad" class="btn btn-secondary" data-project-message="history">Version history</button>
       <button id="projectHistoryRestore" class="btn btn-secondary" data-project-message="restore">Restore selected checkpoint</button>
+      </div>
       <button id="projectCompatibility" class="btn btn-secondary" data-project-message="compatibility">Compile retained legacy workspace</button>
       <p id="projectViewWarning" hidden data-project-message="readOnly">This dialogue cannot be represented safely in Blockly. Its business data and original source remain available.</p>
       <div id="projectStatus" role="status" aria-live="polite"></div>

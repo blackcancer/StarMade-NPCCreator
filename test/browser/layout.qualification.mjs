@@ -11,6 +11,35 @@ test('workspace preferences survive reload without changing the saved project or
     await page.goto(new URL('../../ui/index.html', import.meta.url).href);
     const ready = () => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork() && document.getElementById("luaOutput").dataset.previewState === "current"');
     await ready();
+    const icons = page.locator('.blocklyTreeIcon svg.glyph');
+    assert.equal(await icons.count(), 17);
+    assert.ok(await page.evaluate(`Array.from(document.querySelectorAll('.blocklyTreeIcon use')).every(
+      icon => getComputedStyle(icon).visibility === 'visible' && icon.getBBox().width > 0)`));
+    const colors = await page.evaluate(`Array.from(document.querySelectorAll('.blocklyTreeRow'), row => [
+      getComputedStyle(row).borderLeftColor, getComputedStyle(row.querySelector('use')).stroke])`);
+    assert.ok(colors.every(([border, stroke]) => border === stroke));
+    assert.equal(new Set(colors.map(([border]) => border)).size, 5);
+    const category = page.locator('.blocklyTreeRow').first();
+    await category.click();
+    assert.ok(await page.locator('.blocklyFlyout [data-icon="greeting"] use[href="#icon-greeting"]').first().isVisible());
+    await category.click();
+    assert.deepEqual(await page.evaluate(`(() => {
+      const workspace = Blockly.getMainWorkspace(), missing = [];
+      const types = Object.keys(Blockly.Blocks).filter(type => type.startsWith('npc_'));
+      Blockly.Events.disable();
+      try {
+        for (const type of types) {
+          const block = workspace.newBlock(type);
+          try {
+            block.initSvg();
+            block.render();
+            const root = block.getSvgRoot(), symbol = root.querySelector('svg.glyph use');
+            if (!symbol?.getBBox().width || symbol.getAttribute('href') !== '#icon-' + root.dataset.icon) missing.push(type);
+          } finally { block.dispose(false); }
+        }
+      } finally { Blockly.Events.enable(); }
+      return [types.length, missing];
+    })()`), [105, []]);
     const canvasHeight = async () => (await page.locator('#blocklyDiv').boundingBox()).height;
     const expanded = await canvasHeight();
     await page.click('#ribFold');
@@ -46,6 +75,8 @@ test('workspace preferences survive reload without changing the saved project or
     await page.keyboard.press('Escape');
     await page.click('#ribEdit'); await page.click('#navMap');
     await page.waitForFunction('document.getElementById("navCanvas").getContext("2d").getImageData(0,0,240,144).data.some(value=>value)');
+    const frame = await page.locator('#mapPanel').boundingBox();
+    assert.ok(frame.width <= 250 && frame.height <= 212);
     const map = page.locator('#navCanvas'), mini = await map.boundingBox();
     const scale = await page.evaluate('Blockly.getMainWorkspace().scale');
     await page.click('#mapExpand');
