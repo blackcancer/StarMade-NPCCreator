@@ -204,3 +204,18 @@ editor, authoring and layout browser drivers, the offline build and archive
 checks, and the screenshot generator run on a separate local copy. The
 generator captures a fresh example in Chromium. Screenshot pixels depend on
 fonts and the browser build. The checked-in images are the build inputs.
+
+## File, examples and status bar, 2026-12-12
+
+The File tab uses SVG symbols for import, export, clear, the example selector,
+load and copy. The status bar places the project and save indicator on the
+left, generation in the center and diagnostics, blocks and available heap
+statistics on the right. At narrower widths the groups wrap onto two or
+three rows. Full values remain available on hover.
+
+The [project examples](EXAMPLES.md#editor-projects-with-recorded-scenarios)
+are shared between File and Project home. The project suite checks editable
+Blockly projections for all 30 dialogues and admission in all six languages.
+The offline browser recipe checks the file actions, replays all 24 scenarios
+and measures the status strip at 1600, 960 and 390 pixels. The installed
+engine checks run separately through `npm run test:examples:native`.

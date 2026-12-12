@@ -9,6 +9,10 @@
 <body>
 <!-- Local VectorCraft glyphs, shared by the tree and ribbon. -->
 <svg class="iconSheet" aria-hidden="true" width="0" height="0">
+  <symbol id="icon-import" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="icon-export" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="icon-clear" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m-10 0 1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="icon-copy" viewBox="0 0 24 24"><path d="M9 9h11v12H9zM5 15H3V3h11v2"/></symbol>
   <symbol id="icon-npc" viewBox="0 0 24 24"><path d="M5 10 L5 8 C5 4.69 8.13 2 12 2 C15.87 2 19 4.69 19 8 L19 10 M5 9 L19 9 L19 14 L15 18 L9 18 L5 14 Z M9 12 L10 12 M14 12 L15 12 M3 10 L3 14 M21 10 L21 14 M4 22 L7 19 M17 19 L20 22"/></symbol>
   <symbol id="icon-dialogue" viewBox="0 0 24 24"><path d="M4 3 L16 3 C17.1 3 18 3.9 18 5 L18 13 C18 14.1 17.1 15 16 15 L9 15 L4 19 L4 15 C2.9 15 2 14.1 2 13 L2 5 C2 3.9 2.9 3 4 3 Z M7 8 L13 8 M10 11 L13 11 M12 18 L16 18 L20 21 L20 18 L22 18 L22 8"/></symbol>
   <symbol id="icon-greeting" viewBox="0 0 24 24"><path d="M4 12 L4 6 L12 2 L20 6 L20 12 C20 17 15 20 12 22 C9 20 4 17 4 12 Z M8 11 L11 14 L16 8"/></symbol>
@@ -78,10 +82,10 @@
     <label class="fold"><input type="checkbox" id="ribFold"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg><span class="srOnly" data-authoring-message="ribFold"></span></label>
   </div>
   <div id="barFile" class="ribBar"><div class="ribGroup"><button type="button" class="btn btn-secondary" id="homeTitle"><svg class="glyph" aria-hidden="true"><use href="#icon-home"/></svg><span data-authoring-message="homeTitle"></span></button>
-<button class="btn btn-secondary" onclick="importWorkspace()" data-i18n="📥 Import">📥 Import</button>
-  <button class="btn btn-secondary" onclick="exportWorkspace()" data-i18n="📤 Export">📤 Export</button>
-  <button class="btn btn-secondary" onclick="clearWorkspace()" data-i18n="🗑 Clear">🗑 Clear</button>
-<input type="file" id="fileInput" accept=".json,.lua" style="display:none" onchange="onFileLoad(event)" /></div><div class="ribGroup"><select id="exampleSelect" title="Load an example" data-i18n-title="Load an example">
+<button class="btn btn-secondary" onclick="importWorkspace()" id="fileImport"><svg class="glyph" aria-hidden="true"><use href="#icon-import"/></svg><span data-authoring-message="fileImport"></span></button>
+  <button class="btn btn-secondary" onclick="exportWorkspace()" id="fileExport"><svg class="glyph" aria-hidden="true"><use href="#icon-export"/></svg><span data-authoring-message="fileExport"></span></button>
+  <button class="btn btn-secondary" onclick="clearWorkspace()" id="fileClear"><svg class="glyph" aria-hidden="true"><use href="#icon-clear"/></svg><span data-authoring-message="fileClear"></span></button>
+<input type="file" id="fileInput" accept=".json,.lua" style="display:none" onchange="onFileLoad(event)" /></div><div class="ribGroup"><label class="exampleMarker" for="exampleSelect"><svg class="glyph" aria-hidden="true"><use href="#icon-catalog"/></svg><span class="srOnly" data-authoring-message="fileExamples"></span></label><select id="exampleSelect" title="Load an example" data-i18n-title="Load an example">
     <optgroup label="── Basic" data-i18n-label="── Basic">
       <option value="welcome_kiosk" data-i18n="📋 Welcome Kiosk">📋 Welcome Kiosk</option>
       <option value="toll_booth" data-i18n="🚧 Toll Booth">🚧 Toll Booth</option>
@@ -97,7 +101,7 @@
       <option value="guild_faction_hub" data-i18n="🏛 Guild Faction Hub">🏛 Guild Faction Hub</option>
     </optgroup>
   </select>
-  <button class="btn btn-secondary" onclick="loadExample(document.getElementById('exampleSelect').value)" data-i18n="Load example">Load example</button></div><div class="ribGroup"><button class="btn btn-success" onclick="copyLua()" data-i18n="📋 Copy Lua">📋 Copy Lua</button></div></div>
+  <button class="btn btn-secondary" onclick="loadExample(document.getElementById('exampleSelect').value)" id="fileLoad"><svg class="glyph" aria-hidden="true"><use href="#icon-scenario"/></svg><span data-i18n="Load example">Load example</span></button></div><div class="ribGroup"><button class="btn btn-success" onclick="copyLua()" id="fileCopy"><svg class="glyph" aria-hidden="true"><use href="#icon-copy"/></svg><span data-authoring-message="fileCopy"></span></button></div></div>
   <div id="barEdit" class="ribBar"><div class="ribGroup"><button type="button" id="navBack" data-nav="navBack"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4l7-7M4 12l7 7"/></svg></button>
 <button type="button" id="navNext" data-nav="navNext"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16l-7-7m7 7l-7 7"/></svg></button></div><div class="ribGroup"><button type="button" id="navCommands" data-nav="navCommands"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg><span data-authoring-message="navCommands"></span></button>
 <button type="button" id="navStar" data-nav="navStar"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></svg></button>
@@ -203,7 +207,7 @@
   <div id="layoutControls"></div>
   <p id="layoutError" role="status"></p>
 </dialog>
-<output id="layoutStatus" aria-live="off"></output>
+<output id="layoutStatus" aria-live="off"><span class="statusProject"><svg class="glyph" aria-hidden="true"><use href="#icon-folder"/></svg><span id="statusName"></span><span id="statusSaved"></span></span><span id="statusGeneration"></span><span class="statusStats"><span id="statusDiagnostics"></span><span id="statusBlocks"></span><span id="statusMemory"></span></span></output>
 
 <!-- ── Main ────────────────────────────────────────────────────────────────── -->
 <main class="main">

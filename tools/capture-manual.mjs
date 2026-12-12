@@ -70,6 +70,7 @@ try {
     await capture('wizard','[data-panel=wizardPanel]','[data-panel=authoringCreationPanel]',[44,51,55,52],['wizardTitle','creationTitle']);
     await capture('catalog','[data-panel=authoringCreationPanel]','[data-panel=projectCatalogPanel]',[43,49,43,52],['creationTitle','catalogShort']);
     await page.click('[data-panel=authoringCommands]');
+    await page.fill('#toolFind','npc_choice');
     await page.locator('#toolFind').scrollIntoViewIfNeeded();
     await capture('insert','#toolFind','#authoringPort',[26,34,32,84],['toolFind','attachment']);
     await page.click('#workspaceTabdialogue');

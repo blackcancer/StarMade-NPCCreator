@@ -455,6 +455,14 @@ Search by topic, field, block ID or diagnostic such as
 blocks. The manual uses the interface language independently of the dialogue
 export locale. Select a numbered screenshot to enlarge it.
 
+### Example projects
+
+In **File**, load one of [15 complete projects](docs/EXAMPLES.md#editor-projects-with-recorded-scenarios).
+The **Test** tab includes 24 saved scenarios. Start Frontier at Delta and
+export from Nova to include all seven NPCs. Start Last shuttle at Beacon.
+The two Java dispatch projects use declared LuaJava hooks with simulated
+outcomes in the browser. F1 under Project home explains the workflow.
+
 ### Ribbon and workspace
 
 The five ribbon tabs keep commands close to the current task.

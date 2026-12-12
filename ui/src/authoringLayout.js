@@ -240,9 +240,17 @@ export function installLayout(browser, workspace, controller) {
   status.setAttribute('aria-label', message('layoutStatus'));
   function update() {
     const memory = browser.performance.memory;
-    status.textContent = [controller.projectView()?.project.name, el('projectStatus').textContent, el('statusBar').textContent,
-      el('authoringDiagnosticCount').textContent, message('layoutBlocks') + ' ' + workspace.getAllBlocks(false).length,
-      memory && message('layoutHeap') + ' ' + Math.round(memory.usedJSHeapSize / 1048576) + ' MiB'].filter(Boolean).join(' · ');
+    const set = (id, value) => {
+      const node = el(id);
+      if (node.textContent !== value) node.title = node.textContent = value;
+    };
+    set('statusName', controller.projectView()?.project.name ?? '');
+    set('statusSaved', el('projectStatus').textContent);
+    set('statusGeneration', el('statusBar').textContent);
+    set('statusDiagnostics', el('authoringDiagnosticCount').textContent);
+    set('statusBlocks', message('layoutBlocks') + ' ' + workspace.getAllBlocks(false).length);
+    set('statusMemory', memory ? message('layoutHeap') + ' ' + Math.round(memory.usedJSHeapSize / 1048576) + ' MiB' : '');
+    status.dataset.preview = lua.dataset.previewState;
     if (detached && !detached.closed) {
       const pre = detached.document.querySelector('pre');
       pre.textContent = lua.dataset.previewState === 'pending' ? el('statusBar').textContent : lua.textContent;

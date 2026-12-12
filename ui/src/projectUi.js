@@ -1,3 +1,4 @@
+import { buildSample, sampleNames } from './projectExamples.js';
 /** Durable project workflow for the default browser; no game/network/Java execution. */
 import { createProjectEditor } from './projectEditor.js';
 import { createBrowserProjectStore } from './projectBrowserStore.js';
@@ -243,6 +244,10 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     return open(serializeNpcProject(project), project.semantics.dialogues[0].id, confirm, false, originalBlob);
   };
   const loadExample = async (key, confirm = confirmation) => {
+    if (Object.hasOwn(sampleNames, key)) {
+      const project = buildSample(key, targets, allocate, getLocale());
+      return open(serializeNpcProject(project), project.semantics.dialogues[0].id, confirm);
+    }
     if (!Object.hasOwn(examples, key)) throw new Error('PROJECT_UNKNOWN_EXAMPLE');
     const state = localizeWorkspaceState(examples[key]);
     return fromWorkspace(JSON.stringify(state), key, confirm, getLocale());

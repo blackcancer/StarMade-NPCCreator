@@ -16,10 +16,16 @@ describe('Local editor layouts', () => {
     dialog.showModal = () => { dialog.open = true; }; dialog.close = () => { dialog.open = false; };
     const theme = { fontStyle: {}, setFontStyle(value) { this.fontStyle = value; } };
     const workspace = { resize() { theme.resized = true; }, getTheme: () => theme, render() {}, refreshTheme() {}, getAllBlocks: () => [1, 2] };
-    const install = () => installLayout(window, workspace, { projectView: () => ({ project: { name: 'Local' } }) });
+    const install = (project = { project: { name: 'Local' } }) => installLayout(window, workspace, { projectView: () => project });
     const input = (id, value) => { el(id).value = value; el(id).dispatchEvent(new window.Event('input')); };
     return { window, el, dialog, theme, install, input, root: window.document.documentElement };
   }
+
+  it('clears the project label before opening a document', () => {
+    const { install, el } = setup(), layout = install(null);
+    assert.equal(el('statusName').textContent, '');
+    layout.dispose();
+  });
 
   it('supports pixel steps, swapped sides, pointer ownership and restoring automatic heights', () => {
     const { window, el, install, root } = setup(), layout = install();
@@ -109,6 +115,9 @@ describe('Local editor layouts', () => {
     Object.defineProperty(window.performance, 'memory', { value: { usedJSHeapSize: 1048576 } });
     const layout = install();
     assert.match(el('layoutStatus').textContent, /Local.*2.*1 MiB/);
+    assert.equal(el('statusName').textContent, 'Local');
+    assert.equal(el('statusMemory').title, 'JS heap 1 MiB');
+    assert.equal(el('statusBlocks').textContent, 'Blocks 2');
     el('layoutSide').click(); assert.match(el('layoutError').textContent, /unavailable/);
     window.open = () => null;
     el('detachLua').click(); assert.match(el('layoutError').textContent, /popup/);
@@ -120,7 +129,11 @@ describe('Local editor layouts', () => {
     assert.equal(pre.textContent, '<b>literal</b>'); assert.equal(pre.childElementCount, 0);
     el('luaOutput').dataset.previewState = 'pending'; el('statusBar').textContent = 'Compiling'; await Promise.resolve();
     assert.equal(pre.textContent, 'Compiling');
+    assert.equal(el('statusGeneration').textContent, 'Compiling');
+    assert.equal(el('layoutStatus').dataset.preview, 'pending');
     popup.closed = true; el('statusBar').textContent = 'closed'; await Promise.resolve();
-    assert.equal(pre.textContent, 'Compiling'); layout.dispose();
+    assert.equal(pre.textContent, 'Compiling');
+    assert.equal(el('statusGeneration').textContent, 'closed');
+    assert.equal(el('layoutStatus').dataset.preview, 'pending'); layout.dispose();
   });
 });

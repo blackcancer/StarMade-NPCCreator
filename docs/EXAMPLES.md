@@ -1,5 +1,78 @@
 # Examples — StarMade NPC Creator Library
 
+## Editor projects with recorded scenarios
+
+Open **File → Projects with test scenarios** or use the project home selector.
+Save pending edits before switching. Select **Test**, pick a saved scenario,
+load it and replay it. Compare each assertion with the recorded result.
+The 15 projects contain 30 NPC scripts and 24 scenarios. The six original
+workspace examples remain available separately.
+
+| Project | What to try |
+| --- | --- |
+| Multilingual reception | Change the export locale and follow the translated reply. |
+| Live balance | Compare two accounts. Continue after reading the amount. |
+| Station guide | Visit both branches and return to the same menu. |
+| Entry check | Present at least 50 credits and one grey standard armor block (ID 5). Neither is consumed. |
+| Wait | Compare a balance of 100 to a five-second timeout. The poll interval is 250 ms. |
+| Daily bonus | Claim 25 credits and retry. The cooldown lasts 24 hours per player. |
+| Visit log | Increment the player's visit count and port reputation. |
+| Recruitment | Deploy both scripts on different recruitable NPCs. Match faction and allow crew space. |
+| Shops | Deploy both sellers. Each has three units of block 5. Prices are 25 and 40, with separate stock. |
+| Airlock | Place an activatable block at local (1, 2, 3) on the NPC's structure. Pay 25 and verify after activation. A player with only 10 is refused even when the block is active. |
+| Delivery | Recruiter → trader → commander. Visiting the trader hands over three blocks of type 5. Claim 25 credits. Bob has only two blocks. |
+
+### Frontier
+
+Export from **Nova** to include both quests and all seven scripts. Delta's
+package includes the five actors required by the first quest. Assign each
+script to its matching NPC. Both players begin at Delta. Confirming at Atlas
+consumes three blocks and opens Vega's 90-credit reward. Confirming at Mira
+requires two blocks, leaves them in inventory and opens Sol's 25-credit reward.
+The first successful choice closes the other route. Only a completed route
+unlocks Nova. Echo takes two blocks for 50 credits. Each payout also grants
+two reputation points with the paying NPC. Starting with 100 credits and five
+or two blocks respectively, Alice finishes at 240 and Bob at 175, both with
+zero blocks. A recorded success can be returned again without another payment.
+
+### Last shuttle
+
+Export from Beacon. Confirm with Pax to prove a reserve of 100 credits. Iris
+takes three blocks to repair the shuttle. Ray awards 120 credits, one block
+and two reputation points. A player can abandon with Lux before Pax, or
+report failure to Ash after Pax and before repair. All terminal paths have
+a one-minute cooldown. The two replays cover a premature claim, completion,
+a duplicate claim, missing cargo, failure, abandonment and immediate retries.
+
+### Java dispatch examples
+
+Open **Logic** and inspect the declared custom hook body and result sockets.
+The UTC patrol reads Java time and rotates through three posts every 20 minutes.
+The pilot assignment uses the native player identifier, Java's string hash
+and the UTC epoch day. A renamed player can receive a different assignment.
+These examples issue instructions only. They do not monitor patrol completion.
+Codes 0, 1 and 2 select east, west and central posts. Code -1 reports an
+unavailable dispatcher. Four explicit stubs per project exercise navigation
+offline. Only the installed LuaJ test and game execute the Java calls.
+
+### Deployment and evidence
+
+Each load creates a new editor document. Example progression addresses remain
+stable across reloads. Use an isolated world or remap progression before reuse.
+Deploy every required script in the same world, with the expected catalog.
+Back up players and the HSQLDB world together. Geometry, server policies and
+other mods can affect results.
+
+Run `npm run test:examples:native` in a development checkout with Java 21
+and the installed game at `/srv/StarMade`. The project tests execute generated
+French Lua with the installed dialogue graph, player, inventory, clock and
+HSQLDB classes in disposable JVMs. The fixtures provide isolated actors,
+a minimal catalog and controlled activation ticks. The tests check block 5
+against the installed properties. Browser playback and native API tests are
+distinct from a networked session with two clients.
+
+## TypeScript examples
+
 > Worked examples using the TypeScript `DialogBuilder` / `NodeBuilder` API.
 
 These patterns illustrate Lua generation; they are not all qualified deployment

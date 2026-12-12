@@ -933,7 +933,36 @@ header .script-name-wrap { margin-right:auto; border-left:1px solid var(--border
 .ribGroup button[data-panel]::after { content:'›'; color:var(--accent-bright); }
 .ribGroup select { padding:6px; color:var(--text-primary); background:var(--bg-raised); border:1px solid var(--border-muted); border-radius:6px; max-width:100%; }
 .ribGroup input { accent-color:var(--accent); }
-#layoutStatus { order:5; border-top:1px solid var(--border-muted); padding:7px 16px; }
+#layoutStatus {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);
+  order:5; border-top:1px solid var(--border-muted); padding:6px 14px; gap:14px;
+  align-items:center; overflow:hidden; font-variant-numeric:tabular-nums;
+}
+.statusProject,.statusStats { display:flex; align-items:center; min-width:0; gap:9px; }
+.statusStats { justify-content:flex-end; }
+#layoutStatus [id] { overflow:hidden; text-overflow:ellipsis; }
+#layoutStatus span:empty { display:none; }
+#layoutStatus .glyph { color:var(--accent-bright); width:15px; height:15px; }
+#statusName { font-weight:600; color:var(--text-primary); }
+#statusGeneration { text-align:center; }
+#layoutStatus[data-preview=current] #statusGeneration { color:var(--success,var(--accent-bright)); }
+#layoutStatus[data-preview=pending] #statusGeneration { color:var(--accent-bright); }
+.statusStats span+span { border-left:1px solid var(--border-muted); padding-left:9px; flex:none; }
+.exampleMarker { display:inline-flex; align-items:center; margin:0 2px; }
+#barFile #exampleSelect { max-width:min(275px,75vw); }
+#fileClear:hover .glyph { color:#ff9087; }
+@media(max-width:1120px) {
+  #layoutStatus { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 12px; }
+  #statusGeneration { text-align:right; }
+  .statusStats { grid-column:1/-1; justify-content:space-between; }
+}
+@media(max-width:620px) {
+  #layoutStatus { grid-template-columns:minmax(0,1fr); padding:6px 9px; font-size:.7rem; }
+  .statusProject { justify-content:space-between; }
+  #statusName { margin-right:auto; }
+  #statusGeneration { text-align:left; }
+  .statusStats span+span { flex:0 1 auto; }
+}
 #authoringDiagnosticPanel { order:2; border-top:1px solid var(--border-subtle); border-bottom:0; padding:8px 14px; color:var(--text-secondary); }
 #authoringDiagnosticPanel:has(ul[hidden]) .layoutGrip { display:none; }
 #authoringDiagnosticPanel:has(ul[hidden]) summary { color:var(--success); }

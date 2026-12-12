@@ -30,6 +30,21 @@ const workspaceSource = (text = 'Hello') => JSON.stringify({ blocks: { languageV
 ] } });
 
 describe('Default durable project browser workflow', () => {
+  it('opens complete project examples through confirmation without replacing a cancelled draft', async () => {
+    const test = setup();
+    assert.equal(await test.ui.loadNamedExample('balance'), true);
+    await settle(() => !test.ui.hasUnsavedWork());
+    const before = test.ui.controller.export();
+    assert.equal(test.ui.controller.project().semantics.scenarios.length, 1);
+    test.accept(false);
+    assert.equal(await test.ui.loadNamedExample('convoy'), false);
+    assert.equal(test.ui.controller.export(), before);
+    test.accept(true);
+    assert.equal(await test.ui.loadNamedExample('convoy'), true);
+    assert.equal(test.ui.controller.project().semantics.dialogues.length, 3);
+    assert.equal(test.ui.controller.dialogueId(), 'dialogue-recruiter');
+  });
+
   it('publishes complete normalized opaque example views while retaining originals and requiring explicit compatibility export', async () => {
     for (const name of ['delivery_quest', 'reputation_shop', 'guild_faction_hub']) {
       const test = setup();
