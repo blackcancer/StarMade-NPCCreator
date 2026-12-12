@@ -9,6 +9,8 @@ import { showTab, generateAndShow, generateAndShowAsync, showPreviewPending, ret
 import { createProjectUI }                            from './projectUi.js';
 import { installBlockTools, extendToolbox } from './authoringBlockTools.js';
 import { installGroups } from './authoringGroups.js';
+import { installHealth } from './authoringHealth.js';
+import { installGrid } from './authoringGrid.js';
 import { installWizards } from './authoringWizards.js';
 import { installStory } from './authoringStory.js';
 import { installNavigator } from './authoringNavigator.js';
@@ -91,6 +93,8 @@ const layout = installLayout(window, workspace, projectUI.controller);
 const simulation = createSimulationUI({ projectUI, authoring, document });
 const catalog = createProjectCatalogUI({ projectUI, document });
 installWizards(window, projectUI, catalog);
+installHealth(window, projectUI, workspace, authoring);
+installGrid(window, projectUI);
 const texts = createProjectTextsUI({ projectUI, document });
 const viewTasks = createProjectTaskScheduling(window);
 const views = createProjectViewScheduling({ schedule: viewTasks.schedule,

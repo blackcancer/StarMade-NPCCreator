@@ -760,3 +760,18 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #wizardReport { white-space:pre-wrap; overflow-wrap:anywhere; max-height:40vh; overflow:auto; }
 #wizardControls textarea { display:block; width:100%; min-height:5rem; background:var(--bg-raised); color:var(--text-primary); }
 #wizardControls button { margin:4px; white-space:normal; }
+#healthStatus { display:block; margin:5px; }
+#healthRows article { border-inline-start:3px solid var(--accent); padding:6px; margin-block:8px; }
+#healthRows button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+.npcIssue > .blocklyPath { stroke:#ff706c !important; stroke-width:4px !important; }
+#gridDialog { width:95vw; height:90vh; padding:16px; background:var(--bg-surface); color:var(--text-primary); margin:auto; border:1px solid var(--border-muted); border-radius:12px; }
+#gridDialog::backdrop { background:#04101dd9; }
+#gridDialog :is(input,textarea) { padding:5px; color:inherit; border:1px solid var(--border-muted); background:var(--bg-raised); }
+#gridDialog label, #gridDialog button { margin:4px; font-size:.8rem; }
+#gridScroll { overflow:auto; max-height:56vh; }
+#gridTable { width:100%; font-size:.8rem; }
+#gridTable tr:first-child { position:sticky; top:0; background:var(--bg-base); }
+#gridTable td { padding:4px; }
+#gridTable textarea { width:100%; min-width:190px; min-height:4rem; }
+#gridTable textarea.stale { border-color:#ffb443; }
+#gridReport { max-height:15vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }

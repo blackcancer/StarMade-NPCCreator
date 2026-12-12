@@ -81,6 +81,19 @@
 </nav>
 <p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
 
+<dialog id="gridDialog"><form method="dialog"><button class="btn btn-secondary" data-authoring-message="layoutClose"></button></form>
+<label for="gridLocales" data-authoring-message="gridLocales"></label><input id="gridLocales" type="text">
+<button type="button" class="btn btn-secondary" id="gridLoad" data-authoring-message="gridLoad"></button>
+<label for="gridFind" data-authoring-message="gridFind"></label><input id="gridFind" type="search">
+<label for="gridReplace" data-authoring-message="gridReplace"></label><input id="gridReplace" type="text">
+<label for="gridGlossary" data-authoring-message="gridGlossary"></label><textarea id="gridGlossary"></textarea>
+<button type="button" class="btn btn-secondary" id="gridReview" data-authoring-message="gridReview"></button>
+<button type="button" class="btn btn-secondary" id="gridImport" data-authoring-message="gridImport"></button>
+<button type="button" class="btn btn-secondary" id="gridExport" data-authoring-message="gridExport"></button>
+<button type="button" class="btn btn-secondary" id="gridPreview" data-authoring-message="gridPreview"></button>
+<button type="button" class="btn btn-secondary" id="gridApply" data-authoring-message="wizardApply"></button>
+<input type="file" id="gridFile" accept=".csv" hidden>
+<pre id="gridReport" role="status"></pre><div id="gridScroll"><table id="gridTable"></table></div></dialog>
 <dialog id="commandDialog">
   <form method="dialog"><button class="btn btn-secondary" data-authoring-message="layoutClose"></button></form>
   <input id="commandSearch" type="search" data-nav="navCommands" autocomplete="off">
@@ -233,6 +246,7 @@
         <button id="toolReplace" type="button" class="btn btn-secondary" data-authoring-message="toolReplace"></button>
         <button id="authoringAdd" type="button" class="btn btn-secondary" data-authoring-message="addBlock">Add block</button>
       </details>
+      <button type="button" id="gridTitle" class="btn btn-secondary" data-authoring-message="gridTitle"></button>
       <details id="wizardPanel"><summary data-authoring-message="wizardTitle"></summary>
         <p data-authoring-message="wizardRefs"></p><div id="wizardControls"></div>
         <pre id="wizardReport"></pre><p id="wizardStatus" role="status"></p>
@@ -261,6 +275,10 @@
         <div id="catalogResults"></div>
         <label for="catalogQuantity" data-catalog-message="quantity"></label><input id="catalogQuantity" type="number" value="1" min="1" max="2147483647" step="1" /><output id="catalogTotals"></output><button type="button" class="btn btn-secondary" id="catalogApply" data-catalog-message="applyItem"></button>
         <label for="catalogSelectedId" data-catalog-message="selected"></label><input id="catalogSelectedId" type="text" readonly />
+      </details>
+      <details id="healthPanel"><summary data-authoring-message="healthCheck"></summary>
+        <button id="healthCheck" type="button" class="btn btn-secondary" data-authoring-message="healthCheck"></button>
+        <output id="healthStatus"></output><div id="healthRows"></div>
       </details>
       <details id="projectTextsPanel"><summary data-text-message="title"></summary>
         <p data-text-message="notice"></p>

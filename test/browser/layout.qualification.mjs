@@ -52,6 +52,13 @@ test('workspace preferences survive reload without changing the saved project or
     assert.match(await page.locator('#wizardReport').textContent(), /Test NPC/);
     await page.fill('#wizard-name', 'Modified'); assert.equal(await page.locator('#wizardApply').isDisabled(), true);
     await page.locator('#wizardPanel summary').click();
+    await page.click('#gridTitle');
+    await page.fill('#gridLocales', 'en,fr'); await page.click('#gridLoad');
+    assert.equal(await page.locator('#gridTable tr').first().locator('td').count(), 3);
+    await page.click('#gridPreview');
+    await page.keyboard.press('Escape');
+    await page.locator('#healthPanel summary').click(); await page.click('#healthCheck');
+    assert.match(await page.locator('#healthStatus').textContent(), /Error 0/);
     const snapshot = await page.evaluate('window._npcProject.export()');
     const width = async () => (await page.locator('#blocklyDiv').boundingBox()).width;
     const initial = await width();

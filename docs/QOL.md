@@ -82,16 +82,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Diagnostics
 
-- [ ] 061 Plain language explanations
-- [ ] 062 Preview quick fixes
-- [ ] 063 Inline error markers
+- [x] 061 Plain language explanations
+- [x] 062 Preview quick fixes
+- [x] 063 Inline error markers
 - [x] 064 F8 and Shift+F8 navigation
-- [ ] 065 Severity levels
-- [ ] 066 Unused definitions
-- [ ] 067 Unreachable branches
-- [ ] 068 Contradictory conditions
-- [ ] 069 Transaction risks
-- [ ] 070 Preflight report
+- [x] 065 Severity levels
+- [x] 066 Unused definitions
+- [x] 067 Unreachable branches
+- [x] 068 Contradictory conditions
+- [x] 069 Transaction risks
+- [x] 070 Preflight report
 
 ## Simulation
 
@@ -121,11 +121,11 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Publication
 
-- [ ] 091 Translation grid
-- [ ] 092 CSV exchange
-- [ ] 093 Stale translation markers
-- [ ] 094 Glossary
-- [ ] 095 Bulk replace preview
+- [x] 091 Translation grid
+- [x] 092 CSV exchange
+- [x] 093 Stale translation markers
+- [x] 094 Glossary
+- [x] 095 Bulk replace preview
 - [ ] 096 Lua and Blockly source mapping
 - [ ] 097 Offline HSQLDB progression export reader
 - [ ] 098 Game log diagnostics

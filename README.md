@@ -479,6 +479,15 @@ the scenario library last for the editor session. Personality notes are local.
 Scenario rebinding accepts portable actor fixtures. Replay targets, persistent
 addresses, custom stubs and node-specific assertions need explicit review.
 
+Project health combines package compilation with advisory analysis of
+unreachable nodes, contradictory requirements, unused definitions, repeated
+grants and separate payments. The quick fix for a missing locale previews a
+copy of the source wording and stages the change for review. Review translations
+in the grid, exchange CSV with matching IDs, keys and columns, and preview
+literal replacements. The glossary uses one source = translation pair per line.
+Marking translations reviewed saves the current source wording locally for
+subsequent change detection.
+
 The five service families also have typed bindings, semantic diffs,
 append-only revisions and all-or-nothing explicit instance migration. Existing
 pins, other NPCs and namespace identities stay unchanged. An exclusive node entry
