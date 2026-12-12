@@ -82,6 +82,15 @@ describe('Authoring navigator', () => {
     index.links = () => ({ incoming: [], outgoing: [] }); update('one'); await el('navCycle').onclick();
     assert.equal(el('navCycle').disabled, true);
   });
+  it('keeps the first wheel zoom during a pending selection repaint', () => {
+    const { el, nav, frames, workspace } = setup();
+    el('navMap').click(); frames.get(1)();
+    nav.event();
+    el('navCanvas').onwheel({ offsetX: 24, offsetY: 25, deltaY: -100, preventDefault() {} });
+    frames.get(1)();
+    assert.equal(el('mapFit').textContent, '140%');
+    assert.equal(workspace.scale, 1);
+  });
   it('maps visible branches, centers on clicks and fits the current selection', () => {
     const { el, workspace, picks, frames, drawings, nav, update } = setup();
     const canvas = el('navCanvas');

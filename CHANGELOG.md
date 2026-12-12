@@ -2,6 +2,7 @@
 
 ## [3.0.0] - 2026-12-12
 
+- Keep the first minimap wheel zoom when a selection redraw is pending.
 - Use the NPC block and speech bubble in the editor and README. The offline build embeds the full logo and a square favicon.
 - Add server actions to all 80 chapters of the five other campaigns.
   Deploy shared derelicts with coordinates, release public cargo, relay

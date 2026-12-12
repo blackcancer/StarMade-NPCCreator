@@ -127,6 +127,7 @@ export function installMinimap(browser, workspace, selection, visit) {
   };
   canvas.onlostpointercapture = () => { drag = null; };
   canvas.onwheel = event => {
+    if (!camera && frame) { browser.cancelAnimationFrame(frame); draw(); }
     event.preventDefault();
     magnify(event.deltaY < 0 ? 1.4 : 1 / 1.4, event.offsetX - canvas.clientWidth / 2, event.offsetY - canvas.clientHeight / 2);
   };
