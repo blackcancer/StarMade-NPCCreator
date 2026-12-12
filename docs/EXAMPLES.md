@@ -54,7 +54,7 @@ available at other stops. The recorded pilots start with 100 credits and
 
 | Campaign | Start → finish | Blockly blocks | Decisions and consequences |
 | --- | --- | ---: | --- |
-| Parliament of Exiles | Iona → Juno | 2,200 | Pledge, then hold one to three hearings to reach the listed trust threshold. Keep at least one point with the preceding delegate. Local autonomy costs armor. |
+| Parliament of Exiles | Iona → Juno | 2,200 | Pledge, then hold one to three hearings to reach the listed trust threshold. Keep at least one point with the preceding delegate. Local autonomy costs armor. Trust is saved per player and delegate in project HSQLDB. Neither ending changes StarMade faction relations. |
 | Drowned clocks | Nautilus → Atlantis | 3,136 | Wind the 90-second timer and fill the air reserve. The timer must still be active in III. Wind it again or build a dry crossing with armor. The optional health check waits up to five seconds. |
 | Beacon choir | Do → Echo | 2,266 | Broadcast the current and preceding tones. Another player may mute a relay. A private echo bypasses interference. A pilot can also take B directly. |
 | Library of the missing | Ada → Jude | 2,464 | Sign at the current desk and transcribe until your cumulative fragment count reaches the chapter number. Sealing the record unlocks B and blocks restoration until the seal is cleared. |
@@ -212,9 +212,44 @@ complete at Keel, zero lots there and one block left at Seed. Neither trade
 schema retained an effect lock. The copy also contained one reputation point,
 a dive timer, a muted transmitter and one fragment. StarMade-Decoder read
 117 and 132 credits and four and five armor blocks from the saved players.
-The network check covers chapter 01 only. All sixteen chapters ran through
-both routes in the simulator and the installed Java fixtures. Optional actions
-and mixed routes are outside that full-length replay.
+This initial network check covered chapter 01.
+
+#### Full two-client replay on 2026-12-12
+
+On editor revision `0b4a2aa`, two graphical StarMade 0.304.7 clients joined
+an isolated loopback server on a fresh world copy. A local test driver used
+the clients’ conversation controls. One ship NPC hosted the 96 generated
+French scripts in sequence. For each campaign, test setup gave each pilot
+100 credits and 40 grey standard armor blocks on first entry. Alice took A
+through chapter 16, then Bob took B in the same world. Both escorted at
+04, 08 and 12. The balances below are credits and armor at the epilogue.
+
+| Campaign | Conversations | Alice (A) | Bob (B) |
+| --- | ---: | ---: | ---: |
+| Parliament of Exiles | 193 | 908 / 43 | 343 / 28 |
+| Drowned clocks | 178 | 908 / 43 | 343 / 28 |
+| Beacon choir | 178 | 908 / 43 | 343 / 59 |
+| Library of the missing | 194 | 908 / 43 | 343 / 59 |
+| Glass caravan | 178 | 660 / 28 | 343 / 59 |
+| Wreck race | 273 | 828 / 43 | 343 / 59 |
+
+The 1,194 conversations produced 4,688 selections including exits and
+1,370 hook results. All terminal messages and final balances matched the
+recorded routes. Bob received all 16 expected purchase refusals and reached
+Haven via rescue. The server recorded no Lua errors during the final run.
+
+After clean shutdown a read-only copy of HSQLDB confirmed 192 completed
+main quests and 36 completed aid quests across the two pilots, with no
+unfinished quest rows or outstanding effect locks. Each Glass depot retained
+two blocks and each Wreck depot was empty. StarMade-Decoder confirmed the
+last row of the table in the saved player files.
+
+Earlier attempts exposed a client exception in AICreature.updateLocal when
+the dialogue partner had died to pirates, and a driver closing an intermediate
+message too early. The full replay protected both test players from damage
+and waited for terminal messages. Combat survival, simultaneous purchases,
+travel between separate NPCs, mixed routes and all optional branches remain
+outside this replay.
 
 ## TypeScript examples
 
