@@ -605,7 +605,7 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 .explorer-panel input, .explorer-panel select, #authoringInspector input:not([type="checkbox"]), #authoringInspector select {
   width: 100%; min-width: 0; padding: 6px; border: 1px solid var(--border-muted); border-radius: 5px; background: var(--bg-raised); color: var(--text-primary); font: inherit;
 }
-.entity-list { list-style: none; margin-top: 10px; max-height: 70vh; overflow: auto; }
+.entity-list { list-style: none; margin-top: 10px; }
 .entity-list li { margin: 5px 0; }
 .entity-list button { width: 100%; }
 .authoring-workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -660,7 +660,7 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
   #workspacedialogue { max-height: 65vh; min-height: 280px; flex: none; }
   #authoringDiagnosticPanel { max-height: 32vh; }
   #projectControls { max-height: none; }
-  .entity-list { max-height: 40vh; }
+  .explorer-panel { max-height: 60vh; }
   header .spacer { display: none; }
   .script-name-wrap { max-width: 100%; flex-wrap: wrap; }
   #scriptName { width: min(140px, 60vw); }
@@ -713,9 +713,9 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #layoutFocus[aria-pressed=true] { border-color:var(--accent); color:var(--accent-bright); }
 #codeTools #luaOutput { font-size:var(--layout-lua); }
 .output-panel > :not(#authoringInspector,#codeTools,#projectControls) { order:4; }
-:is(#projectExplorer,#authoringInspector,#codeTools,#authoringDiagnosticPanel)[open] { max-height: min(80vh,2000px); overflow:auto; }
+:is(#authoringInspector,#codeTools,#authoringDiagnosticPanel)[open] { max-height: min(80vh,2000px); overflow:auto; }
 #authoringDiagnosticPanel[open]:not([style*="height:"]) { max-height:24vh; }
-:is(#projectExplorer,#authoringInspector,#codeTools,#authoringDiagnosticPanel):not([open]) { height:auto !important; }
+:is(#authoringInspector,#codeTools,#authoringDiagnosticPanel):not([open]) { height:auto !important; }
 .layoutGrip {
   touch-action:none; user-select:none; z-index:4;
   align-items:center; justify-content:center;
@@ -911,7 +911,6 @@ header .script-name-wrap { margin-right:auto; border-left:1px solid var(--border
 #projectExplorer > summary,#authoringInspector > summary,#codeTools > summary,#projectControls > summary { font-size:.84rem; padding:9px 0; font-weight:600; }
 #navPlaces { margin-bottom:5px; color:var(--text-secondary); }
 #authoringSearch,#authoringKind { padding:9px; margin:4px 0; font-size:.8rem; }
-#explorerResults { max-height:none; }
 #explorerResults button { border:0; display:block; text-align:left; background:none; padding:8px 10px; }
 #explorerResults button small,#explorerResults button span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 #explorerResults button small { color:var(--text-secondary); font:500 .69rem var(--font-ui); margin-bottom:3px; }

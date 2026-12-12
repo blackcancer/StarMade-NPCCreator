@@ -69,6 +69,22 @@ test('authoring browser: complete large panels retain their visible owner throug
     assert.equal(await page.locator('#explorerResults > li').count(), records);
     assert.equal(await page.locator('#dialogueOverview > li[data-node-id]').count(), 128);
     assert.equal(await page.evaluate('Blockly.getMainWorkspace().getAllBlocks(false).length'), 255);
+    const sidebar = page.locator('.explorer-panel');
+    await page.click('#navPlaces summary');
+    const navigation = page.locator('#navPlaces');
+    const startY = (await navigation.boundingBox()).y;
+    const sidebarBox = await sidebar.boundingBox();
+    await page.mouse.move(sidebarBox.x + 50, sidebarBox.y + sidebarBox.height - 65);
+    await page.mouse.wheel(0, 360);
+    await page.waitForFunction(() => document.querySelector('.explorer-panel').scrollTop > 0);
+    const offset = await sidebar.evaluate(node => node.scrollTop);
+    assert.equal((await navigation.boundingBox()).y, startY - offset);
+    for (const id of ['projectExplorer', 'explorerResults']) {
+      assert.equal(await page.locator('#' + id).evaluate(node => getComputedStyle(node).overflowY), 'visible');
+    }
+    await page.locator('#explorerResults button').last().scrollIntoViewIfNeeded();
+    const end = await sidebar.evaluate(node => node.scrollTop);
+    assert.ok(end > offset);
     const panels = [page.locator('#explorerResults > li'), page.locator('#dialogueOverview > li')];
     const originals = await Promise.all(panels.map(panel => panel.elementHandles()));
     const labels = await Promise.all(panels.map(panel => panel.allTextContents()));
@@ -94,6 +110,7 @@ test('authoring browser: complete large panels retain their visible owner throug
       await intact();
       await page.evaluate('window.__panelTask.release()');
     }
+    assert.equal(await sidebar.evaluate(node => node.scrollTop), end);
     assert.equal(yielded, true); assert.equal(await page.evaluate('window.__panelTask.result'), true);
     await intact();
     await begin(); await page.waitForFunction('typeof window.__panelTask.release === "function"');

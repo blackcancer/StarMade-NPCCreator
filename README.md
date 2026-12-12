@@ -455,6 +455,7 @@ collapsed at widths up to 1150 CSS pixels. Search by ID is still available
 when the explorer shows only the entity type and caption. Open Selection
 details in the inspector to read the full identifier.
 
+Navigation and Project Explorer scroll together in the sidebar.
 Workspace layout preferences are local to the browser. Drag the side dividers
 or bottom grips to resize panels. Focus a divider and press an arrow key to
 move one pixel, or hold Shift to move ten. Double-click to restore the default

@@ -92,9 +92,13 @@ describe('Local editor layouts', () => {
     el('layoutLoad').click(); assert.equal(root.dataset.density, 'compactMode');
     assert.equal(el('split-left').getAttribute('aria-valuenow'), '250'); assert.equal(el('split-right').getAttribute('aria-valuenow'), '350');
     const stored = JSON.parse(window.localStorage.getItem(key));
+    stored.current.heights[0] = 90;
     stored.layouts.push(['invalid', { ...stored.current, order: ['projectControls'] }]);
     window.localStorage.setItem(key, JSON.stringify(stored)); layout.dispose();
     el('layoutControls').replaceChildren(); const next = install();
+    assert.equal(el('split-0'), null);
+    assert.equal(el('projectExplorer').style.height, '');
+    assert.equal(el('authoringInspector').style.height, '240px');
     assert.equal(el('layoutSaved').options.length, 1); el('layoutRemove').click(); assert.equal(el('layoutRemove').disabled, true);
     next.dispose();
   });

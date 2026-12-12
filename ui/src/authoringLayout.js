@@ -196,7 +196,9 @@ export function installLayout(browser, workspace, controller) {
     listen(panel, 'toggle', () => {
       current.visible[index] = panel.open; input.checked = panel.open; resize(); persist();
     });
-    boundary(index, panel, message(titles[index]), true);
+    // Navigation and the explorer share one scrollport. Keep the old height
+    // slot reserved so saved layouts still address the same remaining panels.
+    if (id !== 'projectExplorer') boundary(index, panel, message(titles[index]), true);
   }
   const reorder = (from, to) => {
     const order = current.order;
