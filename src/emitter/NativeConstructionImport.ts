@@ -56,7 +56,12 @@ export function normalizeNativeConstruction(source: string): string {
   if (declaration.variables.length !== 1 || declaration.init.length !== 1 || table?.type !== 'TableConstructorExpression'
       || table.fields.length !== 3 || !table.fields.every((field: Ast, index: number) => field.type === 'TableKeyString'
         && field.key.name === ['nodes', 'hooks', 'messages'][index] && field.value.type === 'TableConstructorExpression' && field.value.fields.length === 0)) reject();
-  const runtime = emitNativeScaleRuntime(), offset = source.indexOf(runtime);
+  // Match a whole generated segment using its original byte positions.
+  // Normalizing the entire file would alter authored Lua and AST ranges.
+  const lf = emitNativeScaleRuntime(), crlf = lf.replaceAll('\n', '\r\n');
+  const runtime = source.includes(crlf) ? crlf : lf;
+  if (runtime === crlf && source.includes(lf)) reject();
+  const offset = source.indexOf(runtime);
   if (offset < 0 || offset >= create.range[0] || source.indexOf(runtime, offset + 1) !== -1) reject();
   const runtimeNodes = parse(runtime).body;
   const actualNodes = ast.body.filter((node: Ast) => node.range[0] >= offset && node.range[1] <= offset + runtime.length);

@@ -122,6 +122,13 @@ describe('Closed scaled-construction inverse', () => {
     }
   });
 
+  it('accepts CRLF runtime bytes once and preserves user line endings outside it', () => {
+    const windows = source.replaceAll('\n', '\r\n');
+    assert.equal(normalizeNativeConstruction(windows), normalizeNativeConstruction(source).replaceAll('\n', '\r\n'));
+    assert.throws(() => normalizeNativeConstruction(runtime + windows), /INVALID_SCALED_NATIVE_CONSTRUCTION/);
+    assert.throws(() => normalizeNativeConstruction(windows.replace('SCALE_UNKNOWN_ROOT_INVOCATION', 'ALTERED')), /INVALID_SCALED_NATIVE_CONSTRUCTION/);
+  });
+
   it('keeps authored strings/comments and ordinary source unchanged', () => {
     assert.equal(normalizeNativeConstruction('function create(dialogObject, bindings) return "plain" end'), 'function create(dialogObject, bindings) return "plain" end');
     const ordinary = 'function create(dialogObject, bindings) return "__npc_graph" end';

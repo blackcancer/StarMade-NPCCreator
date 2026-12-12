@@ -2,6 +2,8 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Import large generated Lua scripts with Windows line endings while
+  preserving authored text and rejecting mixed duplicate runtime segments.
 - Add `project-plan` to compare multi-NPC exports offline, including script
   and source-map hashes, storage scope, campaign, service and resource changes.
 - Flag changed legacy quest keys, journal identities and reward payloads

@@ -318,24 +318,40 @@ function inventoryParameterScript(adapter: string, mutate = false): string {
   return lines.join('\n');
 }
 
-/** Exercise actual create() compilation and native construction at 200 locals. */
-function compilerBoundaryScript(adapter: string, mutate: boolean): string {
+/** Generate the same native graph on either side of the helper threshold. */
+function compilerGraph(adapter: string, scaled: boolean): string {
   let source: string;
   if (adapter === 'typescript') {
     const script = new ScriptDefinition({ name: 'native-compiler-boundary' });
     script.root = new DialogNode('root', 'Root');
-    for (let index = 1; index < 196; index++) script.root.addChoice('Choice', new DialogNode('node' + index, 'Node'));
+    for (let index = 1; index < (scaled ? 196 : 122); index++) script.root.addChoice('Choice', new DialogNode('node' + index, 'Node'));
     source = LuaEmitter.emit(script);
   } else {
     resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
     const contextual = adapter === 'context';
     if (contextual) generationContext.state.runtimeVariables.add('probe');
     const root = generationContext.getNode(generationContext.state.rootVar);
-    for (let index = 1; index < 194 - Number(contextual); index++) root.choices.push({ label: 'Choice', targetVarName: generationContext.makeNode('Node') });
+    for (let index = 1; index < (scaled ? 194 : 122) - Number(contextual); index++) root.choices.push({ label: 'Choice', targetVarName: generationContext.makeNode('Node') });
     source = generationContext.emitLua('native-compiler-boundary');
   }
-  if (mutate) source = source.replace('function create(dialogObject, bindings)', 'function create(dialogObject, bindings)\n  local excessLocal = 0');
-  assert.equal([...source.matchAll(/^  local \w+\s+=/gm)].length + 2, mutate ? 201 : 200);
+  return source;
+}
+
+/** Probe the flat LuaJ limit independently of nested helper scopes. */
+function compilerBoundaryScript(adapter: string, mutate: boolean): string {
+  const source = compilerGraph(adapter, false);
+  assert.doesNotMatch(source, /__npc_graph/);
+  const header = 'function create(dialogObject, bindings)';
+  const count = (lua: string) => [...lua.slice(lua.indexOf(header)).matchAll(/^  local \w+\s+=/gm)].length + 2;
+  assert.equal(count(source), adapter === 'typescript' ? 126 : 128);
+  const fill = compilerProfile.createLocalLimit - count(source) + Number(mutate);
+  const padding = Array.from({ length: fill }, (_, i) => '  local boundary' + i + ' = 0').join('\n');
+  const padded = source.replace('  return dSys', padding + '\n  return dSys');
+  assert.equal(count(padded), mutate ? 201 : 200);
+  return constructGraph(padded);
+}
+
+function constructGraph(source: string): string {
   return source + '\nlocal graph = create(native, luajava.newInstance("javax.script.SimpleBindings"))\nassert(graph:getMainState() ~= nil, "native boundary graph missing")\nreturn { {native:format("boundary graph constructed"), "boundary graph constructed"} }';
 }
 
@@ -967,9 +983,9 @@ return {{firstState:getMessage(), "After é 100%"}, {otherState:getMessage(), "I
   });
   for (const [name, mutate, diagnostic] of [
     ['edge', (source: string) => {
-      const first = /^  (\w+):addReaction\((\w+), 0, (\w+)\)$/m.exec(source)!;
-      const other = new RegExp(first[1] + ':addReaction\\(' + first[2] + ', 1, (\\w+)\\)').exec(source)!;
-      return source.replace(first[0], first[0].replace(first[3] + ')', other[1] + ')'));
+      const pair = /^  (__npc_graph\.nodes\.entry\d+:addReaction\(__npc_graph\.hooks\.hook_instance_\d+, )0, (__npc_graph\.nodes\.entry\d+)\)\n  \1[1], (__npc_graph\.nodes\.entry\d+)\)$/m.exec(source)!;
+      assert.notEqual(pair[2], pair[3]);
+      return source.replace(pair[0], pair[0].replace(pair[2] + ')', pair[3] + ')'));
     }, /wrong result effect or player/],
     ['custom', (source: string) => source.replace('return dialogObject:getEntity():getCredits() - 2147483648', 'return -1'), /wrong native branch result/],
   ] as const) {
@@ -1318,6 +1334,16 @@ return {{native:format("bootstrap"), "bootstrap"}}`);
       // Each immutable LuaJ profile throws its own exact limit diagnostic.
       // The pair differs by one verified local; generic runtime failures do not pass.
       javaCase(adapter + '-compiler-excess', [path], 1, compilerProfile.excessCreateLocalDiagnostic, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
+    });
+  }
+  for (const adapter of ['typescript', 'blockly', 'context']) {
+    it(adapter + ': constructs the original large graph through unmodified generated helpers', () => {
+      const source = compilerGraph(adapter, true);
+      assert.match(source, /local __npc_graph = /);
+      const name = adapter + '-compiler-scaled';
+      const path = join(reports, name + '.lua');
+      writeFileSync(path, constructGraph(source));
+      javaCase(name, [path], 0, /GENERATED_LUA_TEXT_FIXTURE_COMPLETE/, 'GeneratedLuaTextFixture', 'GENERATED_LUA_TEXT_FIXTURE_COMPLETE');
     });
   }
   it('rejects a guard fixture invocation without input', () => {
