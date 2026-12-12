@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>NPC Creator</title>
+  <defs>
+    <linearGradient id="shell" x1="25%" y1="0%" x2="65%" y2="100%">
+      <stop stop-color="#8ffbf2"/>
+      <stop offset=".45" stop-color="#38c9ff"/>
+      <stop offset="1" stop-color="#3471ff"/>
+    </linearGradient>
+  </defs>
+  <path fill="#091931" stroke="#091931" stroke-width="8" stroke-linejoin="round" d="M37 16H76L115 54V76Q115 103 88 103H56L24 121V100Q7 94 7 76V46Q7 16 37 16Z"/>
+  <path fill="url(#shell)" d="M38 16H77Q77 32 91 37Q97 55 115 55V76Q115 103 88 103H56L24 121V100Q7 94 7 76V46Q7 16 38 16Z"/>
+  <path fill="#c6fffa" d="M12 38Q17 16 38 16H77L78 21H39Q22 21 12 38Z"/>
+  <path fill="#0a1a34" d="M39 43H82L101 59V69Q101 87 83 87H39Q21 87 21 69V61Q21 43 39 43Z"/>
+  <path fill="#204372" d="M26 61Q26 47 41 47H78L68 55H42Q32 55 26 61Z"/>
+  <path fill="#a5fff4" d="M40 63a6 6 0 0 1 12 0v8a6 6 0 0 1-12 0Zm30 0a6 6 0 0 1 12 0v8a6 6 0 0 1-12 0Z"/>
+  <path fill="#ffb540" stroke="#091931" stroke-width="6" stroke-linejoin="round" d="M103 4Q107 22 124 25Q107 29 103 46Q99 29 82 25Q99 21 103 4Z"/>
+</svg>

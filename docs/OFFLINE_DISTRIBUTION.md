@@ -19,6 +19,7 @@ npm run test:browser
 `npm ci` is the online development-install step, not an offline end-user
 requirement. The resulting browser distribution contains:
 
+- `ui/npccreator.svg` is the vector mark used by the README and embedded in the editor.
 - `ui/index.html`: embedded pinned Blockly 10.4.3, business core and the capture,
   preview and storage Workers. The illustrated manual and its localized WebP
   screenshots are embedded in the same file.

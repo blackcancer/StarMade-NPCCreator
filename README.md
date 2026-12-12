@@ -1,3 +1,5 @@
+<img src="ui/npccreator.svg" width="88" alt="">
+
 # StarMade NPC Creator
 
 > Visual Lua dialog builder for StarMade NPC scripts.
