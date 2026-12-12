@@ -4,16 +4,16 @@ Tracking the 115 requested improvements. A check means implemented and verified.
 
 ## Workspace
 
-- [ ] 001 Collapse individual panels
-- [ ] 002 Reorder panels by dragging
-- [ ] 003 Resize panels with splitters
-- [ ] 004 Focus mode
-- [ ] 005 Named layouts
-- [ ] 006 Dark, light, StarMade, high contrast and custom themes
-- [ ] 007 Three density settings
-- [ ] 008 Separate UI, Blockly and Lua font sizes
-- [ ] 009 Synchronized detached Lua or simulator
-- [ ] 010 Project, save, compilation, diagnostics, blocks and memory status
+- [x] 001 Collapse individual panels
+- [x] 002 Reorder panels by dragging
+- [x] 003 Resize panels with splitters
+- [x] 004 Focus mode
+- [x] 005 Named layouts
+- [x] 006 Dark, light, StarMade, high contrast and custom themes
+- [x] 007 Three density settings
+- [x] 008 Separate UI, Blockly and Lua font sizes
+- [x] 009 Synchronized detached Lua or simulator
+- [x] 010 Project, save, compilation, diagnostics, blocks and memory status
 
 ## Navigation
 

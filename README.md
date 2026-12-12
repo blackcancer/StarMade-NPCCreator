@@ -434,6 +434,14 @@ and the authorized local installation in `/srv/StarMade` to cross-check block
 properties and recipe inputs. The offline editor has no SDK runtime dependency.
 See the [quality of life checklist](docs/QOL.md).
 
+Workspace layout preferences are local to the browser. Drag the side dividers
+or bottom grips to resize panels. Drag inspector, project and code summaries
+or use the up and down arrow keys to reorder them. The layout dialog also
+swaps sides, saves named arrangements, selects colors and density, adjusts
+three font sizes and opens a synchronized text-only Lua window. Escape exits
+focus mode. The status strip includes JavaScript heap usage when exposed by
+the browser. It is an estimate for the JS environment, not per-project memory.
+
 The five service families also have typed bindings, semantic diffs,
 append-only revisions and all-or-nothing explicit instance migration. Existing
 pins, other NPCs and namespace identities stay unchanged. An exclusive node entry

@@ -58,7 +58,8 @@ header {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   padding: 0 14px;
-  height: 48px;
+  min-height: 48px;
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -660,3 +661,62 @@ pre#luaOutput > .lua-layout-group { display: block; width: max-content; contain:
 #catalogResults label { display: flex; gap: .3rem; align-items: center; }
 #catalogResults input[type=checkbox] { width: auto; }
 #catalogPage { margin-inline: .5rem; }
+
+/* Local workspace preferences */
+:root[data-theme=light] {
+  --bg-base:#f5f7fb; --bg-surface:white; --bg-raised:#edf2f8; --bg-hover:#dce7f3; --bg-active:#cce3fe;
+  --text-primary:#12223c; --text-secondary:#394c63; --text-muted:#485f79; --text-code:#10213c;
+  --border-muted:#8da2bd; --border-subtle:#bac8dc; --accent-bright:#095799;
+  --lua-kw:#712589; --lua-str:#00643d; --lua-cmt:#425873; --lua-num:#863c04;
+}
+:root[data-theme=star] {
+  --bg-base:#07171d; --bg-surface:#0c2431; --bg-raised:#153646; --bg-hover:#154859; --bg-active:#225767;
+  --border-muted:#246779; --text-primary:#e8fffe; --text-secondary:#9cd8dc; --accent-bright:#50ffe1; --accent:#2cdcc5;
+}
+:root[data-theme=contrast] {
+  --bg-base:black; --bg-surface:black; --bg-raised:black; --bg-hover:#141450; --bg-active:#17176c;
+  --text-primary:white; --text-secondary:white; --text-muted:white; --text-code:white;
+  --border-muted:white; --border-subtle:white; --accent-bright:yellow; --accent:yellow; --lua-cmt:#eee;
+}
+:root[data-theme=custom] { --accent:var(--layout-accent); --accent-bright:var(--layout-accent); --border-focus:var(--layout-accent); }
+:root[data-density=compactMode] { --panel-gap:3px; }
+:root[data-density=comfortMode] { --panel-gap:13px; }
+:root:is([data-density=compactMode],[data-density=comfortMode]) :is(.entity-list button,#authoringInspector,#codeTools,.workspace-tabs,#dialogueOverview>li) { padding:var(--panel-gap); }
+:root:is([data-density=compactMode],[data-density=comfortMode]) :is(#dialogueOverview,.workspace-tabs) { gap:var(--panel-gap); }
+#layoutDialog {
+  margin:auto; width:min(94vw,560px); max-height:85vh; overflow:auto; padding:1.2rem; border-radius:12px;
+  color:var(--text-primary); background:var(--bg-surface); border:1px solid var(--border-muted);
+}
+#layoutDialog::backdrop { background:#020b16ad; }
+#layoutDialog form, #layoutControls label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#layoutDialog h2 { font-size:1rem; }
+#layoutControls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; margin-top:1rem; font-size:.8rem; }
+#layoutControls input, #layoutControls select { min-width:0; max-width:100%; color:var(--text-primary); background:var(--bg-raised); border:1px solid var(--border-muted); padding:4px; accent-color:var(--accent); }
+#layoutControls label input[type=range] { width:46%; }
+#layoutControls button { white-space:normal; }
+#layoutError { margin-top:.6rem; }
+#layoutStatus { white-space:nowrap; overflow:auto; flex:none; padding:4px 14px; font-size:.72rem; color:var(--text-secondary); background:var(--bg-surface); }
+#layoutFocus[aria-pressed=true] { border-color:var(--accent); color:var(--accent-bright); }
+#codeTools #luaOutput { font-size:var(--layout-lua); }
+.output-panel > :not(#authoringInspector,#codeTools,#projectControls) { order:4; }
+:is(#projectExplorer,#authoringInspector,#codeTools,#authoringDiagnosticPanel)[open] { max-height: min(80vh,2000px); overflow:auto; }
+#authoringDiagnosticPanel[open]:not([style*="height:"]) { max-height:24vh; }
+:is(#projectExplorer,#authoringInspector,#codeTools,#authoringDiagnosticPanel):not([open]) { height:auto !important; }
+.layoutGrip { touch-action:none; user-select:none; background:var(--border-muted); z-index:3; }
+.layoutGrip:hover { background:var(--accent-bright); }
+.layoutGrip.rows { position:sticky; bottom:0; width:100%; height:5px; cursor:row-resize; }
+.layoutGrip.columns { display:none; }
+@media (min-width:801px) {
+  .main { grid-template-columns:min(var(--explorer-width,220px),30vw) minmax(0,1fr) min(var(--inspector-width),40vw); }
+  .layoutSwap .main { grid-template-columns:min(var(--inspector-width),40vw) minmax(0,1fr) min(var(--explorer-width,220px),30vw); }
+  .layoutSwap .explorer-panel { order:2; }
+  .layoutSwap .output-panel { order:-1; }
+  .main { position:relative; }
+  .layoutGrip.columns { display:block; position:absolute; top:0; bottom:0; width:5px; cursor:col-resize; }
+  .explorer-panel .layoutGrip.columns { right:0; }
+  .output-panel .layoutGrip.columns { right:min(var(--inspector-width),40vw); }
+  .layoutSwap .explorer-panel .layoutGrip.columns { left:0; right:auto; }
+  .layoutSwap .output-panel .layoutGrip.columns { left:min(var(--inspector-width),40vw); right:auto; }
+}
+.layoutFocus .main { grid-template-columns:1fr; }
+.layoutFocus :is(.explorer-panel,.output-panel,#authoringDiagnosticPanel,.keyboard-help,#layoutStatus) { display:none; }

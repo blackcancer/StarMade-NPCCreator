@@ -7,6 +7,7 @@ import { syncVariableDisplays,
 import { showTab, generateAndShow, generateAndShowAsync, showPreviewPending, retireLuaOutput, copyLua, downloadLua,
          showImportConversion, exportOriginalSource } from './ui.js';
 import { createProjectUI }                            from './projectUi.js';
+import { installLayout } from './authoringLayout.js';
 import { createAuthoringUI }                          from './authoringUi.js';
 import { createSimulationUI }                         from './simulationUi.js';
 import { createProjectCatalogUI }                     from './projectCatalogUi.js';
@@ -77,6 +78,7 @@ const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => editor
 // Project construction registers handlers only; no view callback runs before this binding exists.
 const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true,
   resize: () => window.dispatchEvent(new window.Event('resize')) });
+const layout = installLayout(window, workspace, projectUI.controller);
 const simulation = createSimulationUI({ projectUI, authoring, document });
 const catalog = createProjectCatalogUI({ projectUI, document });
 const texts = createProjectTextsUI({ projectUI, document });
@@ -156,7 +158,7 @@ window.addEventListener('beforeunload', event => {
 window.addEventListener('pagehide', event => {
   preview.cancel(); projectUI.cancelCapture(); views.invalidate();
   if (event.persisted) editorWork.suspend();
-  else { editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
+  else { layout.dispose(); editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
 });
 window.addEventListener('pageshow', event => { if (event.persisted) editorWork.changed(); });
 

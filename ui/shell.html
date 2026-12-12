@@ -68,6 +68,8 @@
   <button class="btn btn-success" onclick="copyLua()" data-i18n="📋 Copy Lua">📋 Copy Lua</button>
   <button class="btn btn-success" onclick="downloadLua()" data-i18n="⬇ Download">⬇ Download</button>
 
+  <button type="button" class="btn btn-secondary" id="layoutOpen" data-authoring-message="layout"></button>
+  <button type="button" class="btn btn-secondary" id="layoutFocus" aria-pressed="false" data-authoring-message="focusMode"></button>
   <input type="file" id="fileInput" accept=".json,.lua" style="display:none" onchange="onFileLoad(event)" />
 </header>
 
@@ -78,6 +80,14 @@
   <span id="simulationAvailability" data-simulation-message="notice">Isolated fake-port simulation. No Lua, Java, SQL or game server is executed; this is not native qualification.</span>
 </nav>
 <p class="keyboard-help" data-authoring-message="shortcuts">Keyboard: Ctrl+K search; Alt+1 Dialogue; Alt+2 Logic.</p>
+
+<dialog id="layoutDialog" aria-labelledby="layoutTitle">
+  <form method="dialog"><h2 id="layoutTitle" data-authoring-message="layout"></h2>
+  <button class="btn btn-secondary" data-authoring-message="layoutClose"></button></form>
+  <div id="layoutControls"></div>
+  <p id="layoutError" role="status"></p>
+</dialog>
+<output id="layoutStatus" aria-live="off"></output>
 
 <!-- ── Main ────────────────────────────────────────────────────────────────── -->
 <main class="main">
