@@ -16,12 +16,16 @@ export function importCustomTables(source) {
     if (!match || args.length !== 1) throw new Error('UNSUPPORTED_IMPORTED_SQL_SCHEMA: preserve the original Lua');
     const name = sqlIdentifier(match[1].replace(/^"([A-Z_][A-Z0-9_]*)"$/, '$1')).slice(1, -1);
     const cols = schemaColumns(match[2]);
-    if (names.has(name)) throw new Error('DUPLICATE_IMPORTED_SQL_TABLE: ' + name);
-    names.add(name);
+
     if (Object.hasOwn(PERSISTENCE_TABLE_SCHEMAS, name)) {
       if (cols !== schemaColumns(PERSISTENCE_TABLE_SCHEMAS[name])) throw new Error('UNSUPPORTED_IMPORTED_BUILTIN_SCHEMA: ' + name);
-      continue;
+      // Campaigns and daily rewards also create their canonical tables.
+      // Only their identical, idempotent built-ins may be declared twice.
+      if (['NPC_REPUTATION','NPC_COOLDOWNS'].includes(name)) continue;
     }
+    if (names.has(name)) throw new Error('DUPLICATE_IMPORTED_SQL_TABLE: ' + name);
+    names.add(name);
+    if (Object.hasOwn(PERSISTENCE_TABLE_SCHEMAS, name)) continue;
     tables.push({ type: 'npc_sqlite_table', x: 550, y: 40 + tables.length * 120, fields: { TABLE: name, COLS: cols } });
   }
   return tables;

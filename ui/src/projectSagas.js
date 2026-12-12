@@ -1,8 +1,9 @@
+import {odysseys} from './projectOdysseys.js';
 import { createNpcProject } from '../../src/project/NpcProject.ts';
 import { createIsolatedSimulationScenario } from '../../src/simulation/SimulationDefaults.ts';
 import { authoringMessage as t } from './authoringMessages.js';
 
-export const sagas = ['cordon','tug','debt'];
+export const sagas = ['cordon','tug','debt',...odysseys];
 const ports = ['Orion','Sirius','Vega','Lyra','Argo','Hydra','Cygnus','Draco','Perseus','Carina','Aries','Aquila'];
 const runs = {cordon:['seal','openDock'], tug:['convoyRun','shuttleRun'], debt:['workRun','guarantee']};
 

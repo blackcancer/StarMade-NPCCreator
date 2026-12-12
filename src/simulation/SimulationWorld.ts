@@ -130,17 +130,34 @@ export class SimulationWorld {
   notify(context: SimulationEvaluationContext): void {
     if (this.fault(context.actorName, 'notification')) throw new SimulationError('SIMULATION_NOTIFICATION_FAILED');
   }
+  private indexedRows?: SimulationPorts['persistent'];
+  private readonly rows = new Map<string, SimulationPorts['persistent'][number]>();
+  // The ports array remains the ordered snapshot. Rollback and removal replace it.
+  private persistenceIndex() {
+    const rows = this.ports.persistent;
+    if (this.indexedRows !== rows || this.rows.size !== rows.length) {
+      this.rows.clear();
+      for (const row of rows) this.rows.set(persistenceKey(row.address), row);
+      this.indexedRows = rows;
+    }
+    return this.rows;
+  }
   entry(context: SimulationEvaluationContext, address: DialoguePersistenceAddress): { found: false } | { found: true; value: Scalar } {
     if (this.fault(context.actorName, 'persistence')) throw new SimulationError('SIMULATION_PERSISTENCE_UNAVAILABLE');
-    const entry = this.ports.persistent.find(e => persistenceKey(e.address) === persistenceKey(address));
+    const entry = this.persistenceIndex().get(persistenceKey(address));
     return entry ? { found: true, value: entry.value } : { found: false };
   }
   write(context: SimulationEvaluationContext, address: DialoguePersistenceAddress, value: Scalar): void {
     if (this.fault(context.actorName, 'persistence') === 'unavailable' || this.fault(context.actorName, 'persistence') === 'refuse')
       throw new SimulationError('SIMULATION_PERSISTENCE_UNAVAILABLE');
-    const key = persistenceKey(address), entry = this.ports.persistent.find(e => persistenceKey(e.address) === key);
+    const key = persistenceKey(address), entry = this.persistenceIndex().get(key);
     const before = entry ? entry.value : null;
-    if (entry) entry.value = value; else this.ports.persistent.push({ address: structuredClone(address), value });
+    if (entry) entry.value = value;
+    else {
+      const row = { address: structuredClone(address), value };
+      this.ports.persistent.push(row);
+      this.rows.set(key, row);
+    }
     this.deltas.push({ resource: 'persistence', key, before, after: value });
     if (this.fault(context.actorName, 'persistence') === 'throw-after-write') throw new SimulationError('SIMULATION_PERSISTENCE_UNCONFIRMED');
   }

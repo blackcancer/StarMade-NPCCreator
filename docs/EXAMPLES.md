@@ -5,7 +5,7 @@
 Open **File → Projects with test scenarios** or use the project home selector.
 Save pending edits before switching. Select **Test**, pick a saved scenario,
 load it and replay it. Compare each assertion with the recorded result.
-The 18 projects contain 66 NPC scripts and 27 scenarios. **Tutorials** groups
+The 24 projects contain 162 NPC scripts and 33 scenarios. **Tutorials** groups
 the original Kiosk (18 blocks), Toll (11), Recruiter (19), Delivery (26),
 Shop (33) and Guild (54). For the last three, retain the original workspace
 and use the explicit compatibility export.
@@ -30,6 +30,48 @@ Descriptions and comments do not appear in generated Lua.
 | Delivery | Recruiter → trader → commander. Visiting the trader hands over three blocks of type 5. Claim 25 credits. Bob has only two blocks. |
 
 ### Large campaigns
+
+#### Six 16-chapter campaigns
+
+Choose **File → Large campaigns**. Start at **01**. For a full package,
+export from **16**, whose prerequisites include all preceding stops. Deploy
+the sixteen scripts to their respective NPCs in one world. Use a fresh world
+copy for a new race. Reloading an example leaves the world state intact.
+
+The six projects share a four-act structure. Each chapter has its own NPC,
+main quest, aid quest, preparation menu (+), logbook and Blockly note. Speak
+again after each action. Start in I, prepare with +, commit to A or B in II,
+resolve in III and collect exactly once in IV. A pays 30 to 44 credits, then
+250 at the finale. B pays 15 and one grey standard armor block (ID 5).
+The final choice selects the epilogue.
+
+At stops 04, 08 and 12 finish ★ before advancing. Start the aid quest,
+donate the requested armor or show it to escort the crew, then collect
+the matching reward. A donation consumes the blocks for 10 credits each.
+An escort keeps them and earns one more block and one credit. Aid remains
+available at other stops. The recorded pilots start with 100 credits and
+40 blocks each, and take the escort at all three checkpoints.
+
+| Campaign | Start → finish | Blockly blocks | Decisions and consequences |
+| --- | --- | ---: | --- |
+| Parliament of Exiles | Iona → Juno | 2,200 | Pledge, then hold one to three hearings to reach the listed trust threshold. Keep at least one point with the preceding delegate. Local autonomy costs armor. |
+| Drowned clocks | Nautilus → Atlantis | 3,136 | Wind the 90-second timer and fill the air reserve. The timer must still be active in III. Wind it again or build a dry crossing with armor. The optional health check waits up to five seconds. |
+| Beacon choir | Do → Echo | 2,266 | Broadcast the current and preceding tones. Another player may mute a relay. A private echo bypasses interference. A pilot can also take B directly. |
+| Library of the missing | Ada → Jude | 2,464 | Sign at the current desk and transcribe until your cumulative fragment count reaches the chapter number. Sealing the record unlocks B and blocks restoration until the seal is cleared. |
+| Glass caravan | Seed → Eden | 2,048 | Each depot sells three blocks to the whole world. Prices rise from 8 to 23 credits. Bring one to three blocks for reinforcement or take the detour. The local relief fund pays 25 credits per player every 24 hours. |
+| Wreck race · PvP / PvE | Keel → Haven | 3,088 | Open the depot. The first buyer spends 5 credits and gets one block and access to A. Hand in one block in III. Others choose B, use + → B to rescue two to four passengers, show one block in III and return to III to land. |
+
+The counts total **15,202 Blockly blocks** across 96 editable workspaces,
+excluding notes. They include shared menus, graph references and repeated
+quest patterns. The six opening workspaces together use 42 block types.
+
+The race is an economic contest. The shared lot never refills on reopening.
+Rescues are dialogue actions tracked per pilot. The script does not spawn
+wrecks, detect kills or enforce combat rules. Each saved replay runs the first
+pilot through A and the second through B, including rejected purchases at
+every wreck. Player actions are ordered, with no simultaneous input claim.
+
+#### Three 12-port campaigns
 
 Each project contains 12 linked ports with four contracts per port. Each
 dialogue opens separately in Logic. The counts below sum the actual Blockly
@@ -133,7 +175,7 @@ examples. Java dispatch used the real clock plus separate test copies with
 controlled times and an invalid zone. A second pilot received success when
 recruiting a previously hired NPC. Do not rely on exclusive recruitment.
 
-For each large campaign both pilots tried Orion 2 before Orion 1. In
+For each 12-port campaign both pilots tried Orion 2 before Orion 1. In
 Quarantine one sealed the dock and the other incorrectly opened the corridor.
 The two economic projects yielded 145 and 125 credits each, starting at 100.
 After correcting the second record display, both clients repeated the
@@ -148,6 +190,31 @@ active Orion 2 investigation. The saved players had 190 and 125 credits,
 with two and one armor blocks respectively. This check covers the first
 contract and access to the second at Orion. The other ports and later
 contracts still need live playthroughs.
+
+#### Six new campaigns on the isolated server
+
+Two graphical clients used the same ship NPC with a different chapter 01
+script for each campaign. Setup gave each player 100 credits and three
+blocks of type 5. The server recorded the first purchase at Keel and refused
+the second purchase after the other player reopened the depot. The second
+player also tried the shortcut without a pass, then rescued two passengers
+and landed them. The balances were 125 and 115 after the two completions.
+
+At Iona and Nautilus the second pilot failed the first pilot’s readiness
+checks. At Do the second pilot received the public tone, muted it, failed
+the check and recovered with a private echo. At Ada the first pilot signed
+and transcribed a fragment. The second failed the check and sealed the record.
+At Seed both bought one block for 8. The second claimed relief once and
+received a refusal on the immediate retry.
+
+After clean shutdown a read-only HSQLDB copy showed two different players
+complete at Keel, zero lots there and one block left at Seed. Neither trade
+schema retained an effect lock. The copy also contained one reputation point,
+a dive timer, a muted transmitter and one fragment. StarMade-Decoder read
+117 and 132 credits and four and five armor blocks from the saved players.
+The network check covers chapter 01 only. All sixteen chapters ran through
+both routes in the simulator and the installed Java fixtures. Optional actions
+and mixed routes are outside that full-length replay.
 
 ## TypeScript examples
 

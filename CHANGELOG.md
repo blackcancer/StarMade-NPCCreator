@@ -2,9 +2,13 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
-- Add 18 editable projects with 27 recorded scenarios, including five branching
-  campaigns and two LuaJava dispatch scripts. Add installed-game API checks
+- Add 24 editable projects with 33 recorded scenarios, including six new
+  16-chapter campaigns and two LuaJava dispatch scripts. Add installed-game API checks
   for generated dialogue states and outcomes in isolated worlds.
+- Let two pilots race for shared stock in Wreck race. Add a rescue route for
+  pilots without the lot. Replay both routes through each campaign finale.
+- Index simulated persistence reads and accept repeated canonical reputation
+  and cooldown declarations when importing combined HSQLDB runtimes.
 - Separate six tutorials from the project library. Add Quarantine protocol,
   The last tug and The mechanic’s debt with 48 contracts per campaign.
   Save project summaries and movable Blockly comments with the document.

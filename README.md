@@ -457,11 +457,13 @@ export locale. Select a numbered screenshot to enlarge it.
 
 ### Example projects
 
-In **File**, load one of [18 complete projects](docs/EXAMPLES.md#editor-projects-with-recorded-scenarios).
-The **Test** tab includes 27 saved scenarios. **Large campaigns** contains
-three 12-port projects with 2,616 to 3,384 editable Blockly blocks each.
-Start at Orion 1 and reopen the conversation after each decision. Six short
-workspace examples are grouped under **Tutorials**.
+In **File**, load one of [24 complete projects](docs/EXAMPLES.md#editor-projects-with-recorded-scenarios).
+The **Test** tab includes 33 saved scenarios. **Large campaigns** contains
+three 12-port projects starting at Orion 1 and [six 16-chapter campaigns](docs/EXAMPLES.md#six-16-chapter-campaigns)
+starting at chapter 01. Reopen the conversation after each decision.
+In Wreck race, two pilots compete for a single salvage lot at each stop.
+The other pilot can still finish by rescuing passengers. Six short workspace
+examples are grouped under **Tutorials**.
 
 Edit the description in **File → Project home**. Add movable workspace notes
 with **Insert → Comment**. Both stay in the project file and outside Lua.

@@ -1,3 +1,4 @@
+import { PERSISTENCE_TABLE_SCHEMAS } from '../src/db/SqlSchema.js';
 import assert from 'node:assert/strict';
 import { importCustomTables } from '../ui/src/parser/lua-schema.js';
 import { luaStringLiteral } from '../src/emitter/LuaText.js';
@@ -22,6 +23,15 @@ describe('Declarative HSQLDB import', () => {
     }
     assert.equal(importCustomTables(first + ' -- trailing comment').length, 1);
     assert.deepEqual(importCustomTables(call('SELECT 1')), []);
+  });
+  it('checks both declarations of overlapping campaign and daily tables', () => {
+    for (const name of ['NPC_REPUTATION','NPC_COOLDOWNS','NPC_MEMORY'] as const) {
+      const sql = call('CREATE CACHED TABLE IF NOT EXISTS '+name+' ('+PERSISTENCE_TABLE_SCHEMAS[name]+')');
+      assert.deepEqual(importCustomTables(sql),[]);
+      if (name==='NPC_MEMORY') assert.throws(()=>importCustomTables(sql+'\n'+sql),/DUPLICATE_IMPORTED_SQL_TABLE/);
+      else assert.deepEqual(importCustomTables(sql+'\n'+sql),[]);
+      assert.throws(()=>importCustomTables(sql+'\n'+call('CREATE TABLE IF NOT EXISTS '+name+' (id INTEGER)')),/UNSUPPORTED_IMPORTED_BUILTIN_SCHEMA/);
+    }
   });
   it('rejects ambiguous or unrepresentable DDL instead of replacing its meaning', () => {
     for (const sql of ['CREATE TABLE custom (id INTEGER)', 'CREATE TABLE IF NOT EXISTS schema.custom (id INTEGER)',

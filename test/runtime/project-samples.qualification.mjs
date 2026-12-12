@@ -78,20 +78,37 @@ function campaign(project, fixture) {
   for (const [i,player] of fixture.ports.players.entries()) {
     calls.push('prepare(' + ['native','nativeOther'][i] + ',100,' + (player.inventory[5] ?? 0) + ')');
   }
+  const visits = fixture.steps.filter(step => step.kind !== 'play');
+  const nodes = new Map(project.semantics.nodes.map(n => [n.id,n]));
+  const choices = new Map(project.semantics.choices.map(c => [c.id,c.nodeRef]));
   for (const row of fixture.expected) {
     const actor = fixture.actors[row.actor], ref = actor.npcDefinitionId;
     const target = actor.runtimePlayerId === fixture.ports.players[0].runtimePlayerId ? 'native' : 'nativeOther';
     if (row.kind === 'result') {
       const index = project.semantics.dialogues.findIndex(d => d.npcRef === ref);
-      const root = 'scripts[' + (index + 1) + '](' + target + ')';
-      const state = fixture.steps.filter(step => step.actor === row.actor && step.kind === 'choose')
-        .reduce((current,step) => 'choose(' + current + ',' + step.index + ')', root);
+      const visit = visits.shift();
+      assert.equal(visit.actor,row.actor);
+      assert.equal(visit.dialogueRef,project.semantics.dialogues[index].id);
+      let state = 'scripts[' + (index + 1) + '](' + target + ')';
+      let node = nodes.get(project.semantics.dialogues[index].rootNodeRef);
+      while (visits[0]?.kind === 'choose') {
+        const step = visits.shift();
+        assert.equal(step.actor,row.actor);
+        state = 'choose(' + state + ',' + step.index + ')';
+        node = nodes.get(choices.get(node.choiceRefs[step.index]));
+      }
+      // A successful guard or purchase can lead directly to another callback.
+      while (node.id !== row.nodeId) {
+        state = 'enter(' + state + ',' + target + ',0)';
+        node = nodes.get(node.reactions.find(edge => edge.code === 0).nodeRef);
+      }
       calls.push('enter(' + state + ',' + target + ',' + row.code + ')');
     } else if (row.kind === 'credits') {
       const count = fixture.expected.find(r => r.kind === 'inventory' && r.actor === row.actor).value;
       calls.push('check(' + target + ',' + row.value + ',' + count + ')');
     }
   }
+  assert.equal(visits.length,0);
   return calls.join('\n');
 }
 
@@ -206,7 +223,7 @@ const actions = {
 test('project examples use installed dialogue states, callbacks, inventory, saves and isolated HSQLDB', {timeout:300000}, async context => {
   const scratch = mkdtempSync(join(tmpdir(),'npcc-projects-')), installed = '/srv/StarMade/StarMade.jar:/srv/StarMade/lib/*';
   const run = args => {
-    const result = spawnSync('java',args,{cwd:scratch,encoding:'utf8',timeout:45000});
+    const result = spawnSync('java',args,{cwd:scratch,encoding:'utf8',timeout:45000,maxBuffer:16*1024*1024});
     assert.equal(result.error,undefined);
     assert.equal(result.status,0,result.stdout + result.stderr);
     return result.stdout;

@@ -1,3 +1,4 @@
+import {odysseys,odyssey} from './projectOdysseys.js';
 import { saga, sagas } from './projectSagas.js';
 import { javaSample } from './projectJavaExamples.js';
 import { campaignSample } from './projectCampaignExamples.js';
@@ -17,7 +18,8 @@ export const sampleNames = {
   polyglot: 'sampleWelcome', balance: 'sampleBalance', routes: 'sampleRoutes',
   clearance: 'sampleCheck', waiting: 'sampleWait', daily: 'sampleDaily', visits: 'sampleVisits',
   recruits: 'sampleCrew', supplies: 'sampleShop', airlock: 'sampleGate', convoy: 'sampleDelivery',
-  frontier:'sampleFrontier', rescue:'sampleRescue', shift:'sampleShift', beacon:'sampleBeacon', cordon:'cordon', tug:'tug', debt:'debt'
+  frontier:'sampleFrontier', rescue:'sampleRescue', shift:'sampleShift', beacon:'sampleBeacon', cordon:'cordon', tug:'tug', debt:'debt',
+  ...Object.fromEntries(odysseys.map(key=>[key,key]))
 };
 
 function dialogue(key, targets, allocate) {
@@ -145,6 +147,7 @@ export function buildSample(key, targets, allocate, locale) {
 }
 
 function makeSample(key, targets, allocate, locale) {
+  if (odysseys.includes(key)) return odyssey(key,targets,allocate,locale);
   if (sagas.includes(key)) return saga(key,targets,allocate,locale);
   if (key === 'beacon' || key === 'shift') return javaSample(key, message(sampleNames[key]), targets, allocate, locale);
   if (key === 'frontier' || key === 'rescue') return campaignSample(key, message(sampleNames[key]), targets, allocate, locale);

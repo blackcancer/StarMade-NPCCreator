@@ -20,7 +20,7 @@ test('offline file tools, editable projects, saved scenario playback and status 
       assert.ok(await icon.evaluate(svg=>svg.getBBox().width>0));
     }
     const keys = await page.locator('#exampleSelect optgroup:not(:first-child) option').evaluateAll(rows=>rows.map(row=>row.value));
-    assert.equal(keys.length,18);
+    assert.equal(keys.length,24);
     await page.click('#homeTitle');
     await page.fill('#homeDescription','Orion test');
     await page.click('#homeDescribe');
@@ -51,6 +51,10 @@ test('offline file tools, editable projects, saved scenario playback and status 
         assert.ok(await page.evaluate('Blockly.getMainWorkspace().getAllBlocks(false).length >= 200'));
         assert.equal(await page.evaluate('Blockly.getMainWorkspace().getTopComments().length'),1);
       }
+      if (['senate','tides','choir','archiveRun','glass','derby'].includes(key)) {
+        assert.equal(await page.evaluate('Blockly.getMainWorkspace().getTopComments().length'),1);
+        assert.equal(await page.evaluate('window._npcProject.project().semantics.dialogues.length'),16);
+      }
       await page.click('#workspaceTabtest');
       const ids = await page.evaluate('window._npcProject.project().semantics.scenarios.map(row=>row.id)');
       for (const id of ids) {
@@ -61,7 +65,7 @@ test('offline file tools, editable projects, saved scenario playback and status 
         count++;
       }
     }
-    assert.equal(count,27);
+    assert.equal(count,33);
     const frame = id => page.locator(id).boundingBox();
     assert.ok((await frame('#statusName')).x < 100);
     const middle = await frame('#statusGeneration');
