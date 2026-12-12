@@ -15,6 +15,12 @@ const targets={engine:'0.304.7',lua:'5.2',runtimeAbi:'native/v1',provider:'hsqld
 const request={operation:'migration',version:1,revision:1,workspace:JSON.stringify(examples.welcome_kiosk),name:'Migration',targets:JSON.stringify(targets),allocationPrefix:'migration-owned',locale:'fr',exportLocale:'en'};
 describe('Complete initial workspace migration protocol',function(){
   this.timeout(30000);
+  it('preserves opaque originals when no supported migration provided canonical bytes', () => {
+    const result = compileProjectMigration(Blockly, { ...request, workspace: '{broken' });
+    assert.equal(result.supported, false);
+    assert.equal(JSON.parse(result.project).preservation.originals[0].source, '{broken');
+    assert.ok(result.diagnostics.length);
+  });
   it('matches complete ordinary migrations in every locale and preserves each original',()=>{
     const localeBefore=getLocale();
     for(const locale of getAvailableLocales())for(const [name,source] of Object.entries(examples)){

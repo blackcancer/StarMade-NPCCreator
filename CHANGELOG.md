@@ -2,6 +2,9 @@
 
 ## 3.0.0-dev.0 — local development checkpoint, 2026-12-12
 
+- Reduce large workspace import time by sharing verified project reads
+  across file selection, session creation and Blockly projection. Avoid
+  re-encoding unchanged migration and capture results.
 - Speed up selection in large dialogues by indexing block bindings and
   references and updating all affected buttons in place. Preserve native
   geometry checks after pointer interaction, dragging and edits.

@@ -1,8 +1,8 @@
 /** Closed, data-only capture protocol. The host still admits every returned project. */
-import { loadNpcProject, serializeNpcProject } from '../../src/project/NpcProject.ts';
+import { loadNpcProject } from '../../src/project/NpcProject.ts';
 import { PROJECT_LIMITS } from '../../src/project/ProjectSchema.ts';
 import { WORKSPACE_LIMITS } from './workspaceImport.js';
-import { captureProjectWorkspace } from './projectWorkspace.js';
+import { captureProjectText } from './projectWorkspace.js';
 import { getAvailableLocales, withLocale } from './i18n.js';
 import { compileProjectMigration } from './projectMigration.js';
 
@@ -27,9 +27,9 @@ export function compileProjectCapture(Blockly, request) {
   Blockly.Events.disable();
   try {
     return withLocale(request.locale, () => {
-      const result = captureProjectWorkspace(Blockly, request.workspace, request.name, loaded.project.semantics.targets,
+      const result = captureProjectText(Blockly, request.workspace, request.name, loaded.project.semantics.targets,
         () => request.allocationPrefix + '-' + ++next, loaded.project, request.dialogueId);
-      return { version: 1, revision: request.revision, project: serializeNpcProject(result.project),
+      return { version: 1, revision: request.revision, project: result.project,
         supported: result.supported, diagnostics: result.diagnostics };
     });
   } finally { Blockly.Events.enable(); }

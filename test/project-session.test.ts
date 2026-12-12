@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
-import { createNpcProject, serializeNpcProject } from '../src/project/NpcProject.js';
+import { createNpcProject, prepareNpcProjectLoadAsync, serializeNpcProject } from '../src/project/NpcProject.js';
 import * as sessionApi from '../src/project/ProjectSession.js';
 import { createProjectSession, validateProjectCheckpoint, validateProjectCheckpointEnvelope, readProjectCheckpoint, readProjectCheckpointAsync, type ProjectCheckpoint, type ProjectStore } from '../src/project/ProjectSession.js';
 import type { NpcProject, ProjectTargets } from '../src/project/ProjectTypes.js';
@@ -16,6 +16,24 @@ const renamed = (project: NpcProject, name: string): NpcProject => ({ ...project
 const storeFor = (factory = new IDBFactory()): ProjectStore => createProjectStore(factory);
 
 describe('Whole-project revisioned recovery', () => {
+  it('shares only the same immutable read for the original or canonical project bytes', async () => {
+    const initial = fresh(), raw = JSON.stringify(initial);
+    const prepared = await prepareNpcProjectLoadAsync(raw, async () => {});
+    const canonical = serializeNpcProject(initial);
+    for (const source of [raw, canonical]) {
+      const { session } = await sessionApi.createProjectSessionFromText(source, storeFor(), undefined, prepared.project);
+      assert.equal(session!.projectView(), prepared.project);
+      assert.equal(session!.export(), canonical);
+    }
+    const foreign = Object.freeze(structuredClone(initial));
+    const detached = await sessionApi.createProjectSessionFromText(raw, storeFor(), undefined, foreign);
+    assert.notEqual(detached.session!.projectView(), foreign);
+    const changed = await sessionApi.createProjectSessionFromText(JSON.stringify(renamed(initial, 'New')), storeFor(), undefined, prepared.project);
+    assert.equal(changed.session!.projectView().project.name, 'New');
+    const invalid = await sessionApi.createProjectSessionFromText('{', storeFor(), undefined, prepared.project);
+    assert.equal(invalid.session, null);
+  });
+
   it('admits an ordinary receipt completely without preparing an unused canonical immutable session snapshot', async () => {
     const project = fresh(); project.presentation.navigation.rows = Array.from({ length: 6000 }, (_, value) => ({ value, enabled: true }));
     const raw = serializeNpcProject(project), record: ProjectCheckpoint = { version: 1, projectId: project.project.id, revision: 1, current: raw, history: [] };

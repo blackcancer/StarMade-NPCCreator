@@ -1,5 +1,5 @@
 /** Whole-project history and revision-checked recovery, independent of Blockly or game saves. */
-import { loadNpcProject, loadNpcProjectAsync, serializeNpcProject, prepareNpcProjectAsync, prepareNpcProjectLoadAsync, readPreparedProjectLoad } from './NpcProject.js';
+import { loadNpcProject, loadNpcProjectAsync, serializeNpcProject, prepareNpcProjectAsync, prepareNpcProjectLoadAsync, preparedProjectRead, readPreparedProjectLoad } from './NpcProject.js';
 import { ProjectError } from './ProjectSchema.js';
 import type { NpcProject } from './ProjectTypes.js';
 import { assertServiceProjectUpdate, sameServiceHistorySnapshot, sameServiceHistoryProjection } from './ServiceUpdate.js';
@@ -77,9 +77,12 @@ export function createProjectSession(initial: NpcProject, store: ProjectStore, y
   return createOwnedProjectSession(serializeNpcProject(initial), initial.project.id, store, yieldTask);
 }
 
-/** Raw text only: full fresh admission precedes construction; no caller DTO/receipt is accepted. */
-export async function createProjectSessionFromText(original: string, store: ProjectStore, yieldTask: () => Promise<void> = async () => {}) {
-  const admitted = await prepareNpcProjectLoadAsync(original, yieldTask);
+/** Only the exact codec-owned read of these bytes can avoid repeat admission.
+ * A caller DTO or a different file always takes the full raw path. */
+export async function createProjectSessionFromText(original: string, store: ProjectStore, yieldTask: () => Promise<void> = async () => {}, ownedRead?: unknown) {
+  const read = preparedProjectRead(ownedRead);
+  const admitted = read && (read.original === original || read.canonical === original)
+    ? read : await prepareNpcProjectLoadAsync(original, yieldTask);
   return { diagnostics: admitted.diagnostics, session: admitted.project
     ? createOwnedProjectSession(admitted.canonical, admitted.project.project.id, store, yieldTask, admitted.project) : null };
 }

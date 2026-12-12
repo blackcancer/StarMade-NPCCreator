@@ -1,6 +1,5 @@
 /** Complete initial migration, with a closed data-only Worker/fallback protocol. */
-import { importProjectWorkspace } from './projectWorkspace.js';
-import { serializeNpcProject } from '../../src/project/NpcProject.ts';
+import { initialWorkspaceText } from './projectWorkspace.js';
 import { decodeProjectJson } from '../../src/project/ProjectSchema.ts';
 import { WORKSPACE_LIMITS } from './workspaceImport.js';
 import { getAvailableLocales, withLocale } from './i18n.js';
@@ -24,14 +23,9 @@ export function compileProjectMigration(Blockly, request) {
   Blockly.Events.disable();
   try {
     return withLocale(request.locale, () => {
-      const result = importProjectWorkspace(Blockly, request.workspace, request.name, targets,
-        () => request.allocationPrefix + '-' + ++next);
-      const locale = request.exportLocale;
-      const project = locale === 'en' ? result.project : { ...result.project,
-        semantics: { ...result.project.semantics, dialogueLocale: locale,
-          texts: result.project.semantics.texts.map(text => ({ ...text, values: { [locale]: text.values.en } })) } };
-      return { version: 1, revision: request.revision, project: serializeNpcProject(project),
-        supported: result.supported, diagnostics: result.diagnostics };
+      const result = initialWorkspaceText(Blockly, request.workspace, request.name, targets,
+        () => request.allocationPrefix + '-' + ++next, request.exportLocale);
+      return { version: 1, revision: request.revision, ...result };
     });
   } finally { Blockly.Events.enable(); }
 }

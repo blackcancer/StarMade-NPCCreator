@@ -1,5 +1,5 @@
 /** Regenerate a checked authoring view from business IR, never from stale cached fields. */
-import { projectDialogueIR, compileProjectDialogue, loadNpcProject, serializeNpcProject, validateNpcProject } from '../../src/project/NpcProject.ts';
+import { projectDialogueIR, compileProjectDialogue, loadNpcProject, serializeNpcProject, preparedProjectRead, validateNpcProject } from '../../src/project/NpcProject.ts';
 import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
 import { compileWorkspace } from './compileWorkspace.js';
 import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringContext.ts';
@@ -112,9 +112,11 @@ export function matchProjectProjection(expected, actual) {
  * @throws {Error} Transport, scheduling, protocol or concurrent-owner failure.
  */
 export async function projectBlocklyProjectionAsync(Blockly, project, dialogueId, allocate, compute, yieldTask) {
-  const snapshot = JSON.parse(serializeNpcProject(project)), before = JSON.stringify(snapshot);
+  const owned = preparedProjectRead(project);
+  const snapshot = owned ? project : JSON.parse(serializeNpcProject(project));
+  const before = owned ? null : JSON.stringify(snapshot);
   const finish = result => {
-    if (JSON.stringify(project) !== before) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+    if (owned ? preparedProjectRead(project) !== owned : JSON.stringify(project) !== before) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
     return result.project === snapshot ? { ...result, project } : result;
   };
   const invalid = validateNpcProject(snapshot);

@@ -4,7 +4,7 @@ import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { importProjectWorkspace } from '../ui/src/projectWorkspace.js';
 import { projectBlocklyProjection, projectBlocklyProjectionAsync } from '../ui/src/projectProjection.js';
 import { compileProjectCapture } from '../ui/src/projectCaptureCompile.js';
-import { projectSemanticSnapshot, serializeNpcProject } from '../src/project/NpcProject.js';
+import { prepareNpcProjectLoadAsync, projectSemanticSnapshot, serializeNpcProject } from '../src/project/NpcProject.js';
 import { performanceWorkspace } from './performance/corpus.mjs';
 
 registerAllBlocks(Blockly);
@@ -20,6 +20,24 @@ function fixture(size = 250) {
 
 describe('Complete async presentation verification', function () {
   this.timeout(180000);
+  it('preserves canonical Worker input for owned compact reads and detects changed providers during verification', async () => {
+    const { project, dialogue } = fixture(8);
+    const read = await prepareNpcProjectLoadAsync(JSON.stringify(project), async () => {});
+    const expected = serializeNpcProject(project);
+    const result = await projectBlocklyProjectionAsync(Blockly, read.project, dialogue, allocator(), request => {
+      assert.equal(request.project, expected);
+      return compute(request);
+    }, async () => {});
+    assert.equal(result.project, read.project);
+    assert.equal(result.editable, true);
+    const parse = JSON.parse;
+    try {
+      await assert.rejects(projectBlocklyProjectionAsync(Blockly, read.project, dialogue, allocator(), compute, async () => {
+        JSON.parse = (...args) => parse(...args);
+      }), /PROJECT_EDITOR_STALE_OPERATION/);
+    } finally { JSON.parse = parse; }
+  });
+
   it('matches the ordinary complete projection for every frozen balanced tier without changing source or authority', async () => {
     for (const size of [250, 1000, 5000]) {
       const { project, dialogue } = fixture(size), raw = serializeNpcProject(project);

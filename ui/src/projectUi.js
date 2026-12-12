@@ -5,7 +5,7 @@ import { createProjectResources } from './projectResources.js';
 import { createRecoveryStore, validateRecoveryRecord } from './recoveryStore.js';
 import { importProjectWorkspace } from './projectWorkspace.js';
 import { importProjectLua } from '../../src/project/ProjectLuaImport.ts';
-import { loadNpcProject, loadNpcProjectAsync, serializeNpcProject, projectDialogueIR, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
+import { loadNpcProject, prepareNpcProjectLoadAsync, serializeNpcProject, projectDialogueIR, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
 import { compileProjectPackage } from '../../src/project/ProjectPackage.ts';
 import { DIALOGUE_SQL_READ_BATCH_OPTIONS } from '../../src/core/DialogueIR.ts';
 import { decodeSimulationScenario } from '../../src/simulation/ScenarioInput.ts';
@@ -172,13 +172,13 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     else if (result.readOnly) { status('preserved'); element('projectDiagnostics').textContent = JSON.stringify(result.diagnostics, null, 2); }
     return result.opened;
   };
-  const open = async (raw, selected, confirm = confirmation, restore = false, originalBlob, migrations = [], restoreHistory = false) => {
+  const open = async (raw, selected, confirm = confirmation, restore = false, originalBlob, migrations = [], restoreHistory = false, ownedRead) => {
     lifetime.assertActive();
     retireImports();
     originals = originalBlob ?? new browser.Blob([raw], { type: 'application/json' });
     if (jsonDirty && raw !== element('projectJson').value && !protectJson()) return false;
     pendingCapture = null; captureService.cancel();
-    return finish(await controller.open(raw, selected, confirm, restore, migrations, restoreHistory));
+    return finish(await controller.open(raw, selected, confirm, restore, migrations, restoreHistory, ownedRead));
   };
   const chooseProject = async (raw, originalBlob = new browser.Blob([raw], { type: 'application/json' })) => {
     lifetime.assertActive();
@@ -196,12 +196,12 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
         throw new Error('PROJECT_EDITOR_STALE_OPERATION');
     };
     const loaded = typeof raw === 'string' && raw.length > PROJECT_PACED_BYTES
-      ? await loadNpcProjectAsync(raw, async () => { await yieldTask(); owns(); }) : loadNpcProject(raw);
+      ? await prepareNpcProjectLoadAsync(raw, async () => { await yieldTask(); owns(); }) : loadNpcProject(raw);
     current();
     if (!loaded.project) return open(raw, '', confirmation, false, originalBlob);
     const dialogues = loaded.project.semantics.dialogues;
-    if (dialogues.length <= 1) return open(raw, dialogues[0]?.id ?? null, confirmation, false, originalBlob);
-    pending = { raw, originalBlob }; originals = originalBlob;
+    if (dialogues.length <= 1) return open(raw, dialogues[0]?.id ?? null, confirmation, false, originalBlob, [], false, loaded.project);
+    pending = { raw, originalBlob, ownedRead: loaded.project }; originals = originalBlob;
     options(element('pendingDialogue'), [['', message('choose')], ...dialogues.map(dialogue => [dialogue.id, dialogue.name])], '');
     element('pendingProject').hidden = false; status('selectDialogue'); return false;
   };
@@ -229,13 +229,13 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       if (result === null) return false;
       current();
       if (result.error) throw new Error(result.error);
-      const loaded = await loadNpcProjectAsync(result.project, async () => { await yieldTask(); owns(); });
+      const loaded = await prepareNpcProjectLoadAsync(result.project, async () => { await yieldTask(); owns(); });
       current();
       // Transport completion is not admission. Retain the exact authored source
       // before the normal editor semantic/projection/service/storage boundaries.
       if (!loaded.project || !loaded.project.preservation.originals.some(row => row.kind === 'workspace' && row.source === raw))
         throw new Error('INVALID_MIGRATION_RESULT');
-      return open(result.project, loaded.project.semantics.dialogues[0].id, confirm, false, originalBlob);
+      return open(result.project, loaded.project.semantics.dialogues[0].id, confirm, false, originalBlob, [], false, loaded.project);
     }
     const migrated = importProjectWorkspace(Blockly, raw, displayName, targets, allocate);
     const project = locale === 'en' ? migrated.project : { ...migrated.project, semantics: { ...migrated.project.semantics, dialogueLocale: locale,
@@ -315,7 +315,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   listen('projectDialogue', 'change', () => void selectDialogue(element('projectDialogue').value));
   listen('pendingOpen', 'click', run(async () => {
     if (!pending || !element('pendingDialogue').value) throw new Error('PROJECT_EDITOR_DIALOGUE_SELECTION_REQUIRED');
-    if (await open(pending.raw, element('pendingDialogue').value, confirmation, false, pending.originalBlob)) element('pendingProject').hidden = true;
+    if (await open(pending.raw, element('pendingDialogue').value, confirmation, false, pending.originalBlob, [], false, pending.ownedRead)) element('pendingProject').hidden = true;
   }));
   listen('projectExport', 'click', run(exportProject));
   listen('projectExportPackage', 'click', exportPackage);

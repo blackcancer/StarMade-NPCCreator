@@ -2,7 +2,7 @@
 import { compileWorkspace } from './compileWorkspace.js';
 import { validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
 import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringContext.ts';
-import { projectFromDialogue, serializeNpcProject, loadNpcProject, loadNpcProjectAsync, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
+import { projectFromDialogue, preparedProjectRead, serializeNpcProject, loadNpcProject, loadNpcProjectAsync, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
 import { projectFromOpaqueSource } from '../../src/project/ProjectLuaImport.ts';
 import { validatePersistenceScope } from '../../src/db/PersistenceScope.ts';
 import { isDialogueRootBlock } from './resultRoutes.js';
@@ -35,13 +35,32 @@ function identifiedWorkspace(Blockly, parsed, allocate) {
  * never an invented typed effect contract or a partial successful graph.
  */
 export function importProjectWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId) {
-  return migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, true);
+  const { encoded, ...result } = migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, true);
+  return result;
+}
+
+/** The initial migration has already serialized and reloaded a supported
+ * workspace. Keep those bytes private to this operation, before any edits. */
+export function initialWorkspaceText(Blockly, original, name, targets, allocate, locale) {
+  const result = migrateWorkspace(Blockly, original, name, targets, allocate, undefined, undefined, true);
+  const { project, supported, diagnostics, encoded } = result;
+  if (locale === 'en') return { project: encoded ?? serializeNpcProject(project), supported, diagnostics };
+  const localized = { ...project, semantics: { ...project.semantics, dialogueLocale: locale,
+    texts: project.semantics.texts.map(text => ({ ...text, values: { [locale]: text.values.en } })) } };
+  return { project: serializeNpcProject(localized), supported, diagnostics };
 }
 
 /** Edits are not imports: a past source match must never silently undo a user's new content. */
 export function captureProjectWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId) {
+  const result = captureProjectText(Blockly, original, name, targets, allocate, previous, selectedDialogueId);
+  return { ...result, project: loadNpcProject(result.project).project };
+}
+
+/** Return the exact checked transport directly to the Worker. Only object
+ * consumers need to decode the newly serialized edit into a detached tree. */
+export function captureProjectText(Blockly, original, name, targets, allocate, previous, selectedDialogueId) {
   if (!previous) throw new Error('WORKSPACE_PROJECT_REQUIRED');
-  const result = migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, false);
+  const { encoded, ...result } = migrateWorkspace(Blockly, original, name, targets, allocate, previous, selectedDialogueId, false);
   const dialogueId = selectedDialogueId ?? previous.semantics.dialogues[0].id;
   const previousEdits = previous.preservation.migrations.filter(item => item.adapter === 'blockly-authoring/v1' && item.ids.dialogue === dialogueId);
   const latest = result.project.preservation.migrations.at(-1);
@@ -56,10 +75,8 @@ export function captureProjectWorkspace(Blockly, original, name, targets, alloca
   const opaque = result.project.preservation.opaque;
   const retained = new Set([...migrations.map(item => item.originalRef), ...opaque.map(item => item.originalRef)]);
   const originals = result.project.preservation.originals.filter(item => !discarded.has(item.id) || retained.has(item.id));
-  const loaded = loadNpcProject(serializeNpcProject({ ...result.project, preservation: { ...result.project.preservation, originals, opaque, migrations } }));
-  // The serializer just admitted this exact v1 shape; load cannot return a
-  // missing document unless the host throws, which is deliberately propagated.
-  return { ...result, project: loaded.project };
+  const project = serializeNpcProject({ ...result.project, preservation: { ...result.project.preservation, originals, opaque, migrations } });
+  return { ...result, project };
 }
 
 /** A presentation cache is reusable only when its actual semantic projection still matches. */
@@ -113,7 +130,8 @@ export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
  */
 export async function verifiedProjectWorkspaceAsync(Blockly, project, selectedDialogueId, compute, yieldTask) {
   const { dialogue, source, allocate } = verificationInputs(project, selectedDialogueId);
-  const result = await compute(Object.freeze({ project: serializeNpcProject(project), workspace: JSON.stringify(source),
+  const raw = preparedProjectRead(project)?.canonical ?? serializeNpcProject(project);
+  const result = await compute(Object.freeze({ project: raw, workspace: JSON.stringify(source),
     name: dialogue.name, dialogueId: selectedDialogueId }));
   await yieldTask();
   if (result === null) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
@@ -259,9 +277,10 @@ function migrateWorkspace(Blockly, original, name, targets, allocate, previous, 
         dialogues: draft.semantics.dialogues.map(dialogue => ({ ...dialogue, namespaceRef: identity.namespaceId })) },
       preservation: receipt,
       presentation: { ...draft.presentation, workspaces: { [dialogue.id]: Blockly.serialization.workspaces.save(workspace) }, bindings } });
-    const loaded = loadNpcProject(serializeNpcProject(project));
+    const encoded = serializeNpcProject(project);
+    const loaded = loadNpcProject(encoded);
     if (loaded.diagnostics.length) throw new Error('WORKSPACE_PROJECT_MIGRATION_FAILED: ' + JSON.stringify(loaded.diagnostics));
-    result = { project: loaded.project, supported: true, diagnostics: [] };
+    result = { project: loaded.project, encoded, supported: true, diagnostics: [] };
   } catch (error) {
     const code = typeof error.message === 'string' ? error.message.split(':')[0] : 'WORKSPACE_INVALID_LEGACY';
     // A versioned service cannot be detached by an edit to its projected action.

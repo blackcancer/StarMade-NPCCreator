@@ -12,8 +12,9 @@ const nativeJsonParse = JSON.parse;
 // A replaced invocation helper must not fabricate caller-owned data while the
 // selected parser is still native. Actual custom parsers keep the full generic
 // descriptor check and pre-yield detachment below, with their original receiver.
-const invokeJsonParser = Reflect.apply;
+const invokeProvider = Reflect.apply;
 const nativeOwnDescriptors = Object.getOwnPropertyDescriptors;
+const nativeKeys = Object.keys, ownNames = Object.getOwnPropertyNames, ownDescriptor = Object.getOwnPropertyDescriptor;
 
 /** Exact UTF-8 budget decision, without allocating bytes when bounds or ASCII suffice. */
 export function exceedsProjectByteBudget(text: string, byteLimit: number): boolean {
@@ -49,17 +50,22 @@ export function assertProjectJson(value: unknown, byteLimit = PROJECT_LIMITS.byt
     if (seen.size > PROJECT_LIMITS.objects || depth > PROJECT_LIMITS.depth) throw new ProjectError('PROJECT_STRUCTURE_LIMIT');
     const array = Array.isArray(current);
     if (!array && ![Object.prototype, null].includes(Object.getPrototypeOf(current))) throw new ProjectError('PROJECT_NOT_JSON');
-    const descriptors = Object.getOwnPropertyDescriptors(current);
-    const keys = Object.keys(descriptors);
+    // Inspect every string key including non-enumerable properties. Reading
+    // individual descriptors avoids building a second large keyed object for
+    // bindings and migration maps. Preserve custom host descriptor providers.
+    const inspect = Object.getOwnPropertyDescriptors;
+    const descriptors = inspect === nativeOwnDescriptors && Object.keys === nativeKeys
+      ? null : invokeProvider(inspect, Object, [current]);
+    const keys = descriptors ? Object.keys(descriptors) : ownNames(current);
     for (const key of keys) {
-      const descriptor = descriptors[key];
+      const descriptor = descriptors ? descriptors[key] : ownDescriptor(current, key);
       if (array && key === 'length') continue;
-      if (!Object.hasOwn(descriptor, 'value') || !descriptor.enumerable
+      if (!descriptor || !Object.hasOwn(descriptor, 'value') || !descriptor.enumerable
           || ['__proto__', 'constructor', 'prototype'].includes(key)) throw new ProjectError('PROJECT_UNSAFE_PROPERTY', key);
       if (array && !/^(0|[1-9][0-9]*)$/.test(key)) throw new ProjectError('PROJECT_NOT_JSON', key);
       values.push(descriptor.value); depths.push(depth + 1);
     }
-    // The descriptor map includes every own property, even non-enumerable
+    // The key list includes every own property, even non-enumerable
     // entries already refused above. An array has exactly one extra descriptor
     // for length; no second traversal of the authored object is necessary.
     if (array && keys.length !== current.length + 1) throw new ProjectError('PROJECT_SPARSE_ARRAY');
@@ -76,7 +82,7 @@ export function assertProjectJson(value: unknown, byteLimit = PROJECT_LIMITS.byt
 export function decodeProjectJson(source: string, byteLimit = PROJECT_LIMITS.bytes): ProjectJson {
   const parse = JSON.parse;
   let value: unknown;
-  try { value = invokeJsonParser(parse, JSON, [source]); } catch { throw new ProjectError('PROJECT_INVALID_JSON'); }
+  try { value = invokeProvider(parse, JSON, [source]); } catch { throw new ProjectError('PROJECT_INVALID_JSON'); }
   if (parse === nativeJsonParse && Object.getOwnPropertyDescriptors === nativeOwnDescriptors) assertNativeDecodedJson(value, byteLimit);
   else assertProjectJson(value, byteLimit);
   return value;
@@ -123,7 +129,7 @@ function* nativeDecodedWork(value: unknown, byteLimit: number): Generator<void, 
 export async function decodeProjectJsonAsync(source: string, yieldTask: () => Promise<void>): Promise<ProjectJson> {
   const parse = JSON.parse;
   let value: unknown;
-  try { value = invokeJsonParser(parse, JSON, [source]); } catch { throw new ProjectError('PROJECT_INVALID_JSON'); }
+  try { value = invokeProvider(parse, JSON, [source]); } catch { throw new ProjectError('PROJECT_INVALID_JSON'); }
   if (parse === nativeJsonParse && Object.getOwnPropertyDescriptors === nativeOwnDescriptors) {
     // The native parse already owns every descendant. Separate its complete
     // synchronous parse from the safety walk, never yielding a host-owned DTO.

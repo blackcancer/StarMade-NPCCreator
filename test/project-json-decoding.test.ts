@@ -19,6 +19,17 @@ describe('Private native JSON text origin', () => {
   const compare = (source: string, limit = PROJECT_LIMITS.bytes) => {
     assert.deepEqual(outcome(() => decodeProjectJson(source, limit)), outcome(() => reference(source, limit)), source.slice(0, 120));
   };
+  it('rejects disappearing and hidden descriptors without invoking authored getters', () => {
+    const disappearing = new Proxy({ key: 1 }, { getOwnPropertyDescriptor: () => undefined });
+    assert.throws(() => assertProjectJson(disappearing), { code: 'PROJECT_UNSAFE_PROPERTY', property: 'key' });
+    let calls = 0;
+    const hidden = Object.defineProperty({}, 'hidden', { get() { calls++; return 42; } });
+    assert.throws(() => assertProjectJson(hidden), { code: 'PROJECT_UNSAFE_PROPERTY', property: 'hidden' });
+    assert.equal(calls, 0);
+    assert.equal(Reflect.get(hidden, 'hidden'), 42);
+    assert.equal(calls, 1);
+  });
+
   it('only looks up known native descriptors at its guard, retaining full inspection for mutable DTOs and host overrides', () => {
     const project = fresh(), raw = serializeNpcProject(project), native = Object.getOwnPropertyDescriptors;
     const descriptor = Object.getOwnPropertyDescriptor(Object, 'getOwnPropertyDescriptors')!;

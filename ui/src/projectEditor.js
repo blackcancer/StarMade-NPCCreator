@@ -79,12 +79,12 @@ export function createProjectEditor({ Blockly, workspace, store, targets, alloca
     persistenceQueue = result.catch(() => {});
     return result;
   };
-  const open = async (original, dialogueId, confirm = () => true, restoreSaved = false, migrations = [], restoreHistory = false) => {
+  const open = async (original, dialogueId, confirm = () => true, restoreSaved = false, migrations = [], restoreHistory = false, ownedRead) => {
     const token = ++generation;
     const viewBefore = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
     pendingOriginal = original;
     const prepared = typeof original === 'string' && original.length > PROJECT_PACED_BYTES
-      ? await createProjectSessionFromText(original, store, yieldTask) : null;
+      ? await createProjectSessionFromText(original, store, yieldTask, ownedRead) : null;
     const loaded = prepared ? { project: prepared.session?.projectView() ?? null, diagnostics: prepared.diagnostics } : loadNpcProject(original);
     changed(token);
     if (!loaded.project) return { opened: false, readOnly: true, diagnostics: loaded.diagnostics };

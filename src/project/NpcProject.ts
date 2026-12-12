@@ -114,10 +114,17 @@ const nativePreparedProviders = (forPreparation = false) => {
  * changed bytes or a structurally identical foreign DTO decline this read.
  */
 export function readPreparedProjectLoad(project: unknown, original: unknown): Readonly<ProjectLoad> | null {
-  if (typeof original !== 'string' || !nativePreparedProviders()) return null;
-  const known: PreparedProjectLoad | undefined = preparedApply(preparedGet, preparedReads, [project]);
+  if (typeof original !== 'string') return null;
+  const known = preparedProjectRead(project);
   if (!known || original !== known.original && original !== known.canonical) return null;
   return preparedFreeze({ project: known.project, original, readOnly: known.readOnly, diagnostics: known.diagnostics });
+}
+
+/** @internal Only privately registered deep-frozen trees have canonical bytes.
+ * Clones, foreign objects and changed codec providers require fresh admission. */
+export function preparedProjectRead(project: unknown): Readonly<PreparedProjectLoad> | undefined {
+  if (!nativePreparedProviders()) return undefined;
+  return preparedApply(preparedGet, preparedReads, [project]);
 }
 
 /** Complete raw admission with diagnostics, owning canonical bytes and every frozen descendant. */

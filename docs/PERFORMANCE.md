@@ -5844,3 +5844,71 @@ Local measurement scripts and logs are in `/srv/dev/npcc-speed-jzyeHKP3`
 (`pair.mjs`, `paired.log`, `editor.log`, `styles.log`, `bench.mjs`,
 `newbench.log`). Use the first run in `paired.log` for the baseline and
 `editor.log` for the final build.
+
+## Opening large workspaces — 2026-12-12
+
+The browser now passes the privately admitted, deep-frozen project from
+file selection or migration into session construction. Reuse requires
+the same codec-owned object, the original or canonical bytes and compatible
+host providers. A clone, changed file or unrecognized object goes through
+complete admission. Projection still checks the returned workspace against
+the business graph and every relevant block binding. The session still
+checks the stored revision before activation.
+
+The migration Worker can return the exact JSON it has already serialized
+and checked for English output. Localized and opaque imports still encode
+their own complete document. Capture sends the serialized edit directly
+to the host for admission. Object consumers still receive detached data.
+The generic JSON walker checks individual descriptors without allocating
+a second descriptor map for each object. Tests cover hidden accessors,
+disappearing keys, changed providers and forged reads.
+
+### Method
+
+Compare the offline editor at `134eb76` with bundle SHA-256
+`5078f20320f10fb51b5d04be5b9fd059cb77523a98c397c1afa56aff831da296`.
+Use a fresh offline headless Chromium process at 1600 × 1000 per run.
+After the initial project is saved and its preview is idle, import
+`JSON.stringify(performanceWorkspace(5000))` as `large.json` through
+`#projectFile`. Time from preparing the upload to the first observation
+of 5,000 project nodes, 5,000 graph rows, no unsaved work and idle preview.
+The subsequent geometry and output checks are outside the timed interval.
+
+The independent Worker check uses fixed allocation prefixes. Both revisions
+produced identical migration and capture bytes on the balanced fixture.
+
+| Operation | JSON length | SHA-256 |
+| --- | ---: | --- |
+| Migration | 27,199,581 | `96db86b7c09a2fa84eee9888bb4eba1ccfc956f500624bcf7f15b2ad34cfd4d1` |
+| Capture | 30,036,446 | `97ef70b76778cdf03b7e7327e0b57de24594ccf254c8a7a3ab254fde533f8400` |
+
+### Regression checks
+
+The blocking project suite passed 803 cases across 105 measured files,
+with 19,977 covered lines and 8,668 covered branches. Both Chromium
+drivers passed 15 scenarios with 695 covered lines and 123 covered
+branches. These include Worker and fallback migration, recovery after a
+renderer crash, stale tabs, storage denial and complete backups. Each
+measured file reached 100% in all four c8 metrics. The offline build and
+distribution suites also passed all eight and two cases respectively.
+
+The measurement scripts, hashes and logs are under
+`/srv/dev/npcc-speed-jzyeHKP3`. See `compare.mjs`, `paired-open.sh`,
+`opening-pairs.log`, `worker.mjs`, `work.log`, `worker3.log`,
+`projects2.log` and `opening-validation.log`.
+
+### Paired results
+
+| Offline build | Pair 1 | Pair 2 | Pair 3 | Median |
+| --- | ---: | ---: | ---: | ---: |
+| 134eb76 | 27.455 s | 27.496 s | 28.698 s | 27.496 s |
+| Updated | 22.371 s | 22.251 s | 23.830 s | 22.371 s |
+
+Run order was baseline first in pairs 1 and 3, updated first in pair 2.
+Median time fell by 5.125 seconds (18.6%). All six imports retained the
+same source, 5,000 nodes, 4,999 choices, 9,999 texts and 9,999 physical
+blocks. Each live workspace matched the saved presentation and each JSON
+control matched the complete session export. Block geometry and field
+measurements had identical hashes across all runs. So did the 1,402,817
+characters of generated Lua. Three pairs characterize this local workload
+only. Native rendering and panel publication remain substantial costs.
