@@ -5768,3 +5768,79 @@ Local evidence directory: `/srv/dev/npcc-g5-xL2KT1Xg`. See
 The original failed run is retained as `updated.log`. The external connector
 remains deferred. The full qualification command, live acceptance and
 independent review are separate release requirements.
+
+## Selection in large dialogue graphs — 2026-12-12
+
+The baseline is the checked-in offline editor at `8f332c6`. The updated
+bundle SHA-256 is
+`9d5ae0eaa665ebe8f1301676400aa49d01704b23e59e4f2842379e0301e6f756`.
+Both open the complete balanced workspace from
+`test/performance/corpus.mjs` with 5,000 nodes and 9,999 Blockly blocks.
+
+The editor indexes the first binding in the active dialogue, ordered
+incoming and outgoing references, and service nodes during each complete
+index build. The extra storage is linear in records and references. Each
+reference query copies just the two matching lists. Shared targets still
+require one update per visible occurrence. Small dialogues keep their
+existing focus and row replacement behavior. Starting at 64 nodes, the
+editor updates the old and new selections in the published panels, checks
+the current project, dialogue, operation, locale, filters and observed DOM
+changes, and retains full reconciliation as a fallback. Pointer restoration
+invalidates viewport clipping before native geometry reads.
+
+### Ordered reference lookup
+
+Node 20.20.2, balanced graph, times in microseconds per lookup. Each row
+reports the median of seven rounds after two warmup rounds. Both methods
+used the same complete index. Construction and rendering are outside this
+measurement.
+
+| Nodes | References | Two array scans | Indexed copies | Ratio |
+| ---: | ---: | ---: | ---: | ---: |
+| 250 | 1,499 | 27.70 | 0.114 | 243× |
+| 1,000 | 5,999 | 89.08 | 0.196 | 454× |
+| 5,000 | 29,999 | 757.56 | 0.658 | 1,151× |
+
+To reproduce, use `node --import tsx/esm` with the project factory and
+targets from `test/authoring-read.test.ts`, the balanced corpus and IDs
+`owned-view-1` onward. Visit node IDs in semantic order with index
+`(i * 337) % size`. Time one full pass with both `index.references.filter`
+calls (target ID then source ID), then 50 passes with
+`authoringReferences(index, id)`. Sum both array lengths per call and
+check equal totals per pass. Divide each elapsed time by its call count.
+The test also checks ordering, defensive array copies and binding identity
+for synchronous and paced indexes on a shared graph.
+
+### Chromium selection
+
+Playwright Chromium ran offline at 1600 × 1000. Each build started in a
+fresh browser. After import the driver waited for all graph rows, clean
+project state and idle preview, then allowed 1.4 seconds to settle. It
+selected 15 different nodes, in order `(i * 337 + 78) % 5000`, checking
+the returned result, current entity and pressed buttons in both panels.
+The table reports the median of the final 13 selections. The second clock
+ends at the second requestAnimationFrame callback after the selection
+promise resolves. This includes scheduling and an opportunity to paint.
+It does not measure physical input or display hardware.
+
+| Measurement | 8f332c6 | Updated | Ratio |
+| --- | ---: | ---: | ---: |
+| Selection promise | 533.6 ms | 1.2 ms | 445× |
+| Selection through two animation frames | 836.7 ms | 82.3 ms | 10.2× |
+| Initial import, one observation per build | 29.353 s | 29.626 s | 0.99× |
+
+Before adding layout containment to the scrolling explorer, the two-frame
+median was 127.3 ms. An isolated CSS comparison in the same loaded page
+preserved the bounds of all three columns, the Blockly host and its SVG.
+Initial import remains expensive. The results are local observations
+subject to host load, with no demonstrated speedup for opening the project.
+
+Run `node --test test/browser/authoring.qualification.mjs` after
+`npm run build` for the automated 1,000-node regression. It checks every
+published explorer and graph button after each selection and verifies a
+subsequent edit. Its reported elapsed time also includes Playwright calls.
+The blocking authoring gate is `npm run test:coverage:authoring`.
+Local measurement scripts and logs are in `/srv/dev/npcc-speed-jzyeHKP3`
+(`pair.mjs`, `paired.log`, `editor.log`, `styles.log`, `bench.mjs`,
+`newbench.log`). Use the first run in `paired.log` for the baseline and
+`editor.log` for the final build.

@@ -7,6 +7,30 @@ import { performanceCorpus } from './performance/corpus.mjs';
 const targets = { engine: '0.304.7', lua: '5.2' as const, runtimeAbi: 'native/v1', provider: 'hsqldb-world/v1' as const, sqlSchema: 1 };
 describe('Complete paced authoring indexes', function () {
   this.timeout(30000);
+  it('preserves ordered references and first block bindings across both index builders', async () => {
+    let next = 0;
+    const project = projectFromDialogue(performanceCorpus(65, 'shared'), targets, () => 'links-' + ++next);
+    for (const [i, node] of project.semantics.nodes.entries()) project.presentation.bindings[node.id] = 'block-' + i;
+    const dialogue = project.semantics.dialogues[0].id;
+    for (const index of [models.authoringIndex(project, dialogue),
+      await models.prepareAuthoringIndexAsync(serializeNpcProject(project), dialogue, async () => {})]) {
+      for (const { id } of project.semantics.nodes) {
+        const binding = project.presentation.bindings[id];
+        assert.equal(index.lookupBlock(binding), index.records.find(row => row.blockId === binding && row.dialogueId === dialogue));
+        const links = models.authoringReferences(index, id);
+        assert.deepEqual(links.incoming, index.references.filter(ref => ref.targetId === id));
+        assert.deepEqual(links.outgoing, index.references.filter(ref => ref.sourceId === id));
+        links.incoming.length = links.outgoing.length = 0;
+        assert.ok(models.authoringReferences(index, id).outgoing.length > 0);
+      }
+      assert.deepEqual(index.links('unknown'), { incoming: [], outgoing: [] });
+      assert.equal(index.lookupBlock('unknown'), undefined);
+    }
+    const [first, second] = project.semantics.nodes;
+    project.presentation.bindings[second.id] = project.presentation.bindings[first.id];
+    assert.equal(models.authoringIndex(project, dialogue).lookupBlock('block-0').id, first.id);
+  });
+
   it('reuses only the raw codec owned read while deriving every record, reference and diagnostic', async () => {
     let id = 0;
     const project = projectFromDialogue(performanceCorpus(2, 'balanced'), targets, () => 'owned-index-' + ++id);

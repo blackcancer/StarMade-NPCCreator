@@ -62,7 +62,9 @@ export function createAuthoringViewport(Blockly, workspace) {
   svg.setAttribute(workspaceAttribute, ownerId); svg.prepend(style);
   let owner = workspace, depth = 0;
   const hidden = new Set(), roots = new Map(), hooks = new Map();
+  let paintCurrent = false;
   const restore = () => {
+    paintCurrent = false;
     for (const element of hidden) if (element.getAttribute(blockAttribute) === ownerId) element.removeAttribute(blockAttribute);
     hidden.clear();
   };
@@ -175,12 +177,18 @@ export function createAuthoringViewport(Blockly, workspace) {
         if (element.hasAttribute(blockAttribute)) continue;
         element.setAttribute(blockAttribute, ownerId); hidden.add(element);
       }
+      paintCurrent = true;
       return true;
     } catch { restore(); return false; }
   }
+  // Selection alone does not move blocks. Pointer interaction restores the
+  // native tree first, so its following selection still needs a fresh clip.
+  const changed = event => {
+    if (!paintCurrent || event.type !== Blockly.Events.SELECTED) refresh();
+  };
   const dispose = () => {
     if (!owner) return false;
-    const previous = owner; owner = null; restore(); previous.removeChangeListener(refresh);
+    const previous = owner; owner = null; restore(); previous.removeChangeListener(changed);
     svg.removeEventListener('pointerdown', interaction, true); svg.removeEventListener('pointermove', interaction, true);
     for (const block of roots.keys()) closeRoot(block);
     for (const [key, method] of hooks) if (data(previous, key) === method
@@ -206,6 +214,6 @@ export function createAuthoringViewport(Blockly, workspace) {
   // rendering remains fully native; clipping resumes through ordinary events.
   const interaction = event => { if (event.type === 'pointerdown' || event.buttons) restore(); };
   svg.addEventListener('pointerdown', interaction, true); svg.addEventListener('pointermove', interaction, true);
-  owner.addChangeListener(refresh); refresh();
+  owner.addChangeListener(changed); refresh();
   return { installed: true, refresh, dispose };
 }

@@ -1,13 +1,13 @@
 /** @fileoverview Owned complete DOM rows; paced preparations never grant business permission. */
 export function createAuthoringRows() {
   let lastContainer = null, lastOwner = null, rows = new Map();
-  let generation = 0;
+  let generation = 0, buttons = new Map();
   // The live DOM is always checked at publication. A paced descriptor plan
   // saves repeated serialization; it does not attest ownership of DOM nodes.
   const publish = (container, owner, models, keys, stamps, build) => {
       const sameOwner = container === lastContainer && owner === lastOwner;
       const wanted = new Set(keys), oldKeys = new Map([...rows].map(([key, row]) => [row.node, key]));
-      const next = new Map(), targets = new Map(); let changed = false;
+      const next = new Map(), targets = new Map(), nextButtons = new Map(); let changed = false;
       if (!sameOwner) { container.replaceChildren(); changed = true; }
       let cursor = container.firstChild;
       for (let index = 0; index < models.length; index++) {
@@ -25,11 +25,17 @@ export function createAuthoringRows() {
           else container.insertBefore(row.node, cursor);
         }
         cursor = row.node.nextSibling;
-        for (const [id, button] of row.targets) if (!targets.has(id)) targets.set(id, button);
+        const register = (button, id) => {
+          if (!targets.has(id)) targets.set(id, button);
+          const previous = nextButtons.get(id);
+          nextButtons.set(id, { button, row, previous });
+        };
+        row.targets.forEach(register);
+        for (const [id, button] of row.extra ?? []) register(button, id);
         next.set(key, row);
       }
       while (cursor) { const retired = cursor; cursor = cursor.nextSibling; retired.remove(); changed = true; }
-      lastContainer = container; lastOwner = owner; rows = next;
+      lastContainer = container; lastOwner = owner; rows = next; buttons = nextButtons;
       return { targets, changed };
   };
   const renderer = {
@@ -42,6 +48,17 @@ export function createAuthoringRows() {
       return publish(container, owner, models, keys, null, build);
     },
     cancel() { generation++; },
+    /** Update all occurrences, including shared graph edges. Retire changed
+     * descriptor stamps so a later full publication never reuses stale state. */
+    select(before, after) {
+      if (before === after) return;
+      for (const id of [before, after]) {
+        for (let entry = buttons.get(id); entry; entry = entry.previous) {
+          entry.button.setAttribute('aria-pressed', String(id === after));
+          entry.row.stamp = null;
+        }
+      }
+    },
     /**
      * Prepare detached rows, preserving the visible owner until a guarded commit.
      * @param {Element} container Actual presentation container, not an authority.

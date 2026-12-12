@@ -9,7 +9,7 @@ import { createAuthoringUI } from '../ui/src/authoringUi.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
 import { projectFromDialogue, serializeNpcProject, readPreparedProjectLoad } from '../src/project/NpcProject.js';
 import { projectFromOpaqueSource } from '../src/project/ProjectLuaImport.js';
-import { performanceCorpus } from './performance/corpus.mjs';
+import { performanceCorpus, performanceWorkspace } from './performance/corpus.mjs';
 
 registerAllBlocks(Blockly);
 const shell = readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8');
@@ -97,6 +97,57 @@ describe('Single-authority accessible authoring UI', () => {
     const panels = ['explorerResults', 'dialogueOverview'].map(name => test.element(name));
     return { ...test, panels, original: panels.map(panel => [...panel.childNodes]) };
   }
+
+  it('keeps the active Blockly binding and inspector in sync without replacing graph controls', async () => {
+    const test = setup();
+    await test.load(JSON.stringify(performanceWorkspace(65)));
+    const graph = test.element('dialogueOverview'), project = test.ui.controller.projectView();
+    assert.deepEqual(test.ui.controller.diagnostics(), []);
+    for (const node of project.semantics.nodes.slice(1, 4)) {
+      const button = graph.querySelector('[data-entity-id="' + node.id + '"]');
+      const newElementId = project.presentation.bindings[node.id];
+      test.authoring.handleBlocklyEvent({ type: Blockly.Events.SELECTED, newElementId });
+      assert.equal(button.getAttribute('aria-pressed'), 'true');
+      assert.ok(button.isConnected);
+      assert.equal(test.authoring.selection().entityId, node.id);
+      assert.equal(test.element('authoringFields').querySelector('[data-field-name=TEXT]').value,
+        test.workspace.getBlockById(newElementId).getFieldValue('TEXT'));
+    }
+  });
+
+  it('updates repeated targets in place and reconciles external changes on large published panels', async () => {
+    const test = setup(), ir = performanceCorpus(65, 'balanced');
+    ir.nodes[0].choices.push({ label: 'Again', target: ir.nodes[0].choices[0].target });
+    let next = 0;
+    const project = projectFromDialogue(ir, targets, () => 'repeat-' + ++next);
+    await test.load(serializeNpcProject(project));
+    const graph = test.element('dialogueOverview'), list = test.element('explorerResults');
+    const [, first, second] = project.semantics.nodes;
+    const buttons = [...graph.querySelectorAll('[data-entity-id="' + first.id + '"]')];
+    assert.equal(buttons.length, 3);
+    for (const id of [first.id, first.id, second.id]) {
+      assert.equal(await test.authoring.selectEntity(id), true);
+      for (const button of buttons) {
+        assert.ok(button.isConnected, test.element('authoringDiagnostics').textContent);
+        assert.equal(button.getAttribute('aria-pressed'), String(id === first.id));
+      }
+      assert.equal(list.querySelector('[aria-pressed=true]').dataset.entityId, id);
+    }
+    test.authoring.handleBlocklyEvent({ type: Blockly.Events.SELECTED, newElementId: null });
+    assert.equal(graph.querySelector('[aria-pressed=true]'), null);
+    for (const delayed of [false, true]) {
+      const foreign = graph.appendChild(test.document.createElement('span'));
+      if (delayed) await Promise.resolve();
+      await test.authoring.selectEntity(first.id);
+      assert.equal(foreign.isConnected, false);
+    }
+    test.element('authoringSearch').value = 'unmatched-entity';
+    await test.authoring.selectEntity(second.id);
+    assert.equal(list.querySelector('button'), null);
+    test.ui.controller.invalidate();
+    await test.authoring.selectEntity(first.id);
+    assert.equal(graph.querySelectorAll('[aria-pressed=true]').length, 3);
+  });
 
   it('passes actual codec-owned project identity through the complete guarded index and panel path without walking unrelated presentation again', async () => {
     const test = setup(), project = dialogueProject();

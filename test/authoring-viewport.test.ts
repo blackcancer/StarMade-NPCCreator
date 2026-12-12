@@ -129,6 +129,20 @@ describe('Owned native SVG viewport painting', () => {
     assert.equal(translate.call(block(), 0, 0), undefined);
   });
 
+  it('skips selection-only geometry walks until a native interaction restores the tree', () => {
+    block(); const root = block(900, 900), active = policy(); active.refresh(); assert.ok(marker(root));
+    const fire = type => workspace.fireChangeListener({ type, recordUndo: false });
+    const width = root.width;
+    root.width = -1;
+    fire(Blockly.Events.SELECTED); assert.ok(marker(root));
+    fire(Blockly.Events.BLOCK_CHANGE); assert.equal(marker(root), null);
+    root.width = width;
+    fire(Blockly.Events.SELECTED); assert.ok(marker(root));
+    workspace.getParentSvg().dispatchEvent(new dom.window.MouseEvent('pointerdown', { buttons: 1 }));
+    assert.equal(marker(root), null);
+    fire(Blockly.Events.SELECTED); assert.ok(marker(root));
+  });
+
   it('restores all painted DOM before native pointer and drag handling, then clips again after movement', () => {
     block(); const root = block(900, 900), active = policy(); active.refresh(); assert.ok(marker(root));
     const svg = workspace.getParentSvg();

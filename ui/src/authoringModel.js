@@ -7,7 +7,7 @@ import { projectDialogueIR, readProjectDialogueAsync } from '../../src/project/N
 import { finishProjectWork, paceProjectWork } from '../../src/project/ProjectWork.ts';
 import { decodeCampaignDefinition, CAMPAIGN_PROFILE } from '../../src/campaign/CampaignDefinition.ts';
 import { campaignComponentId } from './authoringCampaigns.js';
-import { resolveProjectServiceEntry } from '../../src/project/ServiceProject.ts';
+import { isProjectServiceEntry, resolveProjectServiceEntry } from '../../src/project/ServiceProject.ts';
 import { projectServiceDraftEntry } from '../../src/project/ServiceDrafts.ts';
 import { ProjectError } from '../../src/project/ProjectSchema.ts';
 
@@ -24,7 +24,7 @@ const entryReferences = Object.freeze({ variableRef: 'variable', nodeRef: 'node'
  * Derive searchable records, explicit references and the selected dialogue graph.
  * @param {import('../../src/project/ProjectTypes.ts').NpcProject|null} project Admitted structure; invalid semantic drafts are allowed.
  * @param {string|null} dialogueId Explicit selection; no first-dialogue heuristic.
- * @returns {{records:object[], references:object[], diagnostics:object[], graph:object, lookup:(id:string)=>object|null}}
+ * @returns {{records:object[], references:object[], diagnostics:object[], graph:object, lookup:(id:string)=>object|null, lookupBlock:Function, links:Function, isServiceNode:Function}}
  */
 export function authoringIndex(project, dialogueId) {
   return finishProjectWork(authoringIndexWork(project, dialogueId, () => project ? projectDialogueIR(project, dialogueId).diagnostics : []));
@@ -37,10 +37,25 @@ export async function prepareAuthoringIndexAsync(original, dialogueId, yieldTask
 }
 
 function* authoringIndexWork(project, dialogueId, diagnostics) {
-  const records = [], references = [], byId = new Map();
+  const records = [], references = [], byId = new Map(), blocks = new Map();
+  const adjacency = new Map(), services = new Set();
+  const bucket = id => {
+    let group = adjacency.get(id);
+    if (!group) {
+      group = { incoming: [], outgoing: [] };
+      adjacency.set(id, group);
+    }
+    return group;
+  };
+  const lookupBlock = id => blocks.get(id);
+  const isServiceNode = id => services.has(id);
+  const links = id => {
+    const group = adjacency.get(id);
+    return group ? { incoming: group.incoming.slice(), outgoing: group.outgoing.slice() } : { incoming: [], outgoing: [] };
+  };
   const graph = { root: null, nodes: [], edges: [] };
   const lookup = id => byId.get(id) ?? null;
-  if (!project) return { records, references, diagnostics: diagnostics(), graph, lookup };
+  if (!project) return { records, references, diagnostics: diagnostics(), graph, lookup, lookupBlock, isServiceNode, links };
   const { semantics, preservation, presentation } = project;
   const nodes = new Map(semantics.nodes.map(node => [node.id, node]));
   const choices = new Map(semantics.choices.map(choice => [choice.id, choice]));
@@ -48,6 +63,7 @@ function* authoringIndexWork(project, dialogueId, diagnostics) {
   const value = textId => texts.get(textId)?.values[semantics.dialogueLocale] ?? null;
   const add = record => {
     records.push(record);
+    if (record.dialogueId === dialogueId && record.blockId !== null && !blocks.has(record.blockId)) blocks.set(record.blockId, record);
     // Invalid drafts with duplicate IDs remain inspectable but not navigable.
     byId.set(record.id, byId.has(record.id) ? null : record);
   };
@@ -90,6 +106,7 @@ function* authoringIndexWork(project, dialogueId, diagnostics) {
   }
   for (const node of semantics.nodes) {
     yield;
+    if (isProjectServiceEntry(node.entry)) services.add(node.id);
     ref(node.id, 'dialogueRef', node.dialogueRef, 'dialogue'); ref(node.id, 'textRef', node.textRef, 'text');
     ref(node.id, 'opaqueRef', node.opaqueRef, 'opaque');
     node.choiceRefs.forEach((id, index) => ref(node.id, 'choiceRefs.' + index, id, 'choice'));
@@ -188,6 +205,8 @@ function* authoringIndexWork(project, dialogueId, diagnostics) {
   for (const scenario of semantics.scenarios) { yield; ref(scenario.id, 'dialogueRef', scenario.dialogueRef, 'dialogue'); }
   for (const reference of references) {
     yield;
+    bucket(reference.targetId).incoming.push(reference);
+    bucket(reference.sourceId).outgoing.push(reference);
     const target = lookup(reference.targetId);
     reference.resolved = Boolean(target && (reference.targetKind === 'any' || target.kind === reference.targetKind));
     const source = lookup(reference.sourceId);
@@ -213,7 +232,7 @@ function* authoringIndexWork(project, dialogueId, diagnostics) {
         resolved: lookup(node.entry.display.nodeRef)?.dialogueId === dialogueId });
     }
   }
-  return { records, references, graph, lookup, diagnostics: diagnostics() };
+  return { records, references, graph, lookup, lookupBlock, isServiceNode, links, diagnostics: diagnostics() };
 }
 
 /** Typed search matches authored text/IDs/references without changing locale or project. */
@@ -224,6 +243,5 @@ export function searchAuthoring(index, query, kind = 'all') {
 
 /** Declared cross-references only; arbitrary module/custom-source strings are not interpreted. */
 export function authoringReferences(index, entityId) {
-  return { incoming: index.references.filter(reference => reference.targetId === entityId),
-    outgoing: index.references.filter(reference => reference.sourceId === entityId) };
+  return index.links(entityId);
 }

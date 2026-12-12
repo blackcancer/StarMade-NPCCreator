@@ -4,6 +4,7 @@
  * Test is enabled only when the host supplies the admitted simulation panel.
  */
 import { AUTHORING_KINDS, authoringIndex, prepareAuthoringIndexAsync, searchAuthoring, authoringReferences } from './authoringModel.js';
+import { getLocale, withLocale } from './i18n.js';
 import { projectReadView } from './projectReadView.js';
 import { authoringBlockFields, authoringBlockPorts, editAuthoringField, addAuthoringBlock } from './authoringBlocks.js';
 import { authoringMessage as message } from './authoringMessages.js';
@@ -12,7 +13,6 @@ import { createProjectCreationUI } from './authoringCreation.js';
 import { renderCampaignReference } from './authoringCampaignReferences.js';
 import { renderServiceInspector } from './authoringServices.js';
 import { SERVICE_MODULE_PROFILE } from '../../src/project/ServiceModule.ts';
-import { isProjectServiceEntry } from '../../src/project/ServiceProject.ts';
 import { createAuthoringRows } from './authoringRows.js';
 import { createAuthoringBumpPolicy } from './authoringBumpPolicy.js';
 import { createAuthoringViewport } from './authoringViewport.js';
@@ -60,6 +60,21 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   };
   const entityPanels = ['explorerResults', 'dialogueOverview', 'authoringDiagnostics', 'authoringReferences'].map(element);
   const entityButtons = new WeakMap();
+  // Only fully published panels can be updated in place. A foreign DOM edit
+  // or interrupted paired render requires the normal reconciliation path.
+  let selectionView = null;
+  const observer = new browser.MutationObserver(() => { selectionView = null; });
+  const panels = entityPanels.slice(0, 3);
+  const watch = () => {
+    for (const panel of panels) observer.observe(panel, { childList: true, subtree: true, attributes: true, characterData: true });
+  };
+  const viewKey = () => JSON.stringify([getLocale(), element('authoringSearch').value, element('authoringKind').value]);
+  const published = () => {
+    if (indexOwner && index.graph.nodes.length >= 64 && !disposed) {
+      selectionView = { selected, key: viewKey(), operation: controller.authoringSnapshot().operation };
+      watch();
+    }
+  };
   const activateEntity = event => {
     const target = event.target;
     const button = (target instanceof browser.Element ? target : target.parentElement)?.closest('button');
@@ -70,11 +85,14 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     void selectEntity(binding.id);
   };
   for (const panel of entityPanels) panel.addEventListener('click', activateEntity);
-  const entityButton = (panel, record, label, targets) => {
+  const entityButton = (panel, record, label, targets, extra) => {
     const button = create('button', label, { type: 'button', 'data-entity-id': record.id });
     // First DOM occurrence wins, including graph targets repeated as headings.
     // The map lives only for this render; arbitrary IDs never become selectors.
-    if (targets && !targets.has(record.id)) targets.set(record.id, button);
+    if (targets) {
+      if (!targets.has(record.id)) targets.set(record.id, button);
+      else extra?.push([record.id, button]);
+    }
     button.disabled = index.lookup(record.id) === null;
     button.setAttribute('aria-pressed', String(selected === record.id));
     // The immutable binding preserves the authored action even when markup is
@@ -127,7 +145,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     return renderRows(graphRows, container, models, model => {
       const targets = new Map();
       if (model.empty) return { node: create('p', model.empty), targets };
-      const record = model;
+      const record = model, extra = [];
       const item = create('li', null, { 'data-node-id': record.id }), title = create('h3', null);
       title.append(entityButton(container, record, model.label, targets)); item.append(title);
       if (model.root) item.append(create('p', message('root')));
@@ -137,16 +155,16 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
       for (const edge of model.edges) {
         const line = create('li', null, { 'data-edge-target': edge.to });
         line.append(create('span', (edge.edgeLabel ?? message('missingText')) + ' → '));
-        if (edge.resolved && edge.targetId !== null) line.append(entityButton(container, { id: edge.targetId }, edge.label, targets));
+        if (edge.resolved && edge.targetId !== null) line.append(entityButton(container, { id: edge.targetId }, edge.label, targets, extra));
         else line.append(create('span', message('unresolved') + ': ' + edge.to));
         if (!edge.enabled) line.append(create('span', ' (' + message('disabled') + ')'));
         edges.append(line);
       }
-      item.append(edges); return { node: item, targets };
+      item.append(edges); return { node: item, targets, extra };
     }, before, restore, pacing);
   };
   const renderDiagnostics = (before, restore) => {
-    const stamp = JSON.stringify(index.diagnostics);
+    const stamp = JSON.stringify([index.diagnostics, index.diagnostics.length ? selected : null]);
     if (stamp === diagnosticStamp) return;
     diagnosticStamp = stamp;
     const container = element('authoringDiagnostics'), fragment = document.createDocumentFragment(), targets = new Map();
@@ -164,6 +182,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   // after the complete render avoids forcing a large synchronous layout between
   // the explorer, graph, diagnostics and inspector. No row/data is omitted.
   const renderPanels = (after, pacing = null) => {
+    observer.disconnect(); selectionView = null;
     const revision = ++panelRevision;
     explorerRows.cancel(); graphRows.cancel();
     const ids = ['explorerResults', 'dialogueOverview', 'authoringDiagnostics'];
@@ -184,7 +203,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
         const latest = ids.map(id => rememberFocus(element(id)));
         if (!creationCommit()) return false;
         if (!explorer(latest[0]) || !graph(latest[1])) return false;
-        renderDiagnostics(latest[2], restore); renderInspector(); after();
+        renderDiagnostics(latest[2], restore); renderInspector(); published(); after();
         for (const [container, position, targets] of deferred) {
           // A panel at the origin with no focus to repair can stay there via
           // native layout. Writing zeroes synchronously lays out all new rows.
@@ -194,7 +213,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
       })();
     }
     renderExplorer(before[0], restore); renderGraph(before[1], restore); renderDiagnostics(before[2], restore); renderInspector();
-    after();
+    published(); after();
     for (const args of deferred) restoreFocus(...args);
   };
   const referencePresentation = () => {
@@ -229,7 +248,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     const central = quest?.profile === 'structured-quest/v1';
     const service = project && (record?.kind === 'moduleInstance'
       || record?.kind === 'module' && project.semantics.modules.some(row => row.id === record.id && row.profile === SERVICE_MODULE_PROFILE)
-      || project.semantics.nodes.some(row => row.id === selected && isProjectServiceEntry(row.entry)));
+      || index.isServiceNode(selected));
     // Only complete displayed reference dependencies enter this presentation
     // stamp, including labels and duplicate/unresolved navigation. Business
     // guards and selected native block identity are still checked independently.
@@ -329,6 +348,18 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
       if (typeof saved.width === 'string' && /^\d{3}$/.test(saved.width) && Number(saved.width) >= 240 && Number(saved.width) <= 600) element('inspectorWidth').value = saved.width;
     } catch { /* Untrusted optional navigation hints cannot select a project or execute source. */ }
   };
+  const updateSelection = () => {
+    const view = selectionView;
+    if (!view || !indexIsCurrent() || projectReadView(controller) !== indexOwner
+        || view.operation !== controller.authoringSnapshot().operation || view.key !== viewKey() || observer.takeRecords().length) return false;
+    selectionView = null;
+    observer.disconnect();
+    for (const rows of [explorerRows, graphRows]) rows.select(view.selected, selected);
+    if (index.diagnostics.length) renderDiagnostics(rememberFocus(panels[2]), restoreFocus);
+    withLocale(getLocale(), renderInspector);
+    published(); navigation();
+    return true;
+  };
   const selectEntity = run(async (id, showLogic = false) => {
     if (!indexIsCurrent()) refresh();
     const record = index.lookup(id), before = projectReadView(controller)?.project.id, operation = ++token;
@@ -342,7 +373,8 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     if (block?.select) block.select();
     if (showLogic) showView('logic');
     if (showLogic && block && workspace.centerOnBlock) workspace.centerOnBlock(block.id);
-    refresh(); navigation(); return true;
+    if (!updateSelection()) { refresh(); navigation(); }
+    return true;
   });
   const presentIndex = (project, nextIndex, owned, pacing) => {
     const nextId = project?.project.id ?? null;
@@ -353,7 +385,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     if (nextId !== projectId) { projectId = nextId; selected = null; blockId = null; restoreNavigation(); }
     let record = index.lookup(selected);
     if (!record && workspace.getBlockById(blockId)) {
-      record = index.records.find(item => item.blockId === blockId && item.dialogueId === controller.dialogueId());
+      record = index.lookupBlock(blockId);
       selected = record?.id ?? null;
     }
     if (!record || record.dialogueId !== null && record.dialogueId !== controller.dialogueId()) {
@@ -379,6 +411,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
     }, pacing);
   };
   const refresh = (pacing = null) => {
+    selectionView = null;
     const revision = ++indexRevision;
     panelRevision++; explorerRows.cancel(); graphRows.cancel();
     bumpPolicy.refresh();
@@ -472,6 +505,7 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
   refresh();
   return { refresh, selectEntity, showView, dispose() {
     for (const panel of entityPanels) panel.removeEventListener('click', activateEntity);
+    observer.disconnect(); selectionView = null;
     disposed = true; indexRevision++; indexOwner = null; panelRevision++; explorerRows.cancel(); graphRows.cancel(); creation.dispose(); bumpPolicy.dispose(); viewport.dispose();
   },
     selection: () => ({ projectId, dialogueId: controller.dialogueId(), entityId: selected, blockId, view: activeView }),
@@ -480,8 +514,8 @@ export function createAuthoringUI({ Blockly, workspace, projectUI, document, bro
       if (event?.type !== Blockly.Events.SELECTED) return;
       if (!indexIsCurrent()) refresh();
       blockId = event.newElementId ?? null;
-      selected = blockId === null ? null : index.records.find(record => record.blockId === blockId && record.dialogueId === controller.dialogueId())?.id ?? null;
-      renderPanels(navigation);
+      selected = blockId === null ? null : index.lookupBlock(blockId)?.id ?? null;
+      if (!updateSelection()) renderPanels(navigation);
     },
   };
 }

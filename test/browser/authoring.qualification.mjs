@@ -112,6 +112,27 @@ test('authoring browser: a 1,000-node edit preserves all unchanged creation cont
     await page.locator('#projectFile').setInputFiles({ name: 'balanced-1000.json', mimeType: 'application/json', buffer: Buffer.from(source) });
     await page.waitForFunction('window._npcProject.projectView()?.semantics.nodes.length===1000 && !window._npcProject.hasUnsavedWork()');
     await ready(page);
+    // Exercise both UI and deferred native selection. All published buttons
+    // must keep their identity, including repeated targets in graph edges.
+    const nodes = (await project(page)).semantics.nodes, samples = [];
+    const buttons = await page.evaluateHandle(() => [...document.querySelectorAll('#explorerResults button, #dialogueOverview button')]);
+    for (let i = 0; i < 15; i++) {
+      const id = nodes[(i * 337 + 78) % nodes.length].id;
+      const start = performance.now();
+      assert.equal(await page.evaluate(id => window._npcAuthoring.selectEntity(id), id), true);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      samples.push(performance.now() - start);
+      assert.equal((await selection(page)).entityId, id);
+      const states = await page.evaluate(buttons => buttons.map(button => [button.isConnected, button.dataset.entityId, button.getAttribute('aria-pressed')]), buttons);
+      for (const [connected, entity, pressed] of states) {
+        assert.equal(connected, true);
+        assert.equal(pressed, String(entity === id));
+      }
+      for (const panel of ['explorerResults', 'dialogueOverview'])
+        assert.ok(await page.locator('#' + panel + ' button[aria-pressed=true]').count() > 0);
+    }
+    await buttons.dispose();
+    console.log('1,000-node selection through two frames including Playwright (median ms)', samples.slice(2).sort((a, b) => a - b)[6]);
     const form = page.locator('#authoringCreation');
     const choices = page.locator('[data-service-creation-field="attachment.ownerNodeRef"]');
     assert.equal(await choices.evaluate(input => input.options.length), 1001);
