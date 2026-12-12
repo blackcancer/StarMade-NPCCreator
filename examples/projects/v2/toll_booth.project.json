@@ -1,0 +1,536 @@
+{
+  "format": "npc-project",
+  "schemaVersion": 1,
+  "project": {
+    "id": "toll_booth-12",
+    "name": "toll_booth"
+  },
+  "semantics": {
+    "targets": {
+      "engine": "0.304.7#20260628_193755",
+      "lua": "5.2",
+      "runtimeAbi": "native/v1",
+      "provider": "hsqldb-world/v1",
+      "sqlSchema": 1
+    },
+    "dialogueLocale": "en",
+    "namespaces": [
+      {
+        "id": "toll_booth-15",
+        "projectId": "toll_booth",
+        "moduleId": "main"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "toll_booth-13",
+        "name": "toll_booth",
+        "dialogueRefs": [
+          "toll_booth-14"
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "toll_booth-14",
+        "name": "toll_booth",
+        "npcRef": "toll_booth-13",
+        "namespaceRef": "toll_booth-15",
+        "rootNodeRef": "toll_booth-16",
+        "persistence": {
+          "profile": "hsqldb-world/v1",
+          "tables": [],
+          "features": [
+            "paid-activation"
+          ]
+        }
+      }
+    ],
+    "nodes": [
+      {
+        "id": "toll_booth-16",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-24",
+        "duration": 2000,
+        "choiceRefs": [
+          "toll_booth-26",
+          "toll_booth-28",
+          "toll_booth-30",
+          "toll_booth-32"
+        ],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "toll_booth-17",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-33",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "toll_booth-18",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-34",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "toll_booth-20"
+          },
+          {
+            "code": 1,
+            "nodeRef": "toll_booth-20"
+          },
+          {
+            "code": -1,
+            "nodeRef": "toll_booth-21"
+          },
+          {
+            "code": -2,
+            "nodeRef": "toll_booth-22"
+          },
+          {
+            "code": 2,
+            "nodeRef": "toll_booth-19"
+          }
+        ],
+        "entry": {
+          "action": {
+            "kind": "paid-block-activation",
+            "price": 5000,
+            "x": 10,
+            "y": 0,
+            "z": 5,
+            "active": false
+          }
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "toll_booth-19",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-35",
+        "duration": 2000,
+        "choiceRefs": [
+          "toll_booth-37"
+        ],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "toll_booth-20",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-38",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "toll_booth-21",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-39",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "toll_booth-22",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-40",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "toll_booth-23",
+        "dialogueRef": "toll_booth-14",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "toll_booth-41",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      }
+    ],
+    "choices": [
+      {
+        "id": "toll_booth-26",
+        "ownerNodeRef": "toll_booth-16",
+        "nodeRef": "toll_booth-18",
+        "textRef": "toll_booth-25",
+        "enabled": true
+      },
+      {
+        "id": "toll_booth-28",
+        "ownerNodeRef": "toll_booth-16",
+        "nodeRef": "toll_booth-23",
+        "textRef": "toll_booth-27",
+        "enabled": true
+      },
+      {
+        "id": "toll_booth-30",
+        "ownerNodeRef": "toll_booth-16",
+        "nodeRef": "toll_booth-17",
+        "textRef": "toll_booth-29",
+        "enabled": true
+      },
+      {
+        "id": "toll_booth-32",
+        "ownerNodeRef": "toll_booth-16",
+        "nodeRef": "toll_booth-16",
+        "textRef": "toll_booth-31",
+        "enabled": true
+      },
+      {
+        "id": "toll_booth-37",
+        "ownerNodeRef": "toll_booth-19",
+        "nodeRef": "toll_booth-18",
+        "textRef": "toll_booth-36",
+        "enabled": true
+      }
+    ],
+    "quests": [],
+    "variables": [],
+    "texts": [
+      {
+        "id": "toll_booth-24",
+        "key": "text.toll_booth-16",
+        "values": {
+          "en": "Halt! Access to this zone requires payment of 5 000 credits."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-25",
+        "key": "choice.toll_booth-26",
+        "values": {
+          "en": "Pay the toll (5 000 cr)."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-27",
+        "key": "choice.toll_booth-28",
+        "values": {
+          "en": "Where is the gate exactly?"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-29",
+        "key": "choice.toll_booth-30",
+        "values": {
+          "en": "What's beyond the gate?"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-31",
+        "key": "choice.toll_booth-32",
+        "values": {
+          "en": "Farewell."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-33",
+        "key": "text.toll_booth-17",
+        "values": {
+          "en": "The restricted research lab. Authorised personnel only."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-34",
+        "key": "text.toll_booth-18",
+        "values": {
+          "en": "Processing..."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-35",
+        "key": "text.toll_booth-19",
+        "values": {
+          "en": "Activation pending. Continue to check again; no additional payment."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-36",
+        "key": "choice.toll_booth-37",
+        "values": {
+          "en": "Continue"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-38",
+        "key": "text.toll_booth-20",
+        "values": {
+          "en": "Activation confirmed."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-39",
+        "key": "text.toll_booth-21",
+        "values": {
+          "en": "The activation request failed. Your 5 000 credits have been refunded."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-40",
+        "key": "text.toll_booth-22",
+        "values": {
+          "en": "You don't have enough credits. The toll is 5 000 credits."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "toll_booth-41",
+        "key": "text.toll_booth-23",
+        "values": {
+          "en": "Install a Plex Door (block 122) at local coordinates 10, 0, 5 on this NPC's affinity structure. Opening a native door requires OFF, not ON. Use a persistent player-built ship or station; regenerated shops are refused before payment."
+        },
+        "placeholders": []
+      }
+    ],
+    "modules": [],
+    "moduleInstances": [],
+    "catalogs": [],
+    "scenarios": [],
+    "resources": [],
+    "drafts": []
+  },
+  "preservation": {
+    "originals": [
+      {
+        "id": "toll_booth-43",
+        "kind": "workspace",
+        "source": "{\"blocks\":{\"languageVersion\":0,\"blocks\":[{\"type\":\"npc_greeting\",\"fields\":{\"TEXT\":\"Halt! Access to this zone requires payment of 5 000 credits.\",\"MS\":2000,\"PROJECT_ID\":\"toll_booth\",\"MODULE_ID\":\"main\"},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Pay the toll (5 000 cr).\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_paid_activate\",\"fields\":{\"PRICE\":5000,\"X\":10,\"Y\":0,\"Z\":5,\"STATE\":\"false\",\"PENDING_TEXT\":\"Activation pending. Continue to check again; no additional payment.\",\"CONFIRM_LABEL\":\"Continue\"},\"inputs\":{\"SUCCESS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Activation confirmed.\",\"MS\":2000}}},\"REFUSED\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"The activation request failed. Your 5 000 credits have been refunded.\",\"MS\":2000}}},\"NO_CREDITS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"You don't have enough credits. The toll is 5 000 credits.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Where is the gate exactly?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Install a Plex Door (block 122) at local coordinates 10, 0, 5 on this NPC's affinity structure. Opening a native door requires OFF, not ON. Use a persistent player-built ship or station; regenerated shops are refused before payment.\",\"MS\":2000}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"What's beyond the gate?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"The restricted research lab. Authorised personnel only.\",\"MS\":2000}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"Farewell.\"}}}}}}}}}},\"x\":30,\"y\":30}]}}"
+      }
+    ],
+    "opaque": [],
+    "migrations": [
+      {
+        "version": 1,
+        "adapter": "legacy-workspace/v1",
+        "originalRef": "toll_booth-43",
+        "ids": {
+          "node:block:toll_booth-1/0": "toll_booth-16",
+          "node:block:toll_booth-10/0": "toll_booth-17",
+          "node:block:toll_booth-3/0": "toll_booth-18",
+          "node:block:toll_booth-3/1": "toll_booth-19",
+          "node:block:toll_booth-4/0": "toll_booth-20",
+          "node:block:toll_booth-5/0": "toll_booth-21",
+          "node:block:toll_booth-6/0": "toll_booth-22",
+          "node:block:toll_booth-8/0": "toll_booth-23",
+          "text:block:toll_booth-1/0": "toll_booth-24",
+          "choiceText:block:toll_booth-1/0:toll_booth-2": "toll_booth-25",
+          "choice:block:toll_booth-1/0:toll_booth-2": "toll_booth-26",
+          "choiceText:block:toll_booth-1/0:toll_booth-7": "toll_booth-27",
+          "choice:block:toll_booth-1/0:toll_booth-7": "toll_booth-28",
+          "choiceText:block:toll_booth-1/0:toll_booth-9": "toll_booth-29",
+          "choice:block:toll_booth-1/0:toll_booth-9": "toll_booth-30",
+          "choiceText:block:toll_booth-1/0:toll_booth-11": "toll_booth-31",
+          "choice:block:toll_booth-1/0:toll_booth-11": "toll_booth-32",
+          "text:block:toll_booth-10/0": "toll_booth-33",
+          "text:block:toll_booth-3/0": "toll_booth-34",
+          "text:block:toll_booth-3/1": "toll_booth-35",
+          "choiceText:block:toll_booth-3/1:toll_booth-3": "toll_booth-36",
+          "choice:block:toll_booth-3/1:toll_booth-3": "toll_booth-37",
+          "text:block:toll_booth-4/0": "toll_booth-38",
+          "text:block:toll_booth-5/0": "toll_booth-39",
+          "text:block:toll_booth-6/0": "toll_booth-40",
+          "text:block:toll_booth-8/0": "toll_booth-41",
+          "npc": "toll_booth-13",
+          "dialogue": "toll_booth-14",
+          "namespace": "toll_booth-15"
+        }
+      }
+    ]
+  },
+  "presentation": {
+    "version": 1,
+    "workspaces": {
+      "toll_booth-14": {
+        "blocks": {
+          "languageVersion": 0,
+          "blocks": [
+            {
+              "type": "npc_greeting",
+              "id": "toll_booth-1",
+              "x": 30,
+              "y": 30,
+              "fields": {
+                "TEXT": "Halt! Access to this zone requires payment of 5 000 credits.",
+                "MS": 2000,
+                "PROJECT_ID": "toll_booth",
+                "MODULE_ID": "main"
+              },
+              "inputs": {
+                "CHOICES": {
+                  "block": {
+                    "type": "npc_choice",
+                    "id": "toll_booth-2",
+                    "fields": {
+                      "LABEL": "Pay the toll (5 000 cr)."
+                    },
+                    "inputs": {
+                      "ACTIONS": {
+                        "block": {
+                          "type": "npc_paid_activate",
+                          "id": "toll_booth-3",
+                          "fields": {
+                            "PRICE": 5000,
+                            "X": 10,
+                            "Y": 0,
+                            "Z": 5,
+                            "STATE": "false",
+                            "PENDING_TEXT": "Activation pending. Continue to check again; no additional payment.",
+                            "CONFIRM_LABEL": "Continue"
+                          },
+                          "inputs": {
+                            "SUCCESS": {
+                              "block": {
+                                "type": "npc_say",
+                                "id": "toll_booth-4",
+                                "fields": {
+                                  "TEXT": "Activation confirmed.",
+                                  "MS": 2000
+                                }
+                              }
+                            },
+                            "REFUSED": {
+                              "block": {
+                                "type": "npc_say",
+                                "id": "toll_booth-5",
+                                "fields": {
+                                  "TEXT": "The activation request failed. Your 5 000 credits have been refunded.",
+                                  "MS": 2000
+                                }
+                              }
+                            },
+                            "NO_CREDITS": {
+                              "block": {
+                                "type": "npc_say",
+                                "id": "toll_booth-6",
+                                "fields": {
+                                  "TEXT": "You don't have enough credits. The toll is 5 000 credits.",
+                                  "MS": 2000
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "block": {
+                        "type": "npc_choice",
+                        "id": "toll_booth-7",
+                        "fields": {
+                          "LABEL": "Where is the gate exactly?"
+                        },
+                        "inputs": {
+                          "ACTIONS": {
+                            "block": {
+                              "type": "npc_say",
+                              "id": "toll_booth-8",
+                              "fields": {
+                                "TEXT": "Install a Plex Door (block 122) at local coordinates 10, 0, 5 on this NPC's affinity structure. Opening a native door requires OFF, not ON. Use a persistent player-built ship or station; regenerated shops are refused before payment.",
+                                "MS": 2000
+                              }
+                            }
+                          }
+                        },
+                        "next": {
+                          "block": {
+                            "type": "npc_choice",
+                            "id": "toll_booth-9",
+                            "fields": {
+                              "LABEL": "What's beyond the gate?"
+                            },
+                            "inputs": {
+                              "ACTIONS": {
+                                "block": {
+                                  "type": "npc_say",
+                                  "id": "toll_booth-10",
+                                  "fields": {
+                                    "TEXT": "The restricted research lab. Authorised personnel only.",
+                                    "MS": 2000
+                                  }
+                                }
+                              }
+                            },
+                            "next": {
+                              "block": {
+                                "type": "npc_goback",
+                                "id": "toll_booth-11",
+                                "fields": {
+                                  "LABEL": "Farewell."
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bindings": {
+      "toll_booth-16": "toll_booth-1",
+      "toll_booth-26": "toll_booth-2",
+      "toll_booth-28": "toll_booth-7",
+      "toll_booth-30": "toll_booth-9",
+      "toll_booth-32": "toll_booth-11",
+      "toll_booth-18": "toll_booth-3",
+      "toll_booth-19": "toll_booth-3",
+      "toll_booth-37": "toll_booth-3",
+      "toll_booth-20": "toll_booth-4",
+      "toll_booth-21": "toll_booth-5",
+      "toll_booth-22": "toll_booth-6",
+      "toll_booth-23": "toll_booth-8",
+      "toll_booth-17": "toll_booth-10"
+    },
+    "layout": {},
+    "navigation": {}
+  }
+}

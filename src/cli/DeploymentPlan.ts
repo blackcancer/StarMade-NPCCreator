@@ -1,4 +1,5 @@
 /** @fileoverview Offline review of freshly compiled closures. No project-provided paths are opened. */
+import { projectDialogueIR } from '../project/NpcProject.js';
 import { projectDigest } from '../project/ProjectBundle.js';
 import type { NpcProject } from '../project/ProjectTypes.js';
 import type { ProjectNativePackage } from '../project/ProjectPackage.js';
@@ -31,7 +32,14 @@ export async function deploymentSnapshot(project: NpcProject, pack: ProjectNativ
     if (dialogue.persistence) {
       const { projectId, moduleId } = namespaces.get(dialogue.namespaceRef!)!;
       const declaration = decodeDialoguePersistence({ ...dialogue.persistence, scope: { projectId, moduleId } }).persistence!;
-      storage = { projectId, moduleId, declarationSha256: await sha256(JSON.stringify(declaration)) };
+      // Use resolved business entries, including service parameters and legacy
+      // quest storage keys. Preserve journal payloads and variable initializers.
+      // Keep localized labels, node text, layout and opaque Lua out of this digest.
+      const ir = projectDialogueIR(project, dialogueRef, pack.locale).ir!;
+      const entries = ir.nodes.map(({ id, objectiveQuestId, action, bindings, condition, wait, display, runtimeRead }) =>
+        [id, objectiveQuestId, action, bindings, condition, wait, display?.read, runtimeRead]);
+      const contractsSha256 = await sha256(JSON.stringify([ir.variables, entries]));
+      storage = { projectId, moduleId, declarationSha256: await sha256(JSON.stringify(declaration)), contractsSha256 };
     }
     const bytes = utf8.encode(lua);
     scripts.push({ dialogueRef, npcRef, path, bytes: bytes.byteLength, luaSha256: await projectDigest(bytes),

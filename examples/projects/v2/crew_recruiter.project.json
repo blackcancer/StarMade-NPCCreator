@@ -1,0 +1,938 @@
+{
+  "format": "npc-project",
+  "schemaVersion": 1,
+  "project": {
+    "id": "crew_recruiter-20",
+    "name": "crew_recruiter"
+  },
+  "semantics": {
+    "targets": {
+      "engine": "0.304.7#20260628_193755",
+      "lua": "5.2",
+      "runtimeAbi": "native/v1",
+      "provider": "hsqldb-world/v1",
+      "sqlSchema": 1
+    },
+    "dialogueLocale": "en",
+    "namespaces": [
+      {
+        "id": "crew_recruiter-23",
+        "projectId": "crew_recruiter",
+        "moduleId": "main"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "crew_recruiter-21",
+        "name": "crew_recruiter",
+        "dialogueRefs": [
+          "crew_recruiter-22"
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "crew_recruiter-22",
+        "name": "crew_recruiter",
+        "npcRef": "crew_recruiter-21",
+        "namespaceRef": "crew_recruiter-23",
+        "rootNodeRef": "crew_recruiter-24",
+        "persistence": {
+          "profile": "hsqldb-world/v1",
+          "tables": [],
+          "features": [
+            "reputation"
+          ]
+        }
+      }
+    ],
+    "nodes": [
+      {
+        "id": "crew_recruiter-24",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-42",
+        "duration": 2000,
+        "choiceRefs": [
+          "crew_recruiter-44",
+          "crew_recruiter-46",
+          "crew_recruiter-48",
+          "crew_recruiter-50",
+          "crew_recruiter-52"
+        ],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-25",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-53",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "crew_recruiter-26"
+          }
+        ],
+        "entry": {
+          "action": {
+            "kind": "hud-message",
+            "text": "Crew member dismissed. Farewell.",
+            "messageType": "info"
+          }
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-26",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-54",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-27",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-55",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-28",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-56",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "crew_recruiter-29"
+          },
+          {
+            "code": -1,
+            "nodeRef": "crew_recruiter-30"
+          },
+          {
+            "code": -2,
+            "nodeRef": "crew_recruiter-31"
+          }
+        ],
+        "entry": {
+          "action": {
+            "kind": "spawn-crew",
+            "cost": 25000
+          }
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-29",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-57",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-30",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-58",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-31",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-59",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-32",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-60",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "crew_recruiter-33"
+          }
+        ],
+        "entry": {
+          "display": {
+            "read": {
+              "kind": "reputation",
+              "npcId": "trading_guild"
+            },
+            "transform": "identity",
+            "nodeRef": "crew_recruiter-33",
+            "text": "Your guild standing: %s reputation points.",
+            "duration": 2000
+          }
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-33",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-61",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-34",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-62",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "crew_recruiter-35"
+          },
+          {
+            "code": -2,
+            "nodeRef": "crew_recruiter-37"
+          },
+          {
+            "code": -3,
+            "nodeRef": "crew_recruiter-38"
+          }
+        ],
+        "entry": {
+          "action": {
+            "kind": "hire"
+          }
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-35",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-63",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "crew_recruiter-36"
+          }
+        ],
+        "entry": {
+          "action": {
+            "kind": "hud-message",
+            "text": "Welcome aboard, Commander! Your crew now has a new member.",
+            "messageType": "info"
+          }
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-36",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-64",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-37",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-65",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-38",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-66",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-39",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-67",
+        "duration": 2500,
+        "choiceRefs": [
+          "crew_recruiter-69",
+          "crew_recruiter-71"
+        ],
+        "reactions": [],
+        "entry": {
+          "menuKind": "npc_confirm"
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-40",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-72",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "crew_recruiter-41",
+        "dialogueRef": "crew_recruiter-22",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "crew_recruiter-73",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "crew_recruiter-25"
+          },
+          {
+            "code": -1,
+            "nodeRef": "crew_recruiter-27"
+          }
+        ],
+        "entry": {
+          "action": {
+            "kind": "dismiss"
+          }
+        },
+        "opaqueRef": null
+      }
+    ],
+    "choices": [
+      {
+        "id": "crew_recruiter-44",
+        "ownerNodeRef": "crew_recruiter-24",
+        "nodeRef": "crew_recruiter-34",
+        "textRef": "crew_recruiter-43",
+        "enabled": true
+      },
+      {
+        "id": "crew_recruiter-46",
+        "ownerNodeRef": "crew_recruiter-24",
+        "nodeRef": "crew_recruiter-39",
+        "textRef": "crew_recruiter-45",
+        "enabled": true
+      },
+      {
+        "id": "crew_recruiter-48",
+        "ownerNodeRef": "crew_recruiter-24",
+        "nodeRef": "crew_recruiter-28",
+        "textRef": "crew_recruiter-47",
+        "enabled": true
+      },
+      {
+        "id": "crew_recruiter-50",
+        "ownerNodeRef": "crew_recruiter-24",
+        "nodeRef": "crew_recruiter-32",
+        "textRef": "crew_recruiter-49",
+        "enabled": true
+      },
+      {
+        "id": "crew_recruiter-52",
+        "ownerNodeRef": "crew_recruiter-24",
+        "nodeRef": "crew_recruiter-24",
+        "textRef": "crew_recruiter-51",
+        "enabled": true
+      },
+      {
+        "id": "crew_recruiter-69",
+        "ownerNodeRef": "crew_recruiter-39",
+        "nodeRef": "crew_recruiter-41",
+        "textRef": "crew_recruiter-68",
+        "enabled": true
+      },
+      {
+        "id": "crew_recruiter-71",
+        "ownerNodeRef": "crew_recruiter-39",
+        "nodeRef": "crew_recruiter-40",
+        "textRef": "crew_recruiter-70",
+        "enabled": true
+      }
+    ],
+    "quests": [],
+    "variables": [],
+    "texts": [
+      {
+        "id": "crew_recruiter-42",
+        "key": "text.crew_recruiter-24",
+        "values": {
+          "en": "Greetings, {entity}! I'm {name}, crew recruitment officer for {faction}."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-43",
+        "key": "choice.crew_recruiter-44",
+        "values": {
+          "en": "I'd like to hire you (free)."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-45",
+        "key": "choice.crew_recruiter-46",
+        "values": {
+          "en": "Dismiss you from my crew."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-47",
+        "key": "choice.crew_recruiter-48",
+        "values": {
+          "en": "Spawn additional crew (25 000 cr)."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-49",
+        "key": "choice.crew_recruiter-50",
+        "values": {
+          "en": "What's my current reputation?"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-51",
+        "key": "choice.crew_recruiter-52",
+        "values": {
+          "en": "Goodbye."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-53",
+        "key": "text.crew_recruiter-25",
+        "values": {
+          "en": "Sending message..."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-54",
+        "key": "text.crew_recruiter-26",
+        "values": {
+          "en": "Message processed."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-55",
+        "key": "text.crew_recruiter-27",
+        "values": {
+          "en": "This crew member is not assigned to your crew."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-56",
+        "key": "text.crew_recruiter-28",
+        "values": {
+          "en": "Please wait..."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-57",
+        "key": "text.crew_recruiter-29",
+        "values": {
+          "en": "Crew creation requested. Check your crew list."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-58",
+        "key": "text.crew_recruiter-30",
+        "values": {
+          "en": "You don't have 25 000 credits for this."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-59",
+        "key": "text.crew_recruiter-31",
+        "values": {
+          "en": "Your crew complement is full."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-60",
+        "key": "text.crew_recruiter-32",
+        "values": {
+          "en": "Reading value..."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-61",
+        "key": "text.crew_recruiter-33",
+        "values": {
+          "en": "Your guild standing: %s reputation points."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-62",
+        "key": "text.crew_recruiter-34",
+        "values": {
+          "en": "Please wait..."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-63",
+        "key": "text.crew_recruiter-35",
+        "values": {
+          "en": "Sending message..."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-64",
+        "key": "text.crew_recruiter-36",
+        "values": {
+          "en": "Message processed."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-65",
+        "key": "text.crew_recruiter-37",
+        "values": {
+          "en": "Your crew is full, or I am already in your team."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-66",
+        "key": "text.crew_recruiter-38",
+        "values": {
+          "en": "We cannot serve different factions, Commander."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-67",
+        "key": "text.crew_recruiter-39",
+        "values": {
+          "en": "Are you sure you want to dismiss this crew member?"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-68",
+        "key": "choice.crew_recruiter-69",
+        "values": {
+          "en": "Yes, dismiss."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-70",
+        "key": "choice.crew_recruiter-71",
+        "values": {
+          "en": "No, keep them."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-72",
+        "key": "text.crew_recruiter-40",
+        "values": {
+          "en": "Cancelled."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "crew_recruiter-73",
+        "key": "text.crew_recruiter-41",
+        "values": {
+          "en": "Please wait..."
+        },
+        "placeholders": []
+      }
+    ],
+    "modules": [],
+    "moduleInstances": [],
+    "catalogs": [],
+    "scenarios": [],
+    "resources": [],
+    "drafts": []
+  },
+  "preservation": {
+    "originals": [
+      {
+        "id": "crew_recruiter-75",
+        "kind": "workspace",
+        "source": "{\"blocks\":{\"languageVersion\":0,\"blocks\":[{\"type\":\"npc_greeting\",\"fields\":{\"TEXT\":\"Greetings, {entity}! I'm {name}, crew recruitment officer for {faction}.\",\"PROJECT_ID\":\"crew_recruiter\",\"MODULE_ID\":\"main\",\"MS\":2000},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"I'd like to hire you (free).\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_hire\",\"fields\":{\"PRICE\":0},\"inputs\":{\"HIRED\":{\"block\":{\"type\":\"npc_send_message\",\"fields\":{\"TYPE\":\"info\",\"TEXT\":\"Welcome aboard, Commander! Your crew now has a new member.\"}}},\"CREW_FULL\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Your crew is full, or I am already in your team.\",\"MS\":2000}}},\"REFUSED\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"We cannot serve different factions, Commander.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Dismiss you from my crew.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_confirm\",\"fields\":{\"TEXT\":\"Are you sure you want to dismiss this crew member?\",\"MS\":2500,\"YES_LABEL\":\"Yes, dismiss.\",\"NO_LABEL\":\"No, keep them.\"},\"inputs\":{\"YES\":{\"block\":{\"type\":\"npc_unhire\",\"inputs\":{\"SUCCESS\":{\"block\":{\"type\":\"npc_send_message\",\"fields\":{\"TYPE\":\"info\",\"TEXT\":\"Crew member dismissed. Farewell.\"}}},\"FAIL\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"This crew member is not assigned to your crew.\",\"MS\":2000}}}}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Spawn additional crew (25 000 cr).\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_spawn_crew\",\"fields\":{\"PRICE\":25000},\"inputs\":{\"SUCCESS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Crew creation requested. Check your crew list.\",\"MS\":2000}}},\"NO_CREDITS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"You don't have 25 000 credits for this.\",\"MS\":2000}}},\"CREW_FULL\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Your crew complement is full.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"What's my current reputation?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_get_rep\",\"fields\":{\"NPC_ID\":\"trading_guild\",\"TEXT\":\"Your guild standing: %s reputation points.\"}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"Goodbye.\"}}}}}}}}}}}},\"x\":30,\"y\":30}]}}"
+      }
+    ],
+    "opaque": [],
+    "migrations": [
+      {
+        "version": 1,
+        "adapter": "legacy-workspace/v1",
+        "originalRef": "crew_recruiter-75",
+        "ids": {
+          "node:block:crew_recruiter-1/0": "crew_recruiter-24",
+          "node:block:crew_recruiter-10/0": "crew_recruiter-25",
+          "node:block:crew_recruiter-10/1": "crew_recruiter-26",
+          "node:block:crew_recruiter-11/0": "crew_recruiter-27",
+          "node:block:crew_recruiter-13/0": "crew_recruiter-28",
+          "node:block:crew_recruiter-14/0": "crew_recruiter-29",
+          "node:block:crew_recruiter-15/0": "crew_recruiter-30",
+          "node:block:crew_recruiter-16/0": "crew_recruiter-31",
+          "node:block:crew_recruiter-18/0": "crew_recruiter-32",
+          "node:block:crew_recruiter-18/1": "crew_recruiter-33",
+          "node:block:crew_recruiter-3/0": "crew_recruiter-34",
+          "node:block:crew_recruiter-4/0": "crew_recruiter-35",
+          "node:block:crew_recruiter-4/1": "crew_recruiter-36",
+          "node:block:crew_recruiter-5/0": "crew_recruiter-37",
+          "node:block:crew_recruiter-6/0": "crew_recruiter-38",
+          "node:block:crew_recruiter-8/0": "crew_recruiter-39",
+          "node:block:crew_recruiter-8/1": "crew_recruiter-40",
+          "node:block:crew_recruiter-9/0": "crew_recruiter-41",
+          "text:block:crew_recruiter-1/0": "crew_recruiter-42",
+          "choiceText:block:crew_recruiter-1/0:crew_recruiter-2": "crew_recruiter-43",
+          "choice:block:crew_recruiter-1/0:crew_recruiter-2": "crew_recruiter-44",
+          "choiceText:block:crew_recruiter-1/0:crew_recruiter-7": "crew_recruiter-45",
+          "choice:block:crew_recruiter-1/0:crew_recruiter-7": "crew_recruiter-46",
+          "choiceText:block:crew_recruiter-1/0:crew_recruiter-12": "crew_recruiter-47",
+          "choice:block:crew_recruiter-1/0:crew_recruiter-12": "crew_recruiter-48",
+          "choiceText:block:crew_recruiter-1/0:crew_recruiter-17": "crew_recruiter-49",
+          "choice:block:crew_recruiter-1/0:crew_recruiter-17": "crew_recruiter-50",
+          "choiceText:block:crew_recruiter-1/0:crew_recruiter-19": "crew_recruiter-51",
+          "choice:block:crew_recruiter-1/0:crew_recruiter-19": "crew_recruiter-52",
+          "text:block:crew_recruiter-10/0": "crew_recruiter-53",
+          "text:block:crew_recruiter-10/1": "crew_recruiter-54",
+          "text:block:crew_recruiter-11/0": "crew_recruiter-55",
+          "text:block:crew_recruiter-13/0": "crew_recruiter-56",
+          "text:block:crew_recruiter-14/0": "crew_recruiter-57",
+          "text:block:crew_recruiter-15/0": "crew_recruiter-58",
+          "text:block:crew_recruiter-16/0": "crew_recruiter-59",
+          "text:block:crew_recruiter-18/0": "crew_recruiter-60",
+          "text:block:crew_recruiter-18/1": "crew_recruiter-61",
+          "text:block:crew_recruiter-3/0": "crew_recruiter-62",
+          "text:block:crew_recruiter-4/0": "crew_recruiter-63",
+          "text:block:crew_recruiter-4/1": "crew_recruiter-64",
+          "text:block:crew_recruiter-5/0": "crew_recruiter-65",
+          "text:block:crew_recruiter-6/0": "crew_recruiter-66",
+          "text:block:crew_recruiter-8/0": "crew_recruiter-67",
+          "choiceText:block:crew_recruiter-8/0:ordinal-0": "crew_recruiter-68",
+          "choice:block:crew_recruiter-8/0:ordinal-0": "crew_recruiter-69",
+          "choiceText:block:crew_recruiter-8/0:ordinal-1": "crew_recruiter-70",
+          "choice:block:crew_recruiter-8/0:ordinal-1": "crew_recruiter-71",
+          "text:block:crew_recruiter-8/1": "crew_recruiter-72",
+          "text:block:crew_recruiter-9/0": "crew_recruiter-73",
+          "npc": "crew_recruiter-21",
+          "dialogue": "crew_recruiter-22",
+          "namespace": "crew_recruiter-23"
+        }
+      }
+    ]
+  },
+  "presentation": {
+    "version": 1,
+    "workspaces": {
+      "crew_recruiter-22": {
+        "blocks": {
+          "languageVersion": 0,
+          "blocks": [
+            {
+              "type": "npc_greeting",
+              "id": "crew_recruiter-1",
+              "x": 30,
+              "y": 30,
+              "fields": {
+                "TEXT": "Greetings, {entity}! I'm {name}, crew recruitment officer for {faction}.",
+                "MS": 2000,
+                "PROJECT_ID": "crew_recruiter",
+                "MODULE_ID": "main"
+              },
+              "inputs": {
+                "CHOICES": {
+                  "block": {
+                    "type": "npc_choice",
+                    "id": "crew_recruiter-2",
+                    "fields": {
+                      "LABEL": "I'd like to hire you (free)."
+                    },
+                    "inputs": {
+                      "ACTIONS": {
+                        "block": {
+                          "type": "npc_hire",
+                          "id": "crew_recruiter-3",
+                          "fields": {
+                            "PRICE": 0
+                          },
+                          "inputs": {
+                            "HIRED": {
+                              "block": {
+                                "type": "npc_send_message",
+                                "id": "crew_recruiter-4",
+                                "fields": {
+                                  "TYPE": "info",
+                                  "TEXT": "Welcome aboard, Commander! Your crew now has a new member."
+                                }
+                              }
+                            },
+                            "CREW_FULL": {
+                              "block": {
+                                "type": "npc_say",
+                                "id": "crew_recruiter-5",
+                                "fields": {
+                                  "TEXT": "Your crew is full, or I am already in your team.",
+                                  "MS": 2000
+                                }
+                              }
+                            },
+                            "REFUSED": {
+                              "block": {
+                                "type": "npc_say",
+                                "id": "crew_recruiter-6",
+                                "fields": {
+                                  "TEXT": "We cannot serve different factions, Commander.",
+                                  "MS": 2000
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "block": {
+                        "type": "npc_choice",
+                        "id": "crew_recruiter-7",
+                        "fields": {
+                          "LABEL": "Dismiss you from my crew."
+                        },
+                        "inputs": {
+                          "ACTIONS": {
+                            "block": {
+                              "type": "npc_confirm",
+                              "id": "crew_recruiter-8",
+                              "fields": {
+                                "TEXT": "Are you sure you want to dismiss this crew member?",
+                                "MS": 2500,
+                                "YES_LABEL": "Yes, dismiss.",
+                                "NO_LABEL": "No, keep them."
+                              },
+                              "inputs": {
+                                "YES": {
+                                  "block": {
+                                    "type": "npc_unhire",
+                                    "id": "crew_recruiter-9",
+                                    "inputs": {
+                                      "SUCCESS": {
+                                        "block": {
+                                          "type": "npc_send_message",
+                                          "id": "crew_recruiter-10",
+                                          "fields": {
+                                            "TYPE": "info",
+                                            "TEXT": "Crew member dismissed. Farewell."
+                                          }
+                                        }
+                                      },
+                                      "FAIL": {
+                                        "block": {
+                                          "type": "npc_say",
+                                          "id": "crew_recruiter-11",
+                                          "fields": {
+                                            "TEXT": "This crew member is not assigned to your crew.",
+                                            "MS": 2000
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "next": {
+                          "block": {
+                            "type": "npc_choice",
+                            "id": "crew_recruiter-12",
+                            "fields": {
+                              "LABEL": "Spawn additional crew (25 000 cr)."
+                            },
+                            "inputs": {
+                              "ACTIONS": {
+                                "block": {
+                                  "type": "npc_spawn_crew",
+                                  "id": "crew_recruiter-13",
+                                  "fields": {
+                                    "PRICE": 25000
+                                  },
+                                  "inputs": {
+                                    "SUCCESS": {
+                                      "block": {
+                                        "type": "npc_say",
+                                        "id": "crew_recruiter-14",
+                                        "fields": {
+                                          "TEXT": "Crew creation requested. Check your crew list.",
+                                          "MS": 2000
+                                        }
+                                      }
+                                    },
+                                    "NO_CREDITS": {
+                                      "block": {
+                                        "type": "npc_say",
+                                        "id": "crew_recruiter-15",
+                                        "fields": {
+                                          "TEXT": "You don't have 25 000 credits for this.",
+                                          "MS": 2000
+                                        }
+                                      }
+                                    },
+                                    "CREW_FULL": {
+                                      "block": {
+                                        "type": "npc_say",
+                                        "id": "crew_recruiter-16",
+                                        "fields": {
+                                          "TEXT": "Your crew complement is full.",
+                                          "MS": 2000
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "next": {
+                              "block": {
+                                "type": "npc_choice",
+                                "id": "crew_recruiter-17",
+                                "fields": {
+                                  "LABEL": "What's my current reputation?"
+                                },
+                                "inputs": {
+                                  "ACTIONS": {
+                                    "block": {
+                                      "type": "npc_get_rep",
+                                      "id": "crew_recruiter-18",
+                                      "fields": {
+                                        "NPC_ID": "trading_guild",
+                                        "TEXT": "Your guild standing: %s reputation points."
+                                      }
+                                    }
+                                  }
+                                },
+                                "next": {
+                                  "block": {
+                                    "type": "npc_goback",
+                                    "id": "crew_recruiter-19",
+                                    "fields": {
+                                      "LABEL": "Goodbye."
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bindings": {
+      "crew_recruiter-24": "crew_recruiter-1",
+      "crew_recruiter-44": "crew_recruiter-2",
+      "crew_recruiter-46": "crew_recruiter-7",
+      "crew_recruiter-48": "crew_recruiter-12",
+      "crew_recruiter-50": "crew_recruiter-17",
+      "crew_recruiter-52": "crew_recruiter-19",
+      "crew_recruiter-34": "crew_recruiter-3",
+      "crew_recruiter-35": "crew_recruiter-4",
+      "crew_recruiter-36": "crew_recruiter-4",
+      "crew_recruiter-37": "crew_recruiter-5",
+      "crew_recruiter-38": "crew_recruiter-6",
+      "crew_recruiter-39": "crew_recruiter-8",
+      "crew_recruiter-41": "crew_recruiter-9",
+      "crew_recruiter-25": "crew_recruiter-10",
+      "crew_recruiter-26": "crew_recruiter-10",
+      "crew_recruiter-27": "crew_recruiter-11",
+      "crew_recruiter-40": "crew_recruiter-8",
+      "crew_recruiter-28": "crew_recruiter-13",
+      "crew_recruiter-29": "crew_recruiter-14",
+      "crew_recruiter-30": "crew_recruiter-15",
+      "crew_recruiter-31": "crew_recruiter-16",
+      "crew_recruiter-32": "crew_recruiter-18",
+      "crew_recruiter-33": "crew_recruiter-18"
+    },
+    "layout": {},
+    "navigation": {}
+  }
+}

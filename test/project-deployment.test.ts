@@ -136,3 +136,86 @@ describe('Offline deployment and migration review', () => {
     }
   });
 });
+
+describe('Declared storage identities in deployment reports', () => {
+  it('detects changed legacy objective and action keys even with identical SQL declarations', async () => {
+    let n = 0;
+    const project = projectFromDialogue({ version: 1, name: 'Key review', root: 'root',
+      persistence: { profile: 'hsqldb-world/v1', scope: { projectId: 'world', moduleId: 'main' },
+        features: ['quests', 'quest-effects'], tables: [] },
+      nodes: [{ id: 'root', kind: 'text', text: 'Start', duration: 0, choices: [],
+        action: { kind: 'quest-start', questId: 'delivery', step: 1 }, reactions: [{ code: 0, target: 'end' }] },
+      { id: 'end', kind: 'text', text: 'Finish', duration: 0, choices: [], objectiveQuestId: 'other' }] },
+    campaignProjectFixture().semantics.targets, () => 'item-' + ++n);
+    const old = serializeNpcProject(project);
+    const args = ['project-plan', '-', '--dialogue', project.semantics.dialogues[0].id, '--previous', 'old'];
+    for (const index of [0, 1]) {
+      const updated = JSON.parse(old);
+      updated.semantics.quests[index].storageKey = 'moved';
+      const report = JSON.parse((await run(args, serializeNpcProject(updated), old)).output[0]);
+      assert.deepEqual(report.requirements, ['REVIEW_PERSISTENCE', 'REVIEW_SCRIPT_EFFECTS']);
+      assert.equal(report.previous.scripts[0].storage.declarationSha256, report.current.scripts[0].storage.declarationSha256);
+      assert.notEqual(report.previous.scripts[0].storage.contractsSha256, report.current.scripts[0].storage.contractsSha256);
+    }
+    const translated = JSON.parse(old);
+    translated.semantics.texts[0].values.en = 'Changed words';
+    const report = JSON.parse((await run(args, serializeNpcProject(translated), old)).output[0]);
+    assert.deepEqual(report.requirements, ['REVIEW_SCRIPT_EFFECTS']);
+  });
+
+  it('compares live display reads independently of their localized templates', async () => {
+    let n = 0;
+    const project = projectFromDialogue({ version: 1, name: 'Display', root: 'read',
+      persistence: { profile: 'hsqldb-world/v1', scope: { projectId: 'world', moduleId: 'main' }, features: ['memory'], tables: [] },
+      nodes: [{ id: 'read', kind: 'text', text: 'Reading value...', duration: 0, choices: [],
+        display: { read: { kind: 'memory-number', key: 'visits', defaultValue: 0 },
+          transform: 'identity', target: 'message', text: 'Visits %s', duration: 0 }, reactions: [{ code: 0, target: 'message' }] },
+      { id: 'message', kind: 'text', text: 'Visits %s', duration: 0, choices: [{ label: 'Continue', target: 'end' }] },
+      { id: 'end', kind: 'text', text: 'Done', duration: 0, choices: [] }] },
+    campaignProjectFixture().semantics.targets, () => 'item-' + ++n);
+    const old = serializeNpcProject(project), updated = JSON.parse(old);
+    const args = ['project-plan', '-', '--dialogue', project.semantics.dialogues[0].id, '--previous', 'old'];
+    updated.semantics.texts.find((row: any) => row.values.en === 'Visits %s').values.en = 'Count %s';
+    const words = await run(args, serializeNpcProject(updated), old);
+    assert.deepEqual(JSON.parse(words.output[0]).requirements, ['REVIEW_SCRIPT_EFFECTS']);
+    updated.semantics.nodes[0].entry.display.read.key = 'other';
+    const changed = await run(args, serializeNpcProject(updated), old);
+    assert.deepEqual(JSON.parse(changed.output[0]).requirements, ['REVIEW_PERSISTENCE', 'REVIEW_SCRIPT_EFFECTS']);
+  });
+
+  it('flags changed reward payloads, operation IDs, scoped reads and persistent writes', async () => {
+    let n = 0;
+    for (const [effect, patch, codes] of [
+      [{ kind: 'quest-reward', questId: 'delivery', operationId: 'bonus1', credits: 100, typeId: 0, count: 0,
+        reputationNpcId: '', reputationDelta: 0, flagName: '', flagValue: false }, { operationId: 'bonus2' }, [0, 1]],
+      [{ kind: 'daily-reward', actionId: 'daily', credits: 5, durationMs: 1001 }, { credits: 6 }, [0, 1]],
+      [{ kind: 'memory-set', key: 'seen', value: false }, { key: 'visited' }, [0]],
+      [{ kind: 'persistent', read: { kind: 'flag', flagName: 'known' }, operator: '==', value: true },
+        { read: { kind: 'flag', flagName: 'met' } }, [0, -1]],
+    ] as const) {
+      const field = effect.kind === 'persistent' ? 'condition' : 'action';
+      const project = projectFromDialogue({ version: 1, name: 'Contracts', root: 'root',
+        persistence: { profile: 'hsqldb-world/v1', scope: { projectId: 'world', moduleId: 'main' },
+          features: ['memory', 'quests', 'quest-effects', 'daily-reward'], tables: [] },
+        nodes: [{ id: 'root', kind: 'text', text: 'Start', duration: 0, choices: [], [field]: effect,
+          reactions: codes.map(code => ({ code, target: 'end' })) },
+        { id: 'end', kind: 'text', text: 'Finish', duration: 0, choices: [] }] },
+      campaignProjectFixture().semantics.targets, () => 'item-' + ++n);
+      const old = serializeNpcProject(project), updated = JSON.parse(old);
+      Object.assign(updated.semantics.nodes[0].entry[field], patch);
+      const args = ['project-plan', '-', '--dialogue', project.semantics.dialogues[0].id, '--previous', 'old'];
+      if (effect.kind === 'quest-reward') {
+        for (const change of ['amount', 'storage']) {
+          const variant = JSON.parse(old);
+          if (change === 'amount') variant.semantics.nodes[0].entry.action.credits++;
+          else variant.semantics.quests[0].storageKey = 'deliveryNext';
+          const review = await run(args, serializeNpcProject(variant), old);
+          assert.deepEqual(JSON.parse(review.output[0]).requirements, ['REVIEW_PERSISTENCE', 'REVIEW_SCRIPT_EFFECTS']);
+        }
+      }
+      const result = await run(args, serializeNpcProject(updated), old);
+      assert.equal(result.status, 0, result.errors.join(''));
+      assert.deepEqual(JSON.parse(result.output[0]).requirements, ['REVIEW_PERSISTENCE', 'REVIEW_SCRIPT_EFFECTS']);
+    }
+  });
+});

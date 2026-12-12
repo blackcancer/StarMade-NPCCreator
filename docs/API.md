@@ -3207,7 +3207,13 @@ profile, package byte length and SHA-256. The package digest covers UTF-8
 two-space JSON and a final LF. Per-script hashes cover the exact embedded Lua
 string without a CLI newline and the compact JSON pair of node and declaration
 maps. Each script includes its persistence namespace and declaration digest
-when present. Campaign descriptors, service definitions and parameters are
+when present. The additional `storage.contractsSha256` hashes resolved node
+IDs, objective keys, actions, bindings, conditions, waits, display reads,
+runtime reads and variable initializers. A change to a journal operation ID
+or reward amount triggers `REVIEW_PERSISTENCE` even with the same SQL schema.
+This conservative signal also covers action changes and node reordering.
+Localized node text, choice labels and display templates stay outside this
+digest. Campaign descriptors, service definitions and parameters are
 hashed. Declared resource references include size, privacy flag and expected
 digest. No resources are opened. The report omits raw code and private paths.
 

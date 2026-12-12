@@ -1,0 +1,713 @@
+{
+  "format": "npc-project",
+  "schemaVersion": 1,
+  "project": {
+    "id": "welcome_kiosk-19",
+    "name": "welcome_kiosk"
+  },
+  "semantics": {
+    "targets": {
+      "engine": "0.304.7#20260628_193755",
+      "lua": "5.2",
+      "runtimeAbi": "native/v1",
+      "provider": "hsqldb-world/v1",
+      "sqlSchema": 1
+    },
+    "dialogueLocale": "en",
+    "namespaces": [
+      {
+        "id": "welcome_kiosk-22",
+        "projectId": "welcome_kiosk",
+        "moduleId": "main"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "welcome_kiosk-20",
+        "name": "welcome_kiosk",
+        "dialogueRefs": [
+          "welcome_kiosk-21"
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "welcome_kiosk-21",
+        "name": "welcome_kiosk",
+        "npcRef": "welcome_kiosk-20",
+        "namespaceRef": "welcome_kiosk-22",
+        "rootNodeRef": "welcome_kiosk-23",
+        "persistence": null
+      }
+    ],
+    "nodes": [
+      {
+        "id": "welcome_kiosk-23",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-32",
+        "duration": 2500,
+        "choiceRefs": [
+          "welcome_kiosk-34",
+          "welcome_kiosk-36",
+          "welcome_kiosk-38",
+          "welcome_kiosk-40"
+        ],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-24",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-41",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-25",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-42",
+        "duration": 2000,
+        "choiceRefs": [
+          "welcome_kiosk-44",
+          "welcome_kiosk-46",
+          "welcome_kiosk-48"
+        ],
+        "reactions": [],
+        "entry": {
+          "menuKind": "npc_say_menu"
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-26",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-49",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-27",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-50",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-28",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-51",
+        "duration": 2000,
+        "choiceRefs": [
+          "welcome_kiosk-53",
+          "welcome_kiosk-55"
+        ],
+        "reactions": [],
+        "entry": {
+          "menuKind": "npc_say_menu"
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-29",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-56",
+        "duration": 2000,
+        "choiceRefs": [
+          "welcome_kiosk-58"
+        ],
+        "reactions": [],
+        "entry": {
+          "menuKind": "npc_say"
+        },
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-30",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-59",
+        "duration": 2000,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": null
+      },
+      {
+        "id": "welcome_kiosk-31",
+        "dialogueRef": "welcome_kiosk-21",
+        "kind": "text",
+        "enabled": true,
+        "textRef": "welcome_kiosk-60",
+        "duration": 2000,
+        "choiceRefs": [
+          "welcome_kiosk-62"
+        ],
+        "reactions": [],
+        "entry": {
+          "menuKind": "npc_say"
+        },
+        "opaqueRef": null
+      }
+    ],
+    "choices": [
+      {
+        "id": "welcome_kiosk-34",
+        "ownerNodeRef": "welcome_kiosk-23",
+        "nodeRef": "welcome_kiosk-28",
+        "textRef": "welcome_kiosk-33",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-36",
+        "ownerNodeRef": "welcome_kiosk-23",
+        "nodeRef": "welcome_kiosk-31",
+        "textRef": "welcome_kiosk-35",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-38",
+        "ownerNodeRef": "welcome_kiosk-23",
+        "nodeRef": "welcome_kiosk-25",
+        "textRef": "welcome_kiosk-37",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-40",
+        "ownerNodeRef": "welcome_kiosk-23",
+        "nodeRef": "welcome_kiosk-23",
+        "textRef": "welcome_kiosk-39",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-44",
+        "ownerNodeRef": "welcome_kiosk-25",
+        "nodeRef": "welcome_kiosk-26",
+        "textRef": "welcome_kiosk-43",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-46",
+        "ownerNodeRef": "welcome_kiosk-25",
+        "nodeRef": "welcome_kiosk-27",
+        "textRef": "welcome_kiosk-45",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-48",
+        "ownerNodeRef": "welcome_kiosk-25",
+        "nodeRef": "welcome_kiosk-23",
+        "textRef": "welcome_kiosk-47",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-53",
+        "ownerNodeRef": "welcome_kiosk-28",
+        "nodeRef": "welcome_kiosk-29",
+        "textRef": "welcome_kiosk-52",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-55",
+        "ownerNodeRef": "welcome_kiosk-28",
+        "nodeRef": "welcome_kiosk-23",
+        "textRef": "welcome_kiosk-54",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-58",
+        "ownerNodeRef": "welcome_kiosk-29",
+        "nodeRef": "welcome_kiosk-30",
+        "textRef": "welcome_kiosk-57",
+        "enabled": true
+      },
+      {
+        "id": "welcome_kiosk-62",
+        "ownerNodeRef": "welcome_kiosk-31",
+        "nodeRef": "welcome_kiosk-24",
+        "textRef": "welcome_kiosk-61",
+        "enabled": true
+      }
+    ],
+    "quests": [],
+    "variables": [],
+    "texts": [
+      {
+        "id": "welcome_kiosk-32",
+        "key": "text.welcome_kiosk-23",
+        "values": {
+          "en": "Welcome to {faction}, {entity}! I am {name}, your station guide."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-33",
+        "key": "choice.welcome_kiosk-34",
+        "values": {
+          "en": "Tell me about this station."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-35",
+        "key": "choice.welcome_kiosk-36",
+        "values": {
+          "en": "How do I travel between sectors?"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-37",
+        "key": "choice.welcome_kiosk-38",
+        "values": {
+          "en": "What services does the station offer?"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-39",
+        "key": "choice.welcome_kiosk-40",
+        "values": {
+          "en": "Goodbye, {name}."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-41",
+        "key": "text.welcome_kiosk-24",
+        "values": {
+          "en": "Portals are free for faction members. Others pay 5 000 credits."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-42",
+        "key": "text.welcome_kiosk-25",
+        "values": {
+          "en": "We offer trade, crew hiring, and mission dispatch."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-43",
+        "key": "choice.welcome_kiosk-44",
+        "values": {
+          "en": "Trade."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-45",
+        "key": "choice.welcome_kiosk-46",
+        "values": {
+          "en": "Crew hiring."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-47",
+        "key": "choice.welcome_kiosk-48",
+        "values": {
+          "en": "Thanks for the info."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-49",
+        "key": "text.welcome_kiosk-26",
+        "values": {
+          "en": "The market is on level 3, open 24/7."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-50",
+        "key": "text.welcome_kiosk-27",
+        "values": {
+          "en": "The crew office is on level 2. We hire pilots, engineers and gunners."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-51",
+        "key": "text.welcome_kiosk-28",
+        "values": {
+          "en": "This is a trading hub run by {faction}."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-52",
+        "key": "choice.welcome_kiosk-53",
+        "values": {
+          "en": "What can I trade here?"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-54",
+        "key": "choice.welcome_kiosk-55",
+        "values": {
+          "en": "I see, thanks."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-56",
+        "key": "text.welcome_kiosk-29",
+        "values": {
+          "en": "We deal in ore, processed materials and ship components."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-57",
+        "key": "choice.welcome_kiosk-58",
+        "values": {
+          "en": "Continue"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-59",
+        "key": "text.welcome_kiosk-30",
+        "values": {
+          "en": "Visit the market deck on level 3 for full listings."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-60",
+        "key": "text.welcome_kiosk-31",
+        "values": {
+          "en": "Use a Jump Drive or the faction portal on level 1."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "welcome_kiosk-61",
+        "key": "choice.welcome_kiosk-62",
+        "values": {
+          "en": "Continue"
+        },
+        "placeholders": []
+      }
+    ],
+    "modules": [],
+    "moduleInstances": [],
+    "catalogs": [],
+    "scenarios": [],
+    "resources": [],
+    "drafts": []
+  },
+  "preservation": {
+    "originals": [
+      {
+        "id": "welcome_kiosk-64",
+        "kind": "workspace",
+        "source": "{\"blocks\":{\"languageVersion\":0,\"blocks\":[{\"type\":\"npc_greeting\",\"fields\":{\"TEXT\":\"Welcome to {faction}, {entity}! I am {name}, your station guide.\",\"MS\":2500,\"PROJECT_ID\":\"welcome_kiosk\",\"MODULE_ID\":\"main\"},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Tell me about this station.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say_menu\",\"fields\":{\"TEXT\":\"This is a trading hub run by {faction}.\",\"MS\":2000},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"What can I trade here?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"We deal in ore, processed materials and ship components.\",\"MS\":2000},\"next\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Visit the market deck on level 3 for full listings.\",\"MS\":2000}}}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"I see, thanks.\"}}}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"How do I travel between sectors?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Use a Jump Drive or the faction portal on level 1.\",\"MS\":2000},\"next\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Portals are free for faction members. Others pay 5 000 credits.\",\"MS\":2000}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"What services does the station offer?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say_menu\",\"fields\":{\"TEXT\":\"We offer trade, crew hiring, and mission dispatch.\",\"MS\":2000},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Trade.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"The market is on level 3, open 24/7.\",\"MS\":2000}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Crew hiring.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"The crew office is on level 2. We hire pilots, engineers and gunners.\",\"MS\":2000}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"Thanks for the info.\"}}}}}}}}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"Goodbye, {name}.\"}}}}}}}}}},\"x\":30,\"y\":30}]}}"
+      }
+    ],
+    "opaque": [],
+    "migrations": [
+      {
+        "version": 1,
+        "adapter": "legacy-workspace/v1",
+        "originalRef": "welcome_kiosk-64",
+        "ids": {
+          "node:block:welcome_kiosk-1/0": "welcome_kiosk-23",
+          "node:block:welcome_kiosk-10/0": "welcome_kiosk-24",
+          "node:block:welcome_kiosk-12/0": "welcome_kiosk-25",
+          "node:block:welcome_kiosk-14/0": "welcome_kiosk-26",
+          "node:block:welcome_kiosk-16/0": "welcome_kiosk-27",
+          "node:block:welcome_kiosk-3/0": "welcome_kiosk-28",
+          "node:block:welcome_kiosk-5/0": "welcome_kiosk-29",
+          "node:block:welcome_kiosk-6/0": "welcome_kiosk-30",
+          "node:block:welcome_kiosk-9/0": "welcome_kiosk-31",
+          "text:block:welcome_kiosk-1/0": "welcome_kiosk-32",
+          "choiceText:block:welcome_kiosk-1/0:welcome_kiosk-2": "welcome_kiosk-33",
+          "choice:block:welcome_kiosk-1/0:welcome_kiosk-2": "welcome_kiosk-34",
+          "choiceText:block:welcome_kiosk-1/0:welcome_kiosk-8": "welcome_kiosk-35",
+          "choice:block:welcome_kiosk-1/0:welcome_kiosk-8": "welcome_kiosk-36",
+          "choiceText:block:welcome_kiosk-1/0:welcome_kiosk-11": "welcome_kiosk-37",
+          "choice:block:welcome_kiosk-1/0:welcome_kiosk-11": "welcome_kiosk-38",
+          "choiceText:block:welcome_kiosk-1/0:welcome_kiosk-18": "welcome_kiosk-39",
+          "choice:block:welcome_kiosk-1/0:welcome_kiosk-18": "welcome_kiosk-40",
+          "text:block:welcome_kiosk-10/0": "welcome_kiosk-41",
+          "text:block:welcome_kiosk-12/0": "welcome_kiosk-42",
+          "choiceText:block:welcome_kiosk-12/0:welcome_kiosk-13": "welcome_kiosk-43",
+          "choice:block:welcome_kiosk-12/0:welcome_kiosk-13": "welcome_kiosk-44",
+          "choiceText:block:welcome_kiosk-12/0:welcome_kiosk-15": "welcome_kiosk-45",
+          "choice:block:welcome_kiosk-12/0:welcome_kiosk-15": "welcome_kiosk-46",
+          "choiceText:block:welcome_kiosk-12/0:welcome_kiosk-17": "welcome_kiosk-47",
+          "choice:block:welcome_kiosk-12/0:welcome_kiosk-17": "welcome_kiosk-48",
+          "text:block:welcome_kiosk-14/0": "welcome_kiosk-49",
+          "text:block:welcome_kiosk-16/0": "welcome_kiosk-50",
+          "text:block:welcome_kiosk-3/0": "welcome_kiosk-51",
+          "choiceText:block:welcome_kiosk-3/0:welcome_kiosk-4": "welcome_kiosk-52",
+          "choice:block:welcome_kiosk-3/0:welcome_kiosk-4": "welcome_kiosk-53",
+          "choiceText:block:welcome_kiosk-3/0:welcome_kiosk-7": "welcome_kiosk-54",
+          "choice:block:welcome_kiosk-3/0:welcome_kiosk-7": "welcome_kiosk-55",
+          "text:block:welcome_kiosk-5/0": "welcome_kiosk-56",
+          "choiceText:block:welcome_kiosk-5/0:ordinal-0": "welcome_kiosk-57",
+          "choice:block:welcome_kiosk-5/0:ordinal-0": "welcome_kiosk-58",
+          "text:block:welcome_kiosk-6/0": "welcome_kiosk-59",
+          "text:block:welcome_kiosk-9/0": "welcome_kiosk-60",
+          "choiceText:block:welcome_kiosk-9/0:ordinal-0": "welcome_kiosk-61",
+          "choice:block:welcome_kiosk-9/0:ordinal-0": "welcome_kiosk-62",
+          "npc": "welcome_kiosk-20",
+          "dialogue": "welcome_kiosk-21"
+        }
+      }
+    ]
+  },
+  "presentation": {
+    "version": 1,
+    "workspaces": {
+      "welcome_kiosk-21": {
+        "blocks": {
+          "languageVersion": 0,
+          "blocks": [
+            {
+              "type": "npc_greeting",
+              "id": "welcome_kiosk-1",
+              "x": 30,
+              "y": 30,
+              "fields": {
+                "TEXT": "Welcome to {faction}, {entity}! I am {name}, your station guide.",
+                "MS": 2500,
+                "PROJECT_ID": "welcome_kiosk",
+                "MODULE_ID": "main"
+              },
+              "inputs": {
+                "CHOICES": {
+                  "block": {
+                    "type": "npc_choice",
+                    "id": "welcome_kiosk-2",
+                    "fields": {
+                      "LABEL": "Tell me about this station."
+                    },
+                    "inputs": {
+                      "ACTIONS": {
+                        "block": {
+                          "type": "npc_say_menu",
+                          "id": "welcome_kiosk-3",
+                          "fields": {
+                            "TEXT": "This is a trading hub run by {faction}.",
+                            "MS": 2000
+                          },
+                          "inputs": {
+                            "CHOICES": {
+                              "block": {
+                                "type": "npc_choice",
+                                "id": "welcome_kiosk-4",
+                                "fields": {
+                                  "LABEL": "What can I trade here?"
+                                },
+                                "inputs": {
+                                  "ACTIONS": {
+                                    "block": {
+                                      "type": "npc_say",
+                                      "id": "welcome_kiosk-5",
+                                      "fields": {
+                                        "TEXT": "We deal in ore, processed materials and ship components.",
+                                        "MS": 2000
+                                      },
+                                      "next": {
+                                        "block": {
+                                          "type": "npc_say",
+                                          "id": "welcome_kiosk-6",
+                                          "fields": {
+                                            "TEXT": "Visit the market deck on level 3 for full listings.",
+                                            "MS": 2000
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "next": {
+                                  "block": {
+                                    "type": "npc_goback",
+                                    "id": "welcome_kiosk-7",
+                                    "fields": {
+                                      "LABEL": "I see, thanks."
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "block": {
+                        "type": "npc_choice",
+                        "id": "welcome_kiosk-8",
+                        "fields": {
+                          "LABEL": "How do I travel between sectors?"
+                        },
+                        "inputs": {
+                          "ACTIONS": {
+                            "block": {
+                              "type": "npc_say",
+                              "id": "welcome_kiosk-9",
+                              "fields": {
+                                "TEXT": "Use a Jump Drive or the faction portal on level 1.",
+                                "MS": 2000
+                              },
+                              "next": {
+                                "block": {
+                                  "type": "npc_say",
+                                  "id": "welcome_kiosk-10",
+                                  "fields": {
+                                    "TEXT": "Portals are free for faction members. Others pay 5 000 credits.",
+                                    "MS": 2000
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "next": {
+                          "block": {
+                            "type": "npc_choice",
+                            "id": "welcome_kiosk-11",
+                            "fields": {
+                              "LABEL": "What services does the station offer?"
+                            },
+                            "inputs": {
+                              "ACTIONS": {
+                                "block": {
+                                  "type": "npc_say_menu",
+                                  "id": "welcome_kiosk-12",
+                                  "fields": {
+                                    "TEXT": "We offer trade, crew hiring, and mission dispatch.",
+                                    "MS": 2000
+                                  },
+                                  "inputs": {
+                                    "CHOICES": {
+                                      "block": {
+                                        "type": "npc_choice",
+                                        "id": "welcome_kiosk-13",
+                                        "fields": {
+                                          "LABEL": "Trade."
+                                        },
+                                        "inputs": {
+                                          "ACTIONS": {
+                                            "block": {
+                                              "type": "npc_say",
+                                              "id": "welcome_kiosk-14",
+                                              "fields": {
+                                                "TEXT": "The market is on level 3, open 24/7.",
+                                                "MS": 2000
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "next": {
+                                          "block": {
+                                            "type": "npc_choice",
+                                            "id": "welcome_kiosk-15",
+                                            "fields": {
+                                              "LABEL": "Crew hiring."
+                                            },
+                                            "inputs": {
+                                              "ACTIONS": {
+                                                "block": {
+                                                  "type": "npc_say",
+                                                  "id": "welcome_kiosk-16",
+                                                  "fields": {
+                                                    "TEXT": "The crew office is on level 2. We hire pilots, engineers and gunners.",
+                                                    "MS": 2000
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "next": {
+                                              "block": {
+                                                "type": "npc_goback",
+                                                "id": "welcome_kiosk-17",
+                                                "fields": {
+                                                  "LABEL": "Thanks for the info."
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "next": {
+                              "block": {
+                                "type": "npc_goback",
+                                "id": "welcome_kiosk-18",
+                                "fields": {
+                                  "LABEL": "Goodbye, {name}."
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bindings": {
+      "welcome_kiosk-23": "welcome_kiosk-1",
+      "welcome_kiosk-34": "welcome_kiosk-2",
+      "welcome_kiosk-36": "welcome_kiosk-8",
+      "welcome_kiosk-38": "welcome_kiosk-11",
+      "welcome_kiosk-40": "welcome_kiosk-18",
+      "welcome_kiosk-28": "welcome_kiosk-3",
+      "welcome_kiosk-53": "welcome_kiosk-4",
+      "welcome_kiosk-55": "welcome_kiosk-7",
+      "welcome_kiosk-29": "welcome_kiosk-5",
+      "welcome_kiosk-30": "welcome_kiosk-6",
+      "welcome_kiosk-31": "welcome_kiosk-9",
+      "welcome_kiosk-24": "welcome_kiosk-10",
+      "welcome_kiosk-25": "welcome_kiosk-12",
+      "welcome_kiosk-44": "welcome_kiosk-13",
+      "welcome_kiosk-46": "welcome_kiosk-15",
+      "welcome_kiosk-48": "welcome_kiosk-17",
+      "welcome_kiosk-26": "welcome_kiosk-14",
+      "welcome_kiosk-27": "welcome_kiosk-16"
+    },
+    "layout": {},
+    "navigation": {}
+  }
+}

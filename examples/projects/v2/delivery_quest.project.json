@@ -1,0 +1,430 @@
+{
+  "format": "npc-project",
+  "schemaVersion": 1,
+  "project": {
+    "id": "delivery_quest-27",
+    "name": "delivery_quest"
+  },
+  "semantics": {
+    "targets": {
+      "engine": "0.304.7#20260628_193755",
+      "lua": "5.2",
+      "runtimeAbi": "native/v1",
+      "provider": "hsqldb-world/v1",
+      "sqlSchema": 1
+    },
+    "dialogueLocale": "en",
+    "namespaces": [
+      {
+        "id": "delivery_quest-33",
+        "projectId": "delivery_quest",
+        "moduleId": "main"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "delivery_quest-28",
+        "name": "delivery_quest",
+        "dialogueRefs": [
+          "delivery_quest-29"
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "delivery_quest-29",
+        "name": "delivery_quest",
+        "npcRef": "delivery_quest-28",
+        "namespaceRef": "delivery_quest-33",
+        "rootNodeRef": "delivery_quest-30",
+        "persistence": null
+      }
+    ],
+    "nodes": [
+      {
+        "id": "delivery_quest-30",
+        "dialogueRef": "delivery_quest-29",
+        "kind": "opaque",
+        "enabled": true,
+        "textRef": null,
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": "delivery_quest-32"
+      }
+    ],
+    "choices": [],
+    "quests": [],
+    "variables": [],
+    "texts": [],
+    "modules": [],
+    "moduleInstances": [],
+    "catalogs": [],
+    "scenarios": [],
+    "resources": [],
+    "drafts": []
+  },
+  "preservation": {
+    "originals": [
+      {
+        "id": "delivery_quest-31",
+        "kind": "workspace",
+        "source": "{\"blocks\":{\"languageVersion\":0,\"blocks\":[{\"type\":\"npc_greeting\",\"fields\":{\"TEXT\":\"Greetings {entity}! I'm {name}, guild quartermaster.\",\"MS\":2000,\"PROJECT_ID\":\"delivery_quest\",\"MODULE_ID\":\"main\"},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Tell me about the delivery mission.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_quest_offer_advanced\",\"fields\":{\"QUEST_ID\":\"guild_delivery\",\"OFFER_TEXT\":\"Deliver 3 Threns Ore (block 488) to this quartermaster in sector (1, 2, 3). Reward: 25 000 credits.\",\"ACCEPT_LABEL\":\"I'll do it!\",\"REFUSE_LABEL\":\"Not now.\",\"STEP\":1},\"inputs\":{\"ACCEPTED\":{\"block\":{\"type\":\"npc_quest_objective\",\"fields\":{\"QUEST_ID\":\"guild_delivery\",\"TEXT\":\"Collect 3 Threns Ore (block 488), travel to sector (1, 2, 3) and return here to hand them over.\"}}},\"REFUSED\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Come back when you're ready.\",\"MS\":2000}}},\"ALREADY_ACTIVE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Bring 3 Threns Ore (block 488) to this quartermaster in sector (1, 2, 3).\",\"MS\":2000}}},\"ALREADY_COMPLETE\":{\"block\":{\"type\":\"npc_quest_reward\",\"fields\":{\"SUCCESS\":\"Excellent work! Here's your payment and a reputation bonus.\",\"CREDITS\":0,\"ITEM\":0,\"COUNT\":0,\"NPC_ID\":\"trading_guild\",\"REP_DELTA\":15,\"FLAG_NAME\":\"delivery_done\",\"FLAG_VALUE\":\"true\",\"QUEST_ID\":\"guild_delivery\",\"OPERATION_ID\":\"loyalty_reward\"},\"next\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"You've already completed this mission. Thank you, Commander!\",\"MS\":2000}}}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"I'm ready to hand over the ore.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_quest_require_status\",\"fields\":{\"QUEST_ID\":\"guild_delivery\",\"STATUS\":\"active\"},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_quest_require_step\",\"fields\":{\"QUEST_ID\":\"guild_delivery\",\"OP\":\">=\",\"STEP\":2},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_quest_complete\",\"fields\":{\"QUEST_ID\":\"guild_delivery\",\"REWARD_CREDITS\":25000,\"REWARD_ITEM\":0,\"REWARD_COUNT\":0},\"next\":{\"block\":{\"type\":\"npc_quest_reward\",\"fields\":{\"SUCCESS\":\"Excellent work! Here's your payment and a reputation bonus.\",\"CREDITS\":0,\"ITEM\":0,\"COUNT\":0,\"NPC_ID\":\"trading_guild\",\"REP_DELTA\":15,\"FLAG_NAME\":\"delivery_done\",\"FLAG_VALUE\":\"true\",\"QUEST_ID\":\"guild_delivery\",\"OPERATION_ID\":\"loyalty_reward\"}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_check_custom_condition\",\"fields\":{\"EXPR\":\"dialogObject:getEntity() ~= nil and dialogObject:getEntity():getCurrentSector() ~= nil and dialogObject:getEntity():getCurrentSector().x == 1 and dialogObject:getEntity():getCurrentSector().y == 2 and dialogObject:getEntity():getCurrentSector().z == 3\"},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_take_item\",\"fields\":{\"ITEM_TYPE\":488,\"COUNT\":3,\"QUEST_ID\":\"guild_delivery\",\"OPERATION_ID\":\"ore_handover\",\"STEP\":2},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_quest_complete\",\"fields\":{\"QUEST_ID\":\"guild_delivery\",\"REWARD_CREDITS\":25000,\"REWARD_ITEM\":0,\"REWARD_COUNT\":0},\"next\":{\"block\":{\"type\":\"npc_quest_reward\",\"fields\":{\"SUCCESS\":\"Excellent work! Here's your payment and a reputation bonus.\",\"CREDITS\":0,\"ITEM\":0,\"COUNT\":0,\"NPC_ID\":\"trading_guild\",\"REP_DELTA\":15,\"FLAG_NAME\":\"delivery_done\",\"FLAG_VALUE\":\"true\",\"QUEST_ID\":\"guild_delivery\",\"OPERATION_ID\":\"loyalty_reward\"}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Bring 3 Threns Ore (block 488). Nothing has been delivered yet.\",\"MS\":2000}}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Travel to sector (1, 2, 3) before handing over the ore. These are sector coordinates.\",\"MS\":2000}}}}}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"You don't have an active delivery mission.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"I need to abandon the mission.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_quest_require_status\",\"fields\":{\"QUEST_ID\":\"guild_delivery\",\"STATUS\":\"active\"},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_confirm\",\"fields\":{\"TEXT\":\"Are you sure? You will lose all progress.\",\"MS\":2500,\"YES_LABEL\":\"Yes, abandon.\",\"NO_LABEL\":\"No, I'll finish it.\"},\"inputs\":{\"YES\":{\"block\":{\"type\":\"npc_quest_fail\",\"fields\":{\"QUEST_ID\":\"guild_delivery\"}}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"You don't have an active mission to abandon.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"Goodbye.\"}}}}}}}}}},\"x\":30,\"y\":30}]}}"
+      }
+    ],
+    "opaque": [
+      {
+        "id": "delivery_quest-32",
+        "originalRef": "delivery_quest-31",
+        "code": "WORKSPACE_UNSUPPORTED_SEMANTICS",
+        "start": 0,
+        "end": 4311,
+        "ownerRef": "delivery_quest-30"
+      }
+    ],
+    "migrations": [
+      {
+        "version": 1,
+        "adapter": "legacy-workspace/v1",
+        "originalRef": "delivery_quest-31",
+        "ids": {
+          "npc": "delivery_quest-28",
+          "dialogue": "delivery_quest-29",
+          "node": "delivery_quest-30",
+          "opaque": "delivery_quest-32"
+        }
+      }
+    ]
+  },
+  "presentation": {
+    "version": 1,
+    "workspaces": {
+      "delivery_quest-29": {
+        "blocks": {
+          "languageVersion": 0,
+          "blocks": [
+            {
+              "type": "npc_greeting",
+              "fields": {
+                "TEXT": "Greetings {entity}! I'm {name}, guild quartermaster.",
+                "MS": 2000,
+                "PROJECT_ID": "delivery_quest",
+                "MODULE_ID": "main"
+              },
+              "inputs": {
+                "CHOICES": {
+                  "block": {
+                    "type": "npc_choice",
+                    "fields": {
+                      "LABEL": "Tell me about the delivery mission."
+                    },
+                    "inputs": {
+                      "ACTIONS": {
+                        "block": {
+                          "type": "npc_quest_offer_advanced",
+                          "fields": {
+                            "QUEST_ID": "guild_delivery",
+                            "OFFER_TEXT": "Deliver 3 Threns Ore (block 488) to this quartermaster in sector (1, 2, 3). Reward: 25 000 credits.",
+                            "ACCEPT_LABEL": "I'll do it!",
+                            "REFUSE_LABEL": "Not now.",
+                            "STEP": 1
+                          },
+                          "inputs": {
+                            "ACCEPTED": {
+                              "block": {
+                                "type": "npc_quest_objective",
+                                "fields": {
+                                  "QUEST_ID": "guild_delivery",
+                                  "TEXT": "Collect 3 Threns Ore (block 488), travel to sector (1, 2, 3) and return here to hand them over."
+                                },
+                                "id": "delivery_quest-4"
+                              }
+                            },
+                            "REFUSED": {
+                              "block": {
+                                "type": "npc_say",
+                                "fields": {
+                                  "TEXT": "Come back when you're ready.",
+                                  "MS": 2000
+                                },
+                                "id": "delivery_quest-5"
+                              }
+                            },
+                            "ALREADY_ACTIVE": {
+                              "block": {
+                                "type": "npc_say",
+                                "fields": {
+                                  "TEXT": "Bring 3 Threns Ore (block 488) to this quartermaster in sector (1, 2, 3).",
+                                  "MS": 2000
+                                },
+                                "id": "delivery_quest-6"
+                              }
+                            },
+                            "ALREADY_COMPLETE": {
+                              "block": {
+                                "type": "npc_quest_reward",
+                                "fields": {
+                                  "SUCCESS": "Excellent work! Here's your payment and a reputation bonus.",
+                                  "CREDITS": 0,
+                                  "ITEM": 0,
+                                  "COUNT": 0,
+                                  "NPC_ID": "trading_guild",
+                                  "REP_DELTA": 15,
+                                  "FLAG_NAME": "delivery_done",
+                                  "FLAG_VALUE": "true",
+                                  "QUEST_ID": "guild_delivery",
+                                  "OPERATION_ID": "loyalty_reward"
+                                },
+                                "next": {
+                                  "block": {
+                                    "type": "npc_say",
+                                    "fields": {
+                                      "TEXT": "You've already completed this mission. Thank you, Commander!",
+                                      "MS": 2000
+                                    },
+                                    "id": "delivery_quest-8"
+                                  }
+                                },
+                                "id": "delivery_quest-7"
+                              }
+                            }
+                          },
+                          "id": "delivery_quest-3"
+                        }
+                      }
+                    },
+                    "next": {
+                      "block": {
+                        "type": "npc_choice",
+                        "fields": {
+                          "LABEL": "I'm ready to hand over the ore."
+                        },
+                        "inputs": {
+                          "ACTIONS": {
+                            "block": {
+                              "type": "npc_quest_require_status",
+                              "fields": {
+                                "QUEST_ID": "guild_delivery",
+                                "STATUS": "active"
+                              },
+                              "inputs": {
+                                "THEN": {
+                                  "block": {
+                                    "type": "npc_quest_require_step",
+                                    "fields": {
+                                      "QUEST_ID": "guild_delivery",
+                                      "OP": ">=",
+                                      "STEP": 2
+                                    },
+                                    "inputs": {
+                                      "THEN": {
+                                        "block": {
+                                          "type": "npc_quest_complete",
+                                          "fields": {
+                                            "QUEST_ID": "guild_delivery",
+                                            "REWARD_CREDITS": 25000,
+                                            "REWARD_ITEM": 0,
+                                            "REWARD_COUNT": 0
+                                          },
+                                          "next": {
+                                            "block": {
+                                              "type": "npc_quest_reward",
+                                              "fields": {
+                                                "SUCCESS": "Excellent work! Here's your payment and a reputation bonus.",
+                                                "CREDITS": 0,
+                                                "ITEM": 0,
+                                                "COUNT": 0,
+                                                "NPC_ID": "trading_guild",
+                                                "REP_DELTA": 15,
+                                                "FLAG_NAME": "delivery_done",
+                                                "FLAG_VALUE": "true",
+                                                "QUEST_ID": "guild_delivery",
+                                                "OPERATION_ID": "loyalty_reward"
+                                              },
+                                              "id": "delivery_quest-13"
+                                            }
+                                          },
+                                          "id": "delivery_quest-12"
+                                        }
+                                      },
+                                      "ELSE": {
+                                        "block": {
+                                          "type": "npc_check_custom_condition",
+                                          "fields": {
+                                            "EXPR": "dialogObject:getEntity() ~= nil and dialogObject:getEntity():getCurrentSector() ~= nil and dialogObject:getEntity():getCurrentSector().x == 1 and dialogObject:getEntity():getCurrentSector().y == 2 and dialogObject:getEntity():getCurrentSector().z == 3"
+                                          },
+                                          "inputs": {
+                                            "THEN": {
+                                              "block": {
+                                                "type": "npc_take_item",
+                                                "fields": {
+                                                  "ITEM_TYPE": 488,
+                                                  "COUNT": 3,
+                                                  "QUEST_ID": "guild_delivery",
+                                                  "OPERATION_ID": "ore_handover",
+                                                  "STEP": 2
+                                                },
+                                                "inputs": {
+                                                  "THEN": {
+                                                    "block": {
+                                                      "type": "npc_quest_complete",
+                                                      "fields": {
+                                                        "QUEST_ID": "guild_delivery",
+                                                        "REWARD_CREDITS": 25000,
+                                                        "REWARD_ITEM": 0,
+                                                        "REWARD_COUNT": 0
+                                                      },
+                                                      "next": {
+                                                        "block": {
+                                                          "type": "npc_quest_reward",
+                                                          "fields": {
+                                                            "SUCCESS": "Excellent work! Here's your payment and a reputation bonus.",
+                                                            "CREDITS": 0,
+                                                            "ITEM": 0,
+                                                            "COUNT": 0,
+                                                            "NPC_ID": "trading_guild",
+                                                            "REP_DELTA": 15,
+                                                            "FLAG_NAME": "delivery_done",
+                                                            "FLAG_VALUE": "true",
+                                                            "QUEST_ID": "guild_delivery",
+                                                            "OPERATION_ID": "loyalty_reward"
+                                                          },
+                                                          "id": "delivery_quest-17"
+                                                        }
+                                                      },
+                                                      "id": "delivery_quest-16"
+                                                    }
+                                                  },
+                                                  "ELSE": {
+                                                    "block": {
+                                                      "type": "npc_say",
+                                                      "fields": {
+                                                        "TEXT": "Bring 3 Threns Ore (block 488). Nothing has been delivered yet.",
+                                                        "MS": 2000
+                                                      },
+                                                      "id": "delivery_quest-18"
+                                                    }
+                                                  }
+                                                },
+                                                "id": "delivery_quest-15"
+                                              }
+                                            },
+                                            "ELSE": {
+                                              "block": {
+                                                "type": "npc_say",
+                                                "fields": {
+                                                  "TEXT": "Travel to sector (1, 2, 3) before handing over the ore. These are sector coordinates.",
+                                                  "MS": 2000
+                                                },
+                                                "id": "delivery_quest-19"
+                                              }
+                                            }
+                                          },
+                                          "id": "delivery_quest-14"
+                                        }
+                                      }
+                                    },
+                                    "id": "delivery_quest-11"
+                                  }
+                                },
+                                "ELSE": {
+                                  "block": {
+                                    "type": "npc_say",
+                                    "fields": {
+                                      "TEXT": "You don't have an active delivery mission.",
+                                      "MS": 2000
+                                    },
+                                    "id": "delivery_quest-20"
+                                  }
+                                }
+                              },
+                              "id": "delivery_quest-10"
+                            }
+                          }
+                        },
+                        "next": {
+                          "block": {
+                            "type": "npc_choice",
+                            "fields": {
+                              "LABEL": "I need to abandon the mission."
+                            },
+                            "inputs": {
+                              "ACTIONS": {
+                                "block": {
+                                  "type": "npc_quest_require_status",
+                                  "fields": {
+                                    "QUEST_ID": "guild_delivery",
+                                    "STATUS": "active"
+                                  },
+                                  "inputs": {
+                                    "THEN": {
+                                      "block": {
+                                        "type": "npc_confirm",
+                                        "fields": {
+                                          "TEXT": "Are you sure? You will lose all progress.",
+                                          "MS": 2500,
+                                          "YES_LABEL": "Yes, abandon.",
+                                          "NO_LABEL": "No, I'll finish it."
+                                        },
+                                        "inputs": {
+                                          "YES": {
+                                            "block": {
+                                              "type": "npc_quest_fail",
+                                              "fields": {
+                                                "QUEST_ID": "guild_delivery"
+                                              },
+                                              "id": "delivery_quest-24"
+                                            }
+                                          }
+                                        },
+                                        "id": "delivery_quest-23"
+                                      }
+                                    },
+                                    "ELSE": {
+                                      "block": {
+                                        "type": "npc_say",
+                                        "fields": {
+                                          "TEXT": "You don't have an active mission to abandon.",
+                                          "MS": 2000
+                                        },
+                                        "id": "delivery_quest-25"
+                                      }
+                                    }
+                                  },
+                                  "id": "delivery_quest-22"
+                                }
+                              }
+                            },
+                            "next": {
+                              "block": {
+                                "type": "npc_goback",
+                                "fields": {
+                                  "LABEL": "Goodbye."
+                                },
+                                "id": "delivery_quest-26"
+                              }
+                            },
+                            "id": "delivery_quest-21"
+                          }
+                        },
+                        "id": "delivery_quest-9"
+                      }
+                    },
+                    "id": "delivery_quest-2"
+                  }
+                }
+              },
+              "x": 30,
+              "y": 30,
+              "id": "delivery_quest-1"
+            }
+          ]
+        }
+      }
+    },
+    "bindings": {},
+    "layout": {},
+    "navigation": {}
+  }
+}

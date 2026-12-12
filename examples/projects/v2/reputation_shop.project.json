@@ -1,0 +1,479 @@
+{
+  "format": "npc-project",
+  "schemaVersion": 1,
+  "project": {
+    "id": "reputation_shop-34",
+    "name": "reputation_shop"
+  },
+  "semantics": {
+    "targets": {
+      "engine": "0.304.7#20260628_193755",
+      "lua": "5.2",
+      "runtimeAbi": "native/v1",
+      "provider": "hsqldb-world/v1",
+      "sqlSchema": 1
+    },
+    "dialogueLocale": "en",
+    "namespaces": [
+      {
+        "id": "reputation_shop-40",
+        "projectId": "reputation_shop",
+        "moduleId": "main"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "reputation_shop-35",
+        "name": "reputation_shop",
+        "dialogueRefs": [
+          "reputation_shop-36"
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "reputation_shop-36",
+        "name": "reputation_shop",
+        "npcRef": "reputation_shop-35",
+        "namespaceRef": "reputation_shop-40",
+        "rootNodeRef": "reputation_shop-37",
+        "persistence": null
+      }
+    ],
+    "nodes": [
+      {
+        "id": "reputation_shop-37",
+        "dialogueRef": "reputation_shop-36",
+        "kind": "opaque",
+        "enabled": true,
+        "textRef": null,
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "entry": {},
+        "opaqueRef": "reputation_shop-39"
+      }
+    ],
+    "choices": [],
+    "quests": [],
+    "variables": [],
+    "texts": [],
+    "modules": [],
+    "moduleInstances": [],
+    "catalogs": [],
+    "scenarios": [],
+    "resources": [],
+    "drafts": []
+  },
+  "preservation": {
+    "originals": [
+      {
+        "id": "reputation_shop-38",
+        "kind": "workspace",
+        "source": "{\"blocks\":{\"languageVersion\":0,\"blocks\":[{\"type\":\"npc_greeting\",\"fields\":{\"TEXT\":\"Welcome, {entity}. My wares are reserved for trusted members of {faction}.\",\"MS\":2000,\"PROJECT_ID\":\"reputation_shop\",\"MODULE_ID\":\"main\"},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Show me your exclusive items.\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_check_rep\",\"fields\":{\"NPC_ID\":\"trading_guild\",\"OP\":\">=\",\"VALUE\":100},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_stock_init\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":6,\"QTY\":5},\"next\":{\"block\":{\"type\":\"npc_stock_init\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":3,\"QTY\":2},\"next\":{\"block\":{\"type\":\"npc_say_menu\",\"fields\":{\"TEXT\":\"Excellent standing, {entity}. Here is our exclusive catalog.\",\"MS\":2000},\"inputs\":{\"CHOICES\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Buy Cannon Computer (200 000 cr)\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_check_stock\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":6,\"OP\":\">=\",\"VALUE\":1},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_stock_sell\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":6,\"PRICE\":200000,\"COUNT\":1},\"inputs\":{\"SOLD\":{\"block\":{\"type\":\"npc_rep_add\",\"fields\":{\"NPC_ID\":\"trading_guild\",\"DELTA\":5},\"next\":{\"block\":{\"type\":\"npc_send_message\",\"fields\":{\"TYPE\":\"info\",\"TEXT\":\"Cannon Computer purchased! Your loyalty earns you +5 reputation.\"}}}}},\"FAIL\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Insufficient credits or item sold out.\",\"MS\":2000}}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"This item is out of stock. Check back later.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Buy Shield Capacitor (500 000 cr)\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_check_stock\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":3,\"OP\":\">=\",\"VALUE\":1},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_stock_sell\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":3,\"PRICE\":500000,\"COUNT\":1},\"inputs\":{\"SOLD\":{\"block\":{\"type\":\"npc_send_message\",\"fields\":{\"TYPE\":\"info\",\"TEXT\":\"Shield Capacitor acquired. It has been added to your inventory.\"}}},\"FAIL\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Insufficient credits.\",\"MS\":2000}}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Shield Capacitors are sold out.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"Restock the shop (admin only).\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_check_custom_condition\",\"fields\":{\"EXPR\":\"dialogObject:getEntity() ~= nil and dialogObject:getEntity():getState():getAdmins() ~= nil and not dialogObject:getEntity():getState():getAdmins():isEmpty() and dialogObject:getEntity():isAdmin()\"},\"inputs\":{\"THEN\":{\"block\":{\"type\":\"npc_stock_add\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":6,\"QTY\":3},\"next\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Cannon Computer stock +3.\",\"MS\":2000},\"next\":{\"block\":{\"type\":\"npc_stock_add\",\"fields\":{\"SHOP_ID\":\"guild_shop\",\"ITEM_TYPE\":3,\"QTY\":1},\"next\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Shield Capacitor stock +1.\",\"MS\":2000}}}}}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Only an explicitly configured server administrator may restock this shop.\",\"MS\":2000}}}}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"Nothing for now.\"}}}}}}}}}}}}}}}},\"ELSE\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Your reputation with {faction} is too low. Earn 100 reputation to access this catalog.\",\"MS\":2500}}}}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"What's my reputation?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_get_rep\",\"fields\":{\"NPC_ID\":\"trading_guild\",\"TEXT\":\"Your {faction} standing: %s reputation points.\"}}}},\"next\":{\"block\":{\"type\":\"npc_choice\",\"fields\":{\"LABEL\":\"How do I earn reputation?\"},\"inputs\":{\"ACTIONS\":{\"block\":{\"type\":\"npc_say\",\"fields\":{\"TEXT\":\"Complete delivery missions, purchase exclusive items and never betray the guild.\",\"MS\":2500}}}},\"next\":{\"block\":{\"type\":\"npc_goback\",\"fields\":{\"LABEL\":\"I'll be back.\"}}}}}}}}}},\"x\":30,\"y\":30}]}}"
+      }
+    ],
+    "opaque": [
+      {
+        "id": "reputation_shop-39",
+        "originalRef": "reputation_shop-38",
+        "code": "WORKSPACE_UNSUPPORTED_SEMANTICS",
+        "start": 0,
+        "end": 3986,
+        "ownerRef": "reputation_shop-37"
+      }
+    ],
+    "migrations": [
+      {
+        "version": 1,
+        "adapter": "legacy-workspace/v1",
+        "originalRef": "reputation_shop-38",
+        "ids": {
+          "npc": "reputation_shop-35",
+          "dialogue": "reputation_shop-36",
+          "node": "reputation_shop-37",
+          "opaque": "reputation_shop-39"
+        }
+      }
+    ]
+  },
+  "presentation": {
+    "version": 1,
+    "workspaces": {
+      "reputation_shop-36": {
+        "blocks": {
+          "languageVersion": 0,
+          "blocks": [
+            {
+              "type": "npc_greeting",
+              "fields": {
+                "TEXT": "Welcome, {entity}. My wares are reserved for trusted members of {faction}.",
+                "MS": 2000,
+                "PROJECT_ID": "reputation_shop",
+                "MODULE_ID": "main"
+              },
+              "inputs": {
+                "CHOICES": {
+                  "block": {
+                    "type": "npc_choice",
+                    "fields": {
+                      "LABEL": "Show me your exclusive items."
+                    },
+                    "inputs": {
+                      "ACTIONS": {
+                        "block": {
+                          "type": "npc_check_rep",
+                          "fields": {
+                            "NPC_ID": "trading_guild",
+                            "OP": ">=",
+                            "VALUE": 100
+                          },
+                          "inputs": {
+                            "THEN": {
+                              "block": {
+                                "type": "npc_stock_init",
+                                "fields": {
+                                  "SHOP_ID": "guild_shop",
+                                  "ITEM_TYPE": 6,
+                                  "QTY": 5
+                                },
+                                "next": {
+                                  "block": {
+                                    "type": "npc_stock_init",
+                                    "fields": {
+                                      "SHOP_ID": "guild_shop",
+                                      "ITEM_TYPE": 3,
+                                      "QTY": 2
+                                    },
+                                    "next": {
+                                      "block": {
+                                        "type": "npc_say_menu",
+                                        "fields": {
+                                          "TEXT": "Excellent standing, {entity}. Here is our exclusive catalog.",
+                                          "MS": 2000
+                                        },
+                                        "inputs": {
+                                          "CHOICES": {
+                                            "block": {
+                                              "type": "npc_choice",
+                                              "fields": {
+                                                "LABEL": "Buy Cannon Computer (200 000 cr)"
+                                              },
+                                              "inputs": {
+                                                "ACTIONS": {
+                                                  "block": {
+                                                    "type": "npc_check_stock",
+                                                    "fields": {
+                                                      "SHOP_ID": "guild_shop",
+                                                      "ITEM_TYPE": 6,
+                                                      "OP": ">=",
+                                                      "VALUE": 1
+                                                    },
+                                                    "inputs": {
+                                                      "THEN": {
+                                                        "block": {
+                                                          "type": "npc_stock_sell",
+                                                          "fields": {
+                                                            "SHOP_ID": "guild_shop",
+                                                            "ITEM_TYPE": 6,
+                                                            "PRICE": 200000,
+                                                            "COUNT": 1
+                                                          },
+                                                          "inputs": {
+                                                            "SOLD": {
+                                                              "block": {
+                                                                "type": "npc_rep_add",
+                                                                "fields": {
+                                                                  "NPC_ID": "trading_guild",
+                                                                  "DELTA": 5
+                                                                },
+                                                                "next": {
+                                                                  "block": {
+                                                                    "type": "npc_send_message",
+                                                                    "fields": {
+                                                                      "TYPE": "info",
+                                                                      "TEXT": "Cannon Computer purchased! Your loyalty earns you +5 reputation."
+                                                                    },
+                                                                    "id": "reputation_shop-11"
+                                                                  }
+                                                                },
+                                                                "id": "reputation_shop-10"
+                                                              }
+                                                            },
+                                                            "FAIL": {
+                                                              "block": {
+                                                                "type": "npc_say",
+                                                                "fields": {
+                                                                  "TEXT": "Insufficient credits or item sold out.",
+                                                                  "MS": 2000
+                                                                },
+                                                                "id": "reputation_shop-12"
+                                                              }
+                                                            }
+                                                          },
+                                                          "id": "reputation_shop-9"
+                                                        }
+                                                      },
+                                                      "ELSE": {
+                                                        "block": {
+                                                          "type": "npc_say",
+                                                          "fields": {
+                                                            "TEXT": "This item is out of stock. Check back later.",
+                                                            "MS": 2000
+                                                          },
+                                                          "id": "reputation_shop-13"
+                                                        }
+                                                      }
+                                                    },
+                                                    "id": "reputation_shop-8"
+                                                  }
+                                                }
+                                              },
+                                              "next": {
+                                                "block": {
+                                                  "type": "npc_choice",
+                                                  "fields": {
+                                                    "LABEL": "Buy Shield Capacitor (500 000 cr)"
+                                                  },
+                                                  "inputs": {
+                                                    "ACTIONS": {
+                                                      "block": {
+                                                        "type": "npc_check_stock",
+                                                        "fields": {
+                                                          "SHOP_ID": "guild_shop",
+                                                          "ITEM_TYPE": 3,
+                                                          "OP": ">=",
+                                                          "VALUE": 1
+                                                        },
+                                                        "inputs": {
+                                                          "THEN": {
+                                                            "block": {
+                                                              "type": "npc_stock_sell",
+                                                              "fields": {
+                                                                "SHOP_ID": "guild_shop",
+                                                                "ITEM_TYPE": 3,
+                                                                "PRICE": 500000,
+                                                                "COUNT": 1
+                                                              },
+                                                              "inputs": {
+                                                                "SOLD": {
+                                                                  "block": {
+                                                                    "type": "npc_send_message",
+                                                                    "fields": {
+                                                                      "TYPE": "info",
+                                                                      "TEXT": "Shield Capacitor acquired. It has been added to your inventory."
+                                                                    },
+                                                                    "id": "reputation_shop-17"
+                                                                  }
+                                                                },
+                                                                "FAIL": {
+                                                                  "block": {
+                                                                    "type": "npc_say",
+                                                                    "fields": {
+                                                                      "TEXT": "Insufficient credits.",
+                                                                      "MS": 2000
+                                                                    },
+                                                                    "id": "reputation_shop-18"
+                                                                  }
+                                                                }
+                                                              },
+                                                              "id": "reputation_shop-16"
+                                                            }
+                                                          },
+                                                          "ELSE": {
+                                                            "block": {
+                                                              "type": "npc_say",
+                                                              "fields": {
+                                                                "TEXT": "Shield Capacitors are sold out.",
+                                                                "MS": 2000
+                                                              },
+                                                              "id": "reputation_shop-19"
+                                                            }
+                                                          }
+                                                        },
+                                                        "id": "reputation_shop-15"
+                                                      }
+                                                    }
+                                                  },
+                                                  "next": {
+                                                    "block": {
+                                                      "type": "npc_choice",
+                                                      "fields": {
+                                                        "LABEL": "Restock the shop (admin only)."
+                                                      },
+                                                      "inputs": {
+                                                        "ACTIONS": {
+                                                          "block": {
+                                                            "type": "npc_check_custom_condition",
+                                                            "fields": {
+                                                              "EXPR": "dialogObject:getEntity() ~= nil and dialogObject:getEntity():getState():getAdmins() ~= nil and not dialogObject:getEntity():getState():getAdmins():isEmpty() and dialogObject:getEntity():isAdmin()"
+                                                            },
+                                                            "inputs": {
+                                                              "THEN": {
+                                                                "block": {
+                                                                  "type": "npc_stock_add",
+                                                                  "fields": {
+                                                                    "SHOP_ID": "guild_shop",
+                                                                    "ITEM_TYPE": 6,
+                                                                    "QTY": 3
+                                                                  },
+                                                                  "next": {
+                                                                    "block": {
+                                                                      "type": "npc_say",
+                                                                      "fields": {
+                                                                        "TEXT": "Cannon Computer stock +3.",
+                                                                        "MS": 2000
+                                                                      },
+                                                                      "next": {
+                                                                        "block": {
+                                                                          "type": "npc_stock_add",
+                                                                          "fields": {
+                                                                            "SHOP_ID": "guild_shop",
+                                                                            "ITEM_TYPE": 3,
+                                                                            "QTY": 1
+                                                                          },
+                                                                          "next": {
+                                                                            "block": {
+                                                                              "type": "npc_say",
+                                                                              "fields": {
+                                                                                "TEXT": "Shield Capacitor stock +1.",
+                                                                                "MS": 2000
+                                                                              },
+                                                                              "id": "reputation_shop-25"
+                                                                            }
+                                                                          },
+                                                                          "id": "reputation_shop-24"
+                                                                        }
+                                                                      },
+                                                                      "id": "reputation_shop-23"
+                                                                    }
+                                                                  },
+                                                                  "id": "reputation_shop-22"
+                                                                }
+                                                              },
+                                                              "ELSE": {
+                                                                "block": {
+                                                                  "type": "npc_say",
+                                                                  "fields": {
+                                                                    "TEXT": "Only an explicitly configured server administrator may restock this shop.",
+                                                                    "MS": 2000
+                                                                  },
+                                                                  "id": "reputation_shop-26"
+                                                                }
+                                                              }
+                                                            },
+                                                            "id": "reputation_shop-21"
+                                                          }
+                                                        }
+                                                      },
+                                                      "next": {
+                                                        "block": {
+                                                          "type": "npc_goback",
+                                                          "fields": {
+                                                            "LABEL": "Nothing for now."
+                                                          },
+                                                          "id": "reputation_shop-27"
+                                                        }
+                                                      },
+                                                      "id": "reputation_shop-20"
+                                                    }
+                                                  },
+                                                  "id": "reputation_shop-14"
+                                                }
+                                              },
+                                              "id": "reputation_shop-7"
+                                            }
+                                          }
+                                        },
+                                        "id": "reputation_shop-6"
+                                      }
+                                    },
+                                    "id": "reputation_shop-5"
+                                  }
+                                },
+                                "id": "reputation_shop-4"
+                              }
+                            },
+                            "ELSE": {
+                              "block": {
+                                "type": "npc_say",
+                                "fields": {
+                                  "TEXT": "Your reputation with {faction} is too low. Earn 100 reputation to access this catalog.",
+                                  "MS": 2500
+                                },
+                                "id": "reputation_shop-28"
+                              }
+                            }
+                          },
+                          "id": "reputation_shop-3"
+                        }
+                      }
+                    },
+                    "next": {
+                      "block": {
+                        "type": "npc_choice",
+                        "fields": {
+                          "LABEL": "What's my reputation?"
+                        },
+                        "inputs": {
+                          "ACTIONS": {
+                            "block": {
+                              "type": "npc_get_rep",
+                              "fields": {
+                                "NPC_ID": "trading_guild",
+                                "TEXT": "Your {faction} standing: %s reputation points."
+                              },
+                              "id": "reputation_shop-30"
+                            }
+                          }
+                        },
+                        "next": {
+                          "block": {
+                            "type": "npc_choice",
+                            "fields": {
+                              "LABEL": "How do I earn reputation?"
+                            },
+                            "inputs": {
+                              "ACTIONS": {
+                                "block": {
+                                  "type": "npc_say",
+                                  "fields": {
+                                    "TEXT": "Complete delivery missions, purchase exclusive items and never betray the guild.",
+                                    "MS": 2500
+                                  },
+                                  "id": "reputation_shop-32"
+                                }
+                              }
+                            },
+                            "next": {
+                              "block": {
+                                "type": "npc_goback",
+                                "fields": {
+                                  "LABEL": "I'll be back."
+                                },
+                                "id": "reputation_shop-33"
+                              }
+                            },
+                            "id": "reputation_shop-31"
+                          }
+                        },
+                        "id": "reputation_shop-29"
+                      }
+                    },
+                    "id": "reputation_shop-2"
+                  }
+                }
+              },
+              "x": 30,
+              "y": 30,
+              "id": "reputation_shop-1"
+            }
+          ]
+        }
+      }
+    },
+    "bindings": {},
+    "layout": {},
+    "navigation": {}
+  }
+}

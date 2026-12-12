@@ -4,6 +4,10 @@
 
 - Add `project-plan` to compare multi-NPC exports offline, including script
   and source-map hashes, storage scope, campaign, service and resource changes.
+- Flag changed legacy quest keys, journal identities and reward payloads
+  for persistence review even when the SQL declaration is unchanged.
+- Include six migrated v2 projects and an executable two-player delivery
+  scenario in the source checkout.
 - Check reproducible npm archives, their contents and the extracted CLI.
   Keep game libraries and test fixtures outside the distribution.
 - Automate cold and warm compilation, strict import and native dialogue

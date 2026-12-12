@@ -1,0 +1,783 @@
+{
+  "format": "npc-project",
+  "schemaVersion": 1,
+  "project": {
+    "id": "project",
+    "name": "Delivery campaign"
+  },
+  "semantics": {
+    "targets": {
+      "engine": "0.304.7#20260628_193755",
+      "lua": "5.2",
+      "runtimeAbi": "native/v1",
+      "provider": "hsqldb-world/v1",
+      "sqlSchema": 1
+    },
+    "dialogueLocale": "en",
+    "namespaces": [
+      {
+        "id": "ns-shared",
+        "projectId": "npcc_l16_delivery",
+        "moduleId": "shared"
+      },
+      {
+        "id": "ns-recruiter",
+        "projectId": "npcc_l16_delivery",
+        "moduleId": "recruiter"
+      },
+      {
+        "id": "ns-trader",
+        "projectId": "npcc_l16_delivery",
+        "moduleId": "trader"
+      },
+      {
+        "id": "ns-commander",
+        "projectId": "npcc_l16_delivery",
+        "moduleId": "commander"
+      }
+    ],
+    "npcs": [
+      {
+        "id": "recruiter",
+        "name": "recruiter",
+        "dialogueRefs": [
+          "dialogue-recruiter"
+        ]
+      },
+      {
+        "id": "trader",
+        "name": "trader",
+        "dialogueRefs": [
+          "dialogue-trader"
+        ]
+      },
+      {
+        "id": "commander",
+        "name": "commander",
+        "dialogueRefs": [
+          "dialogue-commander"
+        ]
+      }
+    ],
+    "dialogues": [
+      {
+        "id": "dialogue-recruiter",
+        "name": "Accept delivery",
+        "npcRef": "recruiter",
+        "namespaceRef": "ns-recruiter",
+        "rootNodeRef": "root-recruiter",
+        "persistence": {
+          "profile": "hsqldb-world/v1",
+          "tables": [],
+          "features": [
+            "campaigns"
+          ]
+        }
+      },
+      {
+        "id": "dialogue-trader",
+        "name": "Hand over three blocks",
+        "npcRef": "trader",
+        "namespaceRef": "ns-trader",
+        "rootNodeRef": "root-trader",
+        "persistence": {
+          "profile": "hsqldb-world/v1",
+          "tables": [],
+          "features": [
+            "campaigns"
+          ]
+        }
+      },
+      {
+        "id": "dialogue-commander",
+        "name": "Claim 25 credits",
+        "npcRef": "commander",
+        "namespaceRef": "ns-commander",
+        "rootNodeRef": "root-commander",
+        "persistence": {
+          "profile": "hsqldb-world/v1",
+          "tables": [],
+          "features": [
+            "campaigns"
+          ]
+        }
+      }
+    ],
+    "nodes": [
+      {
+        "id": "root-recruiter",
+        "dialogueRef": "dialogue-recruiter",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "text-recruiter",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "result-recruiter"
+          },
+          {
+            "code": 1,
+            "nodeRef": "denied-recruiter"
+          }
+        ],
+        "opaqueRef": null,
+        "entry": {
+          "action": {
+            "kind": "campaign-transition",
+            "questRef": "delivery-quest",
+            "transitionRef": "accept"
+          }
+        }
+      },
+      {
+        "id": "root-trader",
+        "dialogueRef": "dialogue-trader",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "text-trader",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "result-trader"
+          },
+          {
+            "code": 1,
+            "nodeRef": "denied-trader"
+          }
+        ],
+        "opaqueRef": null,
+        "entry": {
+          "action": {
+            "kind": "campaign-transition",
+            "questRef": "delivery-quest",
+            "transitionRef": "handover"
+          }
+        }
+      },
+      {
+        "id": "root-commander",
+        "dialogueRef": "dialogue-commander",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "text-commander",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [
+          {
+            "code": 0,
+            "nodeRef": "result-commander"
+          },
+          {
+            "code": 1,
+            "nodeRef": "denied-commander"
+          }
+        ],
+        "opaqueRef": null,
+        "entry": {
+          "action": {
+            "kind": "campaign-transition",
+            "questRef": "delivery-quest",
+            "transitionRef": "claim-reward"
+          }
+        }
+      },
+      {
+        "id": "result-recruiter",
+        "dialogueRef": "dialogue-recruiter",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "success-recruiter",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "opaqueRef": null,
+        "entry": {}
+      },
+      {
+        "id": "result-trader",
+        "dialogueRef": "dialogue-trader",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "success-trader",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "opaqueRef": null,
+        "entry": {}
+      },
+      {
+        "id": "result-commander",
+        "dialogueRef": "dialogue-commander",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "success-commander",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "opaqueRef": null,
+        "entry": {}
+      },
+      {
+        "id": "denied-recruiter",
+        "dialogueRef": "dialogue-recruiter",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "msg-denied-recruiter",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "opaqueRef": null,
+        "entry": {}
+      },
+      {
+        "id": "denied-trader",
+        "dialogueRef": "dialogue-trader",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "msg-denied-trader",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "opaqueRef": null,
+        "entry": {}
+      },
+      {
+        "id": "denied-commander",
+        "dialogueRef": "dialogue-commander",
+        "enabled": true,
+        "kind": "text",
+        "textRef": "msg-denied-commander",
+        "duration": 0,
+        "choiceRefs": [],
+        "reactions": [],
+        "opaqueRef": null,
+        "entry": {}
+      }
+    ],
+    "choices": [],
+    "quests": [
+      {
+        "id": "delivery-quest",
+        "name": "Deliver ore",
+        "profile": "structured-quest/v1",
+        "namespaceRef": "ns-shared",
+        "storageKey": "delivery",
+        "stages": [
+          {
+            "id": "delivery",
+            "name": "Deliver",
+            "legacyStep": null
+          },
+          {
+            "id": "claim",
+            "name": "Claim",
+            "legacyStep": null
+          }
+        ],
+        "stageRefs": [
+          "delivery",
+          "claim"
+        ],
+        "definition": {
+          "version": 1,
+          "initialStageRef": "delivery",
+          "repeatability": "after-terminal",
+          "cooldownMs": 1000,
+          "prerequisites": [],
+          "objectives": [
+            {
+              "id": "deliver-ore",
+              "name": "Ore delivery",
+              "kind": "deliver-items",
+              "stageRef": "delivery",
+              "typeId": 5,
+              "count": 3
+            }
+          ],
+          "rewards": [
+            {
+              "id": "delivery-bonus",
+              "name": "Delivery reward",
+              "credits": 25,
+              "typeId": 0,
+              "count": 0,
+              "reputationNpcRef": null,
+              "reputationDelta": 0
+            }
+          ],
+          "transitions": [
+            {
+              "id": "accept",
+              "name": "Accept",
+              "kind": "start",
+              "npcRefs": [
+                "recruiter"
+              ],
+              "fromStageRef": null,
+              "toStageRef": "delivery",
+              "objectiveRefs": [],
+              "rewardRef": null
+            },
+            {
+              "id": "handover",
+              "name": "Deliver",
+              "kind": "advance",
+              "npcRefs": [
+                "trader"
+              ],
+              "fromStageRef": "delivery",
+              "toStageRef": "claim",
+              "objectiveRefs": [
+                "deliver-ore"
+              ],
+              "rewardRef": null
+            },
+            {
+              "id": "claim-reward",
+              "name": "Claim",
+              "kind": "complete",
+              "npcRefs": [
+                "commander"
+              ],
+              "fromStageRef": "claim",
+              "toStageRef": null,
+              "objectiveRefs": [],
+              "rewardRef": "delivery-bonus"
+            },
+            {
+              "id": "abandon",
+              "name": "Abandon",
+              "kind": "abandon",
+              "npcRefs": [
+                "recruiter"
+              ],
+              "fromStageRef": "delivery",
+              "toStageRef": null,
+              "objectiveRefs": [],
+              "rewardRef": null
+            },
+            {
+              "id": "fail",
+              "name": "Fail",
+              "kind": "fail",
+              "npcRefs": [
+                "trader"
+              ],
+              "fromStageRef": "delivery",
+              "toStageRef": null,
+              "objectiveRefs": [],
+              "rewardRef": null
+            }
+          ]
+        }
+      }
+    ],
+    "variables": [],
+    "texts": [
+      {
+        "id": "text-recruiter",
+        "key": "text-recruiter",
+        "values": {
+          "en": "Accept delivery"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "text-trader",
+        "key": "text-trader",
+        "values": {
+          "en": "Hand over three blocks"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "text-commander",
+        "key": "text-commander",
+        "values": {
+          "en": "Claim 25 credits"
+        },
+        "placeholders": []
+      },
+      {
+        "id": "success-recruiter",
+        "key": "success-recruiter",
+        "values": {
+          "en": "Delivery accepted."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "msg-denied-recruiter",
+        "key": "msg-denied-recruiter",
+        "values": {
+          "en": "Request refused."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "success-trader",
+        "key": "success-trader",
+        "values": {
+          "en": "Delivery received."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "msg-denied-trader",
+        "key": "msg-denied-trader",
+        "values": {
+          "en": "Request refused."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "success-commander",
+        "key": "success-commander",
+        "values": {
+          "en": "Reward granted."
+        },
+        "placeholders": []
+      },
+      {
+        "id": "msg-denied-commander",
+        "key": "msg-denied-commander",
+        "values": {
+          "en": "Request refused."
+        },
+        "placeholders": []
+      }
+    ],
+    "modules": [],
+    "moduleInstances": [],
+    "catalogs": [],
+    "scenarios": [
+      {
+        "id": "two-players",
+        "name": "Delivery and refusal",
+        "version": 1,
+        "dialogueRef": "dialogue-recruiter",
+        "seed": 3719,
+        "clock": 10000,
+        "actors": {
+          "Alice-recruiter": {
+            "worldId": "isolated-save",
+            "playerId": "ENTITY_PLAYERSTATE_Alice",
+            "runtimePlayerId": 11,
+            "npcId": "actor-recruiter",
+            "npcDefinitionId": "recruiter"
+          },
+          "Bob-recruiter": {
+            "worldId": "isolated-save",
+            "playerId": "ENTITY_PLAYERSTATE_Bob",
+            "runtimePlayerId": 12,
+            "npcId": "actor-recruiter",
+            "npcDefinitionId": "recruiter"
+          },
+          "Alice-trader": {
+            "worldId": "isolated-save",
+            "playerId": "ENTITY_PLAYERSTATE_Alice",
+            "runtimePlayerId": 11,
+            "npcId": "actor-trader",
+            "npcDefinitionId": "trader"
+          },
+          "Bob-trader": {
+            "worldId": "isolated-save",
+            "playerId": "ENTITY_PLAYERSTATE_Bob",
+            "runtimePlayerId": 12,
+            "npcId": "actor-trader",
+            "npcDefinitionId": "trader"
+          },
+          "Alice-commander": {
+            "worldId": "isolated-save",
+            "playerId": "ENTITY_PLAYERSTATE_Alice",
+            "runtimePlayerId": 11,
+            "npcId": "actor-commander",
+            "npcDefinitionId": "commander"
+          },
+          "Bob-commander": {
+            "worldId": "isolated-save",
+            "playerId": "ENTITY_PLAYERSTATE_Bob",
+            "runtimePlayerId": 12,
+            "npcId": "actor-commander",
+            "npcDefinitionId": "commander"
+          }
+        },
+        "steps": [
+          {
+            "kind": "enter",
+            "actor": "Alice-recruiter",
+            "dialogueRef": "dialogue-recruiter",
+            "invocationId": "invoke-Alice-recruiter"
+          },
+          {
+            "kind": "play",
+            "actor": "Alice-recruiter"
+          },
+          {
+            "kind": "enter",
+            "actor": "Bob-recruiter",
+            "dialogueRef": "dialogue-recruiter",
+            "invocationId": "invoke-Bob-recruiter"
+          },
+          {
+            "kind": "play",
+            "actor": "Bob-recruiter"
+          },
+          {
+            "kind": "enter",
+            "actor": "Alice-trader",
+            "dialogueRef": "dialogue-trader",
+            "invocationId": "invoke-Alice-trader"
+          },
+          {
+            "kind": "play",
+            "actor": "Alice-trader"
+          },
+          {
+            "kind": "enter",
+            "actor": "Bob-trader",
+            "dialogueRef": "dialogue-trader",
+            "invocationId": "invoke-Bob-trader"
+          },
+          {
+            "kind": "play",
+            "actor": "Bob-trader"
+          },
+          {
+            "kind": "enter",
+            "actor": "Alice-commander",
+            "dialogueRef": "dialogue-commander",
+            "invocationId": "invoke-Alice-commander"
+          },
+          {
+            "kind": "play",
+            "actor": "Alice-commander"
+          },
+          {
+            "kind": "enter",
+            "actor": "Bob-commander",
+            "dialogueRef": "dialogue-commander",
+            "invocationId": "invoke-Bob-commander"
+          },
+          {
+            "kind": "play",
+            "actor": "Bob-commander"
+          }
+        ],
+        "customStubs": {},
+        "expected": [
+          {
+            "kind": "result",
+            "actor": "Alice-recruiter",
+            "nodeId": "root-recruiter",
+            "code": 0
+          },
+          {
+            "kind": "result",
+            "actor": "Bob-recruiter",
+            "nodeId": "root-recruiter",
+            "code": 0
+          },
+          {
+            "kind": "result",
+            "actor": "Alice-trader",
+            "nodeId": "root-trader",
+            "code": 0
+          },
+          {
+            "kind": "result",
+            "actor": "Bob-trader",
+            "nodeId": "root-trader",
+            "code": 1
+          },
+          {
+            "kind": "result",
+            "actor": "Alice-commander",
+            "nodeId": "root-commander",
+            "code": 0
+          },
+          {
+            "kind": "result",
+            "actor": "Bob-commander",
+            "nodeId": "root-commander",
+            "code": 1
+          },
+          {
+            "kind": "credits",
+            "actor": "Alice-commander",
+            "value": 125
+          },
+          {
+            "kind": "inventory",
+            "actor": "Alice-commander",
+            "typeId": 5,
+            "value": 0
+          },
+          {
+            "kind": "credits",
+            "actor": "Bob-commander",
+            "value": 100
+          },
+          {
+            "kind": "inventory",
+            "actor": "Bob-commander",
+            "typeId": 5,
+            "value": 2
+          }
+        ],
+        "ports": {
+          "players": [
+            {
+              "worldId": "isolated-save",
+              "playerId": "ENTITY_PLAYERSTATE_Alice",
+              "runtimePlayerId": 11,
+              "available": true,
+              "credits": 100,
+              "inventoryAvailable": true,
+              "inventoryFull": false,
+              "inventory": {
+                "5": 3
+              },
+              "equipment": [],
+              "crew": [],
+              "fleet": [],
+              "factionId": 42,
+              "health": 100,
+              "maxHealth": 100,
+              "sectorId": 17,
+              "creative": false,
+              "gravity": false
+            },
+            {
+              "worldId": "isolated-save",
+              "playerId": "ENTITY_PLAYERSTATE_Bob",
+              "runtimePlayerId": 12,
+              "available": true,
+              "credits": 100,
+              "inventoryAvailable": true,
+              "inventoryFull": false,
+              "inventory": {
+                "5": 2
+              },
+              "equipment": [],
+              "crew": [],
+              "fleet": [],
+              "factionId": 42,
+              "health": 100,
+              "maxHealth": 100,
+              "sectorId": 17,
+              "creative": false,
+              "gravity": false
+            }
+          ],
+          "npcs": [
+            {
+              "worldId": "isolated-save",
+              "npcId": "actor-recruiter",
+              "definitionId": "recruiter",
+              "available": true,
+              "ai": true,
+              "structureId": "test-structure",
+              "factionId": 42,
+              "position": {
+                "x": 1,
+                "y": 2,
+                "z": 3
+              }
+            },
+            {
+              "worldId": "isolated-save",
+              "npcId": "actor-trader",
+              "definitionId": "trader",
+              "available": true,
+              "ai": true,
+              "structureId": "test-structure",
+              "factionId": 42,
+              "position": {
+                "x": 1,
+                "y": 2,
+                "z": 3
+              }
+            },
+            {
+              "worldId": "isolated-save",
+              "npcId": "actor-commander",
+              "definitionId": "commander",
+              "available": true,
+              "ai": true,
+              "structureId": "test-structure",
+              "factionId": 42,
+              "position": {
+                "x": 1,
+                "y": 2,
+                "z": 3
+              }
+            }
+          ],
+          "structures": [
+            {
+              "worldId": "isolated-save",
+              "id": "test-structure",
+              "blocks": [
+                {
+                  "x": 1,
+                  "y": 2,
+                  "z": 3,
+                  "active": false,
+                  "activatable": true
+                }
+              ]
+            }
+          ],
+          "entities": [
+            {
+              "worldId": "isolated-save",
+              "uid": "ship-target-a",
+              "sectorId": 17
+            },
+            {
+              "worldId": "isolated-save",
+              "uid": "ship-target-b",
+              "sectorId": 17
+            }
+          ],
+          "persistent": [],
+          "catalog": {
+            "blockIds": [
+              5,
+              6
+            ],
+            "equipment": [
+              "laser",
+              "helmet"
+            ],
+            "metaItems": [
+              {
+                "metaType": "HELMET",
+                "subType": -1
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "resources": [],
+    "drafts": []
+  },
+  "preservation": {
+    "originals": [],
+    "opaque": [],
+    "migrations": []
+  },
+  "presentation": {
+    "version": 1,
+    "workspaces": {},
+    "bindings": {},
+    "layout": {},
+    "navigation": {}
+  }
+}

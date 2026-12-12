@@ -5,6 +5,8 @@
 This checkout builds `3.0.0-dev.0` locally. The published 2.0.0 release remains
 separate. Use [the offline guide](docs/OFFLINE_DISTRIBUTION.md) to verify a
 package, compare scripts and review world migration requirements.
+The source checkout includes a [three-NPC delivery campaign](examples/projects/delivery.json)
+and [migration examples with replay instructions](docs/RELEASE_3.0.0.md).
 
 A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
