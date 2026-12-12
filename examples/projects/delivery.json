@@ -76,7 +76,7 @@
       },
       {
         "id": "dialogue-trader",
-        "name": "Hand over three blocks",
+        "name": "Hand over three grey standard armor blocks",
         "npcRef": "trader",
         "namespaceRef": "ns-trader",
         "rootNodeRef": "root-trader",
@@ -262,7 +262,7 @@
     "quests": [
       {
         "id": "delivery-quest",
-        "name": "Deliver ore",
+        "name": "Deliver grey standard armor",
         "profile": "structured-quest/v1",
         "namespaceRef": "ns-shared",
         "storageKey": "delivery",
@@ -290,8 +290,8 @@
           "prerequisites": [],
           "objectives": [
             {
-              "id": "deliver-ore",
-              "name": "Ore delivery",
+              "id": "deliver-armor",
+              "name": "Armor delivery",
               "kind": "deliver-items",
               "stageRef": "delivery",
               "typeId": 5,
@@ -332,7 +332,7 @@
               "fromStageRef": "delivery",
               "toStageRef": "claim",
               "objectiveRefs": [
-                "deliver-ore"
+                "deliver-armor"
               ],
               "rewardRef": null
             },
@@ -390,7 +390,7 @@
         "id": "text-trader",
         "key": "text-trader",
         "values": {
-          "en": "Hand over three blocks"
+          "en": "Hand over three grey standard armor blocks"
         },
         "placeholders": []
       },

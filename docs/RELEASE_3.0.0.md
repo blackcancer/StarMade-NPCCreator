@@ -22,7 +22,8 @@ node "$cli" project-pack "$project" --dialogue dialogue-recruiter --batch-sql-re
 echo "$out"
 ```
 
-The recruiter starts the quest. The trader collects three blocks of type 5.
+The recruiter starts the quest. The trader collects three grey standard armor
+blocks (type 5 in the installed block catalogue).
 The commander grants 25 credits. Alice starts with three blocks and ends
 with zero and 125 credits. Bob retains two blocks and 100 credits. Check all
 ten assertions. The simulator uses deterministic ports. A simulator pass
@@ -64,8 +65,7 @@ with ifexists=true, initializes scripts using LuaJ from separate working
 directories, reads all user tables, hashes sorted length-prefixed JDBC values
 with distinct SQL NULL markers, closes HSQLDB and checks player file hashes.
 Each row of the table below starts in a fresh JVM. No dialogue or player
-callbacks were invoked. The first copy had also been used to check the
-database connection and debug the hashing code. The second started from
+callbacks were invoked. Both runs used independent writable copies of
 the complete snapshot. The extra Java security module opening belongs
 only to the test digest helper.
 
@@ -82,7 +82,7 @@ it. Code rollback does not delete the new definitions. The only inter-copy
 difference is the new campaign definition UUID. A separate read-only query
 verified two valid distinct UUIDs, identical quest keys and equal descriptor
 SHA-256 matching the actual deployment report
-f5242ffe8830b010b0fcbe566a14eb226243d1a441f506930284b70b4e74d9c2.
+9370951a6aa52131e2314d2563c6053abf386e9a6e0b059f1992e15a325b058e.
 This is a startup
 and code rollback rehearsal. Live assignment, interaction and progression
 checks remain separate. Do not copy the private world or raw database reports

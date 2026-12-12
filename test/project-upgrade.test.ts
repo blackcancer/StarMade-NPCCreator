@@ -73,6 +73,8 @@ describe('Three-NPC delivery example', () => {
     const packed = compileProjectPackage(project, 'dialogue-recruiter');
     assert.deepEqual(packed.diagnostics, []);
     assert.equal(packed.package!.scripts.length, 3);
+    const objective = project.semantics.quests[0].definition!.objectives[0];
+    assert.deepEqual([objective.name, objective.typeId, objective.count], ['Armor delivery', 5, 3]);
     const result = createProjectSimulator(project, 'two-players').run();
     assert.equal(result.verdict, 'passed');
     assert.equal(result.assertions.length, 10);
