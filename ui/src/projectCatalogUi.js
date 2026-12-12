@@ -1,5 +1,6 @@
 /** Local, inert catalogue authoring. Saved projects never grant themselves target trust. */
 import { importProjectBlockCatalog, openProjectBlockCatalog } from '../../src/project/ProjectCatalog.ts';
+import { businessReadView } from './projectReadView.js';
 import { CATALOG_LIMITS } from '../../src/project/BlockCatalogParser.ts';
 import { catalogMessage as message } from './projectCatalogMessages.js';
 
@@ -9,13 +10,15 @@ export function createProjectCatalogUI({ projectUI, document }) {
   document.querySelectorAll('[data-catalog-message]').forEach(node => { node.textContent = message(node.dataset.catalogMessage); });
   const report = error => { element('catalogStatus').textContent = message('refused') + ': ' + String(error.message); };
   const clear = () => { element('catalogResults').replaceChildren(); element('catalogSelectedId').value = ''; element('catalogProvenance').textContent = ''; };
+  // Search/selection only read admitted data. Re-run the full live guard at
+  // every boundary without allocating an unused mutable whole-project copy.
   const unchanged = (stamp, token) => {
-    if (token !== generation || projectUI.businessDraft().stamp !== stamp) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
+    if (token !== generation || businessReadView(projectUI).stamp !== stamp) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
   };
   async function search() {
     const token = ++generation;
     clear(); element('catalogStatus').textContent = '';
-    const draft = projectUI.businessDraft(), id = element('catalogChoice').value;
+    const draft = businessReadView(projectUI), id = element('catalogChoice').value;
     if (!id) return false;
     const row = draft.project.semantics.catalogs.find(catalog => catalog.id === id);
     if (!row) throw new Error('CATALOG_REFERENCE');
@@ -99,7 +102,7 @@ export function createProjectCatalogUI({ projectUI, document }) {
     refresh() {
       generation++; clear();
       let draft;
-      try { draft = projectUI.businessDraft(); }
+      try { draft = businessReadView(projectUI); }
       catch (error) { report(error); return; }
       const selected = element('catalogChoice').value;
       element('catalogChoice').replaceChildren();
@@ -107,7 +110,10 @@ export function createProjectCatalogUI({ projectUI, document }) {
         const option = document.createElement('option'); option.value = value; option.textContent = label; element('catalogChoice').append(option);
       }
       element('catalogChoice').value = draft.project.semantics.catalogs.some(row => row.id === selected) ? selected : '';
-      requestSearch();
+      // Refresh already admitted the full current draft and cleared the result.
+      // With no selection there is no query to authorize or resources to read.
+      element('catalogStatus').textContent = '';
+      if (element('catalogChoice').value) requestSearch();
     },
   };
 }

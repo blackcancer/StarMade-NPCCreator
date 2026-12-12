@@ -14,7 +14,7 @@ const SOURCE_FILES = {
   branches: ['npc_if_condition', 'npc_check_credits', 'npc_check_player_value', 'npc_check_custom_condition', 'npc_is_at_block'],
   cooldowns: ['npc_cooldown_set', 'npc_cooldown_clear', 'npc_get_cooldown_remaining', 'npc_check_cooldown', 'npc_daily_reward'],
   crew: ['npc_hire', 'npc_unhire', 'npc_spawn_crew'],
-  dialog: ['npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_cond_greeting', 'npc_say_value', 'npc_confirm'],
+  dialog: ['npc_graph_root', 'npc_graph_node', 'npc_graph_choice', 'npc_graph_ref', 'npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_cond_greeting', 'npc_say_value', 'npc_confirm'],
   expressions: ['npc_cond_player_value', 'npc_cond_flag', 'npc_cond_is_at_block', 'npc_cond_custom', 'npc_cond_sqlite_value', 'npc_cond_sqlite_exists', 'npc_cond_sqlite_number', 'npc_cond_sqlite_text', 'npc_cond_memory_number', 'npc_cond_memory_text', 'npc_cond_memory_exists', 'npc_cond_quest_status', 'npc_cond_quest_step', 'npc_cond_rep', 'npc_cond_cooldown', 'npc_cond_cooldown_remaining', 'npc_cond_stock', 'npc_cond_flag_db', 'npc_cond_world', 'npc_cond_and', 'npc_cond_or', 'npc_cond_not'],
   flags: ['npc_flag_set', 'npc_check_flag', 'npc_check_flag_db'],
   items: ['npc_give_credits', 'npc_check_inventory', 'npc_take_item', 'npc_sell_item', 'npc_give_type', 'npc_send_message', 'npc_give_meta_item'],
@@ -33,6 +33,11 @@ sourceById.set('npc_cond_block_active', 'ui/src/blocks/expressions.js');
 const classificationById = new Map([...Object.entries(matrix.exposedBuiltinBlocks), ...Object.entries(matrix.developmentBuiltinBlocks)]
   .flatMap(([classification, ids]) => ids.map((id) => [id, classification])));
 const exact = {
+  ...Object.fromEntries(['npc_graph_root', 'npc_graph_node', 'npc_graph_choice', 'npc_graph_ref'].map(id => [id,
+    ['native:dialog.bounded-graph', 'DialogStateMachineFactory | native State/FSM ABI', 'per-dialog graph definitions and explicit local references',
+      'closed text/duration/choice/target definition fields; references do not execute Lua',
+      'bounded native graph lowering with identity-preserving links; development qualification incomplete',
+      'structural navigation; enclosing typed action retains its own integer result contract', ['L14', 'L15', 'L16']]])),
   npc_cond_block_active: ['native:world.block-state-observation', 'SegmentController.getSegmentBuffer | SegmentPiece.isActive | ElementInformation.canActivate',
     'current AIPlayer affinity structure; loaded block at literal int32 coordinates', 'X/Y/Z int32; OP equality/inequality; EXPECT boolean',
     'read-only state observation; missing targets raise, never inactive', 'Lua boolean; not an activation or pathfinding receipt', ['L13', 'L15', 'L16']],

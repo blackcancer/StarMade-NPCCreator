@@ -40,20 +40,30 @@ Blockly.Blocks['npc_campaign_transition'] = {
 // ── QUESTS — mix simple + multi-result ─────────────────────────────────────────
 
 Blockly.Blocks['npc_quest_offer_advanced'] = {
+  saveExtraState() { return this.graphStatus_ === true ? { graphStatus: true } : null; },
+  loadExtraState(state) {
+    if (!state || state.graphStatus !== true || Object.keys(state).length !== 1) throw new Error('INVALID_QUEST_STATUS_PRESENTATION');
+    if (this.graphStatus_ === true) return;
+    if (this.inputList.some(input => input.connection?.isConnected())) throw new Error('CONNECTED_QUEST_STATUS_PRESENTATION');
+    for (const name of ['OFFER_TEXT', 'ACCEPT_LABEL', 'REFUSE_LABEL', 'STEP', 'ACCEPTED', 'REFUSED']) this.removeInput(name);
+    this.appendStatementInput('OFFER').setCheck(null).appendField('Offer →');
+    this.graphStatus_ = true;
+    this.setTooltip('QUEST STATUS ROUTING\nReads persistent quest status only: 0 = offer, 1 = active, 2 = complete.\nThe referenced menu and quest-start action remain separate editable graph nodes.');
+  },
   init() {
     this.appendDummyInput()
       .appendField('📜 Advanced Quest Offer')
       .appendField(new Blockly.FieldTextInput('intro_delivery'), 'QUEST_ID');
-    this.appendDummyInput()
+    this.appendDummyInput('OFFER_TEXT')
       .appendField('Offer text')
       .appendField(new Blockly.FieldTextInput('Will you take this mission?'), 'OFFER_TEXT');
-    this.appendDummyInput()
+    this.appendDummyInput('ACCEPT_LABEL')
       .appendField('Accept label')
       .appendField(new Blockly.FieldTextInput('Yes, I will do it!'), 'ACCEPT_LABEL');
-    this.appendDummyInput()
+    this.appendDummyInput('REFUSE_LABEL')
       .appendField('Refuse label')
       .appendField(new Blockly.FieldTextInput('Not now.'), 'REFUSE_LABEL');
-    this.appendDummyInput()
+    this.appendDummyInput('STEP')
       .appendField('Initial step')
       .appendField(new Blockly.FieldNumber(1, 0, 2147483647, 1), 'STEP');
     this.appendStatementInput('ACCEPTED').setCheck(null).appendField('✅ Accepted →');

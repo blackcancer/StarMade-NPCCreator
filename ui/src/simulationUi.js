@@ -1,5 +1,6 @@
 /** Source-mapped Test panel over the same bounded interpreter used by the headless CLI. */
 import { createProjectSimulator } from '../../src/simulation/ProjectSimulation.ts';
+import { projectReadView } from './projectReadView.js';
 import { createIsolatedSimulationScenario } from '../../src/simulation/SimulationDefaults.ts';
 import { decodeSimulationScenario, SIMULATION_LIMITS } from '../../src/simulation/ScenarioInput.ts';
 import { projectSemanticSnapshot, serializeNpcProject } from '../../src/project/NpcProject.ts';
@@ -16,7 +17,7 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
   };
   const status = text => { element('simulationStatus').textContent = text; };
   const project = () => {
-    const value = controller.project();
+    const value = projectReadView(controller);
     if (!value || !controller.dialogueId()) throw new Error('SIMULATION_PROJECT_REQUIRED');
     if (projectUI.simulationInputState().jsonDirty || projectUI.simulationInputState().legacy) throw new Error('SIMULATION_UNAPPLIED_PROJECT');
     return value;
@@ -114,8 +115,18 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
     if (!replace(candidate)) return false;
     return load();
   });
+  const permit = valid => {
+    // Scan the complete live Test panel, not the unrelated Blockly/code DOM.
+    // Do not retain a node list: replacements and new trace/choice controls
+    // must be disabled by the same current authority guard immediately.
+    for (const button of element('workspacetest').querySelectorAll('[data-simulation-execute], #simulationTrace button, #simulationChoices button'))
+      if (button.disabled !== !valid) button.disabled = !valid;
+    const report = element('simulationReport'), stale = String(simulator !== null && !valid);
+    if (report.getAttribute('data-stale') !== stale) report.setAttribute('data-stale', stale);
+    if (simulator && !valid) status(message('stale'));
+  };
   const refresh = () => {
-    const value = controller.project();
+    const value = projectReadView(controller);
     const rows = value?.semantics.scenarios ?? [], nextStamp = JSON.stringify(rows.map(s => [s.id, s.name]));
     if (nextStamp !== savedStamp) {
       const select = element('simulationSaved'), before = select.value; select.replaceChildren(create('option', message('none'), { value: '' }));
@@ -124,10 +135,7 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
     }
     let valid = false;
     try { valid = simulator !== null && stamp() === projectStamp && element('simulationFixture').value === loadedDraft; } catch { /* Dirty JSON/legacy views cannot attest a simulation snapshot. */ }
-    for (const button of document.querySelectorAll('[data-simulation-execute]')) button.disabled = !valid;
-    for (const button of document.querySelectorAll('#simulationTrace button, #simulationChoices button')) button.disabled = !valid;
-    element('simulationReport').setAttribute('data-stale', String(simulator !== null && !valid));
-    if (simulator && !valid) status(message('stale'));
+    permit(valid);
   };
   const record = run(() => {
     const value = current().record(); element('simulationFixture').value = JSON.stringify(value, null, 2);
@@ -148,7 +156,7 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
   element('simulationLoad').addEventListener('click', load);
   element('simulationFixture').addEventListener('input', () => { dirty = true; refresh(); });
   element('simulationSaved').addEventListener('change', run(() => {
-    const row = controller.project().semantics.scenarios.find(s => s.id === element('simulationSaved').value);
+    const row = projectReadView(controller).semantics.scenarios.find(s => s.id === element('simulationSaved').value);
     if (row && replace(row)) refresh();
   }));
   element('simulationActor').addEventListener('change', run(() => { current(); render(); }));
@@ -204,5 +212,5 @@ export function createSimulationUI({ projectUI, authoring, document, browser = d
       fixture.id + (stale ? '.stale' : '') + '.simulation-report.json');
   }));
   refresh();
-  return { refresh, newScenario, load, record, saveScenario, report: () => simulator?.report() ?? null };
+  return { refresh, invalidate: () => permit(false), newScenario, load, record, saveScenario, report: () => simulator?.report() ?? null };
 }

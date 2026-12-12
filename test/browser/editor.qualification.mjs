@@ -1,13 +1,11 @@
 /** Offline Chromium acceptance: project authority and explicit legacy compilation. */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 
 const editor = new URL('../../ui/index.html', import.meta.url).href;
-const bundle = fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url));
-const ready = page => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+const ready = page => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork() && window._npcPreview?.status().completed > 0 && !window._npcPreview.status().pending');
 const draft = page => page.evaluate('window._npcProject.export()');
 const snapshot = page => page.evaluate('Blockly.serialization.workspaces.save(Blockly.getMainWorkspace())');
 const importFile = (page, name, source) => page.locator('#projectFile').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(source) });
@@ -16,7 +14,6 @@ const download = async (page, selector) => {
   return readFile(await (await waiting).path(), 'utf8');
 };
 async function open(context) {
-  await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: bundle, contentType: 'application/javascript' }));
   const page = await context.newPage(); page.setDefaultTimeout(10000); await page.goto(editor); await ready(page); return page;
 }
 async function blocked(page) {
@@ -67,6 +64,10 @@ test('real browser: every NPC tooltip and project/recovery controls are translat
       for (const label of paidLabels[locale]) assert.ok(paid.labels.includes(label), locale + ': ' + label);
       assert.equal(paid.confirmation, paidLabels[locale][0]);
       assert.equal(await page.evaluate('window.loadExample("delivery_quest")'), true);
+      await page.waitForFunction('window._npcProject.project().project.name === "delivery_quest" && !window._npcProject.hasUnsavedWork() && !window._npcPreview.status().pending');
+      assert.equal(await page.evaluate('JSON.stringify(window._npcProject.project().presentation.workspaces[window._npcProject.dialogueId()]) === JSON.stringify(Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()))'), true);
+      assert.match(await page.locator('#luaOutput').textContent(), /PROJECT_OPAQUE_SEMANTICS/);
+      assert.doesNotMatch(await page.locator('#luaOutput').textContent(), /AUTHORING_UNCAPTURED_WORKSPACE/);
       await page.evaluate('Blockly.getMainWorkspace().getBlocksByType("npc_greeting",false)[0].setFieldValue("INVALID-ID", "PROJECT_ID")');
       await page.waitForFunction('document.getElementById("luaOutput").textContent.includes("INVALID_PERSISTENCE_SCOPE")');
       await blocked(page);

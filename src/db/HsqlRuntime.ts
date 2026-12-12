@@ -4,9 +4,9 @@ import { emitPlayerIdentity, emitIdentityProfileGuard } from './PersistenceIdent
 import { emitProjectScope, type PersistenceScope } from './PersistenceScope.js';
 
 /** Emit world-bound, identity-checked and project-versioned operation-scoped JDBC. */
-export function emitHsqlConnection(scope: PersistenceScope, customTables: string[]): string[] {
+export function emitHsqlConnection(scope: PersistenceScope, customTables: string[], batchReads = false): string[] {
   const lines: string[] = [];
-  const scopeSource = emitProjectScope(scope);
+  const scopeSource = emitProjectScope(scope, batchReads);
   lines.push('-- HSQLDB persistent state (world-aware, auto-creates DB and tables)');
   lines.push('local _ServerConfig  = luajava.bindClass("org.schema.game.server.data.ServerConfig")');
   lines.push('local _worldName     = tostring(_ServerConfig.WORLD:getCurrentState()):lower()');
@@ -15,9 +15,9 @@ export function emitHsqlConnection(scope: PersistenceScope, customTables: string
   lines.push('luajava.bindClass("org.hsqldb.jdbc.JDBCDriver")');
   lines.push('local _DriverManager = luajava.bindClass("java.sql.DriverManager")');
   lines.push('local _dbSchema = "PUBLIC"');
-  lines.push(emitJdbcRuntime('_DriverManager:getConnection(_npcDbUrl, "SA", "")', '_dbSchema'));
+  lines.push(emitJdbcRuntime('_DriverManager:getConnection(_npcDbUrl, "SA", "")', '_dbSchema', batchReads));
   lines.push(emitPlayerIdentity());
-  lines.push(emitIdentityProfileGuard(customTables));
+  lines.push(emitIdentityProfileGuard(customTables, batchReads));
   lines.push(scopeSource);
   lines.push('');
   return lines;

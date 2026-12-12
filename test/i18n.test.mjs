@@ -19,6 +19,19 @@ function generateWorkspaceLua(workspace, name) {
 
 
 describe('Localization contracts', () => {
+  it('scopes synchronous private capture locales, restores nested scopes and never writes user preferences', () => {
+    const before = i18n.getLocale();
+    for (const locale of i18n.getAvailableLocales()) {
+      assert.equal(i18n.withLocale(locale, () => i18n.getLocale()), locale);
+      assert.equal(i18n.getLocale(), before);
+    }
+    assert.equal(i18n.withLocale('fr', () => {
+      assert.equal(i18n.withLocale('ja', () => i18n.getLocale()), 'ja'); return i18n.getLocale();
+    }), 'fr');
+    assert.throws(() => i18n.withLocale('unknown', () => assert.fail('invalid scope ran')), /INVALID_CAPTURE_LOCALE/);
+    assert.throws(() => i18n.withLocale('de', () => { throw new Error('Capture refused'); }), /Capture refused/);
+    assert.equal(i18n.getLocale(), before);
+  });
   it('translates structured observation controls without rewriting data-only contracts or dropdown values', () => {
     const previousStorage = globalThis.localStorage;
     const keys = ['Standard preset', 'Structured observation', 'Unchanged', 'Round down', 'Round up seconds',

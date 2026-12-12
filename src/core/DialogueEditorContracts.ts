@@ -114,7 +114,7 @@ const milliseconds = (field: string, property: DialogueEditorUnitConversion['pro
 
 row('npc_campaign_transition', 'typed-with-legacy-boundary', [variant('typed', 'stable central references; complete project context required', actionStage('campaign-transition'))]);
 
-for (const block of ['npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_confirm', 'npc_quest_objective'])
+for (const block of ['npc_graph_root', 'npc_graph_node', 'npc_graph_choice', 'npc_graph_ref', 'npc_greeting', 'npc_say', 'npc_say_menu', 'npc_choice', 'npc_goback', 'npc_confirm', 'npc_quest_objective'])
   row(block, 'structural', [variant('navigation', block === 'npc_quest_objective' ? 'objective marker; no quest transition'
     : 'text/menu/choice/confirmation/backlink; no business hook', navigation)]);
 for (const block of ['npc_cond_greeting', 'npc_if_condition']) branch(block,
@@ -212,13 +212,15 @@ for (const kind of ['quest-start', 'quest-set-step', 'quest-fail', 'quest-reward
   row(DIALOGUE_ACTIONS[kind].ui.block, typed, [variant('typed', 'attachment-owned journaled quest operation', actionStage(kind))]);
 row('npc_quest_offer', typed, [variant('offer', 'menu choice followed by quest start, not one atomic effect', navigation, actionStage('quest-start'))]);
 row('npc_quest_offer_advanced', typed, [variant('offer', 'status routing 0/1/2; accepting menu starts quest in a separate callback',
-  actionStage('quest-offer-status'), navigation, actionStage('quest-start'))]);
+  actionStage('quest-offer-status'), navigation, actionStage('quest-start')),
+  variant('graph-status', 'extraState.graphStatus=true; three explicit references; menu/start own independent identities', actionStage('quest-offer-status'))]);
 row('npc_stock_sell', typed, [variant('purchase', 'journaled purchase; optional cooldown', actionStage('stock-purchase'))], undefined,
   'active adapter', [], [milliseconds('COOLDOWN_SEC', 'cooldownMs', 'COOLDOWN_ID nonempty; otherwise duration is zero')]);
 row('npc_daily_reward', typed, [variant('reward', 'journaled reward; rolling cooldown, not calendar reset', actionStage('daily-reward'))], undefined,
   'active adapter', [], [milliseconds('DURATION_SEC', 'durationMs')]);
 row('npc_paid_activate', typed, [variant('activation', 'result 2 requires unhooked confirmation/Continue destination',
-  actionStage('paid-block-activation'), navigation)]);
+  actionStage('paid-block-activation'), navigation),
+  variant('graph-confirmation', 'extraState.graphPending=true; confirmation owns a separate explicit graph identity', actionStage('paid-block-activation'))]);
 
 for (const block of ['npc_sqlite_table', 'npc_lua_var']) row(block, 'structural',
   [variant('declaration', block === 'npc_sqlite_table' ? 'HSQLDB schema declaration; historical block name is not a provider'

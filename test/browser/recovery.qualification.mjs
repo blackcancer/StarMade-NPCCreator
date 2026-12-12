@@ -1,11 +1,11 @@
 /** @fileoverview Real Chromium/IndexedDB recovery, replacement and competing-tab acceptance. */
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { performanceWorkspace } from '../performance/corpus.mjs';
 
 const url = new URL('../../ui/index.html', import.meta.url).href;
 const workspace = 'Blockly.getMainWorkspace()';
@@ -20,6 +20,7 @@ const read = page => page.evaluate(readRecord);
 const legacyRecord = `new Promise(resolve=>{const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
   open.onsuccess=()=>{const db=open.result,tx=db.transaction('checkpoints'),get=tx.objectStore('checkpoints').get('editor');
     tx.oncomplete=()=>{db.close();resolve(get.result)}}})`;
+const ready = page => page.waitForFunction('window._npcProject?.projectView() && !window._npcProject.hasUnsavedWork() && window._npcPreview?.status().completed > 0 && !window._npcPreview.status().pending');
 async function installLegacy(page, record) {
   await page.evaluate(`new Promise(resolve=>{const open=indexedDB.open('starmade-npc-editor-recovery-v1',1);
     open.onsuccess=()=>{const db=open.result,tx=db.transaction('checkpoints','readwrite');tx.objectStore('checkpoints').put(${JSON.stringify(record)},'editor');
@@ -35,7 +36,7 @@ async function openPage(context) {
   page.setDefaultTimeout(10000);
   page.on('dialog', dialog => dialog.accept());
   await page.goto(url);
-  await page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+  await ready(page);
   return page;
 }
 async function edit(page, text) {
@@ -51,7 +52,6 @@ test('real browser: durable reload, empty drafts, replacement backup and transac
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
     const context = await browser.newContext({ offline: true, acceptDownloads: true });
-    await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
     const page = await openPage(context);
     await page.locator('#scriptName').fill('Recovered author name');
     await edit(page, 'Authored durable draft'); await saved(page, 'Authored durable draft');
@@ -73,7 +73,7 @@ test('real browser: durable reload, empty drafts, replacement backup and transac
     assert.notEqual(empty.projectId, replacement.projectId);
     assert.notDeepEqual(JSON.parse(empty.current).semantics.namespaces, JSON.parse(replacement.current).semantics.namespaces);
     await page.reload();
-    await page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+    await ready(page);
     assert.equal(await page.evaluate(`${workspace}.getBlocksByType('npc_greeting',false)[0].getFieldValue('TEXT')`), '');
     assert.equal(await page.locator('#scriptName').inputValue(), 'my-npc');
     assert.equal((await read(page)).current, empty.current);
@@ -100,7 +100,7 @@ test('real browser: durable reload, empty drafts, replacement backup and transac
     assert.match(await other.locator('#luaOutput').textContent(), /Conflicting tab/);
     assert.match(await other.evaluate('window._npcProject.export()'), /Conflicting tab/);
     await other.reload();
-    await other.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+    await ready(other);
     assert.match(await other.locator('#luaOutput').textContent(), /Winning tab/);
 
     // A quota fault must not clear the live draft or replace its durable backup.
@@ -120,7 +120,7 @@ test('real browser: durable reload, empty drafts, replacement backup and transac
     // still restores after a complete page reload with a fresh Blockly runtime.
     other.removeAllListeners('dialog'); other.on('dialog', dialog => dialog.accept());
     await other.reload();
-    await other.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
+    await ready(other);
     await other.evaluate(`window.originalRecoveryLoad=Blockly.serialization.workspaces.load;
       Blockly.serialization.workspaces.load=(state,workspace)=>{
         if(workspace.rendered){workspace.clear();throw new Error('double renderer failure')}
@@ -175,7 +175,6 @@ test('real browser: a committed draft survives a browser restart with the same p
     for (const first of [true, false]) {
       const context = await chromium.launchPersistentContext(profile, { headless: true, offline: true, args: ['--no-sandbox'] });
       try {
-        await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript' }));
         const page = await openPage(context);
         if (first) {
           await page.locator('#scriptName').fill('Restarted profile');
@@ -188,4 +187,51 @@ test('real browser: a committed draft survives a browser restart with the same p
       } finally { await context.close(); }
     }
   } finally { await rm(profile, { recursive: true, force: true }); }
+});
+
+test('real browser: reloads the exact durable checkpoint after two undos and redos on a 5,000-node project', { timeout: 720000 }, async () => {
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const context = await browser.newContext({ offline: true, viewport: { width: 1600, height: 1000 } });
+    const page = await openPage(context), errors = [];
+    page.setDefaultTimeout(60000);
+    page.on('pageerror', error => errors.push(error.message));
+    const source = JSON.stringify(performanceWorkspace(5000));
+    await page.locator('#projectFile').setInputFiles({ name: 'large-recovery.json', mimeType: 'application/json', buffer: Buffer.from(source) });
+    await saved(page, 'PERF_NODE_0');
+    const imported = JSON.parse((await read(page)).current);
+    assert.equal(imported.semantics.nodes.length, 5000);
+    assert.equal(imported.preservation.originals[0].source, source);
+
+    const earlierText = 'Longer retained reply 🧭';
+    const laterText = 'Short reply';
+    await edit(page, earlierText);
+    await saved(page, earlierText);
+    const earlier = JSON.parse((await read(page)).current);
+    await edit(page, laterText);
+    await saved(page, laterText);
+    const later = JSON.parse((await read(page)).current);
+    for (const [command, label, expected] of [['Undo', earlierText, earlier], ['Undo', 'PERF_NODE_0', imported],
+      ['Redo', earlierText, earlier], ['Redo', laterText, later]]) {
+      const preview = await page.evaluate('window._npcPreview.status().revision');
+      await page.locator('#project' + command).click();
+      await page.waitForFunction(revision => window._npcPreview.status().completed > revision && !window._npcPreview.status().pending, preview);
+      await saved(page, label);
+      const restored = JSON.parse((await read(page)).current);
+      assert.deepEqual(restored.semantics, expected.semantics);
+      assert.deepEqual(restored.preservation.originals.slice(0, expected.preservation.originals.length), expected.preservation.originals);
+      assert.deepEqual(restored.preservation.opaque, expected.preservation.opaque);
+      assert.equal(await page.locator('#projectStatus').textContent(), 'Project saved locally');
+    }
+    const native = await read(page), state = native.current;
+    assert.equal(native.version, 'split-checkpoint/v1');
+    assert.equal(native.history.length, 4);
+
+    await page.reload();
+    await ready(page);
+    assert.equal(await page.evaluate('window._npcProject.export()'), state);
+    assert.equal(await page.evaluate('document.getElementById("projectJson").value === window._npcProject.export()'), true);
+    assert.match(await page.locator('#luaOutput').textContent(), /Short reply/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
 });

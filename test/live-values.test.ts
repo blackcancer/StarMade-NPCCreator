@@ -113,14 +113,17 @@ describe('Native live-value display generation', () => {
     }
   });
 
-  it('counts message-array locals at the native create limit, excluding disabled drafts', () => {
+  it('moves live message arrays into per-create storage beyond the old local limit', () => {
     fixture();
     for (let i = 0; i < 189; i++) generationContext.makeNode('Extra');
     assert.match(generationContext.emitLua('limit-200'), /function create/);
     const extra = generationContext.getNode(generationContext.makeNode('One too many'));
-    assert.throws(() => generationContext.emitLua('limit-201'), /NATIVE_CREATE_LOCAL_LIMIT: 201/);
+    const scaled = generationContext.emitLua('limit-201');
+    assert.match(scaled, /local __npc_graph =/);
+    assert.match(scaled, /__npc_graph.messages.__npc_text_/);
+    assert.match(scaled, /__npc_graph.nodes.entry\d+ = luajava.newInstance\(TextEntry, dialogObject:format\("One too many"\)/);
     extra.disabled = true;
-    assert.match(generationContext.emitLua('disabled-extra'), /function create/);
+    assert.match(generationContext.emitLua('disabled-extra'), /-- \[DISABLED\] __npc_graph.nodes.entry\d+ = luajava.newInstance\(TextEntry, dialogObject:format\("One too many"\)/);
   });
 
   it('rejects inconsistent live display graphs before generating native code', () => {

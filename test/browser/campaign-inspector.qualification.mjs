@@ -1,6 +1,5 @@
 /** Real offline Chromium central-quest tasks; this does not certify native Lua/game execution. */
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
@@ -10,7 +9,6 @@ import { projectEnglish } from '../../ui/src/projectMessages.js';
 import { projectTranslations } from '../../ui/src/projectTranslations.js';
 
 const editor = new URL('../../ui/index.html', import.meta.url).href;
-const blockly = fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url));
 function fixture() {
   const npcs = ['recruiter', 'trader', 'commander'];
   const transitions = ['accept', 'handover', 'claim'];
@@ -47,7 +45,6 @@ test('central campaign inspector: six locales, native-view-independent editing, 
     for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
       const context = await browser.newContext({ offline: true, locale, viewport: { width: 320, height: 900 }, acceptDownloads: true });
       await context.addInitScript(locale => localStorage.setItem('starmade-npccreator.locale', locale), locale);
-      await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: blockly, contentType: 'application/javascript' }));
       const page = await context.newPage(), errors = []; page.on('pageerror', errors.push.bind(errors)); page.on('dialog', dialog => dialog.accept());
       await page.goto(editor); await page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
       const original = fixture();
@@ -101,10 +98,10 @@ test('central campaign inspector: six locales, native-view-independent editing, 
       project = await page.evaluate('window._npcProject.project()'); assert.equal(project.semantics.quests[0].name, 'Renamed ' + locale);
       await page.evaluate('window._npcAuthoring.selectEntity("delivery-quest")');
       assert.match(await page.locator('#authoringReferences').textContent(), /stageRefs/);
-      await page.locator('#projectJson').locator('..').locator('summary').click();
+      await page.locator('#projectControls details').filter({has:page.locator('#projectJson')}).locator('summary').click();
       await page.locator('#projectJson').fill('{unfinished');
       await page.evaluate('window._npcAuthoring.refresh()');
-      assert.equal(await page.locator('#projectJson').inputValue(), '{unfinished');
+      assert.equal(await page.evaluate('document.getElementById("projectJson").value'), '{unfinished');
       assert.equal((await page.evaluate('window._npcProject.project()')).semantics.quests[0].name, 'Renamed ' + locale);
       assert.deepEqual(errors, []); await context.close();
     }
@@ -117,7 +114,6 @@ test('central creation and attachment: six locales, explicit ownership, disabled
     for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
       const context = await browser.newContext({ offline: true, locale, viewport: { width: 320, height: 900 } });
       await context.addInitScript(locale => localStorage.setItem('starmade-npccreator.locale', locale), locale);
-      await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: blockly, contentType: 'application/javascript' }));
       const page = await context.newPage(), errors = []; page.on('pageerror', errors.push.bind(errors)); page.on('dialog', dialog => dialog.accept());
       await page.goto(editor); await page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');
       const original = fixture(), dictionary = locale === 'en' ? creationEnglish : creationTranslations[locale];

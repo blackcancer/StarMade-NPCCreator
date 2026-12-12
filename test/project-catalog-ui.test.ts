@@ -29,7 +29,9 @@ const source = JSON.stringify({ blocks: { languageVersion: 0, blocks: [{ type: '
 describe('Catalogue UI, independent provenance and complete private backups', () => {
   const opened: { dom: JSDOM; workspace: Blockly.Workspace }[] = [];
   beforeEach(() => { Blockly.Events.disable(); setLocale('en'); });
-  afterEach(() => { for (const value of opened.splice(0)) { value.workspace.dispose(); value.dom.window.close(); } Blockly.Events.enable(); });
+  const projectInterfaces = [];
+  afterEach(async () => {
+    await Promise.all(projectInterfaces.splice(0).map(ui => ui.dispose())); for (const value of opened.splice(0)) { value.workspace.dispose(); value.dom.window.close(); } Blockly.Events.enable(); });
   function setup(factory: IDBFactory | null = new IDBFactory()) {
     const dom = new JSDOM(shell, { url: 'https://catalog.test/' }), browser = dom.window, document = browser.document;
     const workspace = new Blockly.Workspace(); opened.push({ dom, workspace });
@@ -41,6 +43,7 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
     browser.confirm = text => { prompts.push(text); return accept; };
     let catalog;
     const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => catalog.refresh() });
+    projectInterfaces.push(ui);
     catalog = createProjectCatalogUI({ projectUI: ui, document });
     const element = (id: string) => document.getElementById(id);
     const file = (value: string | Uint8Array, name = 'project.json') => {
@@ -89,6 +92,52 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
     assert.match(fresh.element('catalogStatus').textContent, /Verified against/);
     assert.equal(fresh.element('catalogResults').querySelector('[data-catalog-item="30001"]').disabled, false);
     assert.equal(fresh.ui.controller.project().semantics.targets.engine, input.build);
+  });
+
+  it('uses fresh complete immutable guards for catalogue reads without cloning edit DTOs or accepting changed workspace/draft bytes', async () => {
+    const test = setup(); await imported(test);
+    const before = test.ui.controller.export(), read = test.ui.businessView, edit = test.ui.businessDraft;
+    let guards = 0;
+    test.ui.businessView = () => { guards++; return read(); };
+    test.ui.businessDraft = null; // A read-only action must not require an editable DTO port.
+    assert.equal(await test.catalog.search(), true); assert.equal(guards, 3);
+    const button = test.element('catalogResults').querySelector('[data-catalog-item="30001"]');
+    button.click(); assert.equal(guards, 4); assert.equal(test.element('catalogSelectedId').value, '30001');
+    const snapshot = read(); assert.equal(Object.isFrozen(snapshot.project.semantics.catalogs[0]), true);
+    assert.throws(() => { snapshot.project.semantics.catalogs[0].name = 'Foreign mutation'; }, TypeError);
+    assert.equal(test.ui.controller.export(), before);
+    test.element('projectJson').value = '{ invalid complete draft';
+    test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
+    await assert.rejects(test.catalog.search(), /AUTHORING_INVALID_BUSINESS_DRAFT/);
+    test.element('projectJson').value = before;
+    test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Uncaptured change', 'TEXT');
+    await assert.rejects(test.catalog.search(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    assert.equal(test.ui.controller.export(), before);
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Hello', 'TEXT');
+    test.ui.businessDraft = edit; Reflect.deleteProperty(test.ui, 'businessView');
+    assert.equal(await test.catalog.search(), true, 'older hosts still use the complete detached-read fallback');
+  });
+
+  it('clears the unselected catalog without repeating the complete admitted draft read', async () => {
+    const test = setup(); await imported(test);
+    const choice = test.element('catalogChoice') as HTMLSelectElement;
+    test.element('catalogResults').querySelector('[data-catalog-item="30001"]').click();
+    assert.equal(test.element('catalogSelectedId').value, '30001');
+    assert.match(test.element('catalogStatus').textContent, /Verified against/);
+    choice.value = '';
+    const read = test.ui.businessView; let reads = 0;
+    test.ui.businessView = () => { reads++; return read(); };
+    test.catalog.refresh();
+    assert.equal(reads, 1);
+    assert.equal(choice.value, '');
+    assert.deepEqual([...choice.options].map(option => option.value), ['', 'catalog']);
+    assert.equal(test.element('catalogResults').textContent, '');
+    assert.equal(test.element('catalogSelectedId').value, '');
+    assert.equal(test.element('catalogProvenance').textContent, '');
+    assert.equal(test.element('catalogStatus').textContent, '');
+    assert.equal(await test.catalog.search(), false);
+    assert.equal(reads, 2, 'Explicit search still reads the actual current draft');
   });
 
   it('flags a mismatched build and does not change the project target without explicit consent', async () => {
@@ -241,7 +290,7 @@ describe('Catalogue UI, independent provenance and complete private backups', ()
     test.element('catalogChoice').value = ''; test.element('catalogChoice').dispatchEvent(new test.browser.Event('change'));
     await settle(() => test.element('catalogResults').childElementCount === 0);
     test.element('catalogShopOnly').dispatchEvent(new test.browser.Event('change'));
-    test.ui.businessDraft = () => { throw new Error('business unavailable'); };
+    test.ui.businessView = () => { throw new Error('business unavailable'); };
     test.catalog.refresh(); assert.match(test.element('catalogStatus').textContent, /business unavailable/);
   });
 

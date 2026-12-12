@@ -9,6 +9,17 @@ const TEXT_FIELD_NAMES = new Set([
 ]);
 
 const FR = {
+  "Graph root": "Racine du graphe",
+  "Entry": "Entrée",
+  "Graph text node": "Nœud de texte du graphe",
+  "Linked choice": "Choix lié",
+  'Compiling current project…': 'Compilation du projet courant…',
+  "Target definition": "Définition cible",
+  "Graph reference": "Référence du graphe",
+  "GRAPH ROOT\nSelect the entry definition of an explicitly linked dialog graph.\nReferences share the same target; they do not copy its actions.": "RACINE DU GRAPHE\nChoisir la définition d’entrée d’un dialogue relié explicitement.\nLes références partagent une même cible ; elles ne copient pas ses actions.",
+  "GRAPH TEXT NODE\nDefine one dialog text node. Linked choices point to existing definitions.\nShared destinations and player-driven cycles retain their identity.": "NŒUD DE TEXTE DU GRAPHE\nDéfinir un nœud de texte du dialogue. Les choix liés pointent vers des définitions existantes.\nLes destinations partagées et les cycles activés par le joueur conservent leur identité.",
+  "LINKED CHOICE\nA player button pointing to a graph definition by its local ID.\nAn unknown target blocks export instead of creating a duplicate node.": "CHOIX LIÉ\nUn bouton du joueur pointant vers une définition du graphe par son identifiant local.\nUne cible inconnue bloque l’export au lieu de créer un nœud en double.",
+  "GRAPH REFERENCE\nConnect an action outcome to an existing graph definition.\nThis reference has no action or continuation of its own.": "RÉFÉRENCE DU GRAPHE\nRelier le résultat d’une action à une définition existante du graphe.\nCette référence ne possède ni action ni suite propre.",
   "Lua import conversion report": "Rapport de conversion de l’import Lua",
   "Export original Lua — unvalidated": "Exporter le Lua original — non validé",
   "Checking saved draft…": "Vérification du brouillon enregistré…",
@@ -145,6 +156,8 @@ const FR = {
   'No label': 'Libellé Non',
   'Initial step': 'Étape initiale',
   'Offer text': 'Texte de proposition',
+  'Offer →': 'Proposition →',
+  'QUEST STATUS ROUTING\nReads persistent quest status only: 0 = offer, 1 = active, 2 = complete.\nThe referenced menu and quest-start action remain separate editable graph nodes.': 'BRANCHES SELON L’ÉTAT DE QUÊTE\nLit uniquement l’état persistant : 0 = proposition, 1 = active, 2 = terminée.\nLe menu référencé et le démarrage de quête restent des nœuds distincts et modifiables.',
   'Accept label': 'Libellé accepter',
   'Refuse label': 'Libellé refuser',
   'Credits': 'Crédits',
@@ -713,6 +726,17 @@ const FR = {
 
 
 const DE = {
+  "Graph root": "Graphwurzel",
+  "Entry": "Einstieg",
+  "Graph text node": "Textknoten des Graphen",
+  "Linked choice": "Verknüpfte Auswahl",
+  'Compiling current project…': 'Aktuelles Projekt wird kompiliert…',
+  "Target definition": "Zieldefinition",
+  "Graph reference": "Graphverweis",
+  "GRAPH ROOT\nSelect the entry definition of an explicitly linked dialog graph.\nReferences share the same target; they do not copy its actions.": "GRAPHWURZEL\nWählt die Einstiegsdefinition eines explizit verknüpften Dialoggraphen.\nVerweise teilen dasselbe Ziel; sie kopieren dessen Aktionen nicht.",
+  "GRAPH TEXT NODE\nDefine one dialog text node. Linked choices point to existing definitions.\nShared destinations and player-driven cycles retain their identity.": "TEXTKNOTEN DES GRAPHEN\nDefiniert einen Dialogtextknoten. Verknüpfte Auswahlmöglichkeiten zeigen auf bestehende Definitionen.\nGemeinsame Ziele und spielergesteuerte Zyklen behalten ihre Identität.",
+  "LINKED CHOICE\nA player button pointing to a graph definition by its local ID.\nAn unknown target blocks export instead of creating a duplicate node.": "VERKNÜPFTE AUSWAHL\nEine Spielerschaltfläche verweist über ihre lokale ID auf eine Graphdefinition.\nEin unbekanntes Ziel blockiert den Export, statt einen doppelten Knoten zu erstellen.",
+  "GRAPH REFERENCE\nConnect an action outcome to an existing graph definition.\nThis reference has no action or continuation of its own.": "GRAPHVERWEIS\nVerbindet ein Aktionsergebnis mit einer bestehenden Graphdefinition.\nDieser Verweis besitzt keine eigene Aktion oder Fortsetzung.",
   "Lua import conversion report": "Konvertierungsbericht zum Lua-Import",
   "Export original Lua — unvalidated": "Original-Lua exportieren — nicht validiert",
   "Checking saved draft…": "Gespeicherten Entwurf prüfen…",
@@ -842,6 +866,8 @@ const DE = {
   "No label": "Kein Etikett",
   "Initial step": "Erster Schritt",
   "Offer text": "Angebotstext",
+  'Offer →': 'Angebot →',
+  'QUEST STATUS ROUTING\nReads persistent quest status only: 0 = offer, 1 = active, 2 = complete.\nThe referenced menu and quest-start action remain separate editable graph nodes.': 'QUESTSTATUS-VERZWEIGUNG\nLiest nur den gespeicherten Queststatus: 0 = Angebot, 1 = aktiv, 2 = abgeschlossen.\nDas referenzierte Menü und der Queststart bleiben getrennte bearbeitbare Knoten.',
   "Accept label": "Etikett akzeptieren",
   "Refuse label": "Abfalletikett",
   "Credits": "Credits",
@@ -1392,6 +1418,17 @@ const DE = {
 };
 
 const ES = {
+  "Graph root": "Raíz del grafo",
+  "Entry": "Entrada",
+  "Graph text node": "Nodo de texto del grafo",
+  "Linked choice": "Opción enlazada",
+  'Compiling current project…': 'Compilando el proyecto actual…',
+  "Target definition": "Definición de destino",
+  "Graph reference": "Referencia del grafo",
+  "GRAPH ROOT\nSelect the entry definition of an explicitly linked dialog graph.\nReferences share the same target; they do not copy its actions.": "RAÍZ DEL GRAFO\nSelecciona la definición de entrada de un diálogo enlazado explícitamente.\nLas referencias comparten el mismo destino; no copian sus acciones.",
+  "GRAPH TEXT NODE\nDefine one dialog text node. Linked choices point to existing definitions.\nShared destinations and player-driven cycles retain their identity.": "NODO DE TEXTO DEL GRAFO\nDefine un nodo de texto del diálogo. Las opciones enlazadas apuntan a definiciones existentes.\nLos destinos compartidos y los ciclos dirigidos por el jugador conservan su identidad.",
+  "LINKED CHOICE\nA player button pointing to a graph definition by its local ID.\nAn unknown target blocks export instead of creating a duplicate node.": "OPCIÓN ENLAZADA\nUn botón del jugador apunta a una definición del grafo por su identificador local.\nUn destino desconocido bloquea la exportación en vez de crear un nodo duplicado.",
+  "GRAPH REFERENCE\nConnect an action outcome to an existing graph definition.\nThis reference has no action or continuation of its own.": "REFERENCIA DEL GRAFO\nConecta el resultado de una acción a una definición existente del grafo.\nEsta referencia no tiene ninguna acción ni continuación propia.",
   "Lua import conversion report": "Informe de conversión de la importación Lua",
   "Export original Lua — unvalidated": "Exportar Lua original — sin validar",
   "Checking saved draft…": "Comprobando el borrador guardado…",
@@ -1521,6 +1558,8 @@ const ES = {
   "No label": "Sin etiqueta",
   "Initial step": "Paso inicial",
   "Offer text": "Texto de oferta",
+  'Offer →': 'Oferta →',
+  'QUEST STATUS ROUTING\nReads persistent quest status only: 0 = offer, 1 = active, 2 = complete.\nThe referenced menu and quest-start action remain separate editable graph nodes.': 'RUTAS SEGÚN EL ESTADO DE MISIÓN\nSolo lee el estado persistente: 0 = oferta, 1 = activa, 2 = completada.\nEl menú referenciado y el inicio de misión siguen siendo nodos separados y editables.',
   "Accept label": "Aceptar etiqueta",
   "Refuse label": "Rechazar etiqueta",
   "Credits": "Créditos",
@@ -2071,6 +2110,17 @@ const ES = {
 };
 
 const RU = {
+  "Graph root": "Корень графа",
+  "Entry": "Вход",
+  "Graph text node": "Текстовый узел графа",
+  "Linked choice": "Связанный выбор",
+  'Compiling current project…': 'Компиляция текущего проекта…',
+  "Target definition": "Целевое определение",
+  "Graph reference": "Ссылка графа",
+  "GRAPH ROOT\nSelect the entry definition of an explicitly linked dialog graph.\nReferences share the same target; they do not copy its actions.": "КОРЕНЬ ГРАФА\nВыберите входное определение явно связанного графа диалога.\nСсылки используют общую цель и не копируют её действия.",
+  "GRAPH TEXT NODE\nDefine one dialog text node. Linked choices point to existing definitions.\nShared destinations and player-driven cycles retain their identity.": "ТЕКСТОВЫЙ УЗЕЛ ГРАФА\nОпределите один текстовый узел диалога. Связанные варианты выбора указывают на существующие определения.\nОбщие цели и циклы, управляемые игроком, сохраняют свою идентичность.",
+  "LINKED CHOICE\nA player button pointing to a graph definition by its local ID.\nAn unknown target blocks export instead of creating a duplicate node.": "СВЯЗАННЫЙ ВЫБОР\nКнопка игрока указывает на определение графа по локальному идентификатору.\nНеизвестная цель блокирует экспорт вместо создания дубликата узла.",
+  "GRAPH REFERENCE\nConnect an action outcome to an existing graph definition.\nThis reference has no action or continuation of its own.": "ССЫЛКА ГРАФА\nСвяжите результат действия с существующим определением графа.\nУ этой ссылки нет собственного действия или продолжения.",
   "Lua import conversion report": "Отчёт о преобразовании при импорте Lua",
   "Export original Lua — unvalidated": "Экспорт исходного Lua — без проверки",
   "Checking saved draft…": "Проверка сохранённого черновика…",
@@ -2200,6 +2250,8 @@ const RU = {
   "No label": "Нет этикетки",
   "Initial step": "Начальный шаг",
   "Offer text": "Текст предложения",
+  'Offer →': 'Предложение →',
+  'QUEST STATUS ROUTING\nReads persistent quest status only: 0 = offer, 1 = active, 2 = complete.\nThe referenced menu and quest-start action remain separate editable graph nodes.': 'ВЕТВЛЕНИЕ ПО СОСТОЯНИЮ КВЕСТА\nТолько читает сохранённое состояние: 0 = предложение, 1 = активен, 2 = завершён.\nСвязанное меню и запуск квеста остаются отдельными редактируемыми узлами.',
   "Accept label": "Принять этикетку",
   "Refuse label": "Этикетка для мусора",
   "Credits": "Кредиты",
@@ -2750,6 +2802,17 @@ const RU = {
 };
 
 const JA = {
+  "Graph root": "グラフのルート",
+  "Entry": "入口",
+  "Graph text node": "グラフのテキストノード",
+  "Linked choice": "リンクされた選択肢",
+  'Compiling current project…': '現在のプロジェクトをコンパイル中…',
+  "Target definition": "参照先の定義",
+  "Graph reference": "グラフ参照",
+  "GRAPH ROOT\nSelect the entry definition of an explicitly linked dialog graph.\nReferences share the same target; they do not copy its actions.": "グラフのルート\n明示的にリンクされた会話グラフの入口となる定義を選択します。\n参照は同じ対象を共有し、そのアクションをコピーしません。",
+  "GRAPH TEXT NODE\nDefine one dialog text node. Linked choices point to existing definitions.\nShared destinations and player-driven cycles retain their identity.": "グラフのテキストノード\n会話のテキストノードを定義します。リンクされた選択肢は既存の定義を参照します。\n共有の参照先とプレイヤーが操作する循環は同一性を維持します。",
+  "LINKED CHOICE\nA player button pointing to a graph definition by its local ID.\nAn unknown target blocks export instead of creating a duplicate node.": "リンクされた選択肢\nローカルIDでグラフの定義を参照するプレイヤー用ボタンです。\n参照先が不明な場合、重複ノードを作らずにエクスポートを停止します。",
+  "GRAPH REFERENCE\nConnect an action outcome to an existing graph definition.\nThis reference has no action or continuation of its own.": "グラフ参照\nアクションの結果をグラフの既存の定義に接続します。\nこの参照には独自のアクションや後続処理はありません。",
   "Lua import conversion report": "Luaインポートの変換レポート",
   "Export original Lua — unvalidated": "元のLuaをエクスポート — 未検証",
   "Checking saved draft…": "保存済み下書きを確認中…",
@@ -2879,6 +2942,8 @@ const JA = {
   "No label": "ラベルなし",
   "Initial step": "最初のステップ",
   "Offer text": "オファーテキスト",
+  'Offer →': '提案 →',
+  'QUEST STATUS ROUTING\nReads persistent quest status only: 0 = offer, 1 = active, 2 = complete.\nThe referenced menu and quest-start action remain separate editable graph nodes.': 'クエスト状態による分岐\n保存された状態のみを読み取ります：0 = 提案、1 = 進行中、2 = 完了。\n参照先のメニューとクエスト開始処理は、それぞれ独立した編集可能なノードです。',
   "Accept label": "ラベルを受け入れる",
   "Refuse label": "廃棄ラベル",
   "Credits": "クレジット",
@@ -4045,7 +4110,17 @@ export function getAvailableLocales() {
   return SUPPORTED_LOCALES.slice();
 }
 
+let scopedLocale = null;
+
+/** Synchronous private-workspace localization; never changes user preferences. */
+export function withLocale(locale, action) {
+  if (!SUPPORTED_LOCALES.includes(locale)) throw new Error('INVALID_CAPTURE_LOCALE');
+  const previous = scopedLocale; scopedLocale = locale;
+  try { return action(); } finally { scopedLocale = previous; }
+}
+
 export function getLocale() {
+  if (scopedLocale !== null) return scopedLocale;
   try {
     const stored = globalThis.localStorage?.getItem(STORAGE_KEY);
     if (SUPPORTED_LOCALES.includes(stored)) return stored;

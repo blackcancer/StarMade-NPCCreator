@@ -4,10 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>StarMade NPC Creator</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <script src="https://unpkg.com/blockly@10.4.3/blockly.min.js"></script>
+  <!-- BLOCKLY -->
 </head>
 <body>
 <a id="authoringSkip" class="skip-link" href="#workspaceTabs" data-authoring-message="skipEditor">Skip to authoring workspace</a>
@@ -272,7 +269,7 @@
       </details>
       <details>
         <summary data-project-message="inspect">Business project JSON</summary>
-        <label for="projectJson" data-project-message="inspect">Business project JSON</label>
+        <label id="projectJsonLabel" for="projectJson" data-project-message="inspect">Business project JSON</label>
         <textarea id="projectJson" rows="10" spellcheck="false"></textarea>
         <button id="projectJsonApply" class="btn btn-secondary" data-project-message="apply">Apply edited project JSON</button>
       </details>

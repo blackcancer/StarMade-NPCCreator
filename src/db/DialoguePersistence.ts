@@ -90,12 +90,12 @@ function decodeDeclaration(value: unknown, tableLimit: number): {
 }
 
 /** Emit only the selected world's qualified runtime; no path or driver override. */
-export function emitDialoguePersistence(value: DialoguePersistence, presentation: 'api' | 'visual' | 'canonical' = 'canonical'): string[] {
-  return emitDialoguePersistenceWithSourceMap(value, presentation).lines;
+export function emitDialoguePersistence(value: DialoguePersistence, presentation: 'api' | 'visual' | 'canonical' = 'canonical', batchReads = presentation === 'canonical'): string[] {
+  return emitDialoguePersistenceWithSourceMap(value, presentation, batchReads).lines;
 }
 
 /** Track declaration/helper ownership while emitting; no JDBC or source parsing. */
-export function emitDialoguePersistenceWithSourceMap(value: DialoguePersistence, presentation: 'api' | 'visual' | 'canonical' = 'canonical'): {
+export function emitDialoguePersistenceWithSourceMap(value: DialoguePersistence, presentation: 'api' | 'visual' | 'canonical' = 'canonical', batchReads = presentation === 'canonical'): {
   lines: string[]; fragments: NativeDeclarationFragment[];
 } {
   if (!['api', 'visual', 'canonical'].includes(presentation)) throw new Error('UNSUPPORTED_PERSISTENCE_PRESENTATION');
@@ -112,7 +112,9 @@ export function emitDialoguePersistenceWithSourceMap(value: DialoguePersistence,
   const tables = presentation === 'canonical' ? declaration.tables
     : value.tables.map(raw => declaration.tables.find(table => table.name === sqlIdentifier(raw.name).slice(1, -1))!);
   const has = (feature: DialoguePersistenceFeature) => declaration.features.includes(feature);
-  const lines = emitHsqlConnection(declaration.scope, tables.map(table => table.name));
+  // Compilation selects its explicit SQL read profile. Default legacy
+  // presentations retain their independently frozen executable byte contracts.
+  const lines = emitHsqlConnection(declaration.scope, tables.map(table => table.name), batchReads);
   const fragments: NativeDeclarationFragment[] = ['persistence.profile', 'persistence.scope.projectId', 'persistence.scope.moduleId']
     .map(property => ({ property, startChunk: 0, endChunk: lines.length }));
   const push = (properties: readonly string[], ...chunks: string[]) => {

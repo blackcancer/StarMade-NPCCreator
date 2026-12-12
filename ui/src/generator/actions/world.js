@@ -70,9 +70,15 @@ export function genWorldAction(block, ctx) {
       node.hook = hook;
       node.hookArguments = [PURCHASE_INTENT_BINDING];
       node.action = definition.action;
-      const pending = makeNode(block.getFieldValue('PENDING_TEXT'), metadata.pendingMs ?? 2000);
-      getNode(pending).choices.push({ label: block.getFieldValue('CONFIRM_LABEL'), targetVarName: wait, blockId: block.id });
-      getNode(pending).comment = metadata.pendingComment;
+      let pending;
+      if (block.graphPending_ === true) {
+        pending = processActions(block, 'PENDING', wait);
+        if (!pending) throw new Error('MISSING_PAID_CONFIRMATION_ACTION');
+      } else {
+        pending = makeNode(block.getFieldValue('PENDING_TEXT'), metadata.pendingMs ?? 2000);
+        getNode(pending).choices.push({ label: block.getFieldValue('CONFIRM_LABEL'), targetVarName: wait, blockId: block.id });
+        getNode(pending).comment = metadata.pendingComment;
+      }
       const success = processActions(block, 'SUCCESS', wait) || makeNode(t('Activation confirmed.'));
       node.reactions = [
         { code: 0, target: success }, { code: 1, target: processActions(block, 'ALREADY_ACTIVE', wait) || success },

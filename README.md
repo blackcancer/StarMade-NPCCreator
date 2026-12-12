@@ -2,12 +2,103 @@
 
 > Visual Lua dialog builder for StarMade NPC scripts.
 
+This checkout builds `3.0.0-dev.0` locally. The published 2.0.0 release remains
+separate. Use [the offline guide](docs/OFFLINE_DISTRIBUTION.md) to verify a
+package, compare scripts and review world migration requirements.
+
 A dual-interface toolkit for creating NPC dialog trees in StarMade:
 
 - **Visual editor** — drag-and-drop Blockly workspace → live Lua output
 - **TypeScript API** — fluent programmatic builder for scripts and tooling
 
-## Current development checkpoint — 2026-10-07
+The project JSON textbox uses locally bundled CodeMirror (with native textarea
+fallback on unsupported hosts). Its complete editing document remains readable
+and exportable even when only the viewport is drawn. Unapplied drafts, full
+project admission and live ownership checks are unchanged; no CDN or Java source
+is required. Whole-editor L14 responsiveness is still under qualification.
+
+Current L14 work keeps complete project data, Lua, highlighting and native
+Blockly geometry. Owned capture/preview/storage Workers have checked fallbacks;
+stale revisions, cached-page suspension and terminal disposal withdraw old
+publication authority. A lost storage-mutation reply is never automatically
+replayed. Browser storage is IndexedDB; game quest storage remains HSQLDB.
+
+Run `npm run build-ui` followed by `npm run test:performance:chromium` to
+verify complete editing and record measured latency on the balanced 250-,
+1,000- and 5,000-node projects. See [L14 measurements](docs/PERFORMANCE.md#chromium-editing-check--2026-12-12).
+
+Run `npm run test:performance:core` to qualify compilation, strict import
+and peak memory across twelve workloads. On the StarMade qualification host,
+`npm run test:performance:native` checks the same graphs in LuaJ, including
+the native file loader, graph attachment, routes and retired object references.
+The shipped CLI and browser require no game libraries or Java source.
+
+After `npm run build`, use `npm run test:distribution` to compare two local
+archives and verify the extracted command line. To review a change before
+installing it, use the same dialogue, locale and SQL options for both commands.
+
+```sh
+node dist/cli/main.js project-pack current.json --dialogue dialogue-recruiter --out scripts.json
+node dist/cli/main.js project-plan current.json --dialogue dialogue-recruiter --previous prior.json --out review.json
+```
+
+Large browser checkpoints use separate IndexedDB entries and keep their
+twenty-revision history. See [browser database upgrade and rollback](docs/OFFLINE_DISTRIBUTION.md#restore-boundaries).
+
+Run `npm run test:sdk-interop` with the built sibling SDKs to compare the
+installed block catalogue and inspect disposable NPC Creator HSQLDB data.
+See [local SDK qualification](docs/PERFORMANCE.md#local-sdk-interoperability--2026-12-11).
+
+Complete creation, authoring and translation panels prepare cooperatively before
+fresh guarded publication. Private row descriptors retain every DOM dependency;
+their owned keys/stamps are computed once, without exposing the plan to builders.
+Actual DOM ownership, duplicate occurrences, detachment and foreign rows are
+still checked at commit. The inspector now refreshes changed reference labels
+without serializing unrelated references. Full business guards, focused unapplied
+controls, exact Unicode/byte admission and native parser safety remain unchanged.
+Native offscreen SVG paint retains every field, connection and coordinate.
+Small Lua edits reuse unchanged highlighted nodes; foreign edits retire the cache.
+
+The raw codec now reuses its own fully admitted, canonicalized and verified
+deep-frozen draft read only for the exact original/canonical text and actual
+owned model. Foreign DTOs, changed providers/bytes, negative zero and incomplete
+freezing decline reuse. Custom loaders and every full live UI guard remain intact.
+
+The same private codec-owned read now reaches complete selected-dialogue
+diagnostics and the authoring index; only newly derived diagnostics need another
+freeze walk. Actual JSON parser, UTF-8 and canonical-prefix invocations are pinned.
+A replaced reflection port cannot fabricate a native parse tree, freeze caller
+data or mint new read provenance. Mutable reads and recovery still receive
+complete independent admission. Save acknowledgements validate the envelope,
+revision and full content. Re-parsing is avoided when the returned content
+equals the dispatched, fully admitted revision.
+
+The current scoped correctness checkpoint passes all eleven controls on one
+559-file source cohort, including 2,268 runtime and 761 project assertions.
+All seven required scopes reach per-file 100% lines, branches, functions and
+statements, with zero skips and unchanged blocking thresholds. Earlier failures
+remain preserved, not counted as passing results. Complete native comparisons at
+all three tiers, strict saves/history/navigation and eight actual interaction
+stages match. Counts overlap; this is not whole-release qualification.
+
+The three advanced examples retain their original native workspace, business
+data and byte-identical Lua through the explicit compatibility button. Their
+custom Lua predicates remain outside the typed project model and simulator;
+`PROJECT_OPAQUE_SEMANTICS` now reports that boundary without a misleading
+uncaptured-workspace error. Only the selected normalized presentation cache
+changes; original sources and existing block identities remain intact.
+
+The historical 5,000-node comparison measured a 497.0 ms pause in a single
+edit. L14 benchmarking, L15-A final packaging/version/security and L16
+same-revision qualification remain open. The optional connector is deferred.
+The current twelve-graph native matrix additionally passes construction/FSM,
+maximum-table isolated HSQLDB compatibility and sampled collection after twenty
+retired opens with an active/released control. This is not independent hook/table
+or whole-heap retention, live-world execution or responsiveness acceptance.
+Detailed measurements, rejected trials and source-bound receipts are in
+[the performance evidence](docs/PERFORMANCE.md#codec-owned-dialogue-derivation-and-pinned-json-invocation--2026-10-09).
+
+## Current development checkpoint — 2026-10-08
 
 `Update3.0.0` includes the integrated L12 services/catalogue/localization work and
 L13 bounded typed waits across project data, fluent API, Blockly, strict imports,
@@ -35,6 +126,213 @@ This is not a single-command or whole-release qualification claim. L14 performan
 offline distribution and L16 final native qualification remain open. This current
 checkpoint supersedes older incremental statuses below, not their evidence scope.
 Package version, `main`, hosted preview and release publication are unchanged.
+
+Large local project opens now create their session directly from complete fresh
+paced raw-text admission. Checked recovery uses the same invocation's canonical
+snapshot, avoiding redundant synchronous DTO traversal. Public mutable edits,
+CAS, independent saved receipts and live service/migration checks remain required.
+This mechanism is not a claim that L14's performance budgets pass.
+
+Complete JSON and schema inspection now uses invocation-owned parallel stacks
+instead of allocating a wrapper for every visited value. Schema diagnostics use
+one callback per invocation. Descriptor safety, all limits, diagnostic/refusal
+order and every paced visit remain intact; no new admission cache is introduced.
+Measured effects and qualification limits are recorded in
+[the performance contract](docs/PERFORMANCE.md).
+
+Initial Blockly documents larger than 64 KiB now migrate in an owned headless
+Worker, with the same full local fallback when unavailable. Returned raw text
+still receives normal host admission and checked projection before replacement.
+Newer imports, edits and retirement cancel obsolete jobs; the editor generation
+and actual workspace/JSON controls remain live guards. Large JSON selection is
+also cooperative. This does not qualify whole-import responsiveness or release
+budgets; complete measurements remain in the performance contract.
+
+Large saved presentations now receive complete off-thread recapture verification
+when opening, selecting a dialogue or restoring undo/redo. The host snapshots
+before awaiting, admits the returned project and compares all business semantics
+and block addresses; a Worker reply is not a validation or edit permission.
+Ordinary reconstruction/refusals and the native staged replacement stay intact.
+Generation, actual workspace/JSON and retirement guards prevent late publication.
+This moves verification work, not the remaining native SVG load, off the UI thread.
+
+Canonical immutable checkpoint preparation is now reserved for startup. Ordinary
+storage/history/save receipts still receive full independent admission, but do
+not format or freeze an unused session snapshot. Exact envelope ownership and
+revision/generation guards are unchanged.
+
+L14's [working performance contract](docs/PERFORMANCE.md) now records fixed
+workloads, frozen budgets, before measurements and an integrated bounded compiler/
+strict-import foundation. Complete 250/1,000/5,000-node graphs construct and attach
+to the installed native FSM in isolated tests; shared displays, quest-status menus
+and paid confirmations retain their identities through actual Blockly/project
+round trips. The preceding foundation passed 1,946 runtime and 560 project tests
+with 100% lines and branches per file. Immutable Worker previews, semantic edit
+coalescing, revision cancellation, exact-snapshot caching and a checked file-open
+fallback are now integrated. The new runtime/project/browser gates pass
+1,963/573/25 tests at 100% per file on the preceding Worker checkpoint.
+Typed SQL read batching is now integrated with real HSQLDB before/after
+observations: module initialization uses 13/9 connections cold/warm instead of
+29/25. Memory/transaction call counts stay unchanged; warm memory p95 increases
+in this run. Its 49-test boundary campaign preserves all fixed compiler-byte/
+source-map oracles. The final SQL-profile candidate passes 1,971 runtime,
+573 project and 25 browser-driver tests with all four coverage metrics at 100%
+per file and blocking thresholds. Native counter-tests also verify that custom
+callbacks cannot replace the 87 protected private runtime locals and silently
+discard writes. Whole-lot performance acceptance remains required; these results
+are not a performance or release PASS.
+
+Session reads and graph consumers now use scoped owned snapshots/indexes;
+imports, updates and recovery keep their admission checks. Single-sample browser
+diagnostics improve the 250/1,000-node cases, but the 5,000-node observation still
+times out and main-thread responsiveness remains unqualified. See the
+[evidence and remaining bottleneck](docs/PERFORMANCE.md#owned-read-snapshots-and-invocation-indexes--2026-10-08).
+
+Full workspace capture now runs in a second owned Worker, retaining complete
+project admission, stable identity/service guards, six-locale labels and checked
+local fallbacks. Preview waits for admission; manual exports stay synchronous.
+Unchanged autosave receipts no longer rebuild every business panel. Exact real
+Worker comparisons cover all twelve fixed graphs and every shipped example in
+six locales; this does not qualify the frozen main-thread/performance budgets.
+The integrated capture candidate passes 1,992 runtime, 589 project and 27
+browser-driver tests at 100% for all four metrics per file with blocking thresholds;
+authoring/simulation, four installed native simulation differentials, build and
+documentation also pass. Single-sample total edit latency still regresses, and the
+5,000-node rendered import observer still times out; L14 remains open.
+See [capture boundaries](docs/PERFORMANCE.md#full-asynchronous-capture-and-panel-refresh--2026-10-08).
+
+Business panels now reuse one private exact-byte draft admission result and
+compact session-local CAS tokens, while returning detached snapshots and checking
+the actual live workspace and unapplied JSON base on every read. Text form/report
+refresh shares one guarded snapshot; navigation focus uses local first-occurrence
+render maps. Opaque immutable tokens cannot collide across independent editors
+of the same project. Projects/authoring gates pass 597/74 tests at 100% for all four metrics
+per file; 27 browser recipes and the build also pass. Single-sample 250/1,000-node
+edit timings improved in that comparison and the 5,000-node import observer
+timed out. This is a scoped view candidate, not a replay of
+all runtime/native/release gates or performance acceptance. See
+[business view boundaries](docs/PERFORMANCE.md#private-business-views-and-bounded-focus-restoration--2026-10-08).
+
+The next session/render batch reuses only privately admitted candidates at commit,
+after complete new admission and normal service/history checks. Public snapshots
+remain detached. Explorer/graph rows now retain unchanged complete descriptors,
+including ordered duplicate occurrences, without caching business permissions or
+truncating the graph. Projects/authoring gates pass 598/79 tests at 100% per file
+for all four metrics with blocking thresholds; build and 27 browser recipes also
+pass. Sampled edit/admission costs decline but import times increase and the
+5,000-node observer still expires. Whole L14 acceptance remains open.
+See [session/render boundaries](docs/PERFORMANCE.md#private-session-admission-and-owned-row-updates--2026-10-08).
+
+The current validation/layout batch keeps complete safety/shape admission while
+reusing private stateless patterns, inspecting descriptor maps once and avoiding
+UTF-8 byte-array allocations when exact UTF-16 bounds already prove the decision.
+Panel positions are read before row mutation and restored after the full render.
+The single 1,000-node import/edit sample declines to 4,975/3,542 ms, but the primary
+5,000-node observer still times out. A targeted complete replay succeeds near
+30 seconds with long main-thread pauses; it does not replace that failure or
+qualify frozen percentile/resource budgets. Integrated runtime/project/authoring
+gates pass 2,012/602/80 tests at 100% for all four metrics per file, with blocking
+thresholds and empty exclusions; the build and 27 browser recipes also pass.
+Browser coverage is of the Node drivers, not bundle/native coverage by inference.
+This is not whole-L14, native-release or offline-package acceptance.
+See [validation/layout evidence](docs/PERFORMANCE.md#json-validation-and-grouped-panel-layout--2026-10-08).
+
+Read-only consumers now borrow deeply immutable session/business snapshots tied
+to exact admitted bytes. Mutable public copies, actual workspace/JSON-base guards
+and normal mutation admission remain intact; older hosts retain live detached
+reads. Runtime/projects/authoring/simulation pass 2,019/609/80/75 tests at 100%
+for all four metrics per file; the build and 27 browser recipes also pass. Browser
+coverage is of the Node drivers, not bundle/native coverage by inference.
+The unchanged primary diagnostic now completes all three tiers,
+including all 5,000 nodes / 9,999 blocks: 27,635 ms import and 26,234 ms edit in
+one profiled sample. Main-thread pauses remain several seconds; no repeatability,
+frozen-budget, offline or release acceptance follows from this result.
+See [immutable read views](docs/PERFORMANCE.md#deeply-immutable-session-and-business-read-views--2026-10-08).
+
+The next admission batch retains only the normally checked private candidate
+after adoption and scans ambiguous all-ASCII strings without allocating UTF-8
+buffers. Identical bytes retain read identity but never stale edit authority.
+The final single-sample 5,000-node import/edit declines to 24,252/21,601 ms;
+1,000-node timings regress slightly, and responsiveness remains unqualified.
+Integrated runtime/projects/authoring/simulation pass 2,020/610/80/75 tests at
+100% for all four metrics per file; the build and 27 browser recipes also pass.
+Browser coverage is of the Node drivers, not native/bundle coverage by inference.
+This is not frozen-budget, offline or release acceptance. See
+[adoption/ASCII evidence](docs/PERFORMANCE.md#private-adoption-and-exact-ascii-byte-decisions--2026-10-08).
+
+The SVG editor also skips native neighbour searches only when its live workspace
+has one connected tree, so no different root can be displaced. Native scheduling
+and multi-root bumps remain unchanged; unknown Blockly versions/custom methods
+keep their native path. This private hook is pinned to Blockly 10.4.3, not a
+general replacement of its collision algorithm. See
+[single-tree bump policy](docs/PERFORMANCE.md#native-svg-single-tree-bump-policy--2026-10-08).
+The guarded final sample completes 5,000 nodes / 9,999 blocks at 23,003 ms import
+and 17,312 ms edit; the small-tier import regresses slightly. Main-thread pauses,
+percentile/resource budgets and release qualification remain open.
+
+JSON text decoding now has a private native-origin structural walk. It checks
+finite numbers, dangerous keys, object/depth limits and exact compact byte size;
+the original transport limit and fresh shape/semantic admission remain in place.
+Replaced parser/descriptor primitives keep full inspection and host-failure
+propagation. Mutable DTOs never receive this shortcut. See
+[native-origin decoding](docs/PERFORMANCE.md#native-origin-json-decoding--2026-10-08).
+The same complete 5,000-node observer records 21,876 ms import / 16,240 ms edit
+for this sample; several-second pauses still fail responsiveness qualification.
+
+Project control refreshes now preserve unchanged dialogue options and avoid
+rewriting identical input, complete project JSON and diagnostic text. Each
+refresh compares the actual controls and retains all rows, fresh editability,
+unapplied/focused JSON and the full live-workspace guard; previous DOM state is
+not an admission cache. This preserves text selection through autosave without
+claiming the frozen performance or release budgets are met. See
+[project control refreshes](docs/PERFORMANCE.md#actual-project-control-refreshes--2026-10-08).
+
+The browser now paces host capture admission and complete panel rendering across
+tasks. It rechecks actual full workspace/owner/generation guards after yielding,
+uses an immutable internal capture view and preserves public mutable copies.
+Preview completion awaits every authoring, simulation, catalogue and text panel;
+cancelled views are rebuilt after BFCache restore even for unchanged projects.
+Save readiness includes complete panel/preview publication when reopening known
+saved projects, and dirty edits disable simulation execution immediately without
+discarding its fixture or report.
+No rows, panels or admission checks are omitted. Frozen performance/resource
+budgets remain unqualified. See
+[complete paced publication](docs/PERFORMANCE.md#complete-paced-project-publication--2026-10-08).
+
+Captured serialized edits now use a session-owned, fully admitted immutable
+candidate with fresh generation/service/scope authorization at commit. Complete
+Lua rendering preserves exact unchanged DOM ends instead of replacing the entire
+visible code view for a local edit. Neither change qualifies the frozen budgets;
+see [staged admission and Lua rendering](docs/PERFORMANCE.md#session-owned-staged-admission-and-stable-lua-dom--2026-10-08).
+
+Large raw-text host admission now shares complete tree/schema/semantic/freeze
+walkers with the ordinary paths and yields real browser tasks between work
+quanta. Parser-owned data stays private until fully admitted; replaced-parser
+DTOs are detached before yielding. Session and capture ownership remain live,
+and the entire actual workspace is rechecked before adoption. Small documents
+retain their existing pre-await behavior. The measured maximum editing pause
+improves in one full-corpus diagnostic, but total duration regresses and frozen
+budgets remain unqualified. See [cooperative admission](docs/PERFORMANCE.md#cooperative-private-raw-text-admission--2026-10-08).
+
+The translation panel now reconciles its complete actual option list and attaches
+changed rows through one fragment. Unchanged options/input selection survive,
+and foreign DOM edits are repaired without trusting a previous render. Browser
+checkpoint operations keep one private admitted old-project read. Large input,
+record and session receipt checks yield through actual browser tasks outside
+transactions. The final strict transaction rechecks every actual envelope and
+exact current/history byte before its revision-checked write or selection;
+new internally built receipts retain fresh envelope bounds. Every input and
+previous record still passes full admission, and reads never become reusable
+write permissions. See
+[publication and storage work](docs/PERFORMANCE.md#complete-translation-options-and-operation-owned-checkpoint-reads--2026-10-08).
+
+The editor selects the optimized profile consistently for previews, Lua downloads
+and native packages. Public API/CLI defaults retain the existing scalar output.
+Opt in with `compileDialogue(ir, {}, DIALOGUE_SQL_READ_BATCH_OPTIONS)` or the
+fourth argument of `compileProjectDialogue`/`compileProjectPackage`.
+CLI `compile`, `project-compile`, `project-plan` and `project-pack` accept `--batch-sql-reads`.
+Both profiles use the same world-bound HSQLDB schema and fail-closed data checks;
+the option is not business data, a migration or permission to replay effects.
 
 ## Hosted development preview
 
@@ -198,7 +496,7 @@ preview has not been updated. See the [whole-plan qualification report](docs/SHA
 The development branch also provides a data-only compiler CLI after
 `npm run build-lib`: `node dist/cli/main.js --help`. It validates compilation IR
 and exports Lua/source maps without game libraries or source execution; it is
-not included in tag `v2.0.0` and does not yet run simulator scenarios. See the
+not included in tag `v2.0.0`. Use `scenario-test` to run a declared simulator scenario. See the
 [development CLI contract](docs/API.md#data-only-input-and-first-cli--development-branch).
 
 Its shared IR now covers fifteen native, six journaled quest, three journaled economy and fourteen SQL-only action contracts, with closed
@@ -319,7 +617,9 @@ The current L12 worktree also has a central **Dialogue texts and translations**
 panel. It previews missing translations and native-bound typed placeholders,
 retains malformed form JSON for repair, and applies one shared text without
 changing consumer IDs or progression. UI language and dialogue/export language
-remain separate; export has no implicit translation fallback. A versioned
+remain separate; export has no implicit translation fallback. Repeating the
+already committed export language (including a native blur event) leaves newer
+translation/JSON drafts intact and does not reopen or checkpoint the project. A versioned
 six-language welcome sample and live-balance sample are available through
 `createLocalizedDialogueSample` and `createLocalizedDisplaySample`, with
 executable simulator and installed-runtime fixtures. Dynamic bodies, waiting
@@ -492,8 +792,50 @@ the persistence API break, not delivery of the later feature roadmap.
 
 ## Quick start — Visual Editor
 
-The editor opens as a single HTML file without a server. The current build still
-loads Blockly 10.4.3 from a CDN, so it is not yet a fully offline distribution.
+Authoring refreshes prepare complete detached navigation rows in paced chunks,
+then publish only a current owner. Existing rows remain visible while preparing;
+stale project/dialogue navigation buttons cannot select a different owner.
+Owned MessageChannel task yields have a timer fallback; neither path authorizes
+business data or replaces admission. This candidate still fails L14 input budgets.
+
+Complete authoring-index/diagnostic preparation now uses cooperative raw-byte
+reads when the controller supplies its actual private source ownership. No caller
+DTO or "already valid" flag enters that path. Panels publish only while the
+complete source, selected dialogue, operation and owner remain current; stale
+buttons cannot act on a newer business model. Older/foreign presentation hosts
+and explicit synchronous controls retain their normal checked read behavior.
+This does not qualify the whole-editor performance or release gates.
+The grouped read implementation passes all ten correctness gates with 100%
+lines/branches per required file; see [measured scope and limits](docs/PERFORMANCE.md).
+
+The current development lifecycle retires project handlers and queued browser
+tasks on page teardown. Already-started durable saves can finish, but retired
+file reads/captures cannot replace the project or publish into the old DOM.
+Test fixtures join their real owners before closing windows; strict rejection
+checks remain mandatory. This does not certify L14 heap/input-latency budgets.
+
+Large browser saves retain their owning session/selection and pending status
+before yielding to a host task. Closing the interface drains those saves without
+reopening retired timers or touching the old DOM. Manual checkpoints are not
+coalesced; scheduler failure is not permission for a manual-storage fallback.
+Complete project coverage and native interface comparisons pass, but the
+[scheduling candidate](docs/PERFORMANCE.md#owned-large-persistence-scheduling--2026-10-09)
+has not demonstrated a percentile performance gain or met the L14 input budget.
+
+The isolated native investigation now observes actual hook and invocation-table
+owners across all twelve original workloads. Construction containers are released
+after construction; active hooks/root callbacks remain alive until their dialogue
+is released. Deliberately retained resources must fail the detector. These are
+[sampled ownership results](docs/PERFORMANCE.md#direct-native-hook-and-invocation-table-ownership--2026-10-09),
+not whole-heap, live-world, fixture-CI-coverage or release qualification; the
+application still requires no Java source or installed Java for ordinary editing.
+
+Open `ui/index.html` without a server. Keep the adjacent `ui/assets/blockly/`
+directory and `ui/THIRD_PARTY_NOTICES.txt` when copying the editor. The build
+embeds pinned Blockly 10.4.3, packages its media locally and uses system font
+fallbacks: no CDN or Google Fonts access is required. This is a multi-file
+offline browser candidate, not yet complete L15-A package/release qualification.
+See [offline distribution and restore boundaries](docs/OFFLINE_DISTRIBUTION.md).
 
 ```bash
 # Open directly in any browser
@@ -767,6 +1109,20 @@ temporary fixture builds are removed after the campaign.
 ---
 
 ## Requirements
+
+The development capture and preview Workers use transport-owned callbacks rather
+than retaining completed request jobs. Real offline Chromium collection tests
+retain only the explicit one-snapshot preview cache, releasing it on disposal;
+every transport reply is compared with the complete canonical compiler. This is
+scoped resource ownership, not a whole-heap, native-runtime or L14 latency pass.
+See the [Worker lifetime evidence](docs/PERFORMANCE.md#idle-worker-request-lifetime--2026-10-08).
+
+The development importer closes its own Blockly 10.4.3 text-width cache and SVG
+resize phases even when native serialization fails. Borrowed caches and event
+context are preserved; custom loaders keep their public delegation. The minified
+capture Worker binds its pinned dependency at bootstrap, never through project
+data. This resource-ownership correction is not performance or release acceptance;
+see the [scoped evidence](docs/PERFORMANCE.md#owned-native-blockly-load-phases--2026-10-08).
 
 - **Node.js** 20+
 - Consumers need no StarMade or Java installation. The local StarMade runtime and

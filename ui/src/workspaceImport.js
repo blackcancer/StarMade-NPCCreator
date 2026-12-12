@@ -2,6 +2,58 @@
 
 export const WORKSPACE_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, objects: 50000, depth: 512 });
 const recovery = new WeakMap();
+const nativeLoads = new WeakMap();
+
+/**
+ * Bind the locked native dependency at trusted bundle bootstrap, before jobs.
+ * Minification changes function source, not the selected 10.4.3 serializer ABI.
+ * This binds code identity only: never call from project data or accept a DTO
+ * claiming validation. Replacing the provider function later invalidates it.
+ */
+export function bindBundledWorkspaceLoading(Blockly) {
+  const load = Blockly.serialization.workspaces.load;
+  if (Blockly.VERSION !== '10.4.3' || typeof Blockly.WorkspaceSvg !== 'function' || typeof load !== 'function') {
+    throw new Error('UNSUPPORTED_BUNDLED_BLOCKLY_LOADER');
+  }
+  nativeLoads.set(load, true);
+}
+
+/** Frozen 10.4.3 code capability, not a workspace fingerprint or admission cache. */
+function ownsNativeLoadPhases(Blockly, load) {
+  if (Blockly.VERSION !== '10.4.3' || typeof Blockly.WorkspaceSvg !== 'function') return false;
+  if (!nativeLoads.has(load)) {
+    const source = Reflect.apply(Function.prototype.toString, load, []);
+    let signature = 2166136261;
+    for (let index = 0; index < source.length; index++) signature = Math.imul(signature ^ source.charCodeAt(index), 16777619);
+    // Installed Node and browser loaders must independently match this code
+    // signature. It selects a qualified native ABI only; it is not cryptographic
+    // verification and can never authorize data or skip workspace admission.
+    nativeLoads.set(load, (signature >>> 0) === 1915475597);
+  }
+  return nativeLoads.get(load);
+}
+
+/** Same public serializer order, with a cache lease closed in every owned phase. */
+function loadOwnedNativePhases(Blockly, state, workspace) {
+  const registered = Blockly.registry.getAllItems(Blockly.registry.Type.SERIALIZER, true);
+  if (!registered) return;
+  const serializers = Object.entries(registered).sort((a, b) => b[1].priority - a[1].priority);
+  Blockly.Events.setRecordUndo(false);
+  if (!Blockly.Events.getGroup()) Blockly.Events.setGroup(true);
+  const rendered = workspace instanceof Blockly.WorkspaceSvg;
+  let cacheStarted = false, resizingStarted = false;
+  try {
+    Blockly.utils.dom.startTextWidthCache(); cacheStarted = true;
+    if (rendered) { resizingStarted = true; workspace.setResizesEnabled(false); }
+    for (let index = serializers.length - 1; index >= 0; index--) serializers[index][1]?.clear(workspace);
+    for (const [name, serializer] of serializers) if (state[name]) serializer?.load(state[name], workspace);
+  } finally {
+    try { if (resizingStarted) workspace.setResizesEnabled(true); }
+    finally { if (cacheStarted) Blockly.utils.dom.stopTextWidthCache(); }
+  }
+  // Cache ownership is already closed before construction/firing can fail.
+  Blockly.Events.fire(new (Blockly.Events.get(Blockly.Events.FINISHED_LOADING))(workspace));
+}
 
 /** Return the last pre-replacement snapshot if rollback itself failed. */
 export function getFailedRecovery(workspace) {
@@ -49,7 +101,9 @@ export function loadWorkspaceSilently(Blockly, state, workspace) {
   const recordUndo = Blockly.Events.getRecordUndo();
   Blockly.Events.disable();
   try {
-    Blockly.serialization.workspaces.load(state, workspace);
+    const load = Blockly.serialization.workspaces.load;
+    if (ownsNativeLoadPhases(Blockly, load)) loadOwnedNativePhases(Blockly, state, workspace);
+    else Reflect.apply(load, Blockly.serialization.workspaces, [state, workspace]);
   } finally {
     Blockly.Events.setGroup(group);
     Blockly.Events.setRecordUndo(recordUndo);

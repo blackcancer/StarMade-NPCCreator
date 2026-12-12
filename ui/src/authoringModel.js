@@ -3,7 +3,8 @@
  * IDs and declared references, not labels/positions, own navigation. Reserved
  * collections remain data: this module neither executes Lua nor implements them.
  */
-import { projectDialogueIR } from '../../src/project/NpcProject.ts';
+import { projectDialogueIR, readProjectDialogueAsync } from '../../src/project/NpcProject.ts';
+import { finishProjectWork, paceProjectWork } from '../../src/project/ProjectWork.ts';
 import { decodeCampaignDefinition, CAMPAIGN_PROFILE } from '../../src/campaign/CampaignDefinition.ts';
 import { campaignComponentId } from './authoringCampaigns.js';
 import { resolveProjectServiceEntry } from '../../src/project/ServiceProject.ts';
@@ -26,10 +27,20 @@ const entryReferences = Object.freeze({ variableRef: 'variable', nodeRef: 'node'
  * @returns {{records:object[], references:object[], diagnostics:object[], graph:object, lookup:(id:string)=>object|null}}
  */
 export function authoringIndex(project, dialogueId) {
+  return finishProjectWork(authoringIndexWork(project, dialogueId, () => project ? projectDialogueIR(project, dialogueId).diagnostics : []));
+}
+
+/** Complete raw-byte index read; never a DTO admission, partial graph or write permission. */
+export async function prepareAuthoringIndexAsync(original, dialogueId, yieldTask, ownedProject) {
+  const read = await readProjectDialogueAsync(original, dialogueId, yieldTask, ownedProject);
+  return paceProjectWork(authoringIndexWork(read.project, dialogueId, () => read.diagnostics), yieldTask);
+}
+
+function* authoringIndexWork(project, dialogueId, diagnostics) {
   const records = [], references = [], byId = new Map();
   const graph = { root: null, nodes: [], edges: [] };
   const lookup = id => byId.get(id) ?? null;
-  if (!project) return { records, references, diagnostics: [], graph, lookup };
+  if (!project) return { records, references, diagnostics: diagnostics(), graph, lookup };
   const { semantics, preservation, presentation } = project;
   const nodes = new Map(semantics.nodes.map(node => [node.id, node]));
   const choices = new Map(semantics.choices.map(choice => [choice.id, choice]));
@@ -45,6 +56,7 @@ export function authoringIndex(project, dialogueId) {
   };
   for (const [collection, kind] of Object.entries(AUTHORING_KINDS)) {
     for (const entity of semantics[collection]) {
+      yield;
       const owner = kind === 'dialogue' ? entity.id : kind === 'choice'
         ? nodes.get(entity.ownerNodeRef)?.dialogueRef ?? null : entity.dialogueRef ?? null;
       const label = kind === 'node' || kind === 'choice' ? value(entity.textRef)
@@ -56,40 +68,53 @@ export function authoringIndex(project, dialogueId) {
         search: [label, entity.id, entity.symbol, entity.storageKey].filter(item => typeof item === 'string').join(' ') });
     }
   }
-  for (const original of preservation.originals) add({ id: original.id, kind: 'original', label: original.kind,
-    dialogueId: null, blockId: null, enabled: false, contentKind: null, search: original.id + ' ' + original.kind });
+  for (const original of preservation.originals) {
+    yield;
+    add({ id: original.id, kind: 'original', label: original.kind,
+      dialogueId: null, blockId: null, enabled: false, contentKind: null, search: original.id + ' ' + original.kind });
+  }
   for (const opaque of preservation.opaque) {
+    yield;
     add({ id: opaque.id, kind: 'opaque', label: opaque.code, dialogueId: lookup(opaque.ownerRef)?.dialogueId ?? null,
       blockId: null, enabled: false, contentKind: null, search: opaque.id + ' ' + opaque.code });
     ref(opaque.id, 'originalRef', opaque.originalRef, 'original'); ref(opaque.id, 'ownerRef', opaque.ownerRef, 'any');
   }
-  for (const npc of semantics.npcs) npc.dialogueRefs.forEach((id, index) => ref(npc.id, 'dialogueRefs.' + index, id, 'dialogue'));
+  for (const npc of semantics.npcs) {
+    yield;
+    npc.dialogueRefs.forEach((id, index) => ref(npc.id, 'dialogueRefs.' + index, id, 'dialogue'));
+  }
   for (const dialogue of semantics.dialogues) {
+    yield;
     ref(dialogue.id, 'npcRef', dialogue.npcRef, 'npc'); ref(dialogue.id, 'namespaceRef', dialogue.namespaceRef, 'namespace');
     ref(dialogue.id, 'rootNodeRef', dialogue.rootNodeRef, 'node');
   }
   for (const node of semantics.nodes) {
+    yield;
     ref(node.id, 'dialogueRef', node.dialogueRef, 'dialogue'); ref(node.id, 'textRef', node.textRef, 'text');
     ref(node.id, 'opaqueRef', node.opaqueRef, 'opaque');
     node.choiceRefs.forEach((id, index) => ref(node.id, 'choiceRefs.' + index, id, 'choice'));
     node.reactions.forEach((edge, index) => ref(node.id, 'reactions.' + index + '.nodeRef', edge.nodeRef, 'node'));
     const queue = [[node.entry, 'entry']];
     while (queue.length) {
+      yield;
       const [object, path] = queue.pop();
       // entry is an admitted ProjectObject; only non-null object children enter this queue.
       for (const [key, child] of Object.entries(object)) {
+        yield;
         if (Object.hasOwn(entryReferences, key) && typeof child === 'string') ref(node.id, path + '.' + key, child, entryReferences[key]);
         else if (child !== null && typeof child === 'object') queue.push([child, path + '.' + key]);
       }
     }
   }
   for (const choice of semantics.choices) {
+    yield;
     ref(choice.id, 'ownerNodeRef', choice.ownerNodeRef, 'node'); ref(choice.id, 'nodeRef', choice.nodeRef, 'node');
     ref(choice.id, 'textRef', choice.textRef, 'text');
   }
-  for (const variable of semantics.variables) ref(variable.id, 'dialogueRef', variable.dialogueRef, 'dialogue');
+  for (const variable of semantics.variables) { yield; ref(variable.id, 'dialogueRef', variable.dialogueRef, 'dialogue'); }
   const serviceDrafts = [];
   for (const draft of semantics.drafts) {
+    yield;
     ref(draft.id, 'dialogueRef', draft.dialogueRef, 'dialogue');
     try {
       const entry = projectServiceDraftEntry(draft);
@@ -101,9 +126,13 @@ export function authoringIndex(project, dialogueId) {
     } catch (error) { if (!(error instanceof ProjectError)) throw error; }
   }
   for (const quest of semantics.quests) {
+    yield;
     ref(quest.id, 'namespaceRef', quest.namespaceRef, 'namespace');
-    for (const stage of quest.stages) add({ id: stage.id, kind: 'stage', label: stage.name, dialogueId: null, campaignRef: quest.id,
-      blockId: null, enabled: false, contentKind: null, search: stage.id + ' ' + stage.name });
+    for (const stage of quest.stages) {
+      yield;
+      add({ id: stage.id, kind: 'stage', label: stage.name, dialogueId: null, campaignRef: quest.id,
+        blockId: null, enabled: false, contentKind: null, search: stage.id + ' ' + stage.name });
+    }
     quest.stageRefs.forEach((id, index) => ref(quest.id, 'stageRefs.' + index, id, 'stage'));
     if (quest.profile !== CAMPAIGN_PROFILE) continue;
     const definition = decodeCampaignDefinition(quest.definition).definition;
@@ -112,6 +141,7 @@ export function authoringIndex(project, dialogueId) {
     definition.prerequisites.forEach((row, i) => ref(quest.id, 'definition.prerequisites.' + i + '.questRef', row.questRef, 'quest'));
     for (const [collection, kind] of [['objectives', 'objective'], ['rewards', 'reward'], ['transitions', 'transition']]) {
       for (const row of definition[collection]) {
+        yield;
         const id = campaignComponentId(quest.id, kind, row.id);
         add({ id, kind, label: row.name, dialogueId: null, campaignRef: quest.id, blockId: null,
           enabled: true, contentKind: null, search: row.id + ' ' + row.name + ' ' + quest.id });
@@ -135,10 +165,12 @@ export function authoringIndex(project, dialogueId) {
     ref(node.id, 'entry.action.transitionRef', campaignComponentId(node.entry.action.questRef, 'transition', node.entry.action.transitionRef), 'transition');
   }
   for (const instance of semantics.moduleInstances) {
+    yield;
     ref(instance.id, 'moduleRef', instance.moduleRef, 'module'); ref(instance.id, 'npcRef', instance.npcRef, 'npc');
     ref(instance.id, 'namespaceRef', instance.namespaceRef, 'namespace');
   }
   for (const node of [...semantics.nodes, ...serviceDrafts]) if (Object.hasOwn(node.entry, 'serviceInstanceRef')) {
+    yield;
     try {
       const action = resolveProjectServiceEntry(project, node).action;
       if (action.kind === 'campaign-transition') {
@@ -152,9 +184,10 @@ export function authoringIndex(project, dialogueId) {
       if (!(error instanceof ProjectError)) throw error;
     }
   }
-  for (const catalog of semantics.catalogs) ref(catalog.id, 'resourceRef', catalog.resourceRef, 'resource');
-  for (const scenario of semantics.scenarios) ref(scenario.id, 'dialogueRef', scenario.dialogueRef, 'dialogue');
+  for (const catalog of semantics.catalogs) { yield; ref(catalog.id, 'resourceRef', catalog.resourceRef, 'resource'); }
+  for (const scenario of semantics.scenarios) { yield; ref(scenario.id, 'dialogueRef', scenario.dialogueRef, 'dialogue'); }
   for (const reference of references) {
+    yield;
     const target = lookup(reference.targetId);
     reference.resolved = Boolean(target && (reference.targetKind === 'any' || target.kind === reference.targetKind));
     const source = lookup(reference.sourceId);
@@ -165,7 +198,9 @@ export function authoringIndex(project, dialogueId) {
     graph.root = dialogue.rootNodeRef;
     graph.nodes = records.filter(record => record.kind === 'node' && record.dialogueId === dialogueId);
     for (const node of semantics.nodes.filter(item => item.dialogueRef === dialogueId)) {
+      yield;
       for (const id of node.choiceRefs) {
+        yield;
         const choice = choices.get(id);
         if (choice) graph.edges.push({ from: node.id, to: choice.nodeRef, kind: 'choice', entityId: choice.id,
           label: value(choice.textRef), enabled: node.enabled && choice.enabled,
@@ -178,7 +213,7 @@ export function authoringIndex(project, dialogueId) {
         resolved: lookup(node.entry.display.nodeRef)?.dialogueId === dialogueId });
     }
   }
-  return { records, references, graph, lookup, diagnostics: projectDialogueIR(project, dialogueId).diagnostics };
+  return { records, references, graph, lookup, diagnostics: diagnostics() };
 }
 
 /** Typed search matches authored text/IDs/references without changing locale or project. */

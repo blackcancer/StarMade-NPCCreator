@@ -3,7 +3,7 @@ import { projectDialogueIR, compileProjectDialogue, loadNpcProject, serializeNpc
 import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
 import { compileWorkspace } from './compileWorkspace.js';
 import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringContext.ts';
-import { verifiedProjectWorkspace, retainedServiceDraftWorkspace } from './projectWorkspace.js';
+import { verifiedProjectWorkspace, verifiedProjectWorkspaceAsync, retainedServiceDraftWorkspace } from './projectWorkspace.js';
 import { validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
 import { projectWorkspaceSemantics } from '../../src/project/ProjectWorkspaceData.ts';
 import { isDialogueRootBlock } from './resultRoutes.js';
@@ -25,18 +25,33 @@ function opaqueProjection(Blockly, project, dialogueId, allocate) {
       || unit.start !== 0 || unit.end !== original.source.length) return null;
   const source = JSON.parse(original.source);
   validateWorkspaceState(Blockly, source);
-  const cached = project.presentation.workspaces[dialogueId];
-  const state = structuredClone(cached && equal(projectWorkspaceSemantics(cached), projectWorkspaceSemantics(source)) ? cached : source);
   const identify = value => {
     if (!value || typeof value !== 'object') return;
     if (!Array.isArray(value) && typeof value.type === 'string' && Blockly.Blocks[value.type] && !value.id) value.id = allocate();
     Object.values(value).forEach(identify);
   };
-  identify(state);
   const staging = new Blockly.Workspace();
-  try { loadWorkspaceSilently(Blockly, state, staging); }
+  let state;
+  try {
+    // Blockly adds real defaults and closed serializer state during loading.
+    // Compare the cache to that complete source projection, not sparse import
+    // bytes. Exact original bytes remain untouched in their opaque receipt.
+    loadWorkspaceSilently(Blockly, source, staging);
+    const normalized = Blockly.serialization.workspaces.save(staging);
+    const cached = project.presentation.workspaces[dialogueId];
+    // Either the exact sparse source or its complete native projection can
+    // prove a cache. Never normalize the cache to hide changed metadata, and
+    // never allocate throwaway business IDs during this read-only comparison.
+    state = structuredClone(cached && (equal(projectWorkspaceSemantics(cached), projectWorkspaceSemantics(source))
+      || equal(projectWorkspaceSemantics(cached), projectWorkspaceSemantics(normalized))) ? cached : source);
+    identify(state);
+    loadWorkspaceSilently(Blockly, state, staging);
+    state = JSON.parse(JSON.stringify(Blockly.serialization.workspaces.save(staging)));
+  }
   finally { staging.dispose(); }
-  return { project, state, editable: true, diagnostics: [{ severity: 'error', code: 'PROJECT_OPAQUE_SEMANTICS', entityId: node.id, property: 'opaqueRef' }] };
+  return { project: { ...project, presentation: { ...project.presentation,
+    workspaces: { ...project.presentation.workspaces, [dialogueId]: state } } },
+    state, editable: true, diagnostics: [{ severity: 'error', code: 'PROJECT_OPAQUE_SEMANTICS', entityId: node.id, property: 'opaqueRef' }] };
 }
 
 /** A rooted bijection refuses shared-node duplication, merging and lost routes. */
@@ -80,6 +95,40 @@ export function matchProjectProjection(expected, actual) {
   };
   if (!equal(document(expected), document(actual))) reject();
   return reverse;
+}
+
+/**
+ * Complete off-thread recapture with ordinary host admission and fallback.
+ * Snapshot before the first await; no caller mutation or cancelled transport
+ * can publish a view. The returned business object is the original only when
+ * all its actual bytes still match the privately admitted snapshot.
+ * @param {object} Blockly Host Blockly runtime.
+ * @param {object} project Complete admitted business document.
+ * @param {string|null} dialogueId Explicit selected dialogue.
+ * @param {() => string} allocate Host-owned business identity allocator.
+ * @param {(request: object) => Promise<object|null>} compute Owned capture port.
+ * @param {() => Promise<void>} yieldTask Host task with fresh ownership guards.
+ * @returns {Promise<object>} Complete checked projection, never a partial view.
+ * @throws {Error} Transport, scheduling, protocol or concurrent-owner failure.
+ */
+export async function projectBlocklyProjectionAsync(Blockly, project, dialogueId, allocate, compute, yieldTask) {
+  const snapshot = JSON.parse(serializeNpcProject(project)), before = JSON.stringify(snapshot);
+  const finish = result => {
+    if (JSON.stringify(project) !== before) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+    return result.project === snapshot ? { ...result, project } : result;
+  };
+  const invalid = validateNpcProject(snapshot);
+  if (invalid.length) return finish({ project: snapshot, state: { blocks: { languageVersion: 0, blocks: [] } }, editable: false, diagnostics: invalid });
+  try {
+    const state = await verifiedProjectWorkspaceAsync(Blockly, snapshot, dialogueId, compute, yieldTask);
+    return finish({ project: snapshot, state, editable: true, diagnostics: [] });
+  } catch (error) {
+    if (!error.message.startsWith('SERVICE_')
+        && !['WORKSPACE_STALE_PRESENTATION', 'WORKSPACE_PROJECT_PROJECTION_UNAVAILABLE'].some(code => error.message.startsWith(code))) throw error;
+  }
+  // Ordinary reconstruction still proves inverse semantics, retained drafts,
+  // opaque units and provenance. No Worker failure invents an editable cache.
+  return finish(projectBlocklyProjection(Blockly, snapshot, dialogueId, allocate));
 }
 
 /** Return updated presentation/provenance only after the inverse projection proves equivalence. */
@@ -138,14 +187,16 @@ export function projectBlocklyProjection(Blockly, project, dialogueId, allocate)
     if (!adapted.ir) throw new Error('PROJECT_PROJECTION_UNSUPPORTED_PROFILE');
     const mapping = matchProjectProjection(projected.ir, adapted.ir), ids = { npc: dialogue.npcRef, dialogue: dialogueId }, bindings = {};
     if (namespace) ids.namespace = namespace.id;
+    const businessNodes = new Map(project.semantics.nodes.map(item => [item.id, item]));
+    const businessChoices = new Map(project.semantics.choices.map(item => [item.id, item]));
     for (const node of adapted.ir.nodes) {
-      const businessId = mapping.get(node.id), business = project.semantics.nodes.find(item => item.id === businessId), origin = adapted.context.origins.get(node.id);
+      const businessId = mapping.get(node.id), business = businessNodes.get(businessId), origin = adapted.context.origins.get(node.id);
       // This adapter receives only a real loaded Blockly workspace: each
       // generated node carries its active block ID, which the visual adapter
       // uses to create the matching origin (including synthetic node ordinals).
       ids['node:' + node.id] = businessId; ids['text:' + node.id] = business.textRef; bindings[businessId] = origin.blockId;
       node.choices.forEach((choice, index) => {
-        const businessChoice = project.semantics.choices.find(item => item.id === business.choiceRefs[index]), blockId = origin.choices[index];
+        const businessChoice = businessChoices.get(business.choiceRefs[index]), blockId = origin.choices[index];
         if (!blockId) throw new Error('PROJECT_PROJECTION_MISSING_ORIGIN');
         ids[`choice:${node.id}:${blockId}`] = businessChoice.id; ids[`choiceText:${node.id}:${blockId}`] = businessChoice.textRef;
         bindings[businessChoice.id] = blockId;

@@ -4,6 +4,7 @@
  * are not inspector fields. Invalid semantic drafts remain data, never Lua.
  */
 import { serializeNpcProject } from '../../src/project/NpcProject.ts';
+import { businessReadView } from './projectReadView.js';
 import { CAMPAIGN_PROFILE, decodeCampaignDefinition } from '../../src/campaign/CampaignDefinition.ts';
 import { authoringMessage as message } from './authoringMessages.js';
 
@@ -129,7 +130,7 @@ export function editCampaign(project, questId, command, allocate) {
 
 /** Mount inert controls; every keystroke is retained in the existing JSON draft. */
 export function renderCampaignInspector({ projectUI, questId, container, document, report, rebuild }) {
-  let draft = projectUI.businessDraft();
+  let draft = businessReadView(projectUI);
   const { quest, sections } = campaignFields(draft.project, questId);
   const create = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
   const owner = create('code', quest.id + ' / ' + quest.profile + ' / ' + quest.namespaceRef + ' / ' + quest.storageKey);

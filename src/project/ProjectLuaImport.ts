@@ -1,4 +1,4 @@
-/** Structural import of a declared native text-graph grammar; no Lua execution or regex reconstruction. */
+/** Structural import of a declared native graph grammar; no Lua execution or regex reconstruction. */
 import luaparse, { type Expression, type Node, type Statement } from 'luaparse';
 import { decodeLuaStringContent, restorePlaceholders, formatArgs } from '../emitter/LuaText.js';
 import type { DialogueIR, DialogueIRNode } from '../core/DialogueIR.js';
@@ -6,6 +6,8 @@ import { decodeDialogueInput } from '../core/DialogueInput.js';
 import { createNpcProject, projectFromDialogue, type ProjectIdFactory } from './NpcProject.js';
 import { PROJECT_LIMITS, ProjectError } from './ProjectSchema.js';
 import type { NpcProject, ProjectDiagnostic, ProjectOriginal, ProjectTargets } from './ProjectTypes.js';
+import { normalizeNativeConstruction } from '../emitter/NativeConstructionImport.js';
+import { projectLuaConditions } from './ProjectLuaConditions.js';
 
 type RangedNode = Node & { range?: [number, number] };
 const identifier = (value: Expression | null | undefined, name: string) => value?.type === 'Identifier' && value.name === name;
@@ -71,28 +73,38 @@ export interface ProjectLuaImportResult {
 
 /**
  * Lua 5.2 AST permits formatting/comments/quote variations, not guessed semantics.
- * Text constructors, marking, choices, root and factory lifecycle are admitted;
- * actions/prefixes/branches outside that grammar are retained and blocked.
+ * Text constructors, marking, choices, canonical guarded predicates, root and
+ * factory lifecycle are admitted; other actions/prefixes are retained and blocked.
  */
 export function importProjectLua(source: string, name: string, targets: ProjectTargets, allocate: ProjectIdFactory): ProjectLuaImportResult {
   if (new TextEncoder().encode(source).length > 2097152) throw new ProjectError('PROJECT_ORIGINAL_LIMIT');
   let offending: RangedNode | null = null;
+  let normalized = false;
   try {
     let count = 0;
-    const ast = luaparse.parse(source, { luaVersion: '5.2', comments: true, ranges: true, locations: true,
+    const parserSource = normalizeNativeConstruction(source);
+    normalized = parserSource !== source;
+    const ast = luaparse.parse(parserSource, { luaVersion: '5.2', comments: true, ranges: true, locations: true,
       encodingMode: 'none', onCreateNode: () => { if (++count > PROJECT_LIMITS.objects) throw new ProjectError('LUA_AST_LIMIT'); } });
-    if (ast.body.length !== 1 || ast.body[0].type !== 'FunctionDeclaration') throw new ProjectError('LUA_UNSUPPORTED_TOP_LEVEL');
-    const create = ast.body[0]; offending = create;
+    if (!ast.body.length || ast.body.some(node => node.type !== 'FunctionDeclaration')) throw new ProjectError('LUA_UNSUPPORTED_TOP_LEVEL');
+    const functions = ast.body as import('luaparse').FunctionDeclaration[];
+    const creates = functions.filter(fn => identifier(fn.identifier, 'create'));
+    // Preserve the original diagnostic for a single malformed factory header.
+    const create = functions.length === 1 ? functions[0] : creates.length === 1 ? creates[0] : null;
+    if (!create) throw new ProjectError('LUA_UNSUPPORTED_TOP_LEVEL');
+    offending = create;
     if (create.isLocal || !identifier(create.identifier, 'create') || create.parameters.length !== 2
         || !identifier(create.parameters[0], 'dialogObject') || !identifier(create.parameters[1], 'bindings')) throw new ProjectError('LUA_UNSUPPORTED_CREATE');
-    const nodes: DialogueIRNode[] = [], declarations = new Set<string>(), aliases = new Map<string, string>();
+    const predicates = projectLuaConditions(functions.filter(fn => fn !== create), parserSource);
+    const nodes: DialogueIRNode[] = [], nodeIndexes = new Map<string, number>(), declarations = new Set<string>(), aliases = new Map<string, string>();
+    const hooks = new Map<string, string>(), attachments = new Map<string, string>();
     let system = false, factory = false, root: string | null = null, added = false, returned = false;
     const reference = (value: Expression | undefined): string => {
-      if (value?.type !== 'Identifier' || !nodes.some(node => node.id === value.name)) throw new ProjectError('LUA_UNKNOWN_NODE');
+      if (value?.type !== 'Identifier' || !nodeIndexes.has(value.name)) throw new ProjectError('LUA_UNKNOWN_NODE');
       return value.name;
     };
     const replaceNode = (id: string, update: (node: DialogueIRNode) => DialogueIRNode) => {
-      const index = nodes.findIndex(node => node.id === id); nodes[index] = update(nodes[index]);
+      const index = nodeIndexes.get(id)!; nodes[index] = update(nodes[index]);
     };
     const process = (statement: Statement) => {
       offending = statement;
@@ -118,8 +130,13 @@ export function importProjectLua(source: string, name: string, targets: ProjectT
         }
         const args = call(init, 'luajava', 'newInstance', '.');
         const className = args?.[0].type === 'Identifier' ? aliases.get(args[0].name) : args ? literal(args[0]) : null;
+        if (factory && args?.length === 3 && className === 'org.schema.game.common.data.player.dialog.DialogTextEntryHookLua') {
+          if (args[2].type !== 'TableConstructorExpression' || args[2].fields.length) throw new ProjectError('LUA_UNSUPPORTED_CONDITION_ARGUMENTS');
+          hooks.set(id, literal(args[1])); return;
+        }
         if (!factory || !args || args.length !== 3 || className !== 'org.schema.game.common.data.player.dialog.TextEntry'
             || args[2].type !== 'NumericLiteral') throw new ProjectError('LUA_UNSUPPORTED_NODE');
+        nodeIndexes.set(id, nodes.length);
         nodes.push({ id, kind: 'text', text: text(args[1]), duration: args[2].value, choices: [] }); return;
       }
       if (statement.type === 'ReturnStatement') {
@@ -146,13 +163,34 @@ export function importProjectLua(source: string, name: string, targets: ProjectT
       }
       if (base.identifier.name === 'setEntryMarking' && args.length === 1) {
         const marking = literal(args[0]);
-        if (nodes.find(node => node.id === owner)!.marking !== undefined) throw new ProjectError('LUA_DUPLICATE_MARKING');
+        if (nodes[nodeIndexes.get(owner)!].marking !== undefined) throw new ProjectError('LUA_DUPLICATE_MARKING');
         replaceNode(owner, node => ({ ...node, marking })); return;
+      }
+      if (base.identifier.name === 'setHook' && args.length === 1) {
+        if (args[0].type !== 'Identifier' || !hooks.has(args[0].name)) throw new ProjectError('LUA_UNSUPPORTED_CALL');
+        if (attachments.has(owner)) throw new ProjectError('LUA_UNSUPPORTED_CONDITION_ATTACHMENT');
+        attachments.set(owner, args[0].name); return;
+      }
+      if (base.identifier.name === 'addReaction' && args.length === 3) {
+        if (args[0].type !== 'Identifier' || attachments.get(owner) !== args[0].name) throw new ProjectError('LUA_UNSUPPORTED_CONDITION_ATTACHMENT');
+        const code = args[1].type === 'NumericLiteral' ? args[1].value
+          : args[1].type === 'UnaryExpression' && args[1].operator === '-' && args[1].argument.type === 'NumericLiteral' ? -args[1].argument.value : null;
+        if (code === null || !Number.isInteger(code) || code < -2147483648 || code > 2147483647) throw new ProjectError('LUA_UNSUPPORTED_CONDITION_RESULT');
+        const target = reference(args[2]);
+        replaceNode(owner, node => ({ ...node, reactions: [...node.reactions ?? [], { code, target }] })); return;
       }
       throw new ProjectError('LUA_UNSUPPORTED_CALL');
     };
     create.body.forEach(process);
     if (!returned || !root) throw new ProjectError('LUA_INCOMPLETE_FACTORY');
+    const usedHooks = new Set<string>();
+    for (const [owner, hook] of attachments) {
+      const codes = nodes[nodeIndexes.get(owner)!].reactions?.map(reaction => reaction.code) ?? [];
+      const condition = predicates.resolve(hooks.get(hook)!, codes);
+      replaceNode(owner, node => ({ ...node, condition })); usedHooks.add(hook);
+    }
+    if (usedHooks.size !== hooks.size) throw new ProjectError('LUA_UNUSED_CONDITION_HOOK');
+    predicates.finish();
     const decoded = decodeDialogueInput({ version: 1, name, root, nodes });
     if (!decoded.ir) throw new ProjectError('LUA_INVALID_GRAPH', decoded.diagnostics[0].property);
     const project = projectFromDialogue(decoded.ir, targets, allocate), originalId = allocate();
@@ -163,7 +201,7 @@ export function importProjectLua(source: string, name: string, targets: ProjectT
     const project = projectFromOpaqueSource(source, 'lua', name, targets, allocate, code);
     const range = offending as RangedNode | null;
     const diagnostics: ProjectDiagnostic[] = [{ severity: 'error', code, entityId: project.semantics.nodes[0].id,
-      property: range?.range ? `original[${range.range[0]}:${range.range[1]}]` : 'original' }];
+      property: range?.range && !normalized ? `original[${range.range[0]}:${range.range[1]}]` : 'original' }];
     return { project, supported: false, diagnostics };
   }
 }

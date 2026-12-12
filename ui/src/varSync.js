@@ -71,9 +71,17 @@ export function syncVariableDisplays(workspace) {
   try {
     const allBlocks = workspace.getAllBlocks(false);
     const vars = collectDeclaredVariablesFromBlocks(allBlocks);
+    // Keep binding order and workspace order within each type. Validators can
+    // synchronously update other fields, so a block-first pass would change
+    // which values later bindings observe.
+    const blocksByType = new Map();
+    for (const block of allBlocks) {
+      let blocks = blocksByType.get(block.type);
+      if (!blocks) blocksByType.set(block.type, blocks = []);
+      blocks.push(block);
+    }
     for (const [type, inputName, fieldName, numeric] of VAR_SYNC_BINDINGS) {
-      for (const b of allBlocks) {
-        if (b.type !== type) continue;
+      for (const b of blocksByType.get(type) ?? []) {
         const varName = getOptionalVarName(b, inputName);
         if (!varName || !vars.has(varName) || vars.get(varName).runtime) continue;
         const rawValue  = vars.get(varName).value;

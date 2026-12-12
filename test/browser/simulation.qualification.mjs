@@ -1,12 +1,10 @@
 /** Real offline Chromium interaction, independent payment/identity assertions and stale-report counter-test. */
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { simulationEnglish, simulationMessage } from '../../ui/src/simulationMessages.js';
 
 const editor = new URL('../../ui/index.html', import.meta.url).href;
-const blockly = fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url));
 const payment = {
   type: 'npc_give_credits', fields: { AMOUNT: -25 }, extraState: { resultCodes: [0, -1] },
   inputs: {
@@ -25,7 +23,6 @@ test('simulation browser: two players, fixture replay, source link, draft preser
     for (const locale of ['en', 'fr', 'de', 'es', 'ru', 'ja']) {
       const context = await browser.newContext({ offline: true, locale, viewport: { width: 768, height: 1000 }, acceptDownloads: true });
       await context.addInitScript(locale => localStorage.setItem('starmade-npccreator.locale', locale), locale);
-      await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: blockly, contentType: 'application/javascript' }));
       const page = await context.newPage(), errors = [];
       page.on('pageerror', error => errors.push(String(error))); page.on('dialog', dialog => dialog.accept());
       await page.goto(editor);

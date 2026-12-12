@@ -1,5 +1,5 @@
 /** @fileoverview Editor actions; failed validation never reports successful export. */
-import { highlight } from './highlight.js';
+import { renderLuaPreview, retireLuaPreview } from './luaPreview.js';
 import { parseLuaToBlocklyState } from './parser/lua-to-blocks.js';
 import { examples } from './examples/index.js';
 import { localizeDiagnostic, localizeWorkspaceState, t } from './i18n.js';
@@ -47,22 +47,53 @@ export function showTab(id) {
 }
 
 /** Render generated Lua or a blocking diagnostic; return success explicitly. */
-export function generateAndShow(generateLua) {
+export function showPreviewPending() {
+  element('luaOutput').dataset.previewState = 'pending';
+  status(t('Compiling current project…'));
+}
+
+/** Terminal page disposal; cached-page restoration retains its current owner. */
+export function retireLuaOutput() { retireLuaPreview(element('luaOutput')); }
+
+/**
+ * Allow preceding complete panels to lay out before reading the current code
+ * scroll position. Both frame tasks retain the live editor revision; no Lua,
+ * highlighting or user navigation is published by a superseded/retired owner.
+ * @param {Function} generateLua Current complete compiler result or diagnostic.
+ * @param {object|undefined} counts Complete generation counts.
+ * @param {{current:()=>boolean,yieldTask:()=>Promise<void>}} pacing Owned frame tasks.
+ * @returns {Promise<boolean>} The original synchronous rendering outcome, or false if retired.
+ * @throws {Error} A refused scheduler is not a successful publication.
+ * @example await generateAndShowAsync(() => 'return 0', { nodes: 0, hooks: 0 }, pacing);
+ */
+export async function generateAndShowAsync(generateLua, counts, { current, yieldTask }) {
+  if (!current()) return false;
+  await yieldTask();
+  if (!current()) return false;
+  await yieldTask();
+  if (!current()) return false;
+  return generateAndShow(generateLua, counts);
+}
+
+export function generateAndShow(generateLua, counts) {
   const output = element('luaOutput'), top = output.scrollTop, left = output.scrollLeft;
   let success;
   try {
     const lua = generateLua(scriptName());
-    element('luaOutput').innerHTML = highlight(lua);
+    renderLuaPreview(output, lua);
     status(t('✓ Generated — {nodes} nodes, {hooks} hooks, {lines} lines', {
-      nodes: window._npcState?.nodes?.length ?? 0,
-      hooks: window._npcState?.hooks?.size ?? 0,
+      nodes: counts?.nodes ?? window._npcState?.nodes?.length ?? 0,
+      hooks: counts?.hooks ?? window._npcState?.hooks?.size ?? 0,
       lines: lua.split('\n').length,
     }));
     success = true;
+    output.dataset.previewState = 'current';
   } catch (error) {
+    retireLuaPreview(output);
     element('luaOutput').textContent = t('-- ERROR: {message}', { message: localizeDiagnostic(String(error.message)) });
     errorStatus(error);
     success = false;
+    output.dataset.previewState = 'blocked';
   } finally {
     // Regeneration is not a navigation request: retain the current code view.
     output.scrollTop = top; output.scrollLeft = left;

@@ -36,9 +36,11 @@ describe('UI helper boundaries and isolated generator state', () => {
     const left = createState();
     const right = createState();
     assert.notEqual(left, right);
-    for (const key of ['hooks', 'nodes', 'dbTables', 'luaVars', 'visitedBlocks', 'runtimeVariables', 'menuStack', 'blockNodes']) assert.notEqual(left[key], right[key]);
+    for (const key of ['hooks', 'nodes', 'dbTables', 'luaVars', 'visitedBlocks', 'runtimeVariables', 'menuStack', 'blockNodes',
+      'nodeIndex', 'graphDefinitions', 'graphReservations', 'graphPending', 'graphPlaceholders']) assert.notEqual(left[key], right[key]);
     assert.deepEqual(left, {
       nodeCounter: 0, hooks: new Map(), nodes: [], rootVar: 'entry', dbTables: new Map(), luaVars: [], visitedBlocks: new Set(), runtimeVariables: new Set(), menuStack: [], blockNodes: new Map(),
+      nodeIndex: new Map(), graphDefinitions: new Map(), graphReservations: new Map(), graphPending: [], graphPlaceholders: new Map(),
       usesHsqlMemory: false, usesQuestTable: false, usesQuestEffects: false, usesCampaigns: false, usesReputation: false,
       usesCooldowns: false, usesShopStock: false, usesStockPurchases: false, usesPaidActivations: false, usesDailyRewards: false, usesWorldState: false,
     });

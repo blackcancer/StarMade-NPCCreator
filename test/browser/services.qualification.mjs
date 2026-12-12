@@ -1,6 +1,5 @@
 /** Real offline editor integration; not native economy or live-game acceptance. */
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
@@ -41,9 +40,6 @@ test('offline services: two NPCs, isolated instance keys, refused overrides, per
   try {
     const context = await browser.newContext({ offline: true, locale: 'fr', acceptDownloads: true });
     await context.addInitScript(() => localStorage.setItem('starmade-npccreator.locale', 'fr'));
-    await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({
-      path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript',
-    }));
     const page = await context.newPage(), errors = [];
     page.on('pageerror', errors.push.bind(errors)); page.on('dialog', dialog => dialog.accept());
     await page.goto(new URL('../../ui/index.html', import.meta.url).href);

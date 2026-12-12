@@ -12,6 +12,7 @@ import { readLiveValueContract, LIVE_VALUE_MARKER } from '../../../src/emitter/L
 import { CUSTOM_HOOK_MARKER } from '../../../src/core/HookContract.ts';
 import { dialoguePersistenceFromVisual, decodeDialoguePersistence, emitDialoguePersistence } from '../../../src/db/DialoguePersistence.ts';
 import { isDialogueRootBlock } from '../resultRoutes.js';
+import { normalizeNativeConstruction } from '../../../src/emitter/NativeConstructionImport.ts';
 
 export const LUA_FIDELITY_WORK_LIMIT = 8 * 1024 * 1024;
 
@@ -26,6 +27,8 @@ function auditWorkspace(state) {
     const block = {
       type: data.type, data: data.data,
       campaignRoot_: data.extraState?.campaignRoot === true,
+      graphStatus_: data.extraState?.graphStatus === true,
+      graphPending_: data.extraState?.graphPending === true,
       getFieldValue: key => data.fields?.[key],
       getParent: () => parent,
       isEnabled: () => data.enabled !== false,
@@ -95,7 +98,7 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
   try {
     const { adapters, workspace } = auditWorkspace(state);
     const { lua, state: generated } = compileWorkspace(workspace, 'Import fidelity', context);
-    expected = { lua, adapters, generated };
+    expected = { lua: normalizeNativeConstruction(lua), adapters, generated };
   } catch (error) {
     issue('UNQUALIFIED_IMPORT_MODEL', String(error.message));
     return issues;
@@ -169,17 +172,26 @@ export function auditLuaFidelity(source, state, functions, actions, helpers, gua
   }
   const originalPreamble = comparable(preamble(source, functions), budget);
   if (originalPreamble !== comparable(preamble(expected.lua, generatedFunctions), budget)) {
-    // Canonical IR and legacy visual declarations have two exact, qualified
-    // initialization orders. Compare the complete canonical reconstruction too;
+    // Canonical batched reads and frozen legacy API/visual declarations have
+    // exact qualified preludes. Compare only complete owned reconstructions;
     // never waive unknown module statements or reorder arbitrary user code.
     const root = state.blocks.blocks.find(block => isDialogueRootBlock({ type: block.type, campaignRoot_: block.extraState?.campaignRoot }));
     const declaration = dialoguePersistenceFromVisual(expected.generated, {
       projectId: root.fields.PROJECT_ID, moduleId: root.fields.MODULE_ID,
     });
     const decoded = decodeDialoguePersistence(declaration);
-    const canonical = decoded.persistence ? expected.lua.replace(emitDialoguePersistence(declaration, 'visual').join('\n'),
-      emitDialoguePersistence(decoded.persistence).join('\n')) : null;
-    if (!canonical || originalPreamble !== comparable(preamble(canonical, extractGlobalFunctions(canonical)), budget)) {
+    let represented = false;
+    if (decoded.persistence) {
+      const visual = emitDialoguePersistence(declaration, 'visual').join('\n');
+      const api = emitDialoguePersistence(declaration, 'api').join('\n');
+      const canonical = emitDialoguePersistence(decoded.persistence).join('\n');
+      represented = [visual, api, canonical].some(prelude => {
+        // auditWorkspace uses the frozen visual authoring presentation.
+        const reconstructed = expected.lua.replace(visual, prelude);
+        return originalPreamble === comparable(preamble(reconstructed, extractGlobalFunctions(reconstructed)), budget);
+      });
+    }
+    if (!represented) {
       issue('UNSUPPORTED_MODULE_PREAMBLE', 'Module-level source is not represented by the reconstructed declarations and persistence helpers.');
     }
   }

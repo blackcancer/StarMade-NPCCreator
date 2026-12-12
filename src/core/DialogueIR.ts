@@ -5,7 +5,7 @@
  * effect simulator. Unknown node kinds are rejected, never treated as no-ops.
  */
 import { isDialogueMenuPresentation, type DialogueMenuKind } from './DialogNode.js';
-import { QUALIFIED_LUA_LOCAL_LIMIT, checkDialogGraph, DialogueGraphError } from './GraphContract.js';
+import { checkDialogGraph, DialogueGraphError } from './GraphContract.js';
 import { formatArgs, luaLongComment } from '../emitter/LuaText.js';
 import { createDialogueActionHook, type DialogueAction } from './DialogueActions.js';
 import type { DialogueCondition } from './DialogueConditions.js';
@@ -76,6 +76,13 @@ export interface DialogueSourceSpan extends NativeDialogueSourceSpan {
   /** Compatibility shorthand for start.line. */
   readonly line: number;
 }
+
+/** Compiler policy, not serialized business data or authoring provenance. */
+export interface DialogueCompilationOptions {
+  readonly sqlReads?: 'scalar/v1' | 'batch/v1';
+}
+/** Explicit editor/CLI policy; immutable and never inferred from imported Lua. */
+export const DIALOGUE_SQL_READ_BATCH_OPTIONS = Object.freeze({ sqlReads: 'batch/v1' as const });
 
 /** One symbol plan serves validation and lowering; authored function identities are never rewritten. */
 function nativeIds(nodes: readonly DialogueIRNode[]): Map<string, string> {
@@ -173,7 +180,6 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
   const moduleNames = new Set((moduleVariables.variables ?? []).map(variable => variable.name));
   const dependencies = validateDialogueDependencies(ir.nodes, variables, moduleNames);
   diagnostics.push(...dependencies.diagnostics);
-  if (ir.nodes.length + 4 + ir.nodes.filter(node => node.action || node.condition || node.wait || node.customEffect || node.display || node.runtimeRead).length + dependencies.displayOwnerCount + Number(variables.size > 0) + Number(ir.campaigns !== undefined) > QUALIFIED_LUA_LOCAL_LIMIT) report('NATIVE_CREATE_LOCAL_LIMIT', null, 'nodes');
   if (diagnostics.length) return diagnostics;
   // Custom source can refer to authored global function names; never silently
   // rename it. Check cross-family collisions before the native emitter runs.
@@ -228,12 +234,15 @@ export function validateDialogue(ir: DialogueIR): DialogueDiagnostic[] {
  * @example compileDialogue({ version: 1, name: 'hello', root: 'greeting', nodes:
  * [{ id: 'greeting', kind: 'text', text: 'Hello', duration: 0, choices: [] }] });
  */
-export function compileDialogue(ir: DialogueIR, context: DialogueCompilationContext = {}): {
+export function compileDialogue(ir: DialogueIR, context: DialogueCompilationContext = {}, options: DialogueCompilationOptions = {}): {
   lua: string | null;
   diagnostics: DialogueDiagnostic[];
   sourceMap: DialogueSourceSpan[];
   declarationSourceMap: DialogueDeclarationSourceSpan[];
 } {
+  const sqlReads = options.sqlReads === undefined ? 'scalar/v1' : options.sqlReads;
+  if (!['scalar/v1', 'batch/v1'].includes(sqlReads)) return { lua: null, sourceMap: [], declarationSourceMap: [],
+    diagnostics: [dialogueDiagnosticOrigin({ severity: 'error', code: 'UNSUPPORTED_SQL_READ_PROFILE', nodeId: null, property: 'compilation.sqlReads' }, context)] };
   const diagnostics = validateDialogue(ir).map(diagnostic => dialogueDiagnosticOrigin(diagnostic, context));
   if (diagnostics.length) return { lua: null, diagnostics, sourceMap: [], declarationSourceMap: [] };
   const sorted = [...ir.nodes].sort((a, b) => a.id < b.id ? -1 : 1);
@@ -264,7 +273,7 @@ export function compileDialogue(ir: DialogueIR, context: DialogueCompilationCont
     declarations.append(['']);
   }
   if (ir.persistence) {
-    const storage = emitDialoguePersistenceWithSourceMap(ir.persistence);
+    const storage = emitDialoguePersistenceWithSourceMap(ir.persistence, 'canonical', sqlReads === 'batch/v1');
     const canonical = decodeDialoguePersistence(ir.persistence).persistence!;
     const origins = new Map([...(context.declarationOrigins ?? [])].filter(([path]) =>
       !/^persistence\.(tables|features)\.\d+(?:\.|$)/.test(path)));

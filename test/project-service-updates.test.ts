@@ -34,6 +34,39 @@ function fixture() {
 }
 
 describe('Immutable service revisions at every project edit boundary', () => {
+  it('rechecks exact reviewed service migrations at a cooperatively prepared commit, not at an earlier admission', async () => {
+    const f = fixture(), session = createProjectSession(f.source, createProjectStore(new IDBFactory()));
+    const original = session.export();
+    const yieldTask = async () => {};
+    // Force actual paced work without changing business topology or rules.
+    f.migrated.presentation.navigation.rows = Array.from({ length: 6000 }, (_, i) => ({ index: i }));
+    const prepared = await session.prepareUpdateAsync(serializeNpcProject(f.migrated), yieldTask);
+    assert.throws(() => prepared.commit(), { code: 'SERVICE_EXPLICIT_MIGRATION_REQUIRED' });
+    assert.equal(session.export(), original);
+    const stale = structuredClone(f.request); stale.expectedDiff = null;
+    assert.throws(() => prepared.commit([stale]), { code: 'SERVICE_MIGRATION_DIFF_STALE' });
+    assert.equal(session.export(), original);
+    prepared.commit([f.request]); assert.equal(session.export(), serializeNpcProject(f.migrated));
+    assert.throws(() => prepared.commit([f.request]), { code: 'PROJECT_STALE_UPDATE' });
+    assert.equal(session.undo(), true); assert.equal(session.export(), original);
+  });
+  it('authorizes staged candidates against live service rules and exact reviewed migrations only at commit', async () => {
+    const f = fixture(), session = createProjectSession(f.source, createProjectStore(new IDBFactory())); await session.start();
+    const original = session.export(), token = session.token();
+    const changed = structuredClone(f.source); changed.semantics.modules[0].definition.keyScope = 'instance';
+    const invalid = session.prepareUpdate(serializeNpcProject(changed));
+    assert.throws(() => invalid.commit(), { code: 'SERVICE_PUBLISHED_REVISION_IMMUTABLE' });
+    assert.equal(session.export(), original); assert.equal(session.token(), token); assert.equal(session.undo(), false);
+    const migration = session.prepareUpdate(serializeNpcProject(f.migrated));
+    assert.throws(() => migration.commit(), { code: 'SERVICE_EXPLICIT_MIGRATION_REQUIRED' });
+    assert.equal(session.export(), original); assert.equal(session.token(), token);
+    const request = structuredClone(f.request); request.expectedDiff = null;
+    assert.throws(() => migration.commit([request]), { code: 'SERVICE_MIGRATION_DIFF_STALE' });
+    assert.equal(session.export(), original);
+    migration.commit([f.request]); assert.equal(session.export(), serializeNpcProject(f.migrated));
+    assert.throws(() => invalid.commit(), { code: 'PROJECT_STALE_UPDATE' });
+    assert.equal(session.undo(), true); assert.equal(session.export(), original);
+  });
   it('describes independent native inputs/results/effects and permits append-only rules, names and local inputs', () => {
     const f = fixture(), before = serializeNpcProject(f.source), contract = describeServiceModule(f.module);
     assert.deepEqual(contract.inputs, { price: 'nonnegative-safe-integer' });
@@ -242,6 +275,7 @@ describe('Immutable service revisions at every project edit boundary', () => {
     browser.HTMLAnchorElement.prototype.click = () => {};
     try {
       const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {} }), f = fixture();
+      try {
       await ui.controller.open(serializeNpcProject(f.source), 'dialogue-trader'); await ui.selectDialogue('dialogue-trader');
       let draft = ui.businessDraft(); draft = ui.stageBusinessEdit(f.published.project, draft.stamp);
       assert.equal(await ui.migrateServices(f.request, 'stale'), false);
@@ -253,6 +287,7 @@ describe('Immutable service revisions at every project edit boundary', () => {
       draft = ui.stageBusinessEdit(selected, draft.stamp); assert.equal(await ui.migrateServices(f.request, draft.stamp), true);
       assert.deepEqual(ui.controller.project().semantics.moduleInstances, restore.semantics.moduleInstances);
       assert.equal(Object.hasOwn(ui.controller.project().presentation.navigation.serviceMigrations, 'service-old'), false);
+      } finally { await ui.dispose(); }
     } finally { workspace.dispose(); dom.window.close(); }
   });
 });

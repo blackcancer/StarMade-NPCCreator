@@ -1,14 +1,22 @@
 /** Offline real-browser authoring tasks; no imported Lua, Java or game effect is executed. */
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { authoringEnglish } from '../../ui/src/authoringMessages.js';
 import { authoringTranslations } from '../../ui/src/authoringTranslations.js';
+import { performanceWorkspace } from '../performance/corpus.mjs';
 
 const editor = new URL('../../ui/index.html', import.meta.url).href;
-const blockly = fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url));
-const ready = page => page.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork() && window._npcAuthoring?.selection().projectId === window._npcProject.project().project.id');
+// Saved business data alone can still be the previous snapshot while Blockly's
+// asynchronous event queue and the preview Worker are processing a newer edit.
+const ready = page => page.waitForFunction(`(() => {
+  const controller=window._npcProject, project=controller?.project();
+  return project && !controller.hasUnsavedWork()
+    && window._npcAuthoring?.selection().projectId===project.project.id
+    && window._npcPreview?.status().completed>0 && !window._npcPreview.status().pending
+    && JSON.stringify(project.presentation.workspaces[controller.dialogueId()])
+      ===JSON.stringify(Blockly.serialization.workspaces.save(Blockly.getMainWorkspace()));
+})()`);
 const project = page => page.evaluate('window._npcProject.project()');
 const selection = page => page.evaluate('window._npcAuthoring.selection()');
 const field = (page, name) => page.locator('#authoringFields [data-field-name="' + name + '"]');
@@ -19,7 +27,6 @@ const emptyMerchant = JSON.stringify({ blocks: { languageVersion: 0, blocks: [
 async function open(browser, locale = 'en', width = 1280) {
   const context = await browser.newContext({ offline: true, locale, viewport: { width, height: 900 }, acceptDownloads: true });
   await context.addInitScript(locale => localStorage.setItem('starmade-npccreator.locale', locale), locale);
-  await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({ path: blockly, contentType: 'application/javascript' }));
   const page = await context.newPage(), errors = [];
   page.on('pageerror', errors.push.bind(errors)); page.on('dialog', dialog => dialog.accept());
   await page.goto(editor); await ready(page); return { page, context, errors };
@@ -27,6 +34,7 @@ async function open(browser, locale = 'en', width = 1280) {
 async function load(page, source = emptyMerchant) {
   await page.locator('#projectFile').setInputFiles({ name: 'merchant.json', mimeType: 'application/json', buffer: Buffer.from(source) });
   await page.waitForFunction('window._npcProject.project()?.semantics.texts.some(text => text.values.en === "Merchant") && !window._npcProject.hasUnsavedWork()');
+  await ready(page);
 }
 async function editField(page, name, value) {
   const blockId = (await selection(page)).blockId;
@@ -44,6 +52,88 @@ async function command(page, type, port) {
   await page.locator('#authoringAdd').focus(); await page.keyboard.press('Enter');
   await page.waitForFunction(type => Blockly.getSelected()?.type === type, type); await ready(page);
 }
+
+test('authoring browser: complete large panels retain their visible owner through paced and cancelled preparation', { timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const { page, errors } = await open(browser);
+    await page.locator('#projectFile').setInputFiles({ name: 'balanced-128.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(performanceWorkspace(128))) });
+    await page.waitForFunction('window._npcProject.project()?.semantics.nodes.length===128 && !window._npcProject.hasUnsavedWork()');
+    await ready(page);
+    const value = await project(page);
+    const collections = ['npcs', 'dialogues', 'nodes', 'choices', 'variables', 'texts', 'quests', 'namespaces',
+      'modules', 'moduleInstances', 'catalogs', 'scenarios', 'resources', 'drafts'];
+    const records = collections.reduce((total, name) => total + value.semantics[name].length, 0)
+      + value.preservation.originals.length + value.preservation.opaque.length;
+    assert.equal(await page.locator('#explorerResults > li').count(), records);
+    assert.equal(await page.locator('#dialogueOverview > li[data-node-id]').count(), 128);
+    assert.equal(await page.evaluate('Blockly.getMainWorkspace().getAllBlocks(false).length'), 255);
+    const panels = [page.locator('#explorerResults > li'), page.locator('#dialogueOverview > li')];
+    const originals = await Promise.all(panels.map(panel => panel.elementHandles()));
+    const labels = await Promise.all(panels.map(panel => panel.allTextContents()));
+    const intact = async () => {
+      assert.deepEqual(await Promise.all(panels.map(panel => panel.allTextContents())), labels);
+      for (const nodes of originals) {
+        assert.equal(await page.evaluate(nodes => nodes.every(node => node.isConnected), nodes), true);
+        assert.equal(await page.evaluate(nodes => nodes.every((node, i) => node.parentNode.children[i] === node), nodes), true);
+      }
+    };
+    // The browser bridge only holds/releases real task continuations. Assertions
+    // run in this measured driver, against actual DOM identities and full rows.
+    const begin = () => page.evaluate(`(() => {
+      window.__panelTask = {active:true,yields:0,release:null,done:false};
+      window._npcAuthoring.refresh({current:()=>window.__panelTask.active,
+        yieldTask:()=>new Promise(resolve=>{window.__panelTask.yields++;window.__panelTask.release=resolve})})
+        .then(result=>{window.__panelTask.result=result;window.__panelTask.done=true});
+    })()`);
+    await begin(); let yielded = false;
+    while (!await page.evaluate('window.__panelTask.done')) {
+      yielded = true;
+      await page.waitForFunction('typeof window.__panelTask.release === "function"');
+      await intact();
+      await page.evaluate('window.__panelTask.release()');
+    }
+    assert.equal(yielded, true); assert.equal(await page.evaluate('window.__panelTask.result'), true);
+    await intact();
+    await begin(); await page.waitForFunction('typeof window.__panelTask.release === "function"');
+    await intact();
+    await page.evaluate('window.__panelTask.active=false;window.__panelTask.release()');
+    await page.waitForFunction('window.__panelTask.done');
+    assert.equal(await page.evaluate('window.__panelTask.result'), false); await intact();
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('authoring browser: a 1,000-node edit preserves all unchanged creation controls and binds them to the new draft', { timeout: 90000 }, async () => {
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const { page, errors } = await open(browser);
+    const source = JSON.stringify(performanceWorkspace(1000));
+    await page.locator('#projectFile').setInputFiles({ name: 'balanced-1000.json', mimeType: 'application/json', buffer: Buffer.from(source) });
+    await page.waitForFunction('window._npcProject.projectView()?.semantics.nodes.length===1000 && !window._npcProject.hasUnsavedWork()');
+    await ready(page);
+    const form = page.locator('#authoringCreation');
+    const choices = page.locator('[data-service-creation-field="attachment.ownerNodeRef"]');
+    assert.equal(await choices.evaluate(input => input.options.length), 1001);
+    const original = await form.innerHTML(), controls = await form.locator('input, select, textarea, button').elementHandles();
+    const lua = await page.locator('#luaOutput').textContent();
+    await page.evaluate(`Blockly.getMainWorkspace().getTopBlocks(false)[0].setFieldValue('Current retained forms', 'TEXT')`);
+    await page.waitForFunction('window._npcProject.projectView().semantics.texts.some(row => row.values.en === "Current retained forms")');
+    await ready(page);
+    assert.equal(await page.evaluate(handles => Array.from(document.querySelectorAll('#authoringCreation input, #authoringCreation select, #authoringCreation textarea, #authoringCreation button'))
+      .every((node, index, current) => current.length === handles.length && node === handles[index]), controls), true);
+    assert.equal(await form.innerHTML(), original);
+    assert.equal(await page.locator('#luaOutput').textContent(), lua.replaceAll('"PERF_NODE_0"', '"Current retained forms"'));
+    await page.locator('#authoringCreationPanel summary').click();
+    await page.locator('[data-creation-field="npc.name"]').fill('Retained draft input');
+    const staged = JSON.parse(await page.locator('#projectJson').evaluate(input => input.value));
+    assert.equal(staged.presentation.navigation.creation.npc.name, 'Retained draft input');
+    assert.ok(staged.semantics.texts.some(row => row.values.en === 'Current retained forms'));
+    assert.equal(staged.preservation.originals[0].source, source);
+    assert.equal(await page.evaluate('Blockly.getMainWorkspace().getAllBlocks(false).length'), 1999);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
 
 test('authoring browser: keyboard merchant task, typed references, graph selection and branch correction', { timeout: 60000 }, async () => {
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
@@ -102,6 +192,53 @@ test('authoring browser: compilation/autosave preserves focused field, active ta
     await page.reload(); await ready(page); assert.equal((await selection(page)).view, 'dialogue');
     assert.equal((await selection(page)).entityId, selected.entityId);
     assert.match(await page.locator('#luaOutput').textContent(), /Unapplied inspector text/); assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('authoring browser: native SVG bump scheduling uses current roots and disposes only its own hook', { timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  try {
+    const { page, errors } = await open(browser); await load(page);
+    const first = await page.evaluate(`(() => {
+      const workspace=Blockly.getMainWorkspace(), root=workspace.getTopBlocks(false)[0];
+      window.__bump={root, calls:0, publicMethod:root.bumpNeighbours};
+      for(const database of workspace.connectionDBList.filter(Boolean)) {
+        const native=database.getNeighbours;
+        database.getNeighbours=function(...args) { window.__bump.calls++; return Reflect.apply(native,this,args); };
+      }
+      root.setFieldValue('Single tree edit','TEXT'); root.bumpNeighbours();
+      return {version:Blockly.VERSION, roots:workspace.getTopBlocks(false).length,
+        installed:Object.hasOwn(root,'bumpNeighboursInternal'), scheduled:!!root.bumpNeighboursPid};
+    })()`);
+    assert.deepEqual(first, { version: '10.4.3', roots: 1, installed: true, scheduled: true });
+    await page.waitForFunction('window.__bump.root.bumpNeighboursPid===0'); await ready(page);
+    assert.deepEqual(await page.evaluate(`({calls:window.__bump.calls,
+      sameTimer:window.__bump.publicMethod===window.__bump.root.bumpNeighbours,
+      field:window.__bump.root.getFieldValue('TEXT')})`), { calls: 0, sameTimer: true, field: 'Single tree edit' });
+    assert.match(await page.locator('#luaOutput').textContent(), /Single tree edit/);
+    const second = await page.evaluate(`(() => {
+      const workspace=Blockly.getMainWorkspace(), root=window.__bump.root;
+      root.bumpNeighbours();
+      const other=workspace.newBlock('npc_choice'); other.initSvg(); other.render();
+      const connection=root.getInput('CHOICES').connection;
+      other.moveBy(connection.x-other.previousConnection.x+1,connection.y-other.previousConnection.y+1);
+      window.__bump.other=other; window.__bump.before=other.getRelativeToSurfaceXY();
+      return {scheduled:!!root.bumpNeighboursPid, roots:workspace.getTopBlocks(false).length};
+    })()`);
+    assert.deepEqual(second, { scheduled: true, roots: 2 });
+    await page.waitForFunction('window.__bump.root.bumpNeighboursPid===0');
+    const bumped = await page.evaluate(`(() => {
+      const position=window.__bump.other.getRelativeToSurfaceXY(), before=window.__bump.before;
+      const result={queries:window.__bump.calls, moved:position.x!==before.x||position.y!==before.y};
+      window.__bump.other.dispose(false); return result;
+    })()`);
+    assert.ok(bumped.queries > 0); assert.equal(bumped.moved, true); await ready(page);
+    assert.doesNotMatch(await page.locator('#luaOutput').textContent(), /-- ERROR/);
+    assert.equal(await page.evaluate(`(() => {
+      window._npcAuthoring.dispose(); window._npcAuthoring.dispose();
+      return Object.hasOwn(window.__bump.root,'bumpNeighboursInternal');
+    })()`), false);
+    assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
 

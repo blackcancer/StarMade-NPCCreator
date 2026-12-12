@@ -3,6 +3,7 @@
  * Published definitions and scope owners are read-only; no form invokes engine effects.
  */
 import { serializeNpcProject } from '../../src/project/NpcProject.ts';
+import { businessReadView } from './projectReadView.js';
 import { SERVICE_MODULE_PROFILE, createServiceModule, describeServiceModule, diffServiceModules } from '../../src/project/ServiceModule.ts';
 import { publishServiceModuleRevision } from '../../src/project/ServiceRevision.ts';
 import { assertProjectJson } from '../../src/project/ProjectSchema.ts';
@@ -115,7 +116,7 @@ export function serviceMigrationRequest(project, moduleId, targetId, rows) {
 
 /** Render one authority-aware inspector, retaining revisions in the normal JSON backup/export path. */
 export function renderServiceInspector({ projectUI, entityId, container, document, report, rebuild }) {
-  let draft = projectUI.businessDraft();
+  let draft = businessReadView(projectUI);
   const selected = serviceSelection(draft.project, entityId), { module, instance, contract } = selected;
   const node = (tag, text) => { const result = document.createElement(tag); result.textContent = text; return result; };
   const marker = node('code', module.id + ' / ' + module.version + ' / ' + module.profile);

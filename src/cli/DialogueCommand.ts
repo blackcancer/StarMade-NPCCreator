@@ -1,5 +1,5 @@
 /** @fileoverview Explicit I/O boundary around data-only compiler commands. */
-import { compileDialogue, type DialogueDiagnostic } from '../core/DialogueIR.js';
+import { compileDialogue, DIALOGUE_SQL_READ_BATCH_OPTIONS, type DialogueDiagnostic } from '../core/DialogueIR.js';
 import { decodeDialogueInput, DIALOGUE_INPUT_LIMITS, DialogueInputError } from '../core/DialogueInput.js';
 import { runProjectCli, PROJECT_CLI_USAGE } from './ProjectCommand.js';
 import { runSimulationCli, SIMULATION_CLI_USAGE } from './SimulationCommand.js';
@@ -14,27 +14,28 @@ export interface DialogueCliIO {
 }
 
 export const DIALOGUE_CLI_USAGE = 'Usage: starmade-npc validate INPUT\n'
-  + '       starmade-npc compile INPUT [--json] [--out NEW_OUTPUT]\n'
+  + '       starmade-npc compile INPUT [--batch-sql-reads] [--json] [--out NEW_OUTPUT]\n'
   + PROJECT_CLI_USAGE
   + SIMULATION_CLI_USAGE
   + 'INPUT may be - for stdin. Compilation IR or versioned business projects; no source execution.\n';
 
-interface Options { command: 'validate' | 'compile'; input: string; json: boolean; output: string | null }
+interface Options { command: 'validate' | 'compile'; input: string; json: boolean; batchSqlReads: boolean; output: string | null }
 
 /** Reject ambiguous flags and positional values before reading anything. */
 function options(argv: readonly string[]): Options | null {
   const [command, input] = argv;
   if ((command !== 'validate' && command !== 'compile') || !input || input.startsWith('--')) return null;
-  let json = false, output: string | null = null;
+  let json = false, batchSqlReads = false, output: string | null = null;
   for (let i = 2; i < argv.length; i++) {
     if (command === 'compile' && argv[i] === '--json' && !json) json = true;
+    else if (command === 'compile' && argv[i] === '--batch-sql-reads' && !batchSqlReads) batchSqlReads = true;
     else if (command === 'compile' && argv[i] === '--out' && output === null) {
       const path = argv[++i];
       if (!path || path === '-' || path.startsWith('--')) return null;
       output = path;
     } else return null;
   }
-  return { command, input, json, output };
+  return { command, input, json, batchSqlReads, output };
 }
 
 /**
@@ -65,7 +66,7 @@ export async function runDialogueCli(argv: readonly string[], io: DialogueCliIO,
     if (decoded.ir === null) { await emitDiagnostics(decoded.diagnostics); return 1; }
     if (parsed.command === 'validate') { await io.stdout('{"diagnostics":[]}\n'); return 0; }
     compiling = true;
-    const compiled = compiler(decoded.ir);
+    const compiled = compiler(decoded.ir, {}, parsed.batchSqlReads ? DIALOGUE_SQL_READ_BATCH_OPTIONS : {});
     compiling = false;
     if (compiled.lua === null) { await emitDiagnostics(compiled.diagnostics); return 1; }
     const artifact = parsed.json ? JSON.stringify(compiled, null, 2) : compiled.lua;

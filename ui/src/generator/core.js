@@ -65,6 +65,7 @@ import { boundActionFromBlock } from './variables.js';
 
 /** Own nodes, hooks, metadata and expression dispatch for one compilation. */
 export function createGenerator(state = createState()) {
+  for (const node of state.nodes) state.nodeIndex.set(node.varName, node);
   const helpers = createHelpers(state);
   const { getOptionalVarExpression } = helpers;
   const buildConditionExpression = createConditionCompiler(state);
@@ -105,6 +106,8 @@ export function createGenerator(state = createState()) {
    * @returns {string} Unique Lua variable name.
    */
   function nextVar(prefix = 'entry') {
+    const reserved = state.graphReservations.get(_activeBlock);
+    if (reserved) { state.graphReservations.delete(_activeBlock); return reserved; }
     return `${prefix}${++state.nodeCounter}`;
   }
 
@@ -130,7 +133,10 @@ export function createGenerator(state = createState()) {
       choices: [],
       comment,
       disabled,
+      ...(state.graphPlaceholders.get(vn)?.liveTemplate === undefined ? {} : { liveTemplate: state.graphPlaceholders.get(vn).liveTemplate }),
     });
+    state.nodeIndex.set(vn, state.nodes.at(-1));
+    if (_activeBlock && !state.blockNodes.has(_activeBlock)) state.blockNodes.set(_activeBlock, vn);
     return vn;
   }
 
@@ -141,7 +147,22 @@ export function createGenerator(state = createState()) {
    * @returns {Object|undefined} Matching generator node.
    */
   function getNode(vn) {
-    return state.nodes.find(n => n.varName === vn);
+    return state.nodeIndex.get(vn) ?? state.nodes.find(n => n.varName === vn) ?? state.graphPlaceholders.get(vn);
+  }
+
+  /** Reserve identity, never recursively dispatch a referenced definition. */
+  function graphTarget(id, source, alias = true) {
+    const target = state.graphDefinitions.get(id);
+    if (!target) throw new Error('UNKNOWN_GRAPH_TARGET: ' + id);
+    let name = state.blockNodes.get(target);
+    if (!name) {
+      name = 'entry' + ++state.nodeCounter;
+      state.graphReservations.set(target, name); state.blockNodes.set(target, name); state.graphPending.push(target);
+      state.graphPlaceholders.set(name, { disabled: !target.isEnabled() });
+    }
+    state.visitedBlocks.add(source);
+    if (alias) state.blockNodes.set(source, name);
+    return name;
   }
 
   /**
@@ -189,7 +210,10 @@ export function createGenerator(state = createState()) {
       metadata.displayProfile === 'legacy-v1' || (_pendingBlockMeta.disabled && !canonical) ? 'legacy-v1' : 'shared-v1');
     const waitVn = makeNode(descriptor?.labels?.reading ?? 'Reading value...', 0);
     const wait = getNode(waitVn);
-    const displayVn = makeNode(contract.text, contract.ms, { disabled: wait.disabled });
+    const linked = metadata.graphDisplayTarget !== undefined;
+    if (linked && block.getNextBlock()) throw new Error('AMBIGUOUS_GRAPH_DISPLAY_CONTINUATION');
+    const displayVn = linked ? graphTarget(metadata.graphDisplayTarget, block, false)
+      : makeNode(contract.text, contract.ms, { disabled: wait.disabled });
     const display = getNode(displayVn);
     display.liveTemplate = contract.text;
     const hook = metadata.displayHookName === undefined ? 'liveValueHook_' + waitVn : metadata.displayHookName;
@@ -290,7 +314,11 @@ export function createGenerator(state = createState()) {
       while (child) {
         // Respect the Blockly disabled state of each choice/go-back block.
         const choiceDisabled = typeof child.isEnabled === 'function' ? !child.isEnabled() : false;
-        if (child.type === 'npc_choice') {
+        if (child.type === 'npc_graph_choice') {
+          const target = graphTarget(child.getFieldValue('TARGET'), child);
+          choices.push({ label: child.getFieldValue('LABEL'), targetVarName: target,
+            disabled: choiceDisabled || Boolean(getNode(target)?.disabled), blockId: child.id });
+        } else if (child.type === 'npc_choice') {
           const label  = child.getFieldValue('LABEL');
           // If the choice block is disabled, propagate that to the pending metadata
           // so that any action nodes generated inside also carry the disabled flag.
@@ -394,6 +422,10 @@ export function createGenerator(state = createState()) {
 
   function processActionBlockInner(block, parentVarName) {
     if (!block) return null;
+    if (block.type === 'npc_graph_ref') {
+      if (block.getNextBlock()) throw new Error('AMBIGUOUS_GRAPH_REFERENCE_CONTINUATION');
+      return graphTarget(block.getFieldValue('TARGET'), block);
+    }
     state.visitedBlocks.add(block);
     const blockComment  = (typeof block.getCommentText === 'function' ? block.getCommentText() : null) || null;
     // Block is disabled if either the block itself is disabled OR it lives inside
@@ -441,6 +473,7 @@ export function createGenerator(state = createState()) {
       processChoices,
       processActionBlock,
       processGreeting,
+      graphTarget,
       processCondGreeting,
       genSayValue,
       genConfirm,
@@ -509,9 +542,10 @@ export function createGenerator(state = createState()) {
     if (vn === 'entry') state.rootVar = 'entry';
     state.nodes.push({ varName: vn, text, ms, hook: null, reactions: [], choices: [], comment: _pendingBlockMeta.comment,
       ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
+    state.nodeIndex.set(vn, state.nodes.at(-1)); state.blockNodes.set(block, vn);
     _pendingBlockMeta = { comment: null, disabled: false };
     const choices = processChoices(block, 'CHOICES', vn);
-    const node = state.nodes.find(n => n.varName === vn);
+    const node = getNode(vn);
     for (const c of choices) {
       if (c.targetVarName && c.targetVarName.startsWith('__BACK__')) {
         node.choices.push({ ...c, targetVarName: c.targetVarName.slice(8) });
@@ -545,6 +579,7 @@ export function createGenerator(state = createState()) {
     state.rootVar = 'entry';
     state.nodes.push({ varName: rootVn, text: '...', ms: 100, hook: hookFn, reactions: [], choices: [],
       ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
+    state.nodeIndex.set(rootVn, state.nodes.at(-1)); state.blockNodes.set(block, rootVn);
     const rootNode = state.nodes.find(n => n.varName === rootVn);
     if (definition) {
       rootNode.condition = definition.condition;
@@ -557,6 +592,7 @@ export function createGenerator(state = createState()) {
     const thenVn   = nextVar('then');
     state.nodes.push({ varName: thenVn, text: thenText, ms: thenMs, hook: null, reactions: [], choices: [],
       ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
+    state.nodeIndex.set(thenVn, state.nodes.at(-1));
     const thenNode = state.nodes.find(n => n.varName === thenVn);
     const thenChoices = processChoices(block, 'CHOICES_THEN', thenVn);
     for (const c of thenChoices) {
@@ -574,6 +610,7 @@ export function createGenerator(state = createState()) {
     const elseVn   = nextVar('else');
     state.nodes.push({ varName: elseVn, text: elseText, ms: elseMs, hook: null, reactions: [], choices: [],
       ...(typeof _activeBlock?.id === 'string' && _activeBlock.id !== '' ? { blockId: _activeBlock.id } : {}) });
+    state.nodeIndex.set(elseVn, state.nodes.at(-1));
     const elseNode = state.nodes.find(n => n.varName === elseVn);
     const elseChoices = processChoices(block, 'CHOICES_ELSE', elseVn);
     for (const c of elseChoices) {

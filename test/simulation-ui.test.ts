@@ -19,7 +19,9 @@ const shell = readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8')
 describe('Source-mapped Test panel and complete interface locales', () => {
   const windows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
   beforeEach(() => Blockly.Events.disable());
-  afterEach(() => { for (const workspace of workspaces.splice(0)) workspace.dispose(); for (const dom of windows.splice(0)) dom.window.close(); Blockly.Events.enable(); });
+  const projectInterfaces = [];
+  afterEach(async () => {
+    await Promise.all(projectInterfaces.splice(0).map(ui => ui.dispose())); for (const workspace of workspaces.splice(0)) workspace.dispose(); for (const dom of windows.splice(0)) dom.window.close(); Blockly.Events.enable(); });
   function setup() {
     const dom = new JSDOM(shell, { url: 'https://simulation.test/' }); windows.push(dom);
     const browser = dom.window, document = browser.document, downloads: { name: string; blob: Blob }[] = [];
@@ -31,6 +33,7 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     const workspace = new Blockly.Workspace(); workspaces.push(workspace);
     let authoring, simulation;
     const project = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => { authoring.refresh(); simulation.refresh(); } });
+    projectInterfaces.push(project);
     authoring = createAuthoringUI({ Blockly, workspace, projectUI: project, document, simulationAvailable: true });
     simulation = createSimulationUI({ projectUI: project, authoring, document, browser });
     const element = (id: string) => document.getElementById(id), event = (id: string, type = 'click') => element(id).dispatchEvent(new browser.Event(type, { bubbles: true }));
@@ -57,6 +60,58 @@ describe('Source-mapped Test panel and complete interface locales', () => {
     assert.equal(simulationMessage('step', 'unknown'), simulationEnglish.step);
     assert.equal(typeof simulationMessage('step'), 'string');
     assert.throws(() => simulationMessage('toString'), /MESSAGE_UNKNOWN/); assert.throws(() => simulationMessage('missing'), /MESSAGE_UNKNOWN/);
+  });
+  it('invalidates execution synchronously without rewriting the fixture or simulation report', async () => {
+    const test = setup(); test.simulation.invalidate();
+    assert.equal(test.element('simulationPlay').disabled, true);
+    assert.equal(test.element('simulationReport').dataset.stale, 'false');
+    await test.load(serializeNpcProject(merchant())); await test.simulation.newScenario();
+    test.event('simulationStart'); test.event('simulationPlay');
+    const before = test.simulation.report(), fixture = test.element('simulationFixture').value;
+    const rendered = test.element('simulationReport').textContent;
+    assert.equal(test.element('simulationPlay').disabled, false);
+    test.simulation.invalidate();
+    assert.equal(test.element('simulationPlay').disabled, true);
+    assert.equal(test.element('simulationReport').dataset.stale, 'true');
+    for (const button of test.document.querySelectorAll('#simulationTrace button, #simulationChoices button')) assert.equal(button.disabled, true);
+    assert.deepEqual(test.simulation.report(), before);
+    assert.equal(test.element('simulationFixture').value, fixture);
+    assert.equal(test.element('simulationReport').textContent, rendered);
+    test.simulation.refresh();
+    assert.equal(test.element('simulationPlay').disabled, false);
+    assert.equal(test.element('simulationReport').dataset.stale, 'false');
+    test.element('simulationFixture').value = fixture + ' ';
+    test.simulation.invalidate(); test.simulation.refresh();
+    assert.equal(test.element('simulationPlay').disabled, true);
+    assert.equal(test.element('simulationReport').dataset.stale, 'true');
+  });
+  it('limits live simulation permission scans to the actual Test panel and discovers newly inserted controls', () => {
+    const test = setup(), panel = test.element('workspacetest'), query = test.document.querySelectorAll;
+    const fresh = test.document.createElement('button'); fresh.dataset.simulationExecute = ''; panel.append(fresh);
+    const trace = test.document.createElement('button'); test.element('simulationTrace').append(trace);
+    const refusal = new Error('Whole-document permission scan forbidden');
+    test.document.querySelectorAll = () => { throw refusal; };
+    try {
+      test.simulation.invalidate();
+      assert.equal(fresh.disabled, true); assert.equal(trace.disabled, true);
+      assert.equal(test.element('simulationPlay').disabled, true);
+      fresh.remove();
+      const replacement = test.document.createElement('button'); replacement.dataset.simulationExecute = ''; panel.append(replacement);
+      test.simulation.refresh(); assert.equal(replacement.disabled, true);
+      assert.throws(() => test.document.querySelectorAll('button'), error => error === refusal, 'The broad-scan refusal is actually armed');
+    } finally { test.document.querySelectorAll = query; }
+  });
+  it('compares actual permission properties before writing unchanged disabled and stale presentation state', () => {
+    const test = setup(), button = test.element('simulationPlay'), report = test.element('simulationReport');
+    let disabled = button.disabled, writes = 0, attributes = 0;
+    Object.defineProperty(button, 'disabled', { configurable: true, get: () => disabled, set: value => { writes++; disabled = value; } });
+    const setAttribute = report.setAttribute;
+    report.setAttribute = function (...args) { if (args[0] === 'data-stale') attributes++; return Reflect.apply(setAttribute, this, args); };
+    test.simulation.invalidate(); test.simulation.invalidate();
+    assert.equal(writes, 0); assert.equal(attributes, 0);
+    disabled = false; Reflect.apply(setAttribute, report, ['data-stale', 'true']);
+    test.simulation.invalidate(); assert.equal(disabled, true); assert.equal(writes, 1); assert.equal(attributes, 1);
+    test.simulation.refresh(); assert.equal(writes, 1); assert.equal(attributes, 1);
   });
   it('records two-player commands, saves through the real project authority and exports reloadable fixture/report data', async () => {
     const test = setup(), document = merchant(); assert.equal(await test.load(serializeNpcProject(document)), true);

@@ -5,7 +5,7 @@ import { LuaEmitter } from '../src/emitter/LuaEmitter.js';
 
 
 
-import { validateDialogGraph, DialogueGraphError, type GraphNodeShape } from '../src/core/GraphContract.js';
+import { validateCreateLocalCount, validateDialogGraph, DialogueGraphError, type GraphNodeShape } from '../src/core/GraphContract.js';
 import { createGenerator } from "../ui/src/generator/core.js";
 let generationContext = createGenerator();
 function resetState() { generationContext = createGenerator(); }
@@ -167,24 +167,28 @@ describe('Export graph invariants', () => {
     assert.throws(() => validateDialogGraph(nodes, 'node0'), /UNQUALIFIED_REACTION_CYCLE/);
   });
 
-  it('checks the native create-function local limit including parameters, setup and hook descriptors', () => {
+  it('bounds native create locals through table lowering including hook descriptors and disabled drafts', () => {
+    validateCreateLocalCount(200);
+    assert.throws(() => validateCreateLocalCount(201), /NATIVE_CREATE_LOCAL_LIMIT.*201/);
     const script = new ScriptDefinition({ name: 'local-boundary' });
     script.root = new DialogNode('root', 'Root');
     for (let index = 1; index < 196; index++) script.root.addChoice(String(index), new DialogNode('node' + index, 'Node'));
-    assert.match(LuaEmitter.emit(script), /local node195 =/);
+    assert.match(LuaEmitter.emit(script), /__npc_graph.nodes.node195 =/);
     script.root.setHook(hook);
     script.root.addReaction(0, script.root.choices[0].target);
-    assert.throws(() => LuaEmitter.emit(script), /NATIVE_CREATE_LOCAL_LIMIT.*201/);
+    assert.match(LuaEmitter.emit(script), /__npc_graph.hooks.hook_instance_1 =/);
     script.root.choices.pop();
-    assert.match(LuaEmitter.emit(script), /local hook_instance_1 =/);
+    assert.match(LuaEmitter.emit(script), /__npc_graph.hooks.hook_instance_1 =/);
 
     resetState(); generationContext.state.rootVar = generationContext.makeNode('Root');
     for (let index = 1; index < 194; index++) generationContext.makeNode('Node');
-    assert.match(generationContext.emitLua('ui-local-boundary'), /local entry194 =/);
+    assert.match(generationContext.emitLua('ui-local-boundary'), /__npc_graph.nodes.entry194 =/);
     generationContext.registerHook(hook.funcName, hook.body); generationContext.getNode(generationContext.state.rootVar).hook = hook.funcName;
     generationContext.getNode(generationContext.state.rootVar).reactions = [{ code: 0, target: 'entry2' }];
-    assert.throws(() => generationContext.emitLua('ui-extra-hook'), /NATIVE_CREATE_LOCAL_LIMIT.*201/);
+    assert.match(generationContext.emitLua('ui-extra-hook'), /__npc_graph.hooks.hook_instance_1 =/);
     generationContext.getNode('entry194').disabled = true;
-    assert.match(generationContext.emitLua('disabled-node-does-not-use-a-local'), /local hook_instance_1 =/);
+    const disabled = generationContext.emitLua('disabled-node-does-not-use-a-local');
+    assert.match(disabled, /__npc_graph.hooks.hook_instance_1 =/);
+    assert.match(disabled, /-- \[DISABLED\] __npc_graph.nodes.entry194 =/);
   });
 });

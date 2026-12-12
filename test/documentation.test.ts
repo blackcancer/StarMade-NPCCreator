@@ -18,12 +18,55 @@ describe('Automated qualification commands', () => {
 
   it('keeps every release gate sequential and stops on the first failure', () => {
     assert.equal(scripts['test:qualification'], [
-      'test:live:unit', 'test:security', 'build', 'test:coverage:runtime',
+      'test:live:unit', 'test:security', 'build', 'test:coverage:offline-build', 'test:coverage:runtime', 'test:coverage:lua-preview',
       'test:coverage:projects', 'test:coverage:authoring', 'test:coverage:simulation',
-      'test:coverage:campaigns', 'test:coverage:campaign-runtime',
-      'test:example', 'test:browser', 'test:examples:native', 'test:simulation:native',
+      'test:coverage:campaigns', 'test:coverage:campaign-runtime', 'test:coverage:performance',
+      'test:performance:core', 'test:performance:native', 'test:distribution', 'test:example', 'test:browser', 'test:performance:chromium', 'test:examples:native', 'test:simulation:native',
       'test:runtime:native', 'test:catalog:native', 'test:texts:native', 'test:trade:native', 'test:services:native', 'test:sequences:native', 'test:contracts:all',
     ].map(name => `npm run ${name}`).join(' && '));
+  });
+
+  it('measures all fresh-process workloads and covers both sides of the process boundary', () => {
+    const gate = scripts['test:performance:core'];
+    assert.ok(gate.includes("--include='test/runtime/{core-sample,core-performance.qualification}.mjs'"));
+    assert.ok(gate.includes("--exclude=''"));
+    assert.ok(gate.includes('--per-file --100'));
+    assert.ok(gate.endsWith('node --test test/runtime/core-performance.qualification.mjs'));
+  });
+
+  it('requires a clean offline distribution and sequential browser fixtures', () => {
+    const gate = scripts['test:distribution'];
+    assert.ok(gate.includes("--include='test/runtime/distribution.qualification.mjs'"));
+    assert.ok(gate.includes("--exclude=''"));
+    assert.ok(gate.includes('--per-file --100'));
+    assert.ok(gate.endsWith('--test test/runtime/distribution.qualification.mjs'));
+    assert.ok(scripts['test:browser'].endsWith('node --test --test-concurrency=1 test/browser/*.qualification.mjs'));
+  });
+
+  it('requires complete offline build coverage including its wrapper and test without exclusions', () => {
+    assert.match(scripts['test:coverage:offline-build'], /--include='ui\/\{build,offlineBuild\}\.mjs'/);
+    assert.match(scripts['test:coverage:offline-build'], /--include='test\/offline-build\.test\.mjs'/);
+    assert.match(scripts['test:coverage:offline-build'], /--per-file --100/);
+    assert.match(scripts['test:coverage:offline-build'], /--exclude=''/);
+    assert.match(scripts['test:coverage:offline-build'], /node node_modules\/\.bin\/mocha test\/offline-build\.test\.mjs$/);
+  });
+
+  it('blocks release on complete Lua presentation, its unchanged colorizer and assertions without exclusions', () => {
+    assert.match(scripts['test:coverage:lua-preview'], /--include='ui\/src\/\{luaPreview,highlight\}\.js'/);
+    assert.match(scripts['test:coverage:lua-preview'], /--include='test\/lua-preview\.test\.mjs'/);
+    assert.match(scripts['test:coverage:lua-preview'], /--per-file --100/);
+    assert.match(scripts['test:coverage:lua-preview'], /--exclude=''/);
+    assert.match(scripts['test:coverage:lua-preview'], /node node_modules\/\.bin\/mocha test\/lua-preview\.test\.mjs$/);
+  });
+
+  it('makes late UI rejections fatal and covers the shared lifetime in both runtime and project scopes', () => {
+    for (const name of ['runtime', 'projects', 'authoring', 'simulation']) {
+      assert.match(scripts['test:coverage:' + name], /node --unhandled-rejections=strict --import tsx\/esm/);
+      assert.match(scripts['test:coverage:' + name], /--per-file --100/);
+      assert.match(scripts['test:coverage:' + name], /--exclude=''/);
+    }
+    assert.match(scripts['test:coverage:runtime'], /editorScheduling,projectUiLifetime,projectTasks,toolbox/);
+    assert.match(scripts['test:coverage:projects'], /--include='ui\/src\/project\*\.js'/);
   });
 
   it('blocks project qualification on every new executable project and browser adapter file', () => {
@@ -53,7 +96,14 @@ describe('Automated qualification commands', () => {
     const shared = ['GeneratedHookGraphFixture.java', 'GeneratedLuaTextFixture.java', 'HookResultGuardFixture.java',
       'WorldResultRoutingFixture.java', 'NativeEconomyFixture.java', 'NativePlayerSaveFixture.java', 'NativeCargoSaveFixture.java'];
     assert.deepEqual(readdirSync(new URL('./runtime/java/', import.meta.url)).sort(),
-      [...shared, 'NativeTollFixture.java', 'NativeBoundedWaitFixture.java', 'NativeMovementSequenceFixture.java'].sort());
+      [...shared, 'NativeScaleFixture.java', 'NativeTollFixture.java', 'NativeBoundedWaitFixture.java', 'NativeMovementSequenceFixture.java'].sort());
+    const scale = readFileSync(new URL('./runtime/scale-native.qualification.mjs', import.meta.url), 'utf8');
+    assert.ok(scale.includes("new URL('java/NativeScaleFixture.java', import.meta.url)"));
+    assert.ok(scale.includes("for (const type of ['LINE', 'BRANCH'])"));
+    assert.ok(scale.includes("assert.equal(Number(counter[1]), 0"));
+    assert.ok(scripts['test:performance:native'].includes("--include='test/runtime/scale-native.qualification.mjs'"));
+    assert.ok(scripts['test:performance:native'].includes('--per-file --100'));
+    assert.ok(scripts['test:performance:native'].endsWith('--test test/runtime/scale-native.qualification.mjs'));
     const hooks = readFileSync(new URL('./runtime/hooks-native.qualification.ts', import.meta.url), 'utf8');
     for (const name of shared) assert.ok(hooks.includes("'" + name + "'"), 'shared Java source missing from its gate');
     const services = readFileSync(new URL('./runtime/services-native.qualification.mjs', import.meta.url), 'utf8');

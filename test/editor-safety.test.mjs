@@ -1,6 +1,7 @@
 /** @fileoverview Editor regressions with real Blockly; native ESM avoids injected TS import interop. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import Blockly from "blockly";
 import { IDBFactory } from "fake-indexeddb";
 import { createRecoveryStore } from "../ui/src/recoveryStore.js";
@@ -12,6 +13,7 @@ import { parseLuaToBlocklyState } from "../ui/src/parser/lua-to-blocks.js";
 
 import { getFailedRecovery, replaceWorkspace, validateWorkspaceState, WORKSPACE_LIMITS } from "../ui/src/workspaceImport.js";
 import * as ui from "../ui/src/ui.js";
+import { highlight } from '../ui/src/highlight.js';
 import { initHelpPanel } from "../ui/src/help.js";
 import { merchant } from "../ui/src/examples/merchant.js";
 import { crewRecruiter } from "../ui/src/examples/crew_recruiter.js";
@@ -22,6 +24,7 @@ import { inventoryQuest } from "../ui/src/examples/inventory_quest.js";
 import { questGiver } from "../ui/src/examples/quest_giver.js";
 import { localizeWorkspaceState } from "../ui/src/i18n.js";
 import { createGenerator } from "../ui/src/generator/core.js";
+import { createNpcProject } from '../src/project/NpcProject.ts';
 let generationContext = createGenerator();
 function generateWorkspaceLua(workspace, name) {
   const { lua, state } = compileForContext(workspace, name);
@@ -34,6 +37,127 @@ const rootState = (text = "Imported") => ({ blocks: { languageVersion: 0, blocks
 const fail = () => {
   throw new Error("injected failure");
 };
+describe('Owned Blockly load phases', () => {
+  it('binds the actual bundled Worker dependency before any job, closing its minified loader cache', function () {
+    this.timeout(10000);
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import { build } from 'esbuild';
+      import { runInNewContext } from 'node:vm';
+      const artifact = await build({ stdin: { resolveDir: process.cwd(), contents:
+        'import "./ui/src/projectCaptureWorker.js"; import Blockly from "blockly/core-browser.js"; import {loadWorkspaceSilently} from "./ui/src/workspaceImport.js";' +
+        'let calls=0,ordinal=0;globalThis.document={createElement(){return{style:{},getContext(){return{measureText(text){calls++;return{width:text.length}}}}}},body:{appendChild(){}}};' +
+        'const measure=()=>{const text={textContent:"bundled_"+(++ordinal),className:{baseVal:"owned"}},before=calls;for(let i=0;i<2;i++)Blockly.utils.dom.getFastTextWidthWithSizeString(text,"12px","normal","sans-serif");return calls-before};' +
+        'const check=(actual,expected)=>{if(actual!==expected)throw new Error("BUNDLED_CACHE_OWNERSHIP: "+actual+" !== "+expected)};' +
+        'check(measure(),2);const workspace=new Blockly.Workspace(),bad={blocks:{languageVersion:0,blocks:[{type:"bundled_unknown"}]}};' +
+        'try{for(let i=0;i<20;i++){let failure=false;try{loadWorkspaceSilently(Blockly,bad,workspace)}catch{failure=true}check(failure,true);check(measure(),2)}' +
+        'Blockly.utils.dom.startTextWidthCache();try{try{loadWorkspaceSilently(Blockly,bad,workspace)}catch{}check(measure(),1)}finally{Blockly.utils.dom.stopTextWidthCache()}check(measure(),2)}finally{workspace.dispose()}'
+      }, bundle: true, platform: 'browser', format: 'iife', minify: true, write: false });
+      runInNewContext(artifact.outputFiles[0].text, { console, setTimeout, clearTimeout });
+    `], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 8000 });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  });
+
+  it('closes only its own cache on repeated native failures, preserving borrowed cache and event context', function () {
+    this.timeout(10000);
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      import assert from 'node:assert/strict';
+      import Blockly from 'blockly';
+      import { JSDOM } from 'jsdom';
+      import { loadWorkspaceSilently, bindBundledWorkspaceLoading } from './ui/src/workspaceImport.js';
+      const dom = new JSDOM('<body></body>');
+      globalThis.window = dom.window; globalThis.document = dom.window.document;
+      let calls = 0, ordinal = 0;
+      dom.window.HTMLCanvasElement.prototype.getContext = () => ({ measureText(text) { calls++; return { width: text.length }; } });
+      const measure = () => {
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text'); text.textContent = 'owned_' + ++ordinal;
+        const before = calls;
+        for (let i = 0; i < 2; i++) Blockly.utils.dom.getFastTextWidthWithSizeString(text, '12px', 'normal', 'sans-serif');
+        return calls - before;
+      };
+      assert.equal(measure(), 2);
+      for (const provider of [{ ...Blockly, VERSION: 'other' }, { ...Blockly, WorkspaceSvg: undefined },
+        { ...Blockly, serialization: { workspaces: { load: 42 } } }]) {
+        assert.throws(() => bindBundledWorkspaceLoading(provider), /UNSUPPORTED_BUNDLED_BLOCKLY_LOADER/);
+      }
+      bindBundledWorkspaceLoading(Blockly); bindBundledWorkspaceLoading(Blockly);
+      const workspace = new Blockly.Workspace();
+      const bad = { blocks: { languageVersion: 0, blocks: [{ type: 'owned_unknown_type' }] } };
+      Blockly.Events.setGroup('borrowed-group'); Blockly.Events.setRecordUndo(true);
+      try {
+        for (let i = 0; i < 20; i++) {
+          assert.throws(() => loadWorkspaceSilently(Blockly, bad, workspace), /Invalid block definition/);
+          assert.equal(Blockly.Events.getGroup(), 'borrowed-group'); assert.equal(Blockly.Events.getRecordUndo(), true);
+          assert.equal(Blockly.Events.isEnabled(), true);
+          assert.equal(measure(), 2, 'native failure must not retain a cache lease');
+        }
+        Blockly.utils.dom.startTextWidthCache();
+        try {
+          assert.equal(measure(), 1);
+          assert.throws(() => loadWorkspaceSilently(Blockly, bad, workspace), /Invalid block definition/);
+          assert.equal(measure(), 1, 'a borrowed cache remains owned by its original caller');
+        } finally { Blockly.utils.dom.stopTextWidthCache(); }
+        assert.equal(measure(), 2);
+        // Unchanged public native serializer semantics, including attributes,
+        // priorities and a completed event constructed only after cache close.
+        Blockly.Blocks.owned_type = { init() { this.appendDummyInput().appendField('Owned'); } };
+        const valid = { blocks: { languageVersion: 0, blocks: [{ type: 'owned_type', id: 'owned-native', data: 'retained', editable: false }] } };
+        const reference = new Blockly.Workspace();
+        Blockly.serialization.workspaces.load(valid, reference);
+        loadWorkspaceSilently(Blockly, valid, workspace);
+        assert.deepEqual(Blockly.serialization.workspaces.save(workspace), Blockly.serialization.workspaces.save(reference)); reference.dispose();
+        assert.equal(measure(), 2);
+
+        const nativeLoad = Blockly.serialization.workspaces.load;
+        let delegated = 0;
+        Blockly.serialization.workspaces.load = function () { assert.equal(this, Blockly.serialization.workspaces); delegated++; throw new Error('custom loader refused'); };
+        try {
+          for (let i = 0; i < 2; i++) assert.throws(() => loadWorkspaceSilently(Blockly, {}, workspace), /custom loader refused/);
+        } finally { Blockly.serialization.workspaces.load = nativeLoad; }
+        assert.equal(delegated, 2);
+        loadWorkspaceSilently({ ...Blockly, VERSION: 'other' }, {}, workspace);
+        loadWorkspaceSilently({ ...Blockly, WorkspaceSvg: undefined }, {}, workspace);
+        assert.equal(measure(), 2);
+
+        const getAll = Blockly.registry.getAllItems, getEvent = Blockly.Events.get, startCache = Blockly.utils.dom.startTextWidthCache;
+        const svg = Object.create(Blockly.WorkspaceSvg.prototype); svg.id = 'owned-svg';
+        let trace = [], refused = '';
+        svg.setResizesEnabled = value => { trace.push(value); if (refused === String(value)) throw new Error('resize refused ' + value); };
+        let serializers;
+        Blockly.registry.getAllItems = function (...args) { return args[0] === Blockly.registry.Type.SERIALIZER ? serializers : Reflect.apply(getAll, this, args); };
+        try {
+          serializers = undefined; loadWorkspaceSilently(Blockly, {}, workspace); assert.equal(measure(), 2);
+          serializers = { null: null }; loadWorkspaceSilently(Blockly, { null: {} }, workspace); assert.equal(measure(), 2);
+          serializers = {
+            low: { priority: 1, clear(target) { assert.equal(target, svg); trace.push('clear-low'); }, load() { trace.push('load-low'); } },
+            high: { priority: 2, clear() { trace.push('clear-high'); }, load() { trace.push('load-high'); } },
+          };
+          Blockly.Events.setGroup('');
+          loadWorkspaceSilently(Blockly, { low: {}, high: {} }, svg);
+          assert.deepEqual(trace, [false, 'clear-low', 'clear-high', 'load-high', 'load-low', true]);
+          assert.equal(Blockly.Events.getGroup(), ''); assert.equal(measure(), 2);
+          for (const flag of ['false', 'true']) {
+            refused = flag; trace = [];
+            assert.throws(() => loadWorkspaceSilently(Blockly, { low: {} }, svg), /resize refused/);
+            assert.equal(trace[0], false); assert.equal(trace.at(-1), true); assert.equal(measure(), 2);
+          }
+          refused = ''; trace = [];
+          Blockly.utils.dom.startTextWidthCache = () => { throw new Error('cache acquisition refused'); };
+          assert.throws(() => loadWorkspaceSilently(Blockly, {}, svg), /cache acquisition refused/);
+          assert.deepEqual(trace, [], 'no resize lease acquired before cache acquisition');
+          Blockly.utils.dom.startTextWidthCache = startCache;
+          assert.equal(measure(), 2);
+          Blockly.Events.get = () => class { constructor() { throw new Error('completion construction refused'); } };
+          assert.throws(() => loadWorkspaceSilently(Blockly, {}, svg), /completion construction refused/);
+          assert.equal(measure(), 2, 'completion failure must not decrement an already closed cache');
+          assert.equal(Blockly.Events.isEnabled(), true);
+        } finally {
+          Blockly.registry.getAllItems = getAll; Blockly.Events.get = getEvent; Blockly.utils.dom.startTextWidthCache = startCache;
+        }
+      } finally { workspace.dispose(); dom.window.close(); }
+    `], { cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 8000 });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+  });
+});
 describe("Editor safety with Blockly 10.4.3", () => {
   let workspace;
   let dom;
@@ -331,6 +455,54 @@ describe("Editor safety with Blockly 10.4.3", () => {
     workspace.clear();
     ui.generateAndShow(compile);
     assert.match(el("luaOutput").textContent, /MISSING_ROOT/);
+  });
+  it('publishes complete Lua only after owned rendering phases, retaining current user scroll and propagating scheduler refusal', async () => {
+    const output = el('luaOutput'), before = 'return "before"';
+    ui.generateAndShow(() => before); let active = true, tasks = 0, calls = 0;
+    const generate = () => { calls++; return 'return "after <script>"'; };
+    assert.equal(await ui.generateAndShowAsync(generate, { nodes: 2, hooks: 1 }, {
+      current: () => active, yieldTask: async () => {
+        tasks++; assert.equal(output.textContent, before); output.scrollTop = 42; output.scrollLeft = 7;
+      },
+    }), true);
+    assert.equal(tasks, 2); assert.equal(calls, 1); assert.equal(output.textContent, 'return "after <script>"');
+    assert.equal(output.scrollTop, 42); assert.equal(output.scrollLeft, 7); assert.equal(output.querySelector('script'), null);
+    const published = output.innerHTML;
+    active = false; assert.equal(await ui.generateAndShowAsync(generate, undefined, { current: () => active, yieldTask: assert.fail }), false);
+    for (const retireAfter of [1, 2]) {
+      active = true; tasks = 0;
+      assert.equal(await ui.generateAndShowAsync(generate, undefined, { current: () => active, yieldTask: async () => {
+        if (++tasks === retireAfter) active = false;
+      } }), false);
+    }
+    assert.equal(output.innerHTML, published); assert.equal(calls, 1);
+    active = true; const error = new Error('Render task refused');
+    await assert.rejects(ui.generateAndShowAsync(generate, undefined, { current: () => active,
+      yieldTask: async () => { throw error; } }), candidate => candidate === error);
+    assert.equal(output.innerHTML, published);
+    assert.equal(await ui.generateAndShowAsync(() => { throw new Error('Compiler refused'); }, undefined,
+      { current: () => true, yieldTask: async () => {} }), false);
+    assert.match(output.textContent, /Compiler refused/);
+  });
+  it('preserves unchanged highlighted prefix and suffix nodes through complete Lua edits', () => {
+    const output = el('luaOutput');
+    const first = 'local first = 1\nreturn "before" .. 2\nend';
+    const next = 'local first = 1\nreturn "after <script>&" .. 2\nend';
+    assert.equal(ui.generateAndShow(() => first), true);
+    const prefix = output.firstChild, suffix = output.lastChild, oldString = output.querySelector('.str');
+    assert.equal(ui.generateAndShow(() => next), true);
+    assert.equal(output.textContent, next); assert.equal(output.querySelector('script'), null);
+    const reference = dom.window.document.createElement('pre'); reference.innerHTML = highlight(next);
+    assert.equal(output.innerHTML, reference.innerHTML, 'Complete highlighting remains identical to the existing colorizer');
+    assert.equal(output.firstChild, prefix); assert.equal(output.lastChild, suffix);
+    assert.notEqual(output.querySelector('.str'), oldString);
+    const string = output.querySelector('.str');
+    assert.equal(ui.generateAndShow(() => next), true); assert.equal(output.querySelector('.str'), string);
+    const append = next + '\nreturn 3'; assert.equal(ui.generateAndShow(() => append), true);
+    assert.equal(output.firstChild, prefix); assert.equal(output.textContent, append);
+    assert.equal(ui.generateAndShow(() => next), true); assert.equal(output.textContent, next);
+    assert.equal(ui.generateAndShow(() => ''), true); assert.equal(output.childNodes.length, 0);
+    assert.equal(ui.generateAndShow(() => 'return 9'), true); assert.equal(output.textContent, 'return 9');
   });
   it("checks both clipboard paths, refusal and cleanup without false success", async () => {
     el("scriptName").value = "";
@@ -813,8 +985,10 @@ describe("Editor safety with Blockly 10.4.3", () => {
     dom.window.document.body.innerHTML = new JSDOM(readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8')).window.document.body.innerHTML;
     patch(dom.window, "confirm", () => { confirmations++; return accept; });
     const frames = [];
+    const frameHandles = new Map(); let automaticFrames = true;
     const loads = [];
     const unloads = [];
+    const pageHides = [], pageShows = [];
     let changed;
     patch(Blockly, "inject", () => workspace);
     patch(workspace, "addChangeListener", (listener) => {
@@ -822,11 +996,27 @@ describe("Editor safety with Blockly 10.4.3", () => {
     });
     patch(dom.window, "Blockly", Blockly);
     patch(dom.window, "addEventListener", (name, listener) => {
-      if (name === "load") loads.push(listener); else unloads.push(listener);
+      if (name === "load") loads.push(listener);
+      else if (name === "beforeunload") unloads.push(listener);
+      else if (name === "pagehide") pageHides.push(listener);
+      else if (name === "pageshow") pageShows.push(listener);
     });
     patch(globalThis, "requestAnimationFrame", (callback) => {
       frames.push(callback);
-      return 0;
+      const handle = setImmediate(() => {
+        frameHandles.delete(handle);
+        if (!automaticFrames) return;
+        const index = frames.indexOf(callback);
+        if (index !== -1) { frames.splice(index, 1); void callback(); }
+      });
+      frameHandles.set(handle, callback);
+      return handle;
+    });
+    patch(globalThis, 'cancelAnimationFrame', handle => {
+      clearImmediate(handle);
+      const callback = frameHandles.get(handle), index = frames.indexOf(callback);
+      if (index !== -1) frames.splice(index, 1);
+      frameHandles.delete(handle);
     });
     const entryPoint = new URL("../ui/src/main.js", import.meta.url);
     // Defer native ESM startup until the DOM exists. Do not add tsx's CommonJS
@@ -838,6 +1028,7 @@ describe("Editor safety with Blockly 10.4.3", () => {
     app.showTab("help");
     changed();
     changed({ isUiEvent: true }); changed({ isUiEvent: false });
+    await app._npcPreview.flush();
     assert.match(el("statusBar").textContent, /PROJECT_EDITOR_NO_PROJECT/);
     for (const load of loads) load();
     while (frames.length) await frames.shift()();
@@ -866,18 +1057,61 @@ describe("Editor safety with Blockly 10.4.3", () => {
     await app._npcProject.select(app._npcProject.dialogueId());
     assert.equal(saved(), before);
     changed();
+    await app._npcPreview.flush();
     assert.match(el("luaOutput").textContent, /welcome_kiosk/);
     el("scriptName").value = "renamed";
     el("scriptName").dispatchEvent(new dom.window.Event("input"));
+    let queuedPrevented = 0;
+    for (const unload of unloads) unload({ preventDefault: () => { queuedPrevented++; } });
+    assert.equal(queuedPrevented, 1, 'queued renames count as unsaved before coalesced capture');
+    await app._npcPreview.flush();
     assert.match(el("luaOutput").textContent, /renamed/);
+    const admittedBeforeManualCapture = app._npcProject.export();
+    changed(); app._npcPreview.capture();
+    assert.equal(app._npcProject.export(), admittedBeforeManualCapture);
+    await app._npcPreview.flush(); assert.match(el('luaOutput').textContent, /renamed/);
+    const nativeTask = dom.window.setTimeout, admissionTasks = [];
+    patch(dom.window, 'setTimeout', callback => { admissionTasks.push(callback); return 0; });
+    el('scriptName').value = 'Cancelled paced capture'; changed();
+    const cancelledPacedCapture = app._npcPreview.flush();
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    assert.equal(admissionTasks.length, 1); app._npcProject.invalidate();
+    patch(dom.window, 'setTimeout', nativeTask); admissionTasks.shift()();
+    assert.equal(await cancelledPacedCapture, false);
+    assert.equal(app._npcProject.export(), admittedBeforeManualCapture);
+    el('scriptName').value = 'renamed'; changed(); await app._npcPreview.flush();
+    const realAllocate = dom.window.crypto.randomUUID;
+    patch(dom.window.crypto, 'randomUUID', () => { throw new Error('Capture allocation denied'); });
+    el('scriptName').value = 'Refused rename'; changed(); await app._npcPreview.flush();
+    assert.match(el('luaOutput').textContent, /Capture allocation denied/);
+    el('scriptName').value = 'renamed';
+    workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Refused live edit', 'TEXT'); changed(); await app._npcPreview.flush();
+    assert.match(el('luaOutput').textContent, /AUTHORING_UNCAPTURED_WORKSPACE/);
+    patch(dom.window.crypto, 'randomUUID', realAllocate);
+    changed(); await app._npcPreview.flush(); assert.match(el('luaOutput').textContent, /Refused live edit/);
+    assert.equal(await app._npcProject.undo(), true);
+    app._npcPreview.request(); await app._npcPreview.flush(); assert.match(el('luaOutput').textContent, /renamed/);
     let prevented = 0;
     const dirtyUnload = { preventDefault: () => { prevented++; } };
     for (const unload of unloads) unload(dirtyUnload);
     assert.equal(prevented, 1); assert.equal(dirtyUnload.returnValue, "");
     await app._npcProject.save();
+    const cleanExport = app._npcProject.export;
+    patch(app._npcProject, 'export', () => '{invalid snapshot');
+    app._npcPreview.request(); await app._npcPreview.flush();
+    assert.match(el('luaOutput').textContent, /PROJECT_INVALID_JSON/);
+    patch(app._npcProject, 'export', cleanExport);
+    app._npcPreview.request(); await app._npcPreview.flush();
     assert.equal(await app.restoreWorkspace(false), false); // No recovery-v1 record was fabricated.
     assert.equal(await app._npcProject.undo(), true);
     assert.equal(app._npcProject.project().semantics.dialogues[0].name, "welcome_kiosk");
+    assert.equal(await app.loadExample('delivery_quest'), true);
+    el('projectCompatibility').click();
+    while (frames.length) await frames.shift()();
+    assert.match(el('luaOutput').textContent, /guild_delivery/);
+    assert.equal(await app.loadExample('welcome_kiosk'), true);
+    app._npcPreview.request();
+    while (frames.length) await frames.shift()();
     accept = false;
     await app.clearWorkspace();
     await app.loadExample("welcome_kiosk");
@@ -897,6 +1131,31 @@ describe("Editor safety with Blockly 10.4.3", () => {
     workspace.clear();
     assert.equal(await app.copyLua(), false);
     changed();
+    await app._npcPreview.flush();
     assert.match(el("luaOutput").textContent, /MISSING_ROOT/);
+    const emptyPreview = createNpcProject('Empty preview', app._npcProject.project().semantics.targets, () => 'empty-preview');
+    assert.equal((await app._npcProject.open(JSON.stringify(emptyPreview), null)).opened, true);
+    app._npcPreview.request(); await app._npcPreview.flush();
+    assert.match(el('luaOutput').textContent, /PROJECT_DIALOGUE_NOT_FOUND/);
+    assert.match(el('luaOutput').textContent, /\nPROJECT_DIALOGUE_NOT_FOUND$/);
+    assert.equal(el('luaOutput').dataset.previewState, 'blocked');
+    for (const show of pageShows) show({ persisted: false });
+    for (const hide of pageHides) hide({ persisted: true });
+    for (const show of pageShows) show({ persisted: true });
+    await app._npcPreview.flush();
+    const heldViews = [], cancelledViews = [];
+    // Positive/current publishers above use real queued host turns. A terminal
+    // owner must also release a frame that this test scheduler never delivers.
+    automaticFrames = false;
+    app._npcPreview.request(); const heldPublication = app._npcPreview.flush();
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+    assert.ok(frameHandles.size > 0);
+    patch(dom.window, 'setTimeout', callback => { heldViews.push(callback); return 81; });
+    patch(dom.window, 'clearTimeout', handle => { cancelledViews.push(handle); });
+    el('projectJson').dispatchEvent(new dom.window.Event('input'));
+    assert.equal(heldViews.length, 1);
+    for (const hide of pageHides) hide({ persisted: false });
+    assert.deepEqual(cancelledViews, [81]);
+    assert.equal(await heldPublication, false);
   });
 });

@@ -13,6 +13,8 @@
 // ACTION GENERATOR
 // =============================================================================
 
+import { readBlockData } from '../helpers.js';
+
 /**
  * Try to generate Lua state for a dialog block.
  *
@@ -33,6 +35,25 @@ export function genDialogAction(block, ctx) {
   } = ctx;
 
   switch (block.type) {
+    case 'npc_graph_root': {
+      const child = block.getInputTargetBlock('ENTRY');
+      if (!child) throw new Error('MISSING_GRAPH_ROOT');
+      const result = processActionBlock(child, null);
+      if (!result) throw new Error('UNSUPPORTED_GRAPH_ROOT');
+      ctx.state.rootVar = result;
+      return result;
+    }
+    case 'npc_graph_node': {
+      const vn = makeNode(block.getFieldValue('TEXT'), Number(block.getFieldValue('MS') ?? 2000));
+      const node = getNode(vn);
+      const metadata = readBlockData(block);
+      if (metadata.menuKind !== undefined) node.menuKind = metadata.menuKind;
+      if (metadata.objectiveQuestId !== undefined) node.objectiveQuestId = metadata.objectiveQuestId;
+      const choices = processChoices(block, 'CHOICES', vn);
+      node.choices.push(...choices.map(choice => ({ ...choice, targetVarName: choice.targetVarName?.startsWith('__BACK__')
+        ? choice.targetVarName.slice(8) : choice.targetVarName })));
+      return vn;
+    }
     case 'npc_greeting': {
       return processGreeting(block);
     }

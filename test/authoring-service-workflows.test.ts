@@ -196,8 +196,8 @@ describe('Recoverable service authoring and explicit version migration', () => {
       try {
         assert.equal(await reopen.ui.startup(), true); assert.equal(reopen.ui.controller.project().semantics.moduleInstances[0].moduleRef, 'toll-new');
         assert.equal(reopen.ui.controller.project().semantics.moduleInstances[1].parameters.price, 50);
-      } finally { reopen.close(); }
-    } finally { test.close(); }
+      } finally { await reopen.close(); }
+    } finally { await test.close(); }
   });
 
   it('refuses malformed/stale forms and raw JSON rewrites, retaining backups and previous authority', async () => {
@@ -220,7 +220,7 @@ describe('Recoverable service authoring and explicit version migration', () => {
       assert.equal(test.ui.controller.export(), current); assert.match(test.element('projectJson').value, /999/);
       assert.equal(await test.ui.migrateServices({}, 'obsolete'), false);
       assert.match(test.element('projectStatus').textContent, /AUTHORING_STALE_BUSINESS_DRAFT/);
-    } finally { test.close(); }
+    } finally { await test.close(); }
   });
 
   it('preserves a saved migration selection on reload but requires a fresh review, including empty-selection refusal', async () => {
@@ -276,9 +276,9 @@ describe('Recoverable service authoring and explicit version migration', () => {
     } finally { dom.window.close(); }
   });
 
-  const resources: (() => void)[] = [];
+  const resources: (() => Promise<void>)[] = [];
   beforeEach(() => { Blockly.Events.disable(); setLocale('en'); });
-  afterEach(() => { for (const close of resources.splice(0)) close(); Blockly.Events.enable(); });
+  afterEach(async () => { for (const close of resources.splice(0)) await close(); Blockly.Events.enable(); });
   async function setup(indexedDB = new IDBFactory(), open = true) {
     const dom = new JSDOM(shell, { url: 'https://service-authoring.test/' }), browser = dom.window, document = browser.document;
     Object.defineProperty(browser, 'indexedDB', { value: indexedDB }); Object.defineProperty(browser, 'Blob', { value: Blob });
@@ -287,9 +287,9 @@ describe('Recoverable service authoring and explicit version migration', () => {
     const workspace = new Blockly.Workspace(); let authoring;
     const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => { if (authoring) authoring.refresh(); } });
     authoring = createAuthoringUI({ Blockly, workspace, projectUI: ui, document });
-    const close = () => { workspace.dispose(); dom.window.close(); }; resources.push(close);
+    const close = async () => { await ui.dispose(); workspace.dispose(); dom.window.close(); }; resources.push(close);
     if (open) { await ui.controller.open(serializeNpcProject(fixture()), 'dialogue-trader'); await ui.selectDialogue('dialogue-trader'); }
-    return { browser, document, workspace, indexedDB, ui, authoring, close: () => { resources.splice(resources.indexOf(close), 1); close(); },
+    return { browser, document, workspace, indexedDB, ui, authoring, close: () => { resources.splice(resources.indexOf(close), 1); return close(); },
       element: id => document.getElementById(id), click: selector => { const node = document.querySelector(selector); assert.ok(node, selector); node.focus(); node.click(); },
       input: (selector, value) => { const node = document.querySelector(selector); assert.ok(node, selector); node.focus(); node.value = value; node.dispatchEvent(new browser.Event('input')); } };
   }

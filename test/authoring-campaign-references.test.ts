@@ -17,7 +17,9 @@ const shell = readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8')
 describe('Central campaign reference selector', () => {
   const workspaces: Blockly.Workspace[] = [], windows: JSDOM[] = [];
   beforeEach(() => Blockly.Events.disable());
-  afterEach(() => { workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(dom => dom.window.close()); Blockly.Events.enable(); });
+  const projectInterfaces = [];
+  afterEach(async () => {
+    await Promise.all(projectInterfaces.splice(0).map(ui => ui.dispose())); workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(dom => dom.window.close()); Blockly.Events.enable(); });
   function workspace() { const result = new Blockly.Workspace(); workspaces.push(result); return result; }
   function host(project = campaignProjectFixture(), dialogueId = 'dialogue-recruiter') {
     let editable = true, dirty = false;
@@ -102,6 +104,7 @@ describe('Central campaign reference selector', () => {
     browser.URL.createObjectURL = blob => { exported = blob; return 'blob:reference'; };
     browser.URL.revokeObjectURL = url => { revoked = url; }; browser.confirm = () => true;
     let authoring; const ui = createProjectUI({ Blockly, workspace: ws, browser, regenerate: () => {}, onView: () => authoring.refresh() });
+    projectInterfaces.push(ui);
     authoring = createAuthoringUI({ Blockly, workspace: ws, projectUI: ui, document });
     const raw = serializeNpcProject(source); await ui.onFileLoad({ target: { value: '', files: [{ name: 'campaign.json', size: raw.length, arrayBuffer: async () => new TextEncoder().encode(raw) }] } });
     document.getElementById('pendingDialogue').value = 'dialogue-recruiter'; document.getElementById('pendingOpen').click();

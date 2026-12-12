@@ -109,7 +109,11 @@ function row(text: ProjectText, locales: readonly string[], uses: readonly Proje
  * @example projectTextReport(project, ['en', 'fr']);
  */
 export function projectTextReport(source: NpcProject, requested?: readonly string[]) {
-  const project = snapshot(source);
+  return projectTextReportFromAdmitted(snapshot(source), requested);
+}
+
+/** Internal read-only derivation, like the compiler index below; never DTO admission or edit authority. */
+export function projectTextReportFromAdmitted(project: NpcProject, requested?: readonly string[]) {
   if (requested !== undefined) {
     assertProjectJson(requested);
     if (!Array.isArray(requested) || requested.length === 0 || requested.length > 64) throw new ProjectError('PROJECT_TEXT_LOCALES');

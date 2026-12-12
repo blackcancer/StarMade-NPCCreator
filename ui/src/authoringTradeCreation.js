@@ -3,6 +3,7 @@ import { attachProjectTradeOffer, describeProjectTradeOffer } from '../../src/pr
 import { SERVICE_MODULE_PROFILE, describeServiceModule } from '../../src/project/ServiceModule.ts';
 import { serializeNpcProject } from '../../src/project/NpcProject.ts';
 import { authoringMessage as message } from './authoringMessages.js';
+import { createCreationOptions, eligibleCreationOwner } from './authoringOptions.js';
 
 const fields = ['name', 'moduleRef', 'dialogueRef', 'ownerNodeRef', 'namespaceRef', 'parameters', 'label', 'text', 'enablePersistence',
   'successText', 'purchaseRefusalText', 'condition', 'conditionText', 'stockMode', 'stockCount', 'refusalLabel', 'refusalNodeRef'];
@@ -43,7 +44,21 @@ export function finishTradeCreation(project, allocate) {
 }
 
 /** Rebuild never discards input or invents bindings; preview terms are explicitly not receipts. */
-export function renderTradeCreation({ projectUI, document, container, current, stage, mounted, refresh, report }) {
+export function renderTradeCreation({ projectUI, document, container, current, stage, mounted, refresh, report, appendOptions = createCreationOptions(document) }) {
+  for (const step of tradeCreationWork({ projectUI, document, container, current, stage, mounted, refresh, report, appendOptions })) void step;
+}
+
+/** Yield only between inert control constructions; public rendering stays synchronous. */
+/**
+ * Construct every trade field in order without executing its edit handlers.
+ * Caller-owned pacing may drain a detached target; mounted/stamp guards remain
+ * mandatory when the actual controls later request changes.
+ * @param {object} options Same owner/DOM/edit ports as renderTradeCreation, with appendOptions supplied.
+ * @returns {Generator<void,void>} One step after each complete field append.
+ * @throws {Error} Invalid draft metadata or a failed native DOM operation.
+ * @example for (const step of tradeCreationWork(options)) void step;
+ */
+export function* tradeCreationWork({ projectUI, document, container, current, stage, mounted, refresh, report, appendOptions }) {
   const state = tradeCreationDraft(current().project).fields, project = current().project;
   const node = (tag, text) => { const value = document.createElement(tag); value.textContent = text; return value; };
   const handle = action => async () => { try { mounted(); await action(); } catch (error) { report(error); } };
@@ -74,16 +89,13 @@ export function renderTradeCreation({ projectUI, document, container, current, s
       : key === 'moduleRef' ? project.semantics.modules.filter(row => row.profile === SERVICE_MODULE_PROFILE && describeServiceModule(row).service === 'merchant').map(row => [row.id, row.name + ' / ' + row.version])
       : key === 'dialogueRef' ? project.semantics.dialogues.map(row => [row.id, row.name + ' / ' + row.npcRef])
       : key === 'namespaceRef' ? project.semantics.namespaces.map(row => [row.id, row.projectId + '/' + row.moduleId])
-      : key === 'ownerNodeRef' ? project.semantics.nodes.filter(row => row.enabled && row.kind === 'text' && !row.reactions.length
-        && Object.keys(row.entry).every(key => key === 'menuKind' && row.entry.menuKind === 'npc_say_menu')).map(row => [row.id, row.dialogueRef + ' / ' + row.id])
+      : key === 'ownerNodeRef' ? project.semantics.nodes.filter(eligibleCreationOwner).map(row => [row.id, row.dialogueRef + ' / ' + row.id])
       : key === 'refusalNodeRef' ? project.semantics.nodes.filter(row => row.enabled && row.dialogueRef === state.dialogueRef).map(row => [row.id, row.dialogueRef + ' / ' + row.id]) : null;
     const caption = fields.indexOf(key) < 9 ? message(key === 'name' ? 'service_name' : 'serviceCreation_' + key) : message('trade_' + key);
     const label = node('label', caption), input = node(choices ? 'select' : ['parameters', 'condition'].includes(key) ? 'textarea' : 'input', '');
     input.dataset.tradeField = key; input.setAttribute('aria-label', caption);
     if (choices) {
-      const values = [['', '—'], ...choices];
-      if (!values.some(([id]) => id === state[key])) values.push([state[key], message('unresolved')]);
-      for (const [id, name] of values) { const option = node('option', name + ' [' + id + ']'); option.value = id; input.append(option); }
+      appendOptions(input, choices, state[key]);
     }
     input.value = state[key]; input.addEventListener(choices ? 'change' : 'input', handle(() => {
       stage(editTradeCreationDraft(current().project, key, input.value));
@@ -97,6 +109,7 @@ export function renderTradeCreation({ projectUI, document, container, current, s
       }
       updatePreview();
     })); label.append(input); group.append(label);
+    yield;
   }
   group.append(node('p', message('tradePreview')), preview); updatePreview();
   const create = node('button', message('tradeCreate')); create.type = 'button'; create.dataset.tradeSubmit = '';

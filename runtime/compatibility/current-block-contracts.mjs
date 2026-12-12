@@ -7,6 +7,12 @@ export const currentContractVersion = 'L06-0.304.7-2026-09-23';
 
 const groups = [
   {
+    ids: ['npc_graph_root', 'npc_graph_node', 'npc_graph_choice', 'npc_graph_ref'], exportPolicy: 'guarded', layer: 'development-bounded-graph',
+    behavior: 'L14 explicit shallow graph definitions retain shared destinations and player-driven cycles without recursive Blockly duplication. Native construction uses per-dialog tables and bounded helpers.',
+    evidence: ['test/parser-scaled-construction.test.ts', 'src/emitter/NativeScaleRuntime.ts', 'src/emitter/NativeConstructionImport.ts'],
+    limits: 'L14 development is incomplete. Pinned native/private ABI and ByteBuddy are required for scaled output; no Java source dependency. Performance, ABI refusal, lifecycle, full coverage and release acceptance remain unqualified.',
+  },
+  {
     ids: ['npc_cond_block_active'], exportPolicy: 'guarded', layer: 'development-native-block-observation',
     behavior: 'L13 typed boolean observation of a loaded activatable block on the current NPC affinity, with literal int32 coordinates and equality/inequality. Missing targets raise, never mean inactive.',
     evidence: ['test/dialogue-block-observation.test.ts', 'test/simulation-sequences.test.ts'],

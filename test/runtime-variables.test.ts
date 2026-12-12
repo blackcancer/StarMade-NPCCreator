@@ -35,13 +35,19 @@ function workspaceFor(action: object) {
 }
 
 describe('Runtime SQL variables', () => {
-  it('counts the context local and rejects a custom parameter shadowing it', () => {
+  it('preserves every context-bound node beyond the former local limit and rejects a shadowing parameter', () => {
     resetState(); generationContext.state.rootVar = generationContext.makeNode('Root'); generationContext.state.runtimeVariables.add('probe');
     const root = generationContext.getNode(generationContext.state.rootVar);
     for (let i = 1; i < 193; i++) root.choices.push({ label: 'Choice', targetVarName: generationContext.makeNode('Node') });
     assert.match(generationContext.emitLua('boundary'), /local __npc_values/);
     root.choices.push({ label: 'Extra', targetVarName: generationContext.makeNode('Node') });
-    assert.throws(() => generationContext.emitLua('excess'), /local/);
+    const extended = generationContext.emitLua('extended');
+    assert.match(extended, /local __npc_values/);
+    assert.match(extended, /NPCC_ITERATIVE_GRAPH_RUNTIME_V1/);
+    assert.equal(generationContext.state.nodes.length, 194);
+    assert.equal(root.choices.length, 193);
+    assert.equal(extended.match(/__npc_graph.nodes.entry\d+ = luajava.newInstance/g)!.length, 194);
+    assert.equal(extended.match(/:add\(__npc_graph.nodes.entry\d+,/g)!.length, 193);
     resetState(); generationContext.state.rootVar = generationContext.makeNode('Root'); generationContext.state.runtimeVariables.add('probe');
     generationContext.state.hooks.set('custom', { body: ['return 0'], parameterNames: ['__npc_values'] });
     assert.throws(() => generationContext.emitLua('shadowed'), /RESERVED_RUNTIME_CONTEXT_PARAMETER/);
@@ -171,6 +177,17 @@ describe('Runtime SQL variables', () => {
       { type: 'npc_memory_increment' }, { type: 'npc_memory_increment', getInputTargetBlock: () => ({ type: 'other' }) }, numeric('', '0'),
       { ...numeric('known', '0'), type: 'npc_memory_set' }] };
     syncVariableDisplays(workspace); assert.deepEqual(updates, ['7', '7']);
+  });
+
+  it('preserves binding order and workspace order within each variable-bound block type', () => {
+    const calls: string[] = [];
+    const declaration = { type: 'npc_lua_var', getFieldValue: key => key === 'NAME' ? 'quantity' : '7' };
+    const reference = { type: 'npc_var_ref', getFieldValue: () => 'quantity' };
+    const block = (type: string, id: string) => ({ type, getInputTargetBlock: () => reference,
+      getField: () => ({ getValue: () => '0', setValue: value => calls.push(id + '=' + value) }) });
+    syncVariableDisplays({ getAllBlocks: () => [declaration, block('npc_memory_set', 'first-memory'),
+      block('npc_give_type', 'grant'), block('npc_memory_set', 'second-memory')] });
+    assert.deepEqual(calls, ['grant=7', 'first-memory=7', 'second-memory=7']);
   });
 
   it('retains SQL read successors and variable sockets after real Blockly import and regeneration', () => {

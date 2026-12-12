@@ -285,13 +285,14 @@ describe('Shared navigation IR', () => {
     assert.ok(validateDialogue({ ...project(), nodes: [...project().nodes, unreachable] }).some(d => d.code === 'UNREACHABLE_NODE' && d.nodeId === 'draft'));
   });
 
-  it('keeps unsupported engine limits as blocking diagnostics', () => {
+  it('uses bounded construction beyond the old simultaneous-local boundary without dropping nodes', () => {
     const nodes = Array.from({ length: 197 }, (_, i) => ({ id: String(i), kind: 'text' as const, text: 'x', duration: 0,
       choices: i === 196 ? [] : [{ label: 'Next', target: String(i + 1) }] }));
     const result = compileDialogue({ version: 1, name: 'limit', root: '0', nodes });
-    assert.equal(result.lua, null);
-    assert.equal(result.diagnostics[0].code, 'NATIVE_CREATE_LOCAL_LIMIT');
-    assert.equal(result.diagnostics[0].property, 'nodes');
+    assert.deepEqual(result.diagnostics, []);
+    assert.ok(result.lua);
+    assert.match(result.lua, /NPCC_ITERATIVE_GRAPH_RUNTIME_V1/);
+    assert.equal(new Set(result.sourceMap.map(span => span.nodeId)).size, 197);
     const boundary = nodes.slice(0, 196).map((node, i) => ({ ...node, choices: i === 195 ? [] : node.choices }));
     assert.equal(compileDialogue({ version: 1, name: 'boundary', root: '0', nodes: boundary }).diagnostics.length, 0);
   });

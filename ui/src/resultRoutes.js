@@ -31,7 +31,7 @@ export const EXACT_RESULT_TYPES = new Set([...WORLD_RESULT_TYPES, ...Object.keys
 
 /** Root campaign mode is explicit presentation, never inferred from a detached action. */
 export function isDialogueRootBlock(block) {
-  return block.type === 'npc_greeting' || block.type === 'npc_cond_greeting'
+  return block.type === 'npc_greeting' || block.type === 'npc_cond_greeting' || block.type === 'npc_graph_root'
     || block.type === 'npc_campaign_transition' && block.campaignRoot_ === true;
 }
 

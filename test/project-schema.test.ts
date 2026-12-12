@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { assertProjectJson, projectSchema, projectShapeDiagnostics, PROJECT_LIMITS, ProjectError } from '../src/project/ProjectSchema.js';
+import { assertProjectJson, exceedsProjectByteBudget, projectSchema, projectShapeDiagnostics, PROJECT_LIMITS, ProjectError } from '../src/project/ProjectSchema.js';
+import { projectShapeDiagnostics as coldShapeDiagnostics } from '../src/project/ProjectSchema.ts?pattern-isolation';
 import type { ProjectJson } from '../src/project/ProjectTypes.js';
 
 const base = () => ({ format: 'npc-project', schemaVersion: 1, project: { id: 'p', name: 'Project' },
@@ -15,6 +16,130 @@ const quest = (legacyStep: ProjectJson) => ({ id: 'q', name: 'Quest', profile: '
   storageKey: 'q', stages: [{ id: 's', name: 'Stage', legacyStep }], stageRefs: [], definition: {} });
 
 describe('Project JSON boundary and public structural schema', () => {
+  it('keeps descriptor-first and descendant LIFO refusal order with mixed scalar/object stacks', () => {
+    const first = JSON.parse('{"constructor":0}'), last = JSON.parse('{"prototype":0}');
+    assert.throws(() => assertProjectJson({ first, scalar: null, last }),
+      { code: 'PROJECT_UNSAFE_PROPERTY', property: 'prototype' });
+    assert.throws(() => assertProjectJson([first, false, last]),
+      { code: 'PROJECT_UNSAFE_PROPERTY', property: 'prototype' });
+    assert.throws(() => assertProjectJson({ first, last, own: undefined, constructor: 0 }),
+      { code: 'PROJECT_UNSAFE_PROPERTY', property: 'constructor' });
+    const shared = {};
+    assert.throws(() => assertProjectJson([first, shared, shared]), { code: 'PROJECT_REPEATED_OBJECT' });
+    assert.throws(() => assertProjectJson([shared, shared, last]),
+      { code: 'PROJECT_UNSAFE_PROPERTY', property: 'prototype' });
+    assert.doesNotThrow(() => assertProjectJson({ first: [null, false, 0], last: [{}, 'text'] }));
+  });
+
+  it('retains every ordered diagnostic across long mixed structural stacks', () => {
+    const value: any = base(), expected: [string, string][] = [];
+    value.semantics.nodes = Array.from({ length: 256 }, (_, index) => {
+      const entry: any = node();
+      entry.id = 'bad id'; entry.enabled = 'false'; entry.duration = -1;
+      entry.reactions[0].code = 0.5; entry.unrecognized = true;
+      const path = 'semantics.nodes.' + index;
+      expected.push(['PROJECT_STRING_CONSTRAINT', path + '.id'], ['PROJECT_TYPE', path + '.enabled'],
+        ['PROJECT_INTEGER', path + '.duration'], ['PROJECT_INTEGER', path + '.reactions.0.code'],
+        ['PROJECT_UNKNOWN_PROPERTY', path + '.unrecognized']);
+      return entry;
+    });
+    assert.deepEqual(projectShapeDiagnostics(value).map(issue => [issue.code, issue.property]), expected);
+    assert.equal(projectShapeDiagnostics(base()).length, 0, 'No invocation-owned stack or diagnostic leaks into the next call');
+  });
+
+  it('keeps the exact UTF-8 decision for ASCII, multibyte, paired and unpaired surrogates', () => {
+    const encoder = new TextEncoder();
+    for (const text of ['', 'ASCII', 'é', '日本語', '😀', '\ud800', '\udc00', 'A\ud800😀é']) {
+      const bytes = encoder.encode(text).length;
+      for (const limit of [-1, 0, text.length - 1, text.length * 3, bytes - 1, bytes, bytes + 1])
+        assert.equal(exceedsProjectByteBudget(text, limit), bytes > limit, JSON.stringify({ text, limit }));
+    }
+    for (const value of [null, undefined, 12]) {
+      const text = value as unknown as string;
+      assert.equal(exceedsProjectByteBudget(text, 2), encoder.encode(text).length > 2);
+    }
+  });
+  it('allocates encoded bytes only for multibyte text in the ambiguous UTF-16 interval', () => {
+    const native = globalThis.TextEncoder;
+    let calls = 0;
+    globalThis.TextEncoder = class extends native {
+      encode(text: string) { calls++; return super.encode(text); }
+    };
+    try {
+      assert.equal(exceedsProjectByteBudget('abc', 2), true);
+      assert.equal(exceedsProjectByteBudget('😀', 6), false);
+      assert.equal(exceedsProjectByteBudget('abc', 3), false);
+      assert.equal(exceedsProjectByteBudget('abc', 4), false);
+      assert.equal(calls, 0);
+      assert.equal(exceedsProjectByteBudget('é', 1), true);
+      assert.equal(exceedsProjectByteBudget('é', 2), false);
+      assert.equal(calls, 2, 'The ambiguous decision actually uses the exact encoder');
+    } finally { globalThis.TextEncoder = native; }
+  });
+  it('keeps exact byte decisions for every ASCII code unit and its first non-ASCII boundary', () => {
+    const ascii = Array.from({ length: 128 }, (_, code) => String.fromCharCode(code)).join('');
+    const encoder = new TextEncoder();
+    for (const text of [ascii, ascii + '\u0080', ascii + '\ud800', ascii + '😀']) {
+      const bytes = encoder.encode(text).length;
+      for (const limit of [text.length - 1, text.length, bytes - 1, bytes, bytes + 1])
+        assert.equal(exceedsProjectByteBudget(text, limit), bytes > limit, JSON.stringify({ bytes, limit }));
+    }
+  });
+  it('requires strict complete ASCII admission even at terminal Unicode line separators and across long prefixes', () => {
+    const encoder = new TextEncoder(), native = globalThis.TextEncoder;
+    let calls = 0;
+    globalThis.TextEncoder = class extends native {
+      encode(text: string) { calls++; return super.encode(text); }
+    };
+    try {
+      const prefix = Array.from({ length: 128 }, (_, code) => String.fromCharCode(code)).join('').repeat(64);
+      for (const ending of ['', '\n', '\r\n', '\u2028', '\u2029', '\u0080', '\ud800', '\udc00', '😀']) {
+        for (const text of [prefix + ending, ending + prefix, prefix + ending + prefix]) {
+          const bytes = encoder.encode(text).length, before = calls;
+          assert.equal(exceedsProjectByteBudget(text, text.length), bytes > text.length);
+          assert.equal(exceedsProjectByteBudget(text, bytes), false);
+          assert.equal(calls - before, bytes === text.length ? 0 : 2,
+            'Only genuinely complete ASCII avoids exact encoding: ' + JSON.stringify(ending));
+        }
+      }
+    } finally { globalThis.TextEncoder = native; }
+  });
+  it('reuses only private stateless schema patterns while checking every new value', () => {
+    // A fresh owner makes the cold-cache assertion independent of suite order.
+    const native = globalThis.RegExp;
+    let allocations = 0;
+    globalThis.RegExp = new Proxy(native, { construct(target, args) {
+      allocations++; return Reflect.construct(target, args);
+    } });
+    try {
+      const value: any = base();
+      value.semantics.nodes = [node()];
+      assert.deepEqual(coldShapeDiagnostics(value), []);
+      assert.ok(allocations > 0, 'The first invocation actually constructs checked schema patterns');
+      allocations = 0;
+      for (let i = 0; i < 3; i++) {
+        value.project.id = 'bad id';
+        assert.ok(coldShapeDiagnostics(value).some(issue => issue.code === 'PROJECT_STRING_CONSTRAINT' && issue.property === 'project.id'));
+        value.project.id = 'valid-id';
+        assert.deepEqual(coldShapeDiagnostics(value), []);
+      }
+      assert.equal(allocations, 0, 'Repeated admission does not compile the same private schema patterns again');
+    } finally { globalThis.RegExp = native; }
+  });
+
+  it('checks every own descriptor before byte encoding without invoking hidden array accessors', () => {
+    let calls = 0;
+    const getter = () => { calls++; return 'unsafe'; };
+    const array = Object.defineProperty([1], '0', { enumerable: true, get: getter });
+    assert.throws(() => assertProjectJson(array), { code: 'PROJECT_UNSAFE_PROPERTY', property: '0' });
+    const hidden = Object.defineProperty([1], 'secret', { get: getter });
+    assert.throws(() => assertProjectJson(hidden), { code: 'PROJECT_UNSAFE_PROPERTY', property: 'secret' });
+    const nonenumerableIndex = Object.defineProperty([1], '0', { enumerable: false, value: 1 });
+    assert.throws(() => assertProjectJson(nonenumerableIndex), { code: 'PROJECT_UNSAFE_PROPERTY', property: '0' });
+    assert.equal(calls, 0);
+    assert.doesNotThrow(() => assertProjectJson(Object.assign(Object.create(null), { values: [0, null, false, 'é'] })));
+  });
+
   it('accepts JSON values and rejects unsafe values without executing accessors', () => {
     for (const value of [null, true, false, '', 0, -2.5, [], {}, Object.create(null), { a: [1, 'text', false, null] }])
       assert.doesNotThrow(() => assertProjectJson(value));

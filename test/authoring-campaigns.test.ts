@@ -155,7 +155,9 @@ describe('Central structured quest authoring', () => {
 describe('Single-authority quest inspector DOM', () => {
   const windows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
   beforeEach(() => Blockly.Events.disable());
-  afterEach(() => { workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(window => window.window.close()); Blockly.Events.enable(); });
+  const projectInterfaces = [];
+  afterEach(async () => {
+    await Promise.all(projectInterfaces.splice(0).map(ui => ui.dispose())); workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(window => window.window.close()); Blockly.Events.enable(); });
   function setup(readOnlyView = false) {
     const dom = new JSDOM(shell, { url: 'https://quests.test/' }); windows.push(dom);
     const browser = dom.window, document = browser.document, downloads: Blob[] = [];
@@ -166,6 +168,7 @@ describe('Single-authority quest inspector DOM', () => {
     const workspace = new Blockly.Workspace(); workspaces.push(workspace);
     let authoring;
     const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => authoring.refresh() });
+    projectInterfaces.push(ui);
     authoring = createAuthoringUI({ Blockly, workspace, projectUI: ui, document });
     const element = id => document.getElementById(id);
     const load = async () => {

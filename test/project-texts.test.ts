@@ -35,6 +35,23 @@ function live(property: 'credits' | 'creative' | 'state' = 'credits') {
 const codes = (report: ReturnType<typeof projectTextReport>) => report.diagnostics.map(issue => issue.code);
 
 describe('Central text translations and typed native contracts', () => {
+  it('keeps first-declaration and collection-order snapshot semantics for invalid editable drafts', () => {
+    const f = live(), project = f.project, display = project.semantics.nodes[1];
+    const first = project.semantics.choices[0], text = project.semantics.texts.find((row: any) => row.id === first.textRef);
+    text.values.en = 'First';
+    project.semantics.texts.unshift({ ...text, values: { en: 'First declaration' } });
+    const second = { ...first, id: 'second-route', textRef: 'second-text' };
+    project.semantics.choices.push(second);
+    project.semantics.texts.push({ ...text, id: 'second-text', key: 'second-text', values: { en: 'Second' } });
+    display.choiceRefs = [second.id, 'missing-route', first.id];
+    const original = JSON.stringify(project);
+    const reader = JSON.parse(projectSemanticSnapshot(project)).semantics.nodes.find((node: any) => node.id === project.semantics.nodes[0].id);
+    assert.equal(reader.entry.display.labels.continue, 'First declaration', 'lookup retains first text; route selection retains collection order');
+    assert.equal(JSON.stringify(project), original);
+    first.enabled = false;
+    const changed = JSON.parse(projectSemanticSnapshot(project)).semantics.nodes.find((node: any) => node.id === reader.id);
+    assert.equal(changed.entry.display.labels.continue, 'Second', 'new invocation observes changed membership, never a stale cache');
+  });
   it('uses the active localized continuation regardless of disabled choice order, while refusing multiple active routes', () => {
     for (const placement of ['before', 'after']) {
       let next = 0;

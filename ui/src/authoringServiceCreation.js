@@ -3,6 +3,7 @@ import { appendProjectService, attachProjectService } from '../../src/project/Se
 import { SERVICE_MODULE_PROFILE, describeServiceModule } from '../../src/project/ServiceModule.ts';
 import { serializeNpcProject } from '../../src/project/NpcProject.ts';
 import { authoringMessage as message } from './authoringMessages.js';
+import { createCreationOptions, eligibleCreationOwner } from './authoringOptions.js';
 
 const fields = Object.freeze({ module: ['id', 'name', 'version', 'service', 'bindings', 'keyScope'],
   attachment: ['name', 'moduleRef', 'dialogueRef', 'ownerNodeRef', 'namespaceRef', 'parameters', 'label', 'text', 'results', 'confirmationLabel', 'enablePersistence'] });
@@ -37,7 +38,21 @@ export function finishServiceCreation(project, kind, allocate) {
 }
 
 /** Render into the existing creation panel, sharing its stale-draft token and host apply boundary. */
-export function renderServiceCreation({ projectUI, document, container, current, stage, mounted, refresh, report }) {
+export function renderServiceCreation({ projectUI, document, container, current, stage, mounted, refresh, report, appendOptions = createCreationOptions(document) }) {
+  for (const step of serviceCreationWork({ projectUI, document, container, current, stage, mounted, refresh, report, appendOptions })) void step;
+}
+
+/** Same complete controls, with inert construction steps for detached preparation. */
+/**
+ * Construct every service field in order, yielding after complete field/group
+ * append operations. Only event handlers stage/apply changes; construction
+ * retains ordinary draft checks and never writes the project.
+ * @param {object} options Same owner/DOM/edit ports as renderServiceCreation, with appendOptions supplied.
+ * @returns {Generator<void,void>} Drain synchronously or pace detached construction.
+ * @throws {Error} Invalid draft metadata or a failed native DOM operation.
+ * @example for (const step of serviceCreationWork(options)) void step;
+ */
+export function* serviceCreationWork({ projectUI, document, container, current, stage, mounted, refresh, report, appendOptions }) {
   const state = serviceCreationDraft(current().project);
   const node = (tag, text) => { const value = document.createElement(tag); value.textContent = text; return value; };
   const handle = action => async () => { try { mounted(); await action(); } catch (error) { report(error); } };
@@ -51,20 +66,18 @@ export function renderServiceCreation({ projectUI, document, container, current,
         : key === 'moduleRef' ? project.semantics.modules.filter(row => row.profile === SERVICE_MODULE_PROFILE).map(row => [row.id, row.name + ' / ' + row.version])
         : key === 'dialogueRef' ? project.semantics.dialogues.map(row => [row.id, row.name + ' / ' + row.npcRef])
         : key === 'namespaceRef' ? project.semantics.namespaces.map(row => [row.id, row.projectId + '/' + row.moduleId])
-        : key === 'ownerNodeRef' ? project.semantics.nodes.filter(row => row.enabled && row.kind === 'text'
-          && Object.keys(row.entry).every(key => key === 'menuKind' && row.entry.menuKind === 'npc_say_menu') && !row.reactions.length)
+        : key === 'ownerNodeRef' ? project.semantics.nodes.filter(eligibleCreationOwner)
           .map(row => [row.id, row.dialogueRef + ' / ' + row.id]) : null;
       const json = ['bindings', 'parameters', 'results'].includes(key), label = node('label', message(kind === 'module' || key === 'name' ? 'service_' + key : 'serviceCreation_' + key));
       const input = node(choices ? 'select' : json ? 'textarea' : 'input', '');
       input.dataset.serviceCreationField = kind + '.' + key; input.setAttribute('aria-label', label.textContent);
       if (choices) {
-        const values = [['', '—'], ...choices];
-        if (!values.some(([id]) => id === state[kind][key])) values.push([state[kind][key], message('unresolved')]);
-        for (const [id, name] of values) { const option = node('option', name + ' [' + id + ']'); option.value = id; input.append(option); }
+        appendOptions(input, choices, state[kind][key]);
       }
       input.value = state[kind][key];
       input.addEventListener(choices ? 'change' : 'input', handle(() => stage(editServiceCreationDraft(current().project, kind, key, input.value))));
       label.append(input); group.append(label);
+      yield;
     }
     if (kind === 'attachment') {
       const preview = node('pre', ''); preview.dataset.serviceCreationContract = ''; group.append(preview);
@@ -100,5 +113,6 @@ export function renderServiceCreation({ projectUI, document, container, current,
       }
       if (applied) refresh();
     })); group.append(create); container.append(group);
+    yield;
   }
 }

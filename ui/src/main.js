@@ -1,10 +1,10 @@
 // main.js — Entry point for StarMade NPC Creator (Blockly edition)
-// Blockly is loaded from CDN as window.Blockly
+// The build embeds the locked public Blockly dependency as window.Blockly.
 
 import { registerAllBlocks }                          from './blocks/index.js';
 import { syncVariableDisplays,
          updateVariableReferenceWarnings }             from './varSync.js';
-import { showTab, generateAndShow, copyLua, downloadLua,
+import { showTab, generateAndShow, generateAndShowAsync, showPreviewPending, retireLuaOutput, copyLua, downloadLua,
          showImportConversion, exportOriginalSource } from './ui.js';
 import { createProjectUI }                            from './projectUi.js';
 import { createAuthoringUI }                          from './authoringUi.js';
@@ -12,6 +12,10 @@ import { createSimulationUI }                         from './simulationUi.js';
 import { createProjectCatalogUI }                     from './projectCatalogUi.js';
 import { createProjectTextsUI }                       from './projectTextsUi.js';
 import { projectMessage }                             from './projectMessages.js';
+import { createProjectPreview }                       from './projectPreview.js';
+import { createEditorScheduling, createProjectViewScheduling } from './editorScheduling.js';
+import { createProjectTaskScheduling } from './projectTasks.js';
+import { installWorkspaceNeighbours } from './workspaceNeighbours.js';
 import { initHelpPanel }                              from './help.js';
 import { createToolboxElement }                       from './toolbox.js';
 import { applyStaticI18n, installBlocklyI18n,
@@ -32,6 +36,8 @@ initHelpPanel();
 // ── Toolbox ───────────────────────────────────────────────────────────────────
 
 const workspace = Blockly.inject('blocklyDiv', {
+  media: './assets/blockly/',
+  sounds: false,
   toolbox: createToolboxElement(),
   grid:    { spacing: 20, length: 3, colour: '#1a2540', snap: true },
   zoom:    { controls: true, wheel: true, startScale: 0.9, maxScale: 3, minScale: 0.3, scaleSpeed: 1.2 },
@@ -53,8 +59,11 @@ const workspace = Blockly.inject('blocklyDiv', {
 
 // ── Core generate function ────────────────────────────────────────────────────
 
+const retireNeighbourIndex = installWorkspaceNeighbours(Blockly, workspace);
+
 /** Compile the authoritative business project and publish counts after success. */
 function generateLua() {
+  editorWork.capture();
   showImportConversion(workspace);
   return projectUI.compile();
 }
@@ -62,20 +71,64 @@ function generateLua() {
 // ── Expose to HTML onclick attributes ────────────────────────────────────────
 
 document.querySelectorAll('[data-project-message]').forEach(element => { element.textContent = projectMessage(element.dataset.projectMessage); });
-const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => generateAndShow(generateLua), onView: () => { authoring.refresh(); simulation.refresh(); catalog.refresh(); texts.refresh(); } });
+const projectUI = createProjectUI({ Blockly, workspace, regenerate: () => editorWork.request(),
+  onView: () => { simulation.invalidate(); return views.refresh(); }, settlePublication: () => editorWork.flush(),
+  publicationPending: () => editorWork.status().pending || views.pending() });
 // Project construction registers handlers only; no view callback runs before this binding exists.
 const authoring = createAuthoringUI({ Blockly, workspace, projectUI, document, simulationAvailable: true,
   resize: () => window.dispatchEvent(new window.Event('resize')) });
 const simulation = createSimulationUI({ projectUI, authoring, document });
 const catalog = createProjectCatalogUI({ projectUI, document });
 const texts = createProjectTextsUI({ projectUI, document });
+const viewTasks = createProjectTaskScheduling(window);
+const views = createProjectViewScheduling({ schedule: viewTasks.schedule,
+  cancel: viewTasks.cancel,
+  stages: [pacing => projectUI.prepareBusinessView(pacing), pacing => authoring.refresh(pacing),
+    () => simulation.refresh(), () => catalog.refresh(), pacing => texts.refreshAsync(pacing)] });
+const preview = createProjectPreview({ browser: window });
+const preparePreview = () => { showImportConversion(workspace); showPreviewPending(); return projectUI.previewSnapshot(); };
+const editorWork = createEditorScheduling({
+  schedule: callback => requestAnimationFrame(callback),
+  schedulePublication: callback => requestAnimationFrame(callback),
+  cancelPublication: handle => cancelAnimationFrame(handle),
+  capture: async () => {
+    syncVariableDisplays(workspace); updateVariableReferenceWarnings(workspace);
+    try {
+      const result = await projectUI.changed(true);
+      if (result !== null) await views.flush();
+      return result;
+    } catch (error) {
+      // A refused service edit leaves the business document intact. Preserve
+      // the authoritative preview guard, not an old Lua marked current.
+      projectUI.previewSnapshot(); throw error;
+    }
+  },
+  captureNow: () => { syncVariableDisplays(workspace); updateVariableReferenceWarnings(workspace); projectUI.changed(); },
+  prepare: preparePreview,
+  // The final text report and the full preview snapshot/Worker admission are
+  // distinct owned tasks, not one long promise continuation. Read all business
+  // authority afresh after the frame; stale/cached/closed owners decline it.
+  prepareAsync: async pacing => {
+    await pacing.yieldTask();
+    return pacing.current() ? preparePreview() : null;
+  },
+  compile: (snapshot, revision) => snapshot.legacy ? { lua: projectUI.compile() } : preview.compile(snapshot, revision),
+  render: (result, pacing) => generateAndShowAsync(() => {
+    if (result.error) throw new Error(result.error);
+    if (result.lua === null) throw new Error([...projectUI.controller.diagnostics(), ...result.diagnostics]
+      .map(issue => issue.code + (issue.property ? ': ' + issue.property : '')).join('\n'));
+    return result.lua;
+  }, result.counts, pacing),
+  failure: error => generateAndShow(() => { throw error; }),
+  invalidate: () => { projectUI.invalidate(); simulation.invalidate(); views.invalidate(); showPreviewPending(); }, cancel: () => { preview.cancel(); projectUI.cancelCapture(); },
+});
 document.querySelector('#recoveryControls summary').textContent = projectMessage('legacyRecovery');
 document.getElementById('recoveryStatus').textContent = projectMessage('legacyRecovery');
 
 window.showTab        = showTab;
 window.copyLua        = ()  => copyLua(generateLua);
 window.downloadLua    = ()  => downloadLua(generateLua);
-window.exportWorkspace = () => projectUI.export();
+window.exportWorkspace = () => { editorWork.capture(); return projectUI.export(); };
 window.importWorkspace = () => projectUI.import();
 window.clearWorkspace = ()  => projectUI.clear();
 window.onFileLoad     = e => projectUI.onFileLoad(e);
@@ -87,27 +140,31 @@ window._npcProject = projectUI.controller;
 window._npcAuthoring = authoring;
 window._npcSimulation = simulation;
 window._npcTexts = texts;
+window._npcPreview = { ...editorWork, mode: preview.mode };
 
 // ── Auto-generate on change ───────────────────────────────────────────────────
 
 workspace.addChangeListener(event => {
   authoring.handleBlocklyEvent(event);
-  syncVariableDisplays(workspace);
-  updateVariableReferenceWarnings(workspace);
-  if (!event?.isUiEvent) projectUI.changed();
-  generateAndShow(generateLua);
+  editorWork.changed(event);
 });
 
-document.getElementById('scriptName').addEventListener('input', () => { projectUI.changed(); generateAndShow(generateLua); });
+document.getElementById('scriptName').addEventListener('input', () => editorWork.changed());
 window.addEventListener('beforeunload', event => {
   if (projectUI.hasUnsavedWork()) { event.preventDefault(); event.returnValue = ''; }
 });
+window.addEventListener('pagehide', event => {
+  preview.cancel(); projectUI.cancelCapture(); views.invalidate();
+  if (event.persisted) editorWork.suspend();
+  else { editorWork.dispose(); preview.dispose(); projectUI.dispose(); authoring.dispose(); views.dispose(); viewTasks.dispose(); retireNeighbourIndex(); retireLuaOutput(); }
+});
+window.addEventListener('pageshow', event => { if (event.persisted) editorWork.changed(); });
 
 // ── Load example on startup ───────────────────────────────────────────────────
 
 window.addEventListener('load', () => {
   requestAnimationFrame(() => requestAnimationFrame(async () => {
     await projectUI.startup();
-    generateAndShow(generateLua);
+    editorWork.request(); await editorWork.flush();
   }));
 });

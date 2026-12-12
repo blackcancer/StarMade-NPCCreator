@@ -13,6 +13,22 @@ function decorated(factory, configure) {
   } };
 }
 
+async function transaction(factory, stores, mode, action, version = PROJECT_DATABASE_VERSION, upgrade = null) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = factory.open(PROJECT_DATABASE, version);
+    opening.onupgradeneeded = upgrade;
+    opening.onsuccess = () => resolve(opening.result as unknown as IDBDatabase);
+    opening.onerror = () => reject(opening.error);
+  });
+  try {
+    return await new Promise<unknown>((resolve, reject) => {
+      const tx = db.transaction(stores, mode), requests = action(tx);
+      tx.oncomplete = () => resolve(requests.map(request => request.result));
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
 describe('Project IndexedDB host-event and write boundaries', () => {
   it('migrates version one without rewriting admitted, future or corrupt project envelopes', async () => {
     const factory = new IDBFactory(), record = { version: 1, projectId: 'store-project', revision: 7, current: source, history: [source] };
@@ -35,6 +51,100 @@ describe('Project IndexedDB host-event and write boundaries', () => {
     assert.deepEqual(await store.remember('store-project', null), { projectId: 'store-project', dialogueId: null });
     assert.deepEqual(await store.navigation(), { projectId: 'store-project', dialogueId: null });
     assert.deepEqual(await store.read('store-project'), record, 'selection is not a project rewrite or extra history entry');
+  });
+
+  it('moves large inline history atomically on write and keeps all twenty ordered entries exact', async function () {
+    this.timeout(30000);
+    const factory = new IDBFactory(), oldProject = JSON.parse(source);
+    oldProject.presentation.layout.legacy = 'x'.repeat(2 * 1024 * 1024);
+    const big = serializeNpcProject(oldProject);
+    const history = Array.from({ length: 20 }, (_, index) => big.replace('Store', 'Revision ' + index));
+    const old = { version: 1, projectId: 'store-project', revision: 23, current: big, history };
+    await transaction(factory, ['projects', 'navigation'], 'readwrite', tx => [tx.objectStore('projects').put(old, old.projectId),
+      tx.objectStore('navigation').put({projectId: old.projectId, dialogueId: null}, 'last')], 2, event => {
+      event.target.result.createObjectStore('projects');
+      event.target.result.createObjectStore('navigation');
+    });
+    const store = createProjectStore(factory);
+    assert.deepEqual(await store.read(old.projectId), old);
+    assert.deepEqual(await store.navigation(), { projectId: old.projectId, dialogueId: null });
+    const entries = () => transaction(factory, ['projects', 'history'], 'readonly', tx => [
+      tx.objectStore('projects').get(old.projectId), tx.objectStore('history').getAllKeys()]);
+    assert.deepEqual(await entries(), [old, []]);
+    const put = IDBObjectStore.prototype.put;
+    try {
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'projects') throw new Error('Manifest write refused');
+        return Reflect.apply(put, this, args);
+      };
+      await assert.rejects(store.write(old.projectId, 23, big, true), /Manifest write refused/);
+    } finally { IDBObjectStore.prototype.put = put; }
+    assert.deepEqual(await entries(), [old, []]);
+
+    const first = await store.write(old.projectId, 23, big, true);
+    assert.deepEqual(first, { ...old, revision: 24, history: [...history.slice(1), big] });
+    assert.deepEqual(await store.readRaw(old.projectId), first);
+    assert.deepEqual(await store.list(), [{ key: old.projectId, record: first }]);
+    assert.deepEqual(await store.remember(old.projectId, null), { projectId: old.projectId, dialogueId: null });
+    const [manifest, slots] = await entries() as any[];
+    assert.deepEqual(manifest.history, [...Array.from({ length: 19 }, (_, index) => index - 19), 24]);
+    assert.deepEqual(slots, manifest.history.map(slot => [old.projectId, slot]));
+    const current = await store.write(old.projectId, 24, source);
+    assert.deepEqual(current, { ...first, revision: 25, current: source });
+    assert.deepEqual((await entries() as any[])[1], slots);
+
+    const competing = await Promise.allSettled([store.write(old.projectId, 25, big, true), store.write(old.projectId, 25, source, true)]) as any[];
+    assert.equal(competing.filter(value => value.status === 'fulfilled').length, 1);
+    assert.match(competing.find(value => value.status === 'rejected').reason.message, /PROJECT_STORAGE_CONFLICT/);
+    const after = await store.read(old.projectId);
+    assert.equal(after.revision, 26);
+    assert.deepEqual(after.history, [...current.history.slice(1), after.current]);
+    assert.deepEqual((await entries() as any[])[1], [...slots.slice(1), [old.projectId, 26]]);
+
+    await assert.rejects(transaction(factory, 'history', 'readwrite', tx => {
+      const request = tx.objectStore('history').put(source, [old.projectId, 27]);
+      tx.abort();
+      return [request];
+    }), error => error === null);
+    assert.deepEqual((await entries() as any[])[1], [...slots.slice(1), [old.projectId, 26]]);
+    await assert.rejects(transaction(factory, 'history', 'readonly', () => [], 2), { name: 'VersionError' });
+  });
+
+  it('refuses malformed manifests and missing history while their available raw data remains discoverable', async () => {
+    const factory = new IDBFactory(), store = createProjectStore(factory);
+    await store.list();
+    const split = { version: 'split-checkpoint/v1', projectId: 'store-project', revision: 4, current: source, history: [1, 3] };
+    const read = () => store.read(split.projectId);
+    const seed = record => transaction(factory, ['projects', 'history'], 'readwrite', tx => [
+      tx.objectStore('projects').put(record, split.projectId), tx.objectStore('history').put(source, [split.projectId, 1])]);
+    await seed(split);
+    assert.deepEqual(await store.readRaw(split.projectId), { ...split, version: 1, history: [source, null] });
+    await assert.rejects(read(), /PROJECT_INVALID_CHECKPOINT/);
+    await assert.rejects(store.write(split.projectId, 4, source), /PROJECT_INVALID_CHECKPOINT/);
+    for (const history of [null, Array(21).fill(1), [, 1], [1.5], [0], [-21], [5], [2, 1]]) {
+      const malformed = { ...split, history };
+      await seed(malformed);
+      assert.deepEqual(await store.readRaw(split.projectId), malformed);
+      assert.deepEqual(await store.list(), [{ key: split.projectId, record: malformed }]);
+      await assert.rejects(read(), /PROJECT_INVALID_CHECKPOINT/);
+    }
+    const blank = { ...split, history: [] };
+    await seed(blank);
+    assert.deepEqual(await read(), { ...blank, version: 1 });
+  });
+
+  it('creates a split manifest for a new large project on its first checkpoint', async function () {
+    this.timeout(15000);
+    const factory = new IDBFactory(), store = createProjectStore(factory), large = JSON.parse(source);
+    large.presentation.layout.padding = 'a'.repeat(17 * 1024 * 1024);
+    const raw = serializeNpcProject(large);
+    const first = await store.write(large.project.id, 0, raw, true);
+    assert.deepEqual(await store.read(large.project.id), first);
+    assert.deepEqual(await transaction(factory, 'history', 'readonly', tx => [tx.objectStore('history').get([large.project.id, 1])]), [raw]);
+    await assert.rejects(createProjectStore(undefined).read(large.project.id), /PROJECT_STORAGE_UNAVAILABLE/);
+    assert.equal(await store.read('missing'), undefined);
+    await assert.rejects(store.write(large.project.id, -1, raw), /PROJECT_INVALID_WRITE/);
+    await assert.rejects(store.write(large.project.id, 0, raw), /PROJECT_STORAGE_CONFLICT/);
   });
 
   it('admits only existing project/dialogue selections and preserves the prior cursor after refusal or a failed put', async () => {

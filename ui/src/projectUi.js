@@ -1,12 +1,13 @@
 /** Durable project workflow for the default browser; no game/network/Java execution. */
 import { createProjectEditor } from './projectEditor.js';
-import { createProjectStore } from './projectStore.js';
+import { createBrowserProjectStore } from './projectBrowserStore.js';
 import { createProjectResources } from './projectResources.js';
 import { createRecoveryStore, validateRecoveryRecord } from './recoveryStore.js';
 import { importProjectWorkspace } from './projectWorkspace.js';
 import { importProjectLua } from '../../src/project/ProjectLuaImport.ts';
-import { loadNpcProject, serializeNpcProject, projectDialogueIR, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
+import { loadNpcProject, loadNpcProjectAsync, serializeNpcProject, projectDialogueIR, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
 import { compileProjectPackage } from '../../src/project/ProjectPackage.ts';
+import { DIALOGUE_SQL_READ_BATCH_OPTIONS } from '../../src/core/DialogueIR.ts';
 import { decodeSimulationScenario } from '../../src/simulation/ScenarioInput.ts';
 import { forkNpcProject } from '../../src/project/ProjectFork.ts';
 import { PROJECT_LIMITS, assertProjectJson } from '../../src/project/ProjectSchema.ts';
@@ -17,28 +18,51 @@ import { examples } from './examples/index.js';
 import { localizeWorkspaceState, localizeDiagnostic, getLocale } from './i18n.js';
 import { projectMessage as message } from './projectMessages.js';
 import { catalogMessage } from './projectCatalogMessages.js';
+import { createProjectCapture } from './projectCapture.js';
+import { assertProjectMigrationRequest, compileProjectMigration } from './projectMigration.js';
+import { projectBlocklyProjectionAsync } from './projectProjection.js';
+import { PROJECT_PACED_BYTES } from '../../src/project/ProjectWork.ts';
+import { createProjectDraftView } from './projectDraftView.js';
+import { projectTextReportFromAdmitted, updateProjectText } from '../../src/project/ProjectTexts.ts';
+import { createProjectUiLifetime } from './projectUiLifetime.js';
+import { createProjectTaskScheduling } from './projectTasks.js';
+import { installProjectJsonEditor } from './projectJsonEditor.js';
 
 const LAST_PROJECT = 'starmade-npc-project.last-v1';
 const targets = Object.freeze({ engine: '0.304.7', lua: '5.2', runtimeAbi: 'native/v1', provider: 'hsqldb-world/v1', sqlSchema: 1 });
 
-export function createProjectUI({ Blockly, workspace, regenerate, browser = window, document = browser.document, onView = () => {} }) {
-  const element = id => document.getElementById(id);
+export function createProjectUI({ Blockly, workspace, regenerate, browser = window, document = browser.document, onView = () => {}, settlePublication = async () => {}, publicationPending = () => false, jsonEditorView }) {
+  const tasks = createProjectTaskScheduling(browser);
+  const lifetime = createProjectUiLifetime({ schedule: tasks.schedule, cancel: tasks.cancel });
+  const jsonEditor = installProjectJsonEditor(browser, document, jsonEditorView);
+  const element = id => { lifetime.assertActive(); return document.getElementById(id); };
+  const listen = (id, type, handler) => lifetime.listen(element(id), type, handler);
   const allocate = () => 'business-' + browser.crypto.randomUUID();
-  const store = createProjectStore(browser.indexedDB), legacyStore = createRecoveryStore(browser.indexedDB);
+  const yieldTask = lifetime.yieldTask;
+  const store = createBrowserProjectStore({ browser, indexedDB: browser.indexedDB, yieldTask }), legacyStore = createRecoveryStore(browser.indexedDB);
   const resources = createProjectResources(browser.indexedDB);
+  const captureService = createProjectCapture({ Blockly, browser });
+  const migrationService = createProjectCapture({ Blockly, browser,
+    validate: assertProjectMigrationRequest, compile: compileProjectMigration });
+  const projectionService = createProjectCapture({ Blockly, browser });
+  let importRevision = 0, projectionRevision = 0, storeRetirement = null;
+  const retireImports = () => { importRevision++; migrationService.cancel(); projectionService.cancel(); };
+  const draftView = createProjectDraftView();
   const privateOriginals = new WeakSet();
   let epoch = 0, fileToken = 0, legacy = false, pending = null, originals = null, history = [], savedRows = [], jsonDirty = false;
-  let jsonBase = null;
+  let jsonBase = null, lastView = null, pendingCapture = null;
   const name = () => element('scriptName').value || 'my-npc';
   const status = key => { element('projectStatus').textContent = message(key); };
-  const failure = error => { element('projectStatus').textContent = message('failure') + ': ' + localizeDiagnostic(String(error.message)); };
+  const failure = error => { if (lifetime.active()) element('projectStatus').textContent = message('failure') + ': ' + localizeDiagnostic(String(error.message)); };
   const download = (contents, filename, type = 'application/json') => {
+    lifetime.assertActive();
     const url = browser.URL.createObjectURL(contents instanceof browser.Blob ? contents : new browser.Blob([contents], { type }));
     try { const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); }
     finally { browser.URL.revokeObjectURL(url); }
   };
   const confirmation = () => browser.confirm(message('replace'));
   const retainCheckpoint = (record, projectId) => {
+    lifetime.assertActive();
     try { validateProjectCheckpoint(record, projectId); }
     catch (error) {
       // Unknown envelopes still have the bounded raw-export path. A validated
@@ -47,7 +71,18 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       originals = new browser.Blob([JSON.stringify(record, null, 2)], { type: 'application/json' });
       throw error;
     }
-    originals = new browser.Blob([JSON.stringify(record, null, 2)], { type: 'application/json' });
+    // Retain the checked snapshots for on-demand export. A 20-entry envelope
+    // can exceed the JS string limit even though every entry fits individually.
+    const { history, ...fields } = record;
+    originals = () => {
+      const entries = Object.entries(fields).map(([key, value]) => '  ' + JSON.stringify(key) + ': ' + JSON.stringify(value));
+      const parts = ['{\n', entries.join(',\n'), ',\n  "history": ['];
+      history.forEach((source, index) => {
+        parts.push(index === 0 ? '\n    ' : ',\n    ', JSON.stringify(source));
+      });
+      parts.push(history.length === 0 ? ']\n}' : '\n  ]\n}');
+      return new browser.Blob(parts, { type: 'application/json' });
+    };
   };
   const protectJson = () => {
     if (!jsonDirty) return true;
@@ -65,56 +100,104 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     guard();
     download(JSON.stringify(projectBackup(project, entries)), filename + '.npc-backup.json'); return true;
   };
-  const controller = createProjectEditor({ Blockly, workspace, store, targets, allocate,
+  const controller = createProjectEditor({ Blockly, workspace, store, targets, allocate, settlePublication, publicationPending,
+    yieldTask,
+    projectProjection: (project, dialogueId, allocate, guardedYield) => {
+      const before = epoch, file = fileToken, owner = controller.operationToken(), json = element('projectJson').value;
+      const current = () => {
+        lifetime.assertActive();
+        if (epoch !== before || fileToken !== file || controller.operationToken() !== owner || element('projectJson').value !== json)
+          throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+      };
+      return projectBlocklyProjectionAsync(Blockly, project, dialogueId, allocate, request => {
+        current(); const allocationPrefix = allocate(); current();
+        return projectionService.capture({ ...request, allocationPrefix, locale: getLocale() }, ++projectionRevision);
+      }, async () => { await guardedYield(); current(); });
+    },
     saveNavigation: (projectId, dialogueId) => store.remember(projectId, dialogueId),
     manualCheckpoint: async snapshot => {
       if (!browser.confirm(message('manualBackup'))) return { current: snapshot.current, confirmed: false };
       if (!await downloadBackup(snapshot.current, snapshot.projectId + '.manual-backup')) return { current: snapshot.current, confirmed: false };
       status('manualSaved'); return { current: snapshot.current, confirmed: true };
     }, report: state => {
-      if (state) {
+      if (state && lifetime.active()) {
         element('projectStatus').textContent = state.problem ? message('unavailable') + ': ' + String(state.problem.message)
           : message(state.unsaved ? 'unsaved' : 'stored');
       }
     } });
 
   const options = (select, entries, selected) => {
-    select.replaceChildren();
-    for (const [value, label] of entries) {
-      const option = document.createElement('option'); option.value = value; option.textContent = label; select.append(option);
+    // Inspect the actual complete control, not a remembered render fingerprint.
+    // Preserve DOM identity when autosave acknowledges unchanged business rows.
+    const current = select.children;
+    if (current.length !== entries.length || entries.some(([value, label], index) =>
+      current[index].tagName !== 'OPTION' || current[index].value !== value || current[index].textContent !== label)) {
+      select.replaceChildren();
+      for (const [value, label] of entries) {
+        const option = document.createElement('option'); option.value = value; option.textContent = label; select.append(option);
+      }
     }
-    if (selected !== undefined) select.value = selected;
+    if (selected !== undefined && select.value !== selected) select.value = selected;
   };
+  const updateValue = (input, value) => { if (input.value !== value) input.value = value; };
   const refreshView = (resetJson = false) => {
-    const project = controller.project();
+    if (!lifetime.active()) return;
+    const project = controller.projectView();
     if (!project) return;
-    const selected = controller.dialogueId();
+    const selected = controller.dialogueId(), raw = controller.export();
+    const editable = controller.editable(), diagnostics = controller.diagnostics();
     options(element('projectDialogue'), project.semantics.dialogues.map(dialogue => [dialogue.id, dialogue.name]), selected);
-    element('scriptName').value = project.semantics.dialogues.find(dialogue => dialogue.id === selected)?.name ?? project.project.name;
-    element('projectExportLocale').value = project.semantics.dialogueLocale;
+    if (pendingCapture === null) updateValue(element('scriptName'), project.semantics.dialogues.find(dialogue => dialogue.id === selected)?.name ?? project.project.name);
+    updateValue(element('projectExportLocale'), project.semantics.dialogueLocale);
     // Never erase an in-progress JSON edit just because autosave/compile finished.
-    if (resetJson || (!jsonDirty && document.activeElement !== element('projectJson'))) element('projectJson').value = controller.export();
-    element('projectViewWarning').hidden = controller.editable();
-    element('blocklyDiv').setAttribute('aria-disabled', String(!controller.editable()));
-    element('blocklyDiv').style.pointerEvents = controller.editable() ? '' : 'none';
-    element('projectDiagnostics').textContent = JSON.stringify(controller.diagnostics(), null, 2);
+    if (resetJson || (!jsonDirty && document.activeElement !== element('projectJson'))) updateValue(element('projectJson'), raw);
+    element('projectViewWarning').hidden = editable;
+    element('blocklyDiv').setAttribute('aria-disabled', String(!editable));
+    element('blocklyDiv').style.pointerEvents = editable ? '' : 'none';
+    const diagnosticText = JSON.stringify(diagnostics, null, 2), diagnosticElement = element('projectDiagnostics');
+    if (diagnosticElement.textContent !== diagnosticText) diagnosticElement.textContent = diagnosticText;
     try { browser.localStorage.setItem(LAST_PROJECT, JSON.stringify({ projectId: project.project.id, dialogueId: selected })); }
     catch { /* Metadata is optional; the authoritative project export remains usable. */ }
-    onView();
+    // Autosave acknowledgement is not a new business/view snapshot. Compare
+    // complete bytes and the actual workspace, including unapplied JSON state;
+    // never replace the admission guard with a partial dependency fingerprint.
+    const stamp = [epoch, selected, raw, jsonDirty, jsonBase, element('projectJson').value,
+      legacy, JSON.stringify(Blockly.serialization.workspaces.save(workspace)), JSON.stringify(diagnostics)];
+    if (lastView === null || stamp.some((value, index) => value !== lastView[index])) { lastView = stamp; return onView(); }
   };
-  const save = async checkpoint => { status('saving'); try { await controller.save(checkpoint); } finally { refreshView(); } };
+  const save = checkpoint => lifetime.track(async () => { status('saving'); try { await controller.save(checkpoint); } finally { await refreshView(); } });
   const finish = async result => {
-    if (result.opened) { jsonDirty = false; legacy = false; pending = null; element('pendingProject').hidden = true; epoch++; refreshView(true); regenerate(); await save(false).catch(failure); }
+    lifetime.assertActive();
+    if (result.opened) { jsonDirty = false; legacy = false; pending = null; element('pendingProject').hidden = true; epoch++; await refreshView(true); regenerate(); await save(false).catch(failure); }
     else if (result.readOnly) { status('preserved'); element('projectDiagnostics').textContent = JSON.stringify(result.diagnostics, null, 2); }
     return result.opened;
   };
   const open = async (raw, selected, confirm = confirmation, restore = false, originalBlob, migrations = [], restoreHistory = false) => {
+    lifetime.assertActive();
+    retireImports();
     originals = originalBlob ?? new browser.Blob([raw], { type: 'application/json' });
     if (jsonDirty && raw !== element('projectJson').value && !protectJson()) return false;
+    pendingCapture = null; captureService.cancel();
     return finish(await controller.open(raw, selected, confirm, restore, migrations, restoreHistory));
   };
   const chooseProject = async (raw, originalBlob = new browser.Blob([raw], { type: 'application/json' })) => {
-    const loaded = loadNpcProject(raw);
+    lifetime.assertActive();
+    retireImports();
+    const revision = importRevision, before = epoch, file = fileToken, owner = controller.operationToken();
+    const view = JSON.stringify(Blockly.serialization.workspaces.save(workspace)), json = element('projectJson').value;
+    const owns = () => {
+      lifetime.assertActive();
+      if (revision !== importRevision || epoch !== before || fileToken !== file || controller.operationToken() !== owner)
+        throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+    };
+    const current = () => {
+      owns();
+      if (element('projectJson').value !== json || JSON.stringify(Blockly.serialization.workspaces.save(workspace)) !== view)
+        throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+    };
+    const loaded = typeof raw === 'string' && raw.length > PROJECT_PACED_BYTES
+      ? await loadNpcProjectAsync(raw, async () => { await yieldTask(); owns(); }) : loadNpcProject(raw);
+    current();
     if (!loaded.project) return open(raw, '', confirmation, false, originalBlob);
     const dialogues = loaded.project.semantics.dialogues;
     if (dialogues.length <= 1) return open(raw, dialogues[0]?.id ?? null, confirmation, false, originalBlob);
@@ -123,6 +206,37 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     element('pendingProject').hidden = false; status('selectDialogue'); return false;
   };
   const fromWorkspace = async (raw, displayName, confirm = confirmation, locale = 'en', originalBlob = new browser.Blob([raw], { type: 'application/json' })) => {
+    lifetime.assertActive();
+    retireImports();
+    if (raw.length > PROJECT_PACED_BYTES) {
+      const revision = importRevision, before = epoch, file = fileToken, owner = controller.operationToken();
+      const view = JSON.stringify(Blockly.serialization.workspaces.save(workspace)), json = element('projectJson').value;
+      const owns = () => {
+        lifetime.assertActive();
+        if (revision !== importRevision || epoch !== before || fileToken !== file || controller.operationToken() !== owner)
+          throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+      };
+      const current = () => {
+        owns();
+        if (element('projectJson').value !== json
+            || JSON.stringify(Blockly.serialization.workspaces.save(workspace)) !== view)
+          throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+      };
+      const request = { operation: 'migration', workspace: raw, name: displayName,
+        targets: JSON.stringify(targets), allocationPrefix: allocate(), locale: getLocale(), exportLocale: locale };
+      current();
+      const result = await migrationService.capture(request, revision);
+      if (result === null) return false;
+      current();
+      if (result.error) throw new Error(result.error);
+      const loaded = await loadNpcProjectAsync(result.project, async () => { await yieldTask(); owns(); });
+      current();
+      // Transport completion is not admission. Retain the exact authored source
+      // before the normal editor semantic/projection/service/storage boundaries.
+      if (!loaded.project || !loaded.project.preservation.originals.some(row => row.kind === 'workspace' && row.source === raw))
+        throw new Error('INVALID_MIGRATION_RESULT');
+      return open(result.project, loaded.project.semantics.dialogues[0].id, confirm, false, originalBlob);
+    }
     const migrated = importProjectWorkspace(Blockly, raw, displayName, targets, allocate);
     const project = locale === 'en' ? migrated.project : { ...migrated.project, semantics: { ...migrated.project.semantics, dialogueLocale: locale,
       texts: migrated.project.semantics.texts.map(text => ({ ...text, values: { [locale]: text.values.en } })) } };
@@ -134,18 +248,20 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     return fromWorkspace(JSON.stringify(state), key, confirm, getLocale());
   };
   const refreshSaved = async () => {
-    savedRows = await store.list();
-    options(element('savedProjects'), savedRows.map((row, index) => {
+    const rows = await store.list(); lifetime.assertActive(); savedRows = rows.map(row => row.key);
+    options(element('savedProjects'), rows.map((row, index) => {
       const loaded = typeof row.record?.current === 'string' ? loadNpcProject(row.record.current) : null;
       return [String(index), loaded?.project?.project.name ?? String(row.key)];
     }));
     if (!savedRows.length) status('noSaved');
   };
-  const run = action => async (...args) => { try { return await action(...args); } catch (error) { failure(error); return false; } };
+  const run = action => async (...args) => { try { return await lifetime.track(() => action(...args)); } catch (error) { failure(error); return false; } };
+  const onFileLoad = run(readFileEvent);
   // One selection route for explorer, graph, references and the legacy selector.
   const selectDialogue = run(async dialogueId => {
     if (!protectJson()) { element('projectDialogue').value = controller.dialogueId(); return false; }
-    await controller.select(dialogueId); jsonDirty = false; legacy = false; epoch++; refreshView(true); regenerate();
+    captureService.cancel();
+    await controller.select(dialogueId); jsonDirty = false; legacy = false; epoch++; await refreshView(true); regenerate();
     // Regenerating a verified view can append presentation/provenance. Persist
     // that authority through the normal guarded store, not only its next edit.
     await save(false).catch(failure);
@@ -158,14 +274,14 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       // or its untrusted metadata declares them public. Do not bypass consent
       // through the lossless original-export route.
       if (privateOriginals.has(originals) && !browser.confirm(catalogMessage('privateExport'))) return false;
-      download(originals, 'retained-original'); return true;
+      download(typeof originals === 'function' ? originals() : originals, 'retained-original'); return true;
     }
-    const project = controller.project(), original = project?.preservation.originals[0];
+    const project = controller.projectView(), original = project?.preservation.originals[0];
     if (!original) throw new Error('PROJECT_NO_ORIGINAL');
     download(original.source, project.project.id + '.original.' + (original.kind === 'lua' ? 'lua' : 'json'), 'text/plain'); return true;
   };
   const exportProject = () => {
-    const raw = controller.export(), project = controller.project();
+    const raw = controller.export(), project = controller.projectView();
     if (!project.semantics.resources.length) { download(raw, project.project.id + '.npc-project.json'); return true; }
     const before = epoch;
     return downloadBackup(raw, project.project.id, () => {
@@ -175,7 +291,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
   const exportPackage = run(() => {
     element('projectDependencies').textContent = '';
     if (jsonDirty) throw new Error('PROJECT_PACKAGE_UNAPPLIED_JSON');
-    const draft = businessDraft(), result = compileProjectPackage(draft.project, controller.dialogueId());
+    const draft = businessDraft(true), result = compileProjectPackage(draft.project, controller.dialogueId(), undefined, DIALOGUE_SQL_READ_BATCH_OPTIONS);
     element('projectDependencies').textContent = JSON.stringify(result.dependencies, null, 2);
     element('projectDiagnostics').textContent = JSON.stringify(result.diagnostics, null, 2);
     if (!result.package) throw new Error('PROJECT_PACKAGE_BLOCKED');
@@ -183,7 +299,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     status('packageNotice'); return true;
   });
   const duplicate = run(async mode => {
-    const project = controller.project();
+    const project = controller.projectView();
     if (!project) throw new Error('PROJECT_EDITOR_NO_PROJECT');
     if (!browser.confirm(message(mode === 'preserve' ? 'forkPreserveWarning' : 'forkRemapWarning'))) return false;
     const projectIds = new Map();
@@ -195,59 +311,65 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     return open(serializeNpcProject(copy), controller.dialogueId(), () => true);
   });
 
-  element('projectFile').addEventListener('change', event => void onFileLoad(event));
-  element('projectDialogue').addEventListener('change', () => void selectDialogue(element('projectDialogue').value));
-  element('pendingOpen').addEventListener('click', run(async () => {
+  listen('projectFile', 'change', event => void onFileLoad(event));
+  listen('projectDialogue', 'change', () => void selectDialogue(element('projectDialogue').value));
+  listen('pendingOpen', 'click', run(async () => {
     if (!pending || !element('pendingDialogue').value) throw new Error('PROJECT_EDITOR_DIALOGUE_SELECTION_REQUIRED');
     if (await open(pending.raw, element('pendingDialogue').value, confirmation, false, pending.originalBlob)) element('pendingProject').hidden = true;
   }));
-  element('projectExport').addEventListener('click', run(exportProject));
-  element('projectExportPackage').addEventListener('click', exportPackage);
-  element('projectOriginal').addEventListener('click', run(exportOriginal));
-  element('projectCheckpoint').addEventListener('click', run(() => save(true)));
-  element('projectForkPreserve').addEventListener('click', () => void duplicate('preserve'));
-  element('projectForkRemap').addEventListener('click', () => void duplicate('remap'));
-  for (const direction of ['undo', 'redo']) element('project' + (direction === 'undo' ? 'Undo' : 'Redo')).addEventListener('click', run(async () => {
+  listen('projectExport', 'click', run(exportProject));
+  listen('projectExportPackage', 'click', exportPackage);
+  listen('projectOriginal', 'click', run(exportOriginal));
+  listen('projectCheckpoint', 'click', run(() => save(true)));
+  listen('projectForkPreserve', 'click', () => void duplicate('preserve'));
+  listen('projectForkRemap', 'click', () => void duplicate('remap'));
+  for (const direction of ['undo', 'redo']) listen('project' + (direction === 'undo' ? 'Undo' : 'Redo'), 'click', run(async () => {
     if (!protectJson()) return;
-    if (await controller[direction]()) { jsonDirty = false; epoch++; legacy = false; refreshView(true); regenerate(); await save(false); }
+    captureService.cancel();
+    if (await controller[direction]()) { jsonDirty = false; epoch++; legacy = false; await refreshView(true); regenerate(); await save(false); }
   }));
-  element('projectRefresh').addEventListener('click', run(refreshSaved));
-  element('projectOpenSaved').addEventListener('click', run(async () => {
-    const row = savedRows[Number(element('savedProjects').value)];
-    if (!row) throw new Error('PROJECT_NO_SAVED_SELECTION');
-    const record = await store.readRaw(row.key);
-    retainCheckpoint(record, row.key);
+  listen('projectRefresh', 'click', run(refreshSaved));
+  listen('projectOpenSaved', 'click', run(async () => {
+    const key = savedRows[Number(element('savedProjects').value)];
+    if (key === undefined) throw new Error('PROJECT_NO_SAVED_SELECTION');
+    const record = await store.readRaw(key);
+    retainCheckpoint(record, key);
     await chooseProject(record.current, originals);
   }));
-  element('projectHistoryLoad').addEventListener('click', run(async () => {
+  listen('projectHistoryLoad', 'click', run(async () => {
     const record = await controller.history(); history = record?.history ?? [];
     options(element('projectHistory'), history.map((raw, index) => [String(index), String(index + 1)]));
   }));
-  element('projectHistoryRestore').addEventListener('click', run(async () => {
+  listen('projectHistoryRestore', 'click', run(async () => {
     const raw = history[Number(element('projectHistory').value)];
     if (typeof raw !== 'string') throw new Error('PROJECT_NO_HISTORY_SELECTION');
     await open(raw, controller.dialogueId(), confirmation, false, undefined, [], true);
   }));
-  element('projectJsonApply').addEventListener('click', run(() => chooseProject(element('projectJson').value)));
-  element('projectJson').addEventListener('input', () => {
-    if (!jsonDirty) jsonBase = controller.project() ? controller.export() : null;
-    jsonDirty = true; epoch++; controller.invalidate(); onView();
+  listen('projectJsonApply', 'click', run(() => chooseProject(element('projectJson').value)));
+  listen('projectJson', 'input', () => {
+    if (!jsonDirty) jsonBase = controller.projectView() ? controller.export() : null;
+    jsonDirty = true; epoch++; controller.invalidate(); captureService.cancel(); retireImports(); onView();
   });
-  element('projectExportLocale').addEventListener('change', run(async () => {
-    const project = controller.project(), next = { ...project, semantics: { ...project.semantics, dialogueLocale: element('projectExportLocale').value } };
+  listen('projectExportLocale', 'change', run(async () => {
+    const project = controller.projectView(), locale = element('projectExportLocale').value;
+    // Native blur can repeat an already applied change. Reopening the same
+    // locale would discard a newer inspector draft and create a false edit.
+    if (locale === project.semantics.dialogueLocale) return;
+    const next = { ...project, semantics: { ...project.semantics, dialogueLocale: locale } };
     await open(serializeNpcProject(next), controller.dialogueId());
   }));
-  element('projectCompatibility').addEventListener('click', run(() => {
+  listen('projectCompatibility', 'click', run(() => {
     controller.compileLegacy(); legacy = true; status('compatibilityWarning'); onView(); regenerate();
   }));
 
-  async function onFileLoad(event) {
+  async function readFileEvent(event) {
     const file = event.target.files?.[0];
     if (!file) return false;
     // Release the selection before asynchronous I/O so selecting the same file
     // again emits a change even while its earlier read is still pending.
     event.target.value = '';
     const token = ++fileToken, before = epoch;
+    retireImports();
     try {
       // Larger resource envelopes have an explicit suffix. Ordinary document,
       // workspace and Lua files retain their original, smaller import budget.
@@ -289,26 +411,70 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
 
   // Inspector edits share the existing recoverable JSON draft, not a second
   // business store. Include the actual workspace to reject edits before capture.
-  const businessDraft = () => {
-    const current = controller.project();
+  const businessDraftSource = () => {
+    lifetime.assertActive();
+    const current = controller.projectView();
     if (!current || legacy) throw new Error('AUTHORING_BUSINESS_UNAVAILABLE');
-    const view = Blockly.serialization.workspaces.save(workspace);
-    if (controller.editable() && JSON.stringify(current.presentation.workspaces[controller.dialogueId()]) !== JSON.stringify(view))
+    const selected = controller.dialogueId(), editable = controller.editable();
+    const view = JSON.stringify(Blockly.serialization.workspaces.save(workspace));
+    if (editable && JSON.stringify(current.presentation.workspaces[selected]) !== view)
       throw new Error('AUTHORING_UNCAPTURED_WORKSPACE');
-    if (jsonDirty && jsonBase !== controller.export()) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
-    const raw = jsonDirty ? element('projectJson').value : controller.export();
-    const loaded = loadNpcProject(raw);
+    const currentRaw = controller.export();
+    if (jsonDirty && jsonBase !== currentRaw) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
+    const raw = jsonDirty ? element('projectJson').value : currentRaw;
+    const parts = [epoch, selected, currentRaw, raw, view, jsonDirty, jsonBase, editable];
+    return { current, raw, parts };
+  };
+  const businessDraft = (readOnly = false) => {
+    const { current, raw, parts } = businessDraftSource();
+    const loaded = readOnly ? draftView.view(raw, parts) : draftView.read(raw, parts);
     if (!loaded.project || loaded.project.project.id !== current.project.id) throw new Error('AUTHORING_INVALID_BUSINESS_DRAFT');
-    return { project: loaded.project, diagnostics: loaded.diagnostics, dirty: jsonDirty, stamp: JSON.stringify([epoch, controller.dialogueId(),
-      controller.export(), raw, view]) };
+    return { project: loaded.project, diagnostics: loaded.diagnostics, dirty: jsonDirty, stamp: loaded.stamp };
   };
 
   return {
     duplicate, selectDialogue, exportPackage, resources,
     businessDraft,
+    /** Prewarm complete exact-byte admission only; every actual read still uses all live guards. */
+    async prepareBusinessView(pacing) {
+      try {
+        const source = businessDraftSource(), owner = controller.operationToken(), file = fileToken;
+        const actualJson = element('projectJson').value;
+        const current = () => {
+          lifetime.assertActive();
+          if (!pacing.current() || epoch !== source.parts[0] || fileToken !== file
+              || controller.operationToken() !== owner || controller.export() !== source.parts[2]
+              || element('projectJson').value !== actualJson) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+        };
+        current();
+        // The complete initial workspace/control read and large raw admission
+        // are distinct owned tasks. Prewarming grants no edit authority; the
+        // unchanged full actual guard still brackets the finished preparation.
+        if (typeof source.raw === 'string' && source.raw.length > PROJECT_PACED_BYTES) {
+          await pacing.yieldTask(); current();
+        }
+        const prepared = await draftView.prepare(source.raw, async () => { await pacing.yieldTask(); current(); }, source.current);
+        current();
+        // Full actual workspace/JSON guards bracket preparation. No repeated
+        // workspace serialization at each scheduler yield replaces admission.
+        const after = businessDraftSource();
+        return prepared && after.parts.every((value, index) => value === source.parts[index]);
+      } catch { return false; } // Normal panel reads retain/display the actual refusal.
+    },
+    /** Borrow only privately admitted data; caller DTO/report arguments never seed the cache. */
+    reportBusinessTexts(expectedStamp, textRef, replacement, requested) {
+      const draft = businessDraft(true);
+      if (draft.stamp !== expectedStamp) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
+      const project = textRef ? updateProjectText(draft.project, textRef, replacement) : draft.project;
+      return projectTextReportFromAdmitted(project, requested);
+    },
+    /** Same live authority guard, with an immutable render-only DTO. */
+    businessView: () => Object.freeze(businessDraft(true)),
     /** Stage complete bounded data; stale controls never overwrite a newer draft. */
     stageBusinessEdit(candidate, expectedStamp) {
-      const draft = businessDraft();
+      // Only the guard is immutable; the public return remains an independent
+      // mutable edit DTO. Full source/workspace checks and admission are intact.
+      const draft = businessDraft(true);
       if (draft.stamp !== expectedStamp || candidate.project.id !== draft.project.project.id) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
       element('projectJson').value = serializeNpcProject(candidate);
       element('projectJson').dispatchEvent(new browser.Event('input', { bubbles: true }));
@@ -316,7 +482,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     },
     /** Apply to the explicitly selected dialogue, with the normal scope/backup guards. */
     applyBusinessDraft: run(async expectedStamp => {
-      const draft = businessDraft();
+      const draft = businessDraft(true);
       if (draft.stamp !== expectedStamp) throw new Error('AUTHORING_STALE_BUSINESS_DRAFT');
       return open(serializeNpcProject(draft.project), controller.dialogueId(), () => true);
     }),
@@ -330,7 +496,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
     }),
     simulationInputState: () => ({ jsonDirty, legacy }),
     saveScenario: run(async (candidate, expectedStamp) => {
-      const project = controller.project(), scenario = decodeSimulationScenario(candidate);
+      const project = controller.projectView(), scenario = decodeSimulationScenario(candidate);
       if (!project || jsonDirty || legacy || JSON.stringify([controller.dialogueId(), projectSemanticSnapshot(project)]) !== expectedStamp)
         throw new Error('SIMULATION_STALE_SESSION');
       const rows = project.semantics.scenarios, exists = rows.some(row => row.id === scenario.id);
@@ -352,47 +518,91 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
       const source = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: '', PROJECT_ID: 'npc_' + browser.crypto.randomUUID().replaceAll('-', ''), MODULE_ID: 'main' } }] } };
       await fromWorkspace(JSON.stringify(source), 'my-npc');
     }),
-    changed() {
-      epoch++;
-      if (!controller.project() || !controller.editable()) return;
+    changed(background = false) {
+      if (!lifetime.active()) return;
+      const token = ++epoch;
+      retireImports();
+      if (!controller.projectView() || !controller.editable()) return;
       try {
-        const project = controller.project(), selected = controller.dialogueId();
-        // Grouped Blockly events observe the same completed user edit. Compare
-        // against the verified business cache, not an async-refresh fingerprint
-        // that could acknowledge an edit before it reached the business model.
+        if (background) {
+          const capturedName = name();
+          const captured = controller.captureChangedReadViewAsync(capturedName, snapshot => captureService.capture(snapshot, token), getLocale(), () => epoch === token && name() === capturedName, operation => {
+            legacy = false; pendingCapture = token;
+            return lifetime.track(() => operation()
+              .then(async result => { if (pendingCapture === token) pendingCapture = null;
+                if (result === null) return null;
+                lifetime.assertActive();
+                const rendered = refreshView(); void save(false).catch(failure); await rendered; return result; })
+              .catch(error => { if (pendingCapture === token) pendingCapture = null; if (epoch === token) failure(error); throw error; }));
+          });
+          return captured === null ? undefined : captured;
+        }
+        const project = controller.projectView(), selected = controller.dialogueId();
+        // Synchronous callers retain their pre-await no-op contract. The async
+        // path performs the same full comparison inside the owning controller.
         if (project.semantics.dialogues.find(dialogue => dialogue.id === selected).name === name()
             && JSON.stringify(project.presentation.workspaces[selected]) === JSON.stringify(Blockly.serialization.workspaces.save(workspace))) return;
         legacy = false;
-        controller.capture(name()); refreshView(); void save(false).catch(failure);
+        pendingCapture = null;
+        captureService.cancel(); controller.capture(name()); refreshView(); void save(false).catch(failure);
       }
       catch (error) { failure(error); }
     },
+    /** Edits invalidate delayed replacement before their coalesced capture. */
+    invalidate() { if (lifetime.active()) { epoch++; controller.invalidate(); retireImports(); } },
+    cancelCapture: captureService.cancel,
+    dispose() {
+      const active = lifetime.active(), retirement = lifetime.dispose();
+      if (active) { epoch++; fileToken++; pendingCapture = null; controller.invalidate(); captureService.dispose(); migrationService.dispose(); projectionService.dispose(); tasks.dispose(); jsonEditor?.dispose(); }
+      // Already-owned saves may finish durably while the retired UI stays inert.
+      // Drain those jobs before terminating their storage transport.
+      if (!storeRetirement) storeRetirement = retirement.then(() => store.dispose());
+      return storeRetirement;
+    },
+    /** Detached immutable bytes, not Blockly objects or a mutable project alias. */
+    previewSnapshot() {
+      lifetime.assertActive();
+      if (legacy) return { legacy: true };
+      if (!controller.projectView()) throw new Error('PROJECT_EDITOR_NO_PROJECT');
+      if (controller.editable() && JSON.stringify(controller.projectView().presentation.workspaces[controller.dialogueId()])
+          !== JSON.stringify(Blockly.serialization.workspaces.save(workspace))) throw new Error('AUTHORING_UNCAPTURED_WORKSPACE');
+      return Object.freeze({ project: controller.export(), dialogueId: controller.dialogueId() ?? '' });
+    },
     compile() {
+      lifetime.assertActive();
       if (legacy) {
         const compiled = controller.compileLegacy(); browser._npcState = compiled.state; return compiled.lua;
       }
       const compiled = controller.compile();
       if (compiled.lua === null) throw new Error([...controller.diagnostics(), ...compiled.diagnostics]
         .map(issue => issue.code + (issue.property ? ': ' + issue.property : '')).join('\n'));
-      if (controller.editable() && JSON.stringify(controller.project().presentation.workspaces[controller.dialogueId()])
+      if (controller.editable() && JSON.stringify(controller.projectView().presentation.workspaces[controller.dialogueId()])
           !== JSON.stringify(Blockly.serialization.workspaces.save(workspace))) throw new Error('AUTHORING_UNCAPTURED_WORKSPACE');
-      const project = controller.project(), ir = projectDialogueIR(project, controller.dialogueId()).ir;
+      const project = controller.projectView(), ir = projectDialogueIR(project, controller.dialogueId()).ir;
       browser._npcState = { nodes: ir.nodes, hooks: new Set(ir.nodes.filter(node => node.action || node.condition || node.customEffect || node.display || node.runtimeRead).map(node => node.id)) };
       return compiled.lua;
     },
     hasUnsavedWork() {
+      if (!lifetime.active()) return false;
       if (jsonDirty || controller.hasUnsavedWork()) return true;
       if (!controller.editable()) return false;
       // Blockly dispatches changes asynchronously. A clean stored project is
       // not an acknowledgement of a newer live workspace still awaiting capture.
-      const project = controller.project();
-      return JSON.stringify(project.presentation.workspaces[controller.dialogueId()])
+      const project = controller.projectView();
+      return project.semantics.dialogues.find(dialogue => dialogue.id === controller.dialogueId()).name !== name()
+        || JSON.stringify(project.presentation.workspaces[controller.dialogueId()])
         !== JSON.stringify(Blockly.serialization.workspaces.save(workspace));
     },
-    async startup() {
-      if (controller.project()) return false;
+    startup: run(async () => {
+      if (controller.projectView()) return false;
       const before = epoch;
       try {
+        // No storage exists to recover. Keep the project explicitly unsaved,
+        // with the normal manual-backup guards, rather than an empty editor.
+        if (!browser.indexedDB) {
+          if (workspace.getAllBlocks(false).length) return false;
+          return await loadExample('welcome_kiosk', () => true);
+        }
         const navigation = await store.navigation();
         let last = navigation;
         if (epoch !== before || workspace.getAllBlocks(false).length) return false;
@@ -420,7 +630,7 @@ export function createProjectUI({ Blockly, workspace, regenerate, browser = wind
         }
         return await loadExample('welcome_kiosk', () => true);
       } catch (error) { failure(error); return false; }
-    },
+    }),
     restoreLegacy: run(async previous => {
       const record = await legacyStore.read(); assertProjectJson(record);
       originals = new browser.Blob([JSON.stringify(record, null, 2)]);

@@ -4,6 +4,15 @@ import { resultInputsMixin } from '../resultRoutes.js';
 export function registerWorldBlocks(Blockly) {
 
 Blockly.Blocks['npc_paid_activate'] = {
+  saveExtraState() { return this.graphPending_ === true ? { graphPending: true } : null; },
+  loadExtraState(state) {
+    if (!state || state.graphPending !== true || Object.keys(state).length !== 1) throw new Error('INVALID_PAID_CONFIRMATION_PRESENTATION');
+    if (this.graphPending_ === true) return;
+    if (this.inputList.some(input => input.connection?.isConnected())) throw new Error('CONNECTED_PAID_CONFIRMATION_PRESENTATION');
+    this.removeInput('PENDING_TEXT'); this.removeInput('CONFIRM_LABEL');
+    this.appendStatementInput('PENDING').setCheck(null).appendField('Confirmation text');
+    this.graphPending_ = true;
+  },
   init() {
     this.appendDummyInput().appendField('Paid activation')
       .appendField(new Blockly.FieldNumber(5000, 0, Number.MAX_SAFE_INTEGER, 1), 'PRICE');
@@ -11,9 +20,9 @@ Blockly.Blocks['npc_paid_activate'] = {
       .appendField('Y').appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'Y')
       .appendField('Z').appendField(new Blockly.FieldNumber(0, -2147483648, 2147483647, 1), 'Z')
       .appendField(new Blockly.FieldDropdown([['ON', 'true'], ['OFF', 'false']]), 'STATE');
-    this.appendDummyInput().appendField('Confirmation text')
+    this.appendDummyInput('PENDING_TEXT').appendField('Confirmation text')
       .appendField(new Blockly.FieldTextInput('Activation pending. Continue to check again; no additional payment.'), 'PENDING_TEXT');
-    this.appendDummyInput().appendField('Continue')
+    this.appendDummyInput('CONFIRM_LABEL').appendField('Continue')
       .appendField(new Blockly.FieldTextInput('Continue'), 'CONFIRM_LABEL');
     this.appendStatementInput('SUCCESS').appendField('✅ Success →');
     this.appendStatementInput('ALREADY_ACTIVE').appendField('Return 1 (optional) →');

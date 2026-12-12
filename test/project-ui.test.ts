@@ -13,15 +13,451 @@ import { projectFromOpaqueSource } from '../src/project/ProjectLuaImport.js';
 import { PROJECT_LIMITS } from '../src/project/ProjectSchema.js';
 import { setLocale } from '../ui/src/i18n.js';
 import { campaignProjectFixture } from './campaign-fixtures.js';
+import { compileProjectCapture } from '../ui/src/projectCaptureCompile.js';
+import { compileProjectMigration } from '../ui/src/projectMigration.js';
+import { performanceWorkspace } from './performance/corpus.mjs';
+import { examples } from '../ui/src/examples/index.js';
 
 registerAllBlocks(Blockly);
 const shell = readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8');
 const lastKey = 'starmade-npc-project.last-v1';
+function restoreCaptureSource(descriptor) {
+  if (descriptor) Object.defineProperty(globalThis, '__NPCC_CAPTURE_WORKER__', descriptor);
+  else Reflect.deleteProperty(globalThis, '__NPCC_CAPTURE_WORKER__');
+}
 const workspaceSource = (text = 'Hello') => JSON.stringify({ blocks: { languageVersion: 0, blocks: [
   { type: 'npc_greeting', fields: { TEXT: text, PROJECT_ID: 'ui_test', MODULE_ID: 'main' } },
 ] } });
 
 describe('Default durable project browser workflow', () => {
+  it('publishes complete normalized opaque example views while retaining originals and requiring explicit compatibility export', async () => {
+    for (const name of ['delivery_quest', 'reputation_shop', 'guild_faction_hub']) {
+      const test = setup();
+      assert.equal(await test.ui.loadNamedExample(name), true);
+      await settle(() => !test.ui.hasUnsavedWork());
+      const project = test.ui.controller.project(), dialogue = test.ui.controller.dialogueId();
+      assert.equal(JSON.stringify(project.presentation.workspaces[dialogue]), JSON.stringify(Blockly.serialization.workspaces.save(test.workspace)));
+      assert.equal(test.ui.previewSnapshot().project, test.ui.controller.export());
+      assert.equal(test.ui.controller.compile().lua, null);
+      assert.throws(() => test.ui.compile(), /PROJECT_OPAQUE_SEMANTICS/);
+      assert.equal(project.semantics.nodes[0].kind, 'opaque');
+      assert.deepEqual(JSON.parse(project.preservation.originals[0].source), examples[name]);
+      const before = test.ui.controller.export();
+      await test.ui.controller.select(dialogue);
+      assert.equal(JSON.stringify(test.ui.controller.project().presentation.workspaces[dialogue]), JSON.stringify(Blockly.serialization.workspaces.save(test.workspace)));
+      test.element('projectCompatibility').click();
+      await settle(() => test.outputs.some(output => output.includes('factory:setRootEntry(')));
+      assert.match(test.ui.compile(), /factory:setRootEntry\(/);
+      assert.equal(test.ui.controller.export(), before, 'explicit compatibility compilation does not replace opaque business data');
+    }
+  });
+  it('prewarms complete draft bytes while rejecting changed owners, real controls, workspace mutations and retirement', async () => {
+    for (const mode of ['success', 'owner', 'epoch', 'export', 'json', 'file', 'workspace', 'noneditable', 'scheduler', 'dispose']) {
+      const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+      const draft = test.ui.businessDraft(), candidate = draft.project;
+      candidate.presentation.navigation.rows = Array.from({ length: 6000 }, (_, value) => ({ value, enabled: true }));
+      test.element('projectJson').value = serializeNpcProject(candidate);
+      test.element('projectJson').dispatchEvent(new test.browser.Event('input', { bubbles: true }));
+      const actualRaw = test.element('projectJson').value, before = test.ui.controller.export(), exporter = test.ui.controller.export; let yields = 0;
+      if (mode === 'noneditable') test.ui.controller.editable = () => false;
+      const prepared = await test.ui.prepareBusinessView({ current: () => true, yieldTask: async () => {
+        if (++yields !== 1) return;
+        if (mode === 'owner') test.ui.controller.invalidate();
+        if (mode === 'epoch') test.element('projectJson').dispatchEvent(new test.browser.Event('input', { bubbles: true }));
+        if (mode === 'export') test.ui.controller.export = () => before + ' ';
+        if (mode === 'json') test.element('projectJson').value = '{ malformed foreign control';
+        if (mode === 'file') await test.ui.onFileLoad({ target: { value: '', files: [{ name: 'bad.json', size: 2, arrayBuffer: async () => new TextEncoder().encode('{}') }] } });
+        if (mode === 'workspace' || mode === 'noneditable') test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Unannounced workspace mutation', 'TEXT');
+        if (mode === 'scheduler') throw new Error('PREWARM_SCHEDULER_REFUSED');
+        if (mode === 'dispose') await test.ui.dispose();
+      } });
+      test.ui.controller.export = exporter;
+      assert.ok(yields > 0); assert.equal(prepared, mode === 'success');
+      assert.equal(test.ui.controller.export(), before, 'prewarming never adopts business data or saves');
+      if (mode === 'success') {
+        assert.equal(test.element('projectJson').value, actualRaw);
+        assert.deepEqual(test.ui.businessView().project, candidate);
+        assert.equal(await test.ui.prepareBusinessView({ current: () => false, yieldTask: async () => {} }), false);
+      }
+    }
+    const absent = setup(); assert.equal(await absent.ui.prepareBusinessView({ current: () => true, yieldTask: async () => {} }), false);
+  });
+  it('separates full initial business guards from large private admission before parsing and rechecks live ownership', async () => {
+    for (const mode of ['complete', 'cancel', 'control', 'scheduler']) {
+      const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+      const candidate = test.ui.businessDraft().project;
+      candidate.presentation.navigation.rows = Array.from({ length: 6000 }, (_, value) => ({ value }));
+      test.element('projectJson').value = serializeNpcProject(candidate);
+      test.element('projectJson').dispatchEvent(new test.browser.Event('input', { bubbles: true }));
+      const before = test.ui.controller.export(), parse = JSON.parse;
+      let parses = 0, tasks = 0, active = true;
+      JSON.parse = function (...args) { parses++; return Reflect.apply(parse, this, args); };
+      try {
+        const prepared = await test.ui.prepareBusinessView({ current: () => active, yieldTask: async () => {
+          if (++tasks === 1) {
+            assert.equal(parses, 0, 'The complete initial guard must release the host before raw admission starts');
+            if (mode === 'cancel') active = false;
+            if (mode === 'control') test.element('projectJson').value = '{}';
+            if (mode === 'scheduler') throw new Error('Preparation host refused');
+          }
+        } });
+        assert.equal(tasks > 0, true); assert.equal(prepared, mode === 'complete');
+        assert.equal(parses > 0, mode === 'complete'); assert.equal(test.ui.controller.export(), before);
+        if (mode === 'complete') assert.deepEqual(test.ui.businessView().project, candidate);
+      } finally { JSON.parse = parse; }
+    }
+  });
+  it('keeps a foreign non-string control value on the original private refusal path, never as an admitted business view', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const before = test.ui.controller.export(), input = test.element('projectJson');
+    input.value = '{}'; input.dispatchEvent(new test.browser.Event('input', { bubbles: true }));
+    Object.defineProperty(input, 'value', { configurable: true, get: () => null });
+    assert.equal(await test.ui.prepareBusinessView({ current: () => true, yieldTask: assert.fail }), true);
+    assert.throws(() => test.ui.businessView(), /AUTHORING_INVALID_BUSINESS_DRAFT/);
+    assert.equal(test.ui.controller.export(), before);
+  });
+  it('uses immutable staging guards while returning the complete independent mutable edit DTO', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const before = test.ui.controller.export(), view = test.ui.businessView(), candidate = JSON.parse(serializeNpcProject(view.project));
+    candidate.project.name = 'Independent staged name';
+    const clone = globalThis.structuredClone; let copies = 0, staged;
+    globalThis.structuredClone = (...args) => { copies++; return clone(...args); };
+    try { staged = test.ui.stageBusinessEdit(candidate, view.stamp); }
+    finally { globalThis.structuredClone = clone; }
+    assert.equal(copies, 1, 'only the returned editable DTO is cloned; the full live guard still runs');
+    assert.equal(Object.isFrozen(staged.project), false); assert.equal(Object.isFrozen(view.project), true);
+    assert.equal(test.ui.controller.export(), before);
+    const raw = test.element('projectJson').value;
+    staged.project.project.name = 'Foreign returned DTO mutation';
+    assert.equal(test.element('projectJson').value, raw); assert.equal(test.ui.businessView().project.project.name, 'Independent staged name');
+    assert.equal(await test.ui.applyBusinessDraft(staged.stamp), true);
+    assert.equal(test.ui.controller.project().project.name, 'Independent staged name');
+    assert.equal(serializeNpcProject(view.project), before, 'the retained old immutable snapshot never changes during apply');
+  });
+
+  it('owns the full-document textbox backend and retires it with the project UI', async () => {
+    let backend;
+    class View {
+      state; contentDOM; destroyed = 0;
+      constructor({state,parent}) { this.state=state;this.contentDOM=parent.ownerDocument.createElement('div');this.contentDOM.tabIndex=0;parent.append(this.contentDOM);backend=this; }
+      setState(state) { this.state=state; }
+      focus() { this.contentDOM.focus(); }
+      destroy() { this.destroyed++; }
+    }
+    const test=setup(new IDBFactory(),browser=>{browser.ResizeObserver=class {};},()=>{},View);
+    await test.file(workspaceSource());await settle(()=>!test.ui.hasUnsavedWork());
+    const input=test.element('projectJson') as any;assert.equal(input.tagName,'DIV');
+    assert.equal(input.value,test.ui.controller.export());
+    test.element('projectJsonLabel').click();assert.equal(test.document.activeElement,input);
+    input.value='{ malformed current full document';input.dispatchEvent(new test.browser.Event('input',{bubbles:true}));
+    assert.throws(()=>test.ui.businessDraft(),/AUTHORING_INVALID_BUSINESS_DRAFT/);
+    await test.ui.dispose();assert.equal(backend.destroyed,1);assert.equal(backend.state.doc.toString(),'');assert.equal(Object.hasOwn(input,'value'),false);
+  });
+  it('keeps full projection jobs separate and refuses late results after workspace/JSON/owner changes, replacement, disposal or prefix reentrancy', async function () {
+    this.timeout(30000);
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, '__NPCC_CAPTURE_WORKER__');
+    Object.defineProperty(globalThis, '__NPCC_CAPTURE_WORKER__', { configurable: true, value: 'owned projection fixture' });
+    try {
+      for (const mode of ['success', 'workspace', 'json', 'owner', 'replace', 'dispose', 'prefix']) {
+        const workers = [];
+        const test = setup(new IDBFactory(), browser => { browser.Worker = class {
+          request; onmessage; onerror; onmessageerror; terminated = 0;
+          constructor() { workers.push(this); }
+          postMessage(request) {
+            this.request = request;
+            if (request.operation === 'migration') queueMicrotask(() => this.onmessage({ data: compileProjectMigration(Blockly, request) }));
+          }
+          terminate() { this.terminated++; }
+        }; });
+        await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+        const before = test.ui.controller.export(), native = test.browser.crypto.randomUUID;
+        let prefixes = 0;
+        if (mode === 'prefix') test.browser.crypto.randomUUID = () => {
+          if (++prefixes === 2) test.ui.controller.invalidate(); return native.call(test.browser.crypto);
+        };
+        const pending = test.file(JSON.stringify(performanceWorkspace(400)));
+        if (mode === 'prefix') {
+          assert.equal(await pending, false); assert.equal(prefixes, 2); assert.equal(workers.length, 1);
+          assert.equal(test.ui.controller.export(), before); test.browser.crypto.randomUUID = native; continue;
+        }
+        await settle(() => workers.some(worker => worker.request.operation !== 'migration'));
+        const worker = workers.find(worker => worker.request.operation !== 'migration');
+        assert.equal(test.ui.controller.export(), before, 'complete projection is not yet admitted or published');
+        const reply = compileProjectCapture(Blockly, worker.request);
+        if (mode === 'workspace') test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Unannounced projection edit', 'TEXT');
+        if (mode === 'json') test.element('projectJson').value = 'Unannounced projection JSON edit';
+        if (mode === 'owner') test.ui.controller.invalidate();
+        if (mode === 'replace') await test.file(workspaceSource('Newer file during projection'));
+        if (mode === 'dispose') { await test.ui.dispose(); assert.equal(await pending, false); assert.equal(worker.terminated, 1); continue; }
+        worker.onmessage({ data: reply });
+        assert.equal(await pending, mode === 'success');
+        if (mode === 'success') { assert.equal(test.ui.controller.projectView().semantics.nodes.length, 400); await settle(() => !test.ui.hasUnsavedWork()); }
+        else if (mode === 'replace') { assert.match(test.ui.controller.export(), /Newer file during projection/); assert.equal(worker.terminated, 1); }
+        else { assert.equal(test.ui.controller.export(), before); assert.match(test.element('projectStatus').textContent, /PROJECT_EDITOR_STALE_OPERATION/); }
+      }
+    } finally { restoreCaptureSource(descriptor); }
+  });
+  it('refuses async JSON selection when ownership or actual controls change during a real host yield',async()=>{
+    for(const mode of ['owner','json']){
+      const test=setup();await test.file(workspaceSource());await settle(()=>!test.ui.hasUnsavedWork());
+      const before=test.ui.controller.export(),project=test.ui.controller.project();
+      project.presentation.navigation.rows=Array.from({length:6000},(_,value)=>({value,enabled:true}));
+      const raw=serializeNpcProject(project);assert(raw.length>64*1024);
+      const native=test.browser.setTimeout.bind(test.browser);let armed=true;
+      test.browser.setTimeout=(callback,ms,...args)=>native(()=>{
+        if(armed&&ms===0){armed=false;if(mode==='owner')test.ui.controller.invalidate();else test.element('projectJson').value='Unannounced chooser edit';}
+        callback(...args);
+      },ms);
+      assert.equal(await test.file(raw,'project.json'),false);assert.equal(armed,false);
+      assert.equal(test.ui.controller.export(),before);assert.match(test.element('projectStatus').textContent,/PROJECT_EDITOR_STALE_OPERATION/);
+    }
+  });
+  it('admits large initial migrations through normal host checks and supports the identical fallback', async function () {
+    this.timeout(15000);
+    const raw=JSON.stringify(performanceWorkspace(400)),test=setup();
+    assert(raw.length>64*1024);
+    assert.equal(await test.file(raw),true);assert.equal(test.ui.controller.project().semantics.nodes.length,400);
+    assert.equal(test.ui.controller.project().preservation.originals[0].source,raw);assert.match(test.ui.compile(),/PERF_NODE_399/);
+    await settle(()=>!test.ui.hasUnsavedWork());assert.equal(await test.file(test.ui.controller.export(),'project.json'),true);
+    assert.equal(test.ui.controller.project().semantics.nodes.length,400);
+  });
+  it('owns migration workers before awaiting them and refuses obsolete, corrupt or unrelated returned data',async function(){
+    this.timeout(30000);
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,'__NPCC_CAPTURE_WORKER__');
+    Object.defineProperty(globalThis,'__NPCC_CAPTURE_WORKER__',{configurable:true,value:'migration test'});
+    const raw=JSON.stringify(performanceWorkspace(400));
+    try{
+      for(const mode of ['success','cancel','dispose','workspace','json','owner','error','invalid','original','prefix']){
+        const workers=[];
+        const test=setup(new IDBFactory(),browser=>{browser.Worker=class{
+          request;onmessage;onerror;onmessageerror;terminated=0;
+          constructor(url){workers.push(this);}
+          postMessage(request){this.request=request;if(request.operation!=='migration')queueMicrotask(()=>this.onmessage({data:compileProjectCapture(Blockly,request)}));}
+          terminate(){this.terminated++;}
+        };});
+        await test.file(workspaceSource());await settle(()=>!test.ui.hasUnsavedWork());
+        const before=test.ui.controller.export();
+        if(mode==='prefix'){
+          const native=test.browser.crypto.randomUUID;
+          test.browser.crypto.randomUUID=()=>{test.ui.controller.invalidate();return native.call(test.browser.crypto);};
+          assert.equal(await test.file(raw),false);assert.equal(workers.length,0);test.browser.crypto.randomUUID=native;continue;
+        }
+        const pending=test.file(raw);await settle(()=>workers.length>0);const worker=workers[0];
+        assert.equal(worker.request.operation,'migration');assert.equal(test.ui.controller.export(),before);
+        if(mode==='cancel')await test.file(workspaceSource('New file wins'));
+        if(mode==='dispose'){await test.ui.dispose();assert.equal(await pending,false);assert.equal(worker.terminated,1);continue;}
+        if(mode==='workspace')test.workspace.getBlocksByType('npc_greeting',false)[0].setFieldValue('Unannounced edit','TEXT');
+        if(mode==='json')test.element('projectJson').value='Unannounced JSON';
+        if(mode==='owner')test.ui.controller.invalidate();
+        let result=compileProjectMigration(Blockly,worker.request);
+        if(mode==='error')result={version:1,revision:worker.request.revision,error:'Migration current refusal'};
+        if(mode==='invalid')result={...result,project:'{}'};
+        if(mode==='original'){const project=JSON.parse(result.project);project.preservation.originals[0].source='Different authored source';result={...result,project:JSON.stringify(project)};}
+        worker.onmessage({data:result});
+        assert.equal(await pending,mode==='success');
+        if(mode==='success'){assert.equal(test.ui.controller.project().semantics.nodes.length,400);await settle(()=>!test.ui.hasUnsavedWork());}
+        else if(mode==='cancel'){assert.match(test.ui.controller.export(),/New file wins/);assert.equal(worker.terminated,1);}
+        else{assert.equal(test.ui.controller.export(),before);if(mode==='error')assert.match(test.element('projectStatus').textContent,/Migration current refusal/);}
+      }
+    }finally{restoreCaptureSource(descriptor);}
+  });
+  it('does not finish background capture before the complete async view barrier, even when autosave finishes first', async () => {
+    let hold = false, release: () => void;
+    const test = setup(new IDBFactory(), browser => {}, () => {
+      if (hold) return new Promise<void>(resolve => { release = resolve; });
+    });
+    await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    hold = true; let complete = false;
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Full view barrier', 'TEXT');
+    const pending = test.ui.changed(true).then(result => { complete = true; return result; });
+    await settle(() => typeof release === 'function'); await settle(() => !test.ui.hasUnsavedWork());
+    assert.equal(complete, false); assert.match(test.ui.controller.export(), /Full view barrier/);
+    release(); assert.equal((await pending).supported, true); assert.equal(complete, true);
+    test.ui.dispose();
+  });
+  it('keeps unchanged dialogue options and avoids rewriting the complete JSON on autosave acknowledgement', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const json = test.element('projectJson'), select = test.element('projectDialogue'), option = select.firstElementChild;
+    const descriptor = Object.getOwnPropertyDescriptor(test.browser.HTMLTextAreaElement.prototype, 'value');
+    let writes = 0;
+    Object.defineProperty(json, 'value', { configurable: true,
+      get() { return descriptor.get.call(this); },
+      set(value) { writes++; descriptor.set.call(this, value); } });
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('One complete refresh', 'TEXT');
+    assert.equal((await test.ui.changed(true)).supported, true);
+    json.setSelectionRange(3, 12);
+    await settle(() => !test.ui.hasUnsavedWork()); await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(json.value, test.ui.controller.export()); assert.equal(writes, 1);
+    assert.equal(json.selectionStart, 3); assert.equal(json.selectionEnd, 12);
+    assert.equal(select.firstElementChild, option); assert.equal(select.value, test.ui.controller.dialogueId());
+    test.ui.dispose();
+  });
+  it('repairs actual control mutations without trusting a previous render or hiding dialogue rows', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const select = test.element('projectDialogue'), json = test.element('projectJson');
+    const selected = test.ui.controller.dialogueId(), label = select.firstElementChild.textContent;
+    const edit = async (text: string) => {
+      test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue(text, 'TEXT');
+      assert.equal((await test.ui.changed(true)).supported, true);
+      await settle(() => !test.ui.hasUnsavedWork());
+      assert.equal(select.children.length, 1); assert.equal(select.firstElementChild.tagName, 'OPTION');
+      assert.equal(select.firstElementChild.value, selected); assert.equal(select.firstElementChild.textContent, label);
+      assert.equal(select.value, selected); assert.equal(json.value, test.ui.controller.export());
+      assert.equal(test.element('projectDiagnostics').textContent, '[]');
+    };
+    select.firstElementChild.value = 'foreign'; select.value = ''; json.value = 'foreign JSON';
+    test.element('projectDiagnostics').textContent = 'foreign diagnostics'; await edit('Repair values');
+    select.firstElementChild.textContent = 'foreign label'; await edit('Repair labels');
+    const foreign = test.document.createElement('div'); foreign.value = selected; foreign.textContent = label;
+    select.replaceChildren(foreign); await edit('Repair type');
+    select.append(test.document.createElement('option')); await edit('Repair length');
+    const option = select.firstElementChild; select.value = ''; await edit('Repair selection');
+    assert.equal(select.firstElementChild, option); test.ui.dispose();
+  });
+  it('borrows immutable business snapshots without replacing detached edits or live workspace guards', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const first = test.ui.businessView(), second = test.ui.businessView(), detached = test.ui.businessDraft();
+    assert.ok(Object.isFrozen(first)); assert.ok(Object.isFrozen(first.project));
+    assert.ok(Object.isFrozen(first.project.project)); assert.ok(Object.isFrozen(first.project.semantics.nodes));
+    assert.ok(Object.isFrozen(first.diagnostics)); assert.equal(first.project, second.project);
+    assert.equal(first.stamp, second.stamp); assert.equal(detached.stamp, first.stamp);
+    assert.notEqual(detached.project, first.project); assert.equal(Object.isFrozen(detached.project), false);
+    assert.equal(Reflect.set(first.project.project, 'name', 'Borrowed poison'), false);
+    detached.project.project.name = 'Detached edit';
+    assert.notEqual(test.ui.businessView().project.project.name, 'Detached edit');
+    const staged = test.ui.stageBusinessEdit(detached.project, detached.stamp), dirty = test.ui.businessView();
+    assert.equal(dirty.dirty, true); assert.equal(dirty.project.project.name, 'Detached edit');
+    assert.equal(dirty.stamp, staged.stamp); assert.notEqual(dirty.project, first.project);
+    assert.notEqual(first.project.project.name, 'Detached edit');
+    assert.equal(await test.ui.applyBusinessDraft(dirty.stamp), true);
+    await settle(() => !test.ui.hasUnsavedWork());
+    assert.equal(test.ui.controller.projectView().project.name, 'Detached edit');
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Before event dispatch', 'TEXT');
+    assert.throws(() => test.ui.businessView(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    assert.throws(() => test.ui.businessDraft(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+  });
+  it('refuses a foreign editor token even when both independent editors own the same project identity', async () => {
+    const first = setup(); await first.file(workspaceSource()); await settle(() => !first.ui.hasUnsavedWork());
+    const draft = first.ui.businessDraft(), second = setup(); await second.file(first.ui.controller.export());
+    second.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Newer independent owner', 'TEXT');
+    second.ui.changed(); await settle(() => !second.ui.hasUnsavedWork());
+    const current = second.ui.businessDraft(), raw = second.ui.controller.export();
+    assert.equal(current.project.project.id, draft.project.project.id); assert.notEqual(current.stamp, draft.stamp);
+    assert.throws(() => second.ui.stageBusinessEdit(draft.project, draft.stamp), /AUTHORING_STALE_BUSINESS_DRAFT/);
+    assert.equal(await second.ui.applyBusinessDraft(draft.stamp), false);
+    assert.equal(second.ui.controller.export(), raw); assert.match(raw, /Newer independent owner/);
+  });
+  it('reuses exact admitted business bytes without sharing borrowed models or ignoring live workspace edits', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const raw = test.ui.controller.export(), first = test.ui.businessDraft(), parse = JSON.parse;
+    let parses = 0;
+    JSON.parse = (...args: Parameters<typeof JSON.parse>) => { if (args[0] === raw) parses++; return parse(...args); };
+    try {
+      assert.deepEqual(JSON.parse(raw).project, first.project.project); assert.equal(parses, 1, 'the parse counter is armed'); parses = 0;
+      first.project.project.name = 'Borrowed poison'; first.diagnostics.push({ code: 'Borrowed poison' });
+      const second = test.ui.businessDraft(), third = test.ui.businessDraft();
+      assert.equal(parses, 0, 'unchanged complete bytes are not re-admitted by every panel');
+      assert.equal(second.stamp, third.stamp); assert.ok(Object.isFrozen(second.stamp)); assert.deepEqual(Object.keys(second.stamp), []);
+      assert.notEqual(second.project, third.project); assert.deepEqual(second.diagnostics, []);
+      assert.notEqual(second.project.project.name, 'Borrowed poison');
+      test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Before event dispatch', 'TEXT');
+      assert.throws(() => test.ui.businessDraft(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+      assert.throws(() => test.ui.stageBusinessEdit(second.project, second.stamp), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    } finally { JSON.parse = parse; }
+  });
+  it('awaits full asynchronous capture and refreshes panels once, not again for an unchanged autosave receipt', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const before = test.views.length;
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Async full edit', 'TEXT');
+    test.element('scriptName').value = 'Async name';
+    const result = await test.ui.changed(true); assert.equal(result.supported, true);
+    await settle(() => !test.ui.hasUnsavedWork());
+    assert.match(test.ui.compile(), /Async full edit/); assert.equal(test.element('scriptName').value, 'Async name');
+    assert.equal(test.views.length, before + 1);
+    assert.equal(test.ui.changed(true), undefined, 'unchanged grouped events do not recapture');
+    test.ui.cancelCapture(); test.ui.dispose();
+  });
+  it('does not start capture after its initial native read retires the owning UI', async () => {
+    const test = setup(); await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+    const capture = test.ui.controller.captureChangedReadViewAsync, save = Blockly.serialization.workspaces.save;
+    let computations = 0, retirement;
+    test.ui.controller.captureChangedReadViewAsync = (name, compute, ...args) => capture(name, request => {
+      computations++; return compute(request);
+    }, ...args);
+    const root = test.workspace.getBlocksByType('npc_greeting', false)[0];
+    root.setFieldValue('First tracked edit', 'TEXT'); await test.ui.changed(true); await settle(() => !test.ui.hasUnsavedWork());
+    assert.equal(computations, 1); const before = test.ui.controller.export(), status = test.element('projectStatus').textContent;
+    root.setFieldValue('Retired native edit', 'TEXT');
+    Blockly.serialization.workspaces.save = (...args) => {
+      const result = save(...args);
+      if (args[0] === test.workspace) retirement = test.ui.dispose();
+      return result;
+    };
+    try {
+      assert.equal(test.ui.changed(true), undefined); await retirement;
+      assert.equal(computations, 1, 'A retired owner must not start another computation');
+      assert.equal(test.ui.controller.export(), before);
+      assert.equal(test.element('projectStatus').textContent, status, 'Retirement also forbids late status publication');
+    } finally { Blockly.serialization.workspaces.save = save; }
+  });
+  it('ignores held captures across later edits and synchronous exports, retaining current transport failures', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, '__NPCC_CAPTURE_WORKER__'), workers = [];
+    Object.defineProperty(globalThis, '__NPCC_CAPTURE_WORKER__', { configurable: true, value: 'pinned capture' });
+    const pinned = Object.getOwnPropertyDescriptor(globalThis, '__NPCC_CAPTURE_WORKER__');
+    try {
+      restoreCaptureSource(pinned); assert.equal(globalThis.__NPCC_CAPTURE_WORKER__, 'pinned capture');
+      const test = setup(new IDBFactory(), browser => { browser.Worker = class {
+        onmessage; onerror; onmessageerror; request; terminated = 0;
+        constructor(url) { workers.push(this); }
+        postMessage(value) { this.request = value; }
+        terminate() { this.terminated++; }
+      }; });
+      await test.file(workspaceSource()); await settle(() => !test.ui.hasUnsavedWork());
+      const root = test.workspace.getBlocksByType('npc_greeting', false)[0];
+      root.setFieldValue('Old captured edit', 'TEXT'); const retired = test.ui.changed(true), old = workers[0];
+      root.setFieldValue('Current edit', 'TEXT'); test.ui.invalidate(); const current = test.ui.changed(true);
+      old.onmessage({ data: compileProjectCapture(Blockly, old.request) }); assert.equal(await retired, null);
+      workers[1].onmessage({ data: compileProjectCapture(Blockly, workers[1].request) }); assert.equal((await current).supported, true);
+      await settle(() => !test.ui.hasUnsavedWork()); assert.match(test.ui.compile(), /Current edit/); assert.doesNotMatch(test.ui.compile(), /Old captured edit/);
+      root.setFieldValue('Manual export wins', 'TEXT'); const background = test.ui.changed(true); test.ui.changed();
+      assert.equal(await background, null); assert.match(test.ui.compile(), /Manual export wins/);
+      root.setFieldValue('Transport refusal', 'TEXT'); const refused = test.ui.changed(true);
+      workers.at(-1).onmessage({ data: { version: 1, revision: workers.at(-1).request.revision, error: 'Current capture refused' } });
+      await assert.rejects(refused, /Current capture refused/); assert.match(test.element('projectStatus').textContent, /Current capture refused/);
+      // A pending older autosave must not overwrite a newly typed name while
+      // its full capture is held in the Worker.
+      test.ui.changed();
+      test.element('scriptName').value = 'Pending newer name'; const renamed = test.ui.changed(true);
+      await test.ui.controller.save(); await new Promise(resolve => test.browser.setTimeout(resolve, 0));
+      assert.equal(test.element('scriptName').value, 'Pending newer name');
+      const held = workers.at(-1); held.onmessage({ data: compileProjectCapture(Blockly, held.request) });
+      assert.equal((await renamed).supported, true);
+      const allocate = test.browser.crypto.randomUUID;
+      test.browser.crypto.randomUUID = () => { throw new Error('Obsolete capture refusal'); };
+      test.element('scriptName').value = 'New uncaptured name';
+      const stale = test.ui.changed(true); test.ui.invalidate(); await assert.rejects(stale, /Obsolete capture refusal/);
+      assert.doesNotMatch(test.element('projectStatus').textContent, /Obsolete capture refusal/); test.browser.crypto.randomUUID = allocate;
+      test.ui.dispose();
+    } finally {
+      restoreCaptureSource(descriptor);
+    }
+  });
+  it('detaches preview bytes, blocks uncaptured edits, preserves legacy opt-in and reports queued renames as unsaved', async () => {
+    const test = setup(); assert.throws(() => test.ui.previewSnapshot(), /PROJECT_EDITOR_NO_PROJECT/);
+    test.ui.invalidate(); await test.file(workspaceSource());
+    const preview = test.ui.previewSnapshot(); assert.ok(Object.isFrozen(preview));
+    assert.equal(preview.project, test.ui.controller.export()); assert.equal(preview.dialogueId, test.ui.controller.dialogueId());
+    test.element('scriptName').value = 'Queued rename'; assert.equal(test.ui.hasUnsavedWork(), true);
+    test.ui.changed(); await settle(() => !test.ui.hasUnsavedWork());
+    assert.match(test.ui.previewSnapshot().project, /Queued rename/); assert.doesNotMatch(preview.project, /Queued rename/);
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Pending edit', 'TEXT');
+    assert.throws(() => test.ui.previewSnapshot(), /AUTHORING_UNCAPTURED_WORKSPACE/);
+    test.ui.changed(); await settle(() => !test.ui.hasUnsavedWork());
+    await test.ui.loadNamedExample('delivery_quest'); test.element('projectCompatibility').click();
+    await settle(() => test.ui.simulationInputState().legacy); assert.deepEqual(test.ui.previewSnapshot(), { legacy: true });
+    const empty = createNpcProject('Empty preview', test.ui.controller.project().semantics.targets, () => 'empty-preview-project');
+    await test.file(serializeNpcProject(empty)); assert.equal(test.ui.previewSnapshot().dialogueId, '');
+  });
   it('restores the exact last project and dialogue after localStorage navigation is lost', async () => {
     const indexedDB = new IDBFactory(), first = setup(indexedDB);
     await first.file(serializeNpcProject(campaignProjectFixture()));
@@ -108,15 +544,16 @@ describe('Default durable project browser workflow', () => {
     assert.match(test.ui.controller.export(), /Queued edit must not be lost/);
     assert.equal(test.ui.hasUnsavedWork(), false);
   });
-  const openWindows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
+  const openWindows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [], interfaces = [];
   beforeEach(() => Blockly.Events.disable());
-  afterEach(() => {
+  afterEach(async () => {
+    await Promise.all(interfaces.splice(0).map(ui => ui.dispose()));
     for (const workspace of workspaces.splice(0)) workspace.dispose();
     for (const dom of openWindows.splice(0)) dom.window.close();
     Blockly.Events.enable();
   });
 
-  function setup(indexedDB: IDBFactory | undefined = new IDBFactory()) {
+  function setup(indexedDB: IDBFactory | undefined = new IDBFactory(), configure = browser => {}, render: () => unknown = () => {}, jsonEditorView = undefined) {
     const dom = new JSDOM(shell, { url: 'https://project.test/' }); openWindows.push(dom);
     const browser = dom.window, document = browser.document, downloads: Blob[] = [], confirmations: string[] = [];
     Object.defineProperty(browser, 'indexedDB', { value: indexedDB, configurable: true });
@@ -127,18 +564,21 @@ describe('Default durable project browser workflow', () => {
     let accept = true;
     browser.confirm = text => { confirmations.push(text); return accept; };
     const workspace = new Blockly.Workspace(); workspaces.push(workspace);
+    configure(browser);
     let ui;
+    const views = [];
     const outputs: string[] = [];
-    ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {
+    ui = createProjectUI({ Blockly, workspace, browser, jsonEditorView, onView: () => { views.push('refreshed'); return render(); }, regenerate: () => {
       try { outputs.push(ui.compile()); } catch (error) { outputs.push(String(error.message)); }
     } });
+    interfaces.push(ui);
     const element = (id: string) => document.getElementById(id);
     const file = async (source: string | Uint8Array, name = 'legacy.json') => {
       const bytes = typeof source === 'string' ? new TextEncoder().encode(source) : source;
       const event = { target: { value: 'selected', files: [{ name, size: bytes.byteLength, type: 'application/octet-stream', arrayBuffer: async () => bytes }] } };
       const result = await ui.onFileLoad(event); assert.equal(event.target.value, ''); return result;
     };
-    return { ui, browser, document, workspace, downloads, outputs, confirmations, element, file, accept: (value: boolean) => { accept = value; } };
+    return { ui, browser, document, workspace, downloads, outputs, views, confirmations, element, file, accept: (value: boolean) => { accept = value; } };
   }
   async function settle(condition: () => boolean) {
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -183,12 +623,15 @@ describe('Default durable project browser workflow', () => {
     assert.equal(await second.ui.startup(), true);
     assert.equal(second.ui.controller.export(), saved); assert.equal(second.ui.hasUnsavedWork(), false);
     assert.match(second.ui.compile(), /Uncaptured view/);
+    assert.equal(await second.ui.exportOriginal(), true);
+    assert.deepEqual(JSON.parse(await second.downloads.at(-1).text()), await createProjectStore(indexedDB).read(project.project.id));
     assert.equal(await second.ui.startup(), false);
   });
 
   it('shares inspector edits with the recoverable JSON draft and refuses stale, foreign and malformed replacements', async () => {
     const test = setup();
     assert.throws(() => test.ui.businessDraft(), /AUTHORING_BUSINESS_UNAVAILABLE/);
+    assert.throws(() => test.ui.businessView(), /AUTHORING_BUSINESS_UNAVAILABLE/);
     test.element('projectJson').value = '{initial-draft'; test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
     assert.throws(() => test.ui.businessDraft(), /AUTHORING_BUSINESS_UNAVAILABLE/);
     await test.file(workspaceSource());
@@ -215,6 +658,7 @@ describe('Default durable project browser workflow', () => {
     test.ui.changed(); await test.ui.controller.save();
     test.element('projectJson').value = '{malformed'; test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
     assert.throws(() => test.ui.businessDraft(), /AUTHORING_INVALID_BUSINESS_DRAFT/);
+    assert.throws(() => test.ui.businessView(), /AUTHORING_INVALID_BUSINESS_DRAFT/);
     assert.equal(test.element('projectJson').value, '{malformed'); assert.match(test.ui.controller.export(), /Uncaptured/);
     test.element('projectJson').value = serializeNpcProject(foreign); test.element('projectJson').dispatchEvent(new test.browser.Event('input'));
     assert.throws(() => test.ui.businessDraft(), /AUTHORING_INVALID_BUSINESS_DRAFT/);
@@ -228,10 +672,12 @@ describe('Default durable project browser workflow', () => {
     const retained = test.element('projectJson').value;
     test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Newer Blockly', 'TEXT'); test.ui.changed(); await test.ui.controller.save();
     assert.throws(() => test.ui.businessDraft(), /AUTHORING_STALE_BUSINESS_DRAFT/);
+    assert.throws(() => test.ui.businessView(), /AUTHORING_STALE_BUSINESS_DRAFT/);
     assert.equal(test.element('projectJson').value, retained); assert.match(test.ui.controller.export(), /Newer Blockly/);
     assert.equal(await test.ui.loadNamedExample('delivery_quest'), true);
     test.element('projectCompatibility').click(); await settle(() => test.ui.simulationInputState().legacy);
     assert.throws(() => test.ui.businessDraft(), /AUTHORING_BUSINESS_UNAVAILABLE/);
+    assert.throws(() => test.ui.businessView(), /AUTHORING_BUSINESS_UNAVAILABLE/);
   });
 
   it('preserves unapplied JSON after blur/autosave, warns on unload and requires a draft backup before replacement', async () => {
@@ -362,8 +808,12 @@ describe('Default durable project browser workflow', () => {
     await settle(() => test.ui.controller.dialogueId() === firstDialogue);
     const checkpoint = test.ui.controller.export();
     test.element('projectCheckpoint').click(); await settle(() => test.element('projectStatus').textContent === 'Project saved locally');
+    const dialogueOptions = Array.from(test.element('projectDialogue').children);
+    assert.deepEqual(dialogueOptions.map(option => option.value), combined.semantics.dialogues.map(dialogue => dialogue.id));
     test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Edit after checkpoint', 'TEXT');
     test.ui.changed(); await test.ui.controller.save();
+    assert.deepEqual(Array.from(test.element('projectDialogue').children), dialogueOptions);
+    assert.equal(test.element('projectDialogue').value, firstDialogue);
     test.element('projectHistoryLoad').click(); await settle(() => test.element('projectHistory').options.length === 2);
     test.element('projectHistory').value = '1'; test.element('projectHistoryRestore').click();
     await settle(() => test.ui.controller.export() === checkpoint && !test.ui.hasUnsavedWork());
@@ -513,6 +963,31 @@ describe('Default durable project browser workflow', () => {
     assert.equal(await other.ui.exportOriginal(), true); assert.equal(await other.downloads.at(-1).text(), raw);
   });
 
+  it('ignores duplicate export-locale changes without reopening or erasing a staged central-text edit', async () => {
+    const test = setup(); await test.file(workspaceSource());
+    await settle(() => !test.ui.hasUnsavedWork());
+    const before = test.ui.controller.export(), draft = test.ui.businessDraft();
+    draft.project.presentation.navigation.textEditing = { version: 1,
+      textRef: draft.project.semantics.texts[0].id, key: draft.project.semantics.texts[0].key,
+      values: JSON.stringify({ en: 'A pending translation' }), placeholders: '[]', locales: '' };
+    const staged = test.ui.stageBusinessEdit(draft.project, draft.stamp);
+    const raw = test.element('projectJson').value;
+    const original = test.ui.controller.open; let opens = 0, pending = Promise.resolve();
+    test.ui.controller.open = (...args) => { opens++; return pending = original(...args); };
+    test.element('projectExportLocale').dispatchEvent(new test.browser.Event('change'));
+    await pending;
+    assert.equal(opens, 0, 'a blur event for the already committed locale must not replace the project');
+    assert.equal(test.downloads.length, 0, 'no backup prompt or checkpoint is needed for an unchanged locale');
+    assert.equal(test.ui.controller.export(), before);
+    assert.equal(test.element('projectJson').value, raw);
+    assert.equal(test.ui.businessDraft().stamp, staged.stamp);
+    assert.equal(test.ui.businessDraft().dirty, true);
+    assert.equal(await test.ui.applyBusinessDraft(staged.stamp), true);
+    assert.equal(test.ui.controller.projectView().presentation.navigation.textEditing.values,
+      JSON.stringify({ en: 'A pending translation' }));
+    test.ui.dispose();
+  });
+
   it('treats the export locale as business data, retaining UI-independent translations and missing-translation diagnostics', async () => {
     const test = setup(); await test.file(workspaceSource());
     const project = test.ui.controller.project(), translated = { ...project, semantics: { ...project.semantics,
@@ -561,6 +1036,139 @@ describe('Default durable project browser workflow', () => {
     await seed(indexedDB, RECOVERY_DATABASE, 'checkpoints', 'editor', { ...record, previous: null });
     assert.equal(await test.ui.restoreLegacy(true), false); assert.match(test.element('projectStatus').textContent, /RECOVERY_NO_PREVIOUS/);
     assert.match(test.ui.compile(), /Current legacy checkpoint/);
+  });
+
+  it('drains a large autosave already owned at its host-task boundary without waking retired timers or accessing the DOM', async () => {
+    const indexedDB = new IDBFactory(), test = setup(indexedDB);
+    await test.file(workspaceSource());
+    const project = test.ui.controller.project();
+    project.presentation.navigation.rows = Array.from({ length: 6000 }, (_, index) => ({ index }));
+    await test.file(serializeNpcProject(project), 'large-project.json');
+    await settle(() => !test.ui.hasUnsavedWork());
+    const store = createProjectStore(indexedDB), previous = await store.read(project.project.id);
+    const scheduled = [], cancelled = [];
+    const originalSchedule = test.browser.setTimeout, originalCancel = test.browser.clearTimeout;
+    test.browser.setTimeout = callback => { scheduled.push(callback); return 73; };
+    test.browser.clearTimeout = handle => { cancelled.push(handle); };
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Owned before retirement', 'TEXT');
+    test.ui.changed(); const expected = test.ui.controller.export();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(scheduled.length, 1); assert.equal(test.ui.hasUnsavedWork(), true);
+    assert.deepEqual(await store.read(project.project.id), previous);
+    const viewCount = test.views.length, originalElement = test.document.getElementById.bind(test.document);
+    let reads = 0;
+    test.document.getElementById = id => { reads++; return originalElement(id); };
+    test.document.getElementById('projectStatus'); assert.equal(reads, 1); reads = 0;
+    try {
+      await test.ui.dispose();
+      assert.equal(reads, 0); assert.equal(test.views.length, viewCount);
+      assert.deepEqual(cancelled, [73]); assert.equal(scheduled.length, 1);
+      const record = await store.read(project.project.id);
+      assert.equal(record.current, expected); assert.equal(record.revision, previous.revision + 1);
+      assert.deepEqual(record.history, previous.history);
+    } finally {
+      test.document.getElementById = originalElement;
+      test.browser.setTimeout = originalSchedule; test.browser.clearTimeout = originalCancel;
+    }
+  });
+  it('retires pending autosave success and failure without rendering after disposal, while keeping durable success', async () => {
+    for (const refuses of [false, true]) {
+      const indexedDB = new IDBFactory(), test = setup(indexedDB);
+      await test.file(workspaceSource());
+      const originalSave = test.ui.controller.save;
+      let release;
+      const waiting = new Promise<void>(resolve => { release = resolve; });
+      let completed;
+      const completion = new Promise<void>(resolve => { completed = resolve; });
+      test.ui.controller.save = async (...args) => {
+        await waiting;
+        try { if (refuses) throw new Error('Delayed storage refusal'); return await originalSave(...args); }
+        finally { completed(); }
+      };
+      test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Retired durable edit', 'TEXT');
+      test.ui.changed();
+      const viewCount = test.views.length, originalElement = test.document.getElementById.bind(test.document);
+      let reads = 0;
+      test.document.getElementById = id => { reads++; return originalElement(id); };
+      test.document.getElementById('projectStatus'); assert.equal(reads, 1); reads = 0;
+      const retirement = test.ui.dispose(); release();
+      await completion; await retirement; await new Promise(resolve => setImmediate(resolve));
+      assert.ok(retirement instanceof Promise, 'disposal must join owned work');
+      assert.equal(reads, 0, 'retired callbacks must not access the DOM');
+      assert.equal(test.views.length, viewCount);
+      const record = await createProjectStore(indexedDB).read(test.ui.controller.project().project.id);
+      assert.equal(record.current.includes('Retired durable edit'), !refuses);
+      test.document.getElementById = originalElement;
+    }
+  });
+
+  it('detaches handlers and refuses new operations on a retired interface', async () => {
+    const test = setup(); await test.file(workspaceSource());
+    const before = test.ui.controller.export(), checkpoint = test.element('projectCheckpoint');
+    let saves = 0, reads = 0;
+    test.ui.controller.save = async () => { saves++; };
+    await test.ui.controller.save(); assert.equal(saves, 1); saves = 0;
+    await test.ui.dispose(); await test.ui.dispose();
+    checkpoint.click();
+    assert.equal(await test.ui.loadNamedExample('welcome_kiosk'), false);
+    const file = { name: 'retired.json', size: 1, arrayBuffer: async () => { reads++; return new ArrayBuffer(0); } };
+    await file.arrayBuffer(); assert.equal(reads, 1); reads = 0;
+    assert.equal(await test.ui.onFileLoad({ target: { files: [file] } }), false);
+    test.ui.changed();
+    test.ui.invalidate(); assert.equal(test.ui.hasUnsavedWork(), false);
+    assert.throws(() => test.ui.previewSnapshot(), /PROJECT_UI_DISPOSED/);
+    assert.throws(() => test.ui.compile(), /PROJECT_UI_DISPOSED/);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(saves, 0); assert.equal(reads, 0); assert.equal(test.ui.controller.export(), before);
+  });
+
+  it('retires an in-flight file read without replacing the project or touching its DOM', async () => {
+    const test = setup(); await test.file(workspaceSource());
+    const before = test.ui.controller.export(); let release;
+    const bytes = new TextEncoder().encode(workspaceSource('Retired file replacement'));
+    const pending = test.ui.onFileLoad({ target: { value: 'selection', files: [{ name: 'retired.json', size: bytes.length,
+      arrayBuffer: () => new Promise(resolve => { release = resolve; }) }] } });
+    let reads = 0; const original = test.document.getElementById.bind(test.document);
+    test.document.getElementById = id => { reads++; return original(id); };
+    test.document.getElementById('projectStatus'); assert.equal(reads, 1); reads = 0;
+    const retirement = test.ui.dispose(); release(bytes);
+    assert.equal(await pending, false); await retirement;
+    assert.equal(reads, 0); assert.equal(test.ui.controller.export(), before);
+    test.document.getElementById = original;
+  });
+
+  it('releases its pending admission yield on retirement without waking the old scheduler or adopting capture', async () => {
+    const test = setup(); await test.file(workspaceSource());
+    const before = test.ui.controller.export(), scheduled = [], cancelled = [];
+    const nativeSchedule = test.browser.setTimeout, nativeCancel = test.browser.clearTimeout;
+    test.browser.setTimeout = callback => { scheduled.push(callback); return 73; };
+    test.browser.clearTimeout = handle => { cancelled.push(handle); };
+    try {
+      test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Closed admission', 'TEXT');
+      const pending = test.ui.changed(true);
+      for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+      assert.equal(scheduled.length, 1);
+      const retired = test.ui.dispose();
+      assert.equal(await pending, null); await retired;
+      assert.deepEqual(cancelled, [73]); assert.equal(test.ui.controller.export(), before);
+    } finally { test.browser.setTimeout = nativeSchedule; test.browser.clearTimeout = nativeCancel; }
+  });
+
+  it('starts a complete unsaved offline project when IndexedDB is absent without overwriting existing blocks', async () => {
+    const noStore = setup(null);
+    assert.equal(await noStore.ui.startup(), true);
+    assert.ok(noStore.ui.controller.project());
+    assert.match(noStore.ui.compile(), /welcome_kiosk/);
+    assert.equal(noStore.ui.hasUnsavedWork(), true);
+    assert.match(noStore.element('projectStatus').textContent, /PROJECT_STORAGE_UNAVAILABLE/);
+    const before = noStore.ui.controller.export();
+    assert.equal(await noStore.ui.startup(), false);
+    assert.equal(noStore.ui.controller.export(), before);
+    const occupied = setup(null); occupied.workspace.newBlock('npc_greeting');
+    const state = JSON.stringify(Blockly.serialization.workspaces.save(occupied.workspace));
+    assert.equal(await occupied.ui.startup(), false);
+    assert.equal(occupied.ui.controller.project(), null);
+    assert.equal(JSON.stringify(Blockly.serialization.workspaces.save(occupied.workspace)), state);
   });
 
   it('requires explicit manual backup after storage denial, without claiming the draft was persisted', async () => {

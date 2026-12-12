@@ -22,6 +22,8 @@ import { decodeDialogueCampaignBundle, validateDialogueCampaignContext, DIALOGUE
 import { emitCampaignRuntime } from '../db/CampaignRuntime.js';
 import { emitBoundedWaitRuntime } from './BoundedWait.js';
 import { emitNativeWaitEntryRuntime } from './NativeWaitEntry.js';
+import { emitNativeScaleRuntime } from './NativeScaleRuntime.js';
+import { nativeConstructionIsScaled, nativeConstructionReference, NATIVE_CONSTRUCTION_HELPER_STATEMENTS } from './NativeConstructionLayout.js';
 
 /** Emit native statements and construction spans from an explicit lowering model. */
 export function compileNativeDialogue(program: NativeDialogueProgram): {
@@ -176,8 +178,15 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   if (semanticDiagnostics.length) rejectSemantics(semanticDiagnostics);
   const waitNodes = nodesWithHooks.filter(node => declaredEntries.get(node)?.wait !== undefined);
   // Two parameters plus dSys/factory/TextEntry/HookLua; comments allocate no locals.
-  validateCreateLocalCount((fluent ? 4 : 6) + program.nodes.filter(node => !node.disabled).length
-    + nodesWithHooks.filter(node => !node.disabled).length + liveNodes.filter(node => !node.disabled).length + Number(runtimeValues) + Number(program.campaigns !== undefined));
+  const activeNodes = program.nodes.filter(node => !node.disabled).length;
+  const activeHooks = nodesWithHooks.filter(node => !node.disabled).length;
+  const activeMessages = liveNodes.filter(node => !node.disabled).length;
+  const scaled = nativeConstructionIsScaled(activeNodes, activeHooks, activeMessages, runtimeValues, program.campaigns !== undefined);
+  validateCreateLocalCount(scaled ? 9 : (fluent ? 4 : 6) + activeNodes + activeHooks + activeMessages + Number(runtimeValues) + Number(program.campaigns !== undefined));
+  const nodeReference = (name: string) => nativeConstructionReference('nodes', name, scaled);
+  const hookReference = (name: string) => nativeConstructionReference('hooks', name, scaled);
+  const messageReference = (name: string) => nativeConstructionReference('messages', name, scaled);
+  const messageArguments = new Set(liveNodes.map(node => '__npc_text_' + node.varName));
   const lines: string[] = [];
   const sourceMap: NativeDialogueSourceSpan[] = [];
   const declarationSourceMap: DialogueDeclarationSourceSpan[] = [];
@@ -193,14 +202,31 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       nextLine += chunk.split('\n').length;
     }
   };
+  let constructing = false, helperOpen = false, helperStatements = 0;
+  const prepareConstruction = () => {
+    if (!constructing || !scaled) return;
+    if (helperOpen && helperStatements === NATIVE_CONSTRUCTION_HELPER_STATEMENTS) {
+      append('  end)()'); helperOpen = false;
+    }
+    if (!helperOpen) {
+      append('  ;(function()'); helperOpen = true; helperStatements = 0;
+    }
+  };
+  const construct = (...chunks: string[]) => {
+    for (const chunk of chunks) {
+      if (chunk.trim() && !chunk.trim().startsWith('--')) { prepareConstruction(); helperStatements++; }
+      append(chunk);
+    }
+  };
   const nodeLine = (node: NativeDialogueNode, properties: readonly string[], line: string, disabled = !!node.disabled, blockId = node.blockId) => {
+    if (line.trim() && !line.trim().startsWith('--')) prepareConstruction();
     const parts = line.split('\n');
     const owners = blockId === node.blockId ? [...new Set([blockId, ...(node.blockIdAliases ?? [])])] : [blockId];
     for (const property of properties) for (const owner of owners) sourceMap.push({ nodeId: node.varName, property,
       ...(owner === undefined ? {} : { blockId: owner }),
       start: { line: nextLine, column: 1 },
       end: { line: nextLine + parts.length - 1, column: parts.at(-1)!.length + 1 }, disabled });
-    append(line);
+    construct(line);
   };
   // One definition may own different literal bindings at several entries. Map
   // each body chunk to every owner without parsing comments/source afterwards.
@@ -237,6 +263,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       disabled: false });
   }
   append(...program.prefix);
+  if (scaled) append(emitNativeScaleRuntime(), '');
   if (waitNodes.length) append(emitBoundedWaitRuntime(), emitNativeWaitEntryRuntime(), '');
 
   // Hook functions
@@ -285,11 +312,16 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   if (fluent) append('  -- Bind Java dialog classes');
   append('  local dSys = luajava.newInstance("org.schema.game.common.data.player.dialog.DialogSystem", dialogObject)');
   append('  local factory = dSys:getFactory(bindings)');
+  if (scaled) {
+    append('  factory = __npcScaleFactory(dSys, factory, dialogObject, bindings)');
+    append('  local __npc_graph = {nodes = {}, hooks = {}, messages = {}}');
+  }
   if (!fluent) {
     append('  local TextEntry = "org.schema.game.common.data.player.dialog.TextEntry"');
     append('  local HookLua   = "org.schema.game.common.data.player.dialog.DialogTextEntryHookLua"');
   }
   append('');
+  constructing = true;
 
   const isHookDisabled = (fn: string) => !!definitions.get(fn)!.disabled;
   const disabledLine = (line: string) => `  -- [DISABLED] ${line.trim()}`;
@@ -297,8 +329,8 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   // The native TextEntry and read hook share one message array per create call.
   for (const node of liveNodes) {
     const owner = program.nodes.find(candidate => candidate.liveDisplay === node.varName)!;
-    const line = `local __npc_text_${node.varName} = ${textExpr(owner.text)}`;
-    append(node.disabled ? disabledLine(line) : `  ${line}`);
+    const line = `${scaled ? '' : 'local '}${messageReference('__npc_text_' + node.varName)} = ${textExpr(owner.text)}`;
+    construct(node.disabled ? disabledLine(line) : `  ${line}`);
   }
 
   // Hook instances — keep disabled ones as commented Lua, not silently removed
@@ -314,7 +346,8 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       if (contextual) {
         const slot = `__npc_values.bound_${attachment.name.slice('hook_instance_'.length)}`;
         const capturedArgs: string[] = [];
-        const args = attachment.args.map(arg => {
+        const args = attachment.args.map(raw => {
+          const arg = messageArguments.has(raw) ? messageReference(raw) : raw;
           if (program.runtimeVariables.has(arg)) return runtimeValueExpression(arg);
           capturedArgs.push(arg);
           return `${slot}[${capturedArgs.length}]`;
@@ -323,20 +356,21 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
           // Ordinary native arguments are evaluated once at create(), including
           // operation UUIDs. Only explicit SQL-value references are late-bound.
           const capture = `${slot} = {${capturedArgs.join(', ')}}`;
-          append(node.disabled ? disabledLine(capture) : `  ${capture}`);
+          construct(node.disabled ? disabledLine(capture) : `  ${capture}`);
         }
         const binding = `bindings:put("${bindingName}", function(_contextDialog) return ${target}(_contextDialog, __npc_values${args.length ? ', ' + args.join(', ') : ''}) end)`;
-        append(node.disabled ? disabledLine(binding) : `  ${binding}`);
+        construct(node.disabled ? disabledLine(binding) : `  ${binding}`);
       } else if (live || campaignBound) {
         // Native hook arguments accept scalars only. The bound Lua closure owns
         // the message reference; constructing another dialog cannot replace it.
-        const binding = `bindings:put("${attachment.binding}", function(_liveDialog) return ${target}(_liveDialog, ${attachment.args.join(', ')}) end)`;
-        append(node.disabled ? disabledLine(binding) : `  ${binding}`);
+        const args = attachment.args.map(arg => messageArguments.has(arg) ? messageReference(arg) : arg);
+        const binding = `bindings:put("${attachment.binding}", function(_liveDialog) return ${target}(_liveDialog, ${args.join(', ')}) end)`;
+        construct(node.disabled ? disabledLine(binding) : `  ${binding}`);
       }
       const captured = live || contextual || campaignBound;
-      const line = `local ${attachment.name} = luajava.newInstance(${fluent ? '"' + JAVA_CLASSES.DialogTextEntryHookLua + '"' : 'HookLua'}, "${captured ? bindingName : target}", {${captured ? '' : attachment.args.join(', ')}})`;
-      if (node.disabled || isHookDisabled(node.hook!)) append(disabledLine(line));
-      else append(`  ${line}`);
+      const line = `${scaled ? '' : 'local '}${hookReference(attachment.name)} = luajava.newInstance(${fluent ? '"' + JAVA_CLASSES.DialogTextEntryHookLua + '"' : 'HookLua'}, "${captured ? bindingName : target}", {${captured ? '' : attachment.args.join(', ')}})`;
+      if (node.disabled || isHookDisabled(node.hook!)) construct(disabledLine(line));
+      else construct(`  ${line}`);
     }
     append('');
   }
@@ -350,8 +384,8 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       // One JSON marker preserves exact multiline text without section ambiguity.
       append('  -- NPCC_COMMENT_V1 ' + JSON.stringify(node.comment));
     }
-    const message = node.liveTemplate === undefined ? textExpr(node.text) : '__npc_text_' + node.varName;
-    const line = `local ${node.varName} = luajava.newInstance(${fluent ? '"' + JAVA_CLASSES.TextEntry + '"' : 'TextEntry'}, ${message}, ${node.ms})`;
+    const message = node.liveTemplate === undefined ? textExpr(node.text) : messageReference('__npc_text_' + node.varName);
+    const line = `${scaled ? '' : 'local '}${nodeReference(node.varName)} = luajava.newInstance(${fluent ? '"' + JAVA_CLASSES.TextEntry + '"' : 'TextEntry'}, ${message}, ${node.ms})`;
     if (node.disabled) {
       // Disabled node: preserve exact generated Lua as a comment
       nodeLine(node, ['text', 'duration'], disabledLine(line));
@@ -359,14 +393,14 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
       nodeLine(node, ['text', 'duration'], `  ${line}`);
     }
     if (node.marking) {
-      const marking = `${node.varName}:setEntryMarking(${luaStringLiteral(node.marking)})`;
+      const marking = `${nodeReference(node.varName)}:setEntryMarking(${luaStringLiteral(node.marking)})`;
       nodeLine(node, ['marking'], node.disabled ? disabledLine(marking) : `  ${marking}`);
     }
   }
   append('');
 
   // Root
-  const rootLine = `factory:setRootEntry(${program.rootVar})`;
+  const rootLine = `factory:setRootEntry(${nodeReference(program.rootVar)})`;
   if (fluent) append('  -- Root entry');
   nodeLine(program.nodes.find(node => node.varName === program.rootVar)!, ['root'], `  ${rootLine}`);
   append('');
@@ -375,7 +409,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
   if (nodesWithHooks.length > 0) {
     append('  -- Attach hooks');
     for (const n of nodesWithHooks) {
-      const line = `${n.varName}:setHook(${attachments.get(n)!.name})`;
+      const line = `${nodeReference(n.varName)}:setHook(${hookReference(attachments.get(n)!.name)})`;
       if (n.disabled || isHookDisabled(n.hook!)) nodeLine(n, ['hook'], disabledLine(line));
       else nodeLine(n, ['hook'], `  ${line}`);
     }
@@ -388,7 +422,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     append('  -- Hook reactions');
     for (const n of nodesWithReactions) {
       for (const [index, r] of graph.get(n.varName)!.reactions.entries()) {
-        const line = `${n.varName}:addReaction(${attachments.get(n)!.name}, ${r.code}, ${r.target})`;
+        const line = `${nodeReference(n.varName)}:addReaction(${hookReference(attachments.get(n)!.name)}, ${r.code}, ${nodeReference(r.target)})`;
         if (n.disabled) nodeLine(n, [`reactions.${index}.code`, `reactions.${index}.target`], disabledLine(line));
         else nodeLine(n, [`reactions.${index}.code`, `reactions.${index}.target`], `  ${line}`);
       }
@@ -398,7 +432,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
 
   // Pending is a native construction edge, never an authored terminal outcome.
   for (const node of waitNodes) nodeLine(node, ['wait.pending'],
-    `  ${node.varName}:addReaction(${attachments.get(node)!.name}, -1, ${node.varName})`);
+    `  ${nodeReference(node.varName)}:addReaction(${hookReference(attachments.get(node)!.name)}, -1, ${nodeReference(node.varName)})`);
 
   // Choices — choices leading to disabled nodes, or disabled themselves, are preserved as commented Lua
   const nodesWithChoices = program.nodes.filter(n => n.choices.length > 0);
@@ -407,7 +441,7 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     for (const n of nodesWithChoices) {
       for (const [index, c] of graph.get(n.varName)!.choices.entries()) {
         const targetNode = graph.get(c.target)!;
-        const line = `${n.varName}:add(${c.target}, ${textExpr(c.label)})`;
+        const line = `${nodeReference(n.varName)}:add(${nodeReference(c.target)}, ${textExpr(c.label)})`;
         const disabled = !!(n.disabled || c.disabled || targetNode.disabled);
         nodeLine(n, [`choices.${index}.label`, `choices.${index}.target`], disabled ? disabledLine(line) : `  ${line}`, disabled,
           n.choices[index].blockId ?? n.blockId);
@@ -416,9 +450,11 @@ export function compileNativeDialogue(program: NativeDialogueProgram): {
     append('');
   }
 
+  if (helperOpen) append('  end)()');
+  constructing = false;
   append('  dSys:add(factory)');
   for (const node of waitNodes) nodeLine(node, ['wait.profile', 'wait.cancellation'],
-    `  _npcWaitBindEntry(${node.varName}, bindings, ${attachments.get(node)!.name})`);
+    `  _npcWaitBindEntry(${nodeReference(node.varName)}, bindings, ${hookReference(attachments.get(node)!.name)})`);
   append('  return dSys');
   append('');
   append('end');

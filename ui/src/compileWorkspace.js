@@ -9,6 +9,7 @@ import { assertImportConversion } from './importConversion.js';
 import { compileDialogueValueRead } from '../../src/core/DialogueDisplays.ts';
 import { projectCampaignBundle } from '../../src/project/NpcProject.ts';
 import { isDialogueRootBlock } from './resultRoutes.js';
+import { readBlockData } from './generator/helpers.js';
 
 /**
  * Compile a Blockly workspace; invalid graphs throw, never return success text.
@@ -37,6 +38,25 @@ export function compileWorkspace(workspace, scriptName, context = {}) {
   }
 
   const enabledBlocks = allBlocks.filter(b => b.isEnabled() && !b.getInheritedDisabled());
+  const configureGraph = current => {
+    for (const block of allBlocks) {
+      const id = readBlockData(block).graphNodeId;
+      if (id === undefined) continue;
+      if (typeof id !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(id) || current.graphDefinitions.has(id)) throw new Error('INVALID_GRAPH_DEFINITION');
+      if (block.getParent() && block.getParent().type !== 'npc_graph_root') throw new Error('NESTED_GRAPH_DEFINITION');
+      current.graphDefinitions.set(id, block);
+    }
+  };
+  configureGraph(state);
+  const dispatchGraph = () => {
+    processActionBlock(activeRoots[0], null);
+    for (let cursor = 0; cursor < state.graphPending.length; cursor++) {
+      const block = state.graphPending[cursor], reserved = state.blockNodes.get(block);
+      const actual = processActionBlock(block, null);
+      if (actual !== reserved || state.graphReservations.has(block)) throw new Error('UNSUPPORTED_GRAPH_DEFINITION');
+      state.graphPlaceholders.delete(reserved);
+    }
+  };
   const declarationError = (error, block, property) => {
     Object.assign(error, { blockId: block.id, property }); throw error;
   };
@@ -76,7 +96,7 @@ export function compileWorkspace(workspace, scriptName, context = {}) {
     }
   }
 
-  processActionBlock(activeRoots[0], null);
+  dispatchGraph();
 
   // An unsupported successor is a draft even when physically connected. If
   // tentative destinations included such a reader, rebuild with actual dispatch
@@ -87,7 +107,7 @@ export function compileWorkspace(workspace, scriptName, context = {}) {
     const previous = state;
     generator = createGenerator(); ({ state, processActionBlock } = generator);
     state.luaVars = previous.luaVars; state.dbTables = previous.dbTables; state.runtimeVariables = destinations;
-    processActionBlock(activeRoots[0], null);
+    configureGraph(state); dispatchGraph();
   }
   for (const b of enabledBlocks) if (b.type === 'npc_lua_var' && state.runtimeVariables.has(String(b.getFieldValue('NAME') || '').trim()))
     declarationError(new Error('AMBIGUOUS_RUNTIME_VARIABLE: ' + b.getFieldValue('NAME')), b, 'variables.name');

@@ -16,6 +16,11 @@ export function createState() {
     menuStack: [], // Lexical menu ancestry; action continuations are not menu parents.
     visitedBlocks: new Set(), // Actual action/expression dispatch, not every connected draft.
     blockNodes: new Map(), // Source block -> generated primary node, for import fidelity checks.
+    nodeIndex: new Map(), // Owned node identity; no cross-compilation cache.
+    graphDefinitions: new Map(), // Explicit local graph IDs -> source blocks.
+    graphReservations: new Map(), // Primary symbols reserved before iterative dispatch.
+    graphPending: [], // Reachable definitions; cycles reuse reservations.
+    graphPlaceholders: new Map(), // Disabled state until the reserved producer completes.
     usesHsqlMemory: false,
     usesQuestTable: false,
     usesQuestEffects: false,

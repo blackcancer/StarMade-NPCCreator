@@ -1,7 +1,7 @@
 # API Reference — StarMade NPC Creator Library
 
 > TypeScript fluent API for generating StarMade NPC Lua dialog scripts.  
-> Package: `starmade-npccreator` · Version: `2.0.0` (development APIs marked below)
+> Package: `starmade-npccreator` · Version: `3.0.0-dev.0` (local development build)
 
 ---
 
@@ -135,6 +135,20 @@ translations and variable display labels. The new v1 schema is still unreleased;
 its mandatory `drafts` collection is not a migration of a previously released v1.
 `verifiedProjectWorkspace` stages the actual cached workspace and compares its
 semantic projection to the business document; it never trusts a stored hash.
+
+`loadWorkspaceSilently` preserves the caller's event group, undo recording and
+nested suppression. For the qualified Blockly 10.4.3 loader, it owns the public
+serializer sequence: clear in ascending priority, load in descending priority,
+close only its acquired text-width cache and SVG resize phases in `finally`, then
+construct/fire `FinishedLoading`. Borrowed cache leases remain with their caller.
+The installed Node/browser loader is selected by its observed function-body
+signature, a code capability, not an integrity check or admission shortcut.
+`bindBundledWorkspaceLoading` binds the actual pinned minified capture dependency
+before Worker jobs; it accepts no project receipt or validation flag. A replaced
+public loader loses that binding and delegates with its original receiver.
+Workspace validation, staging, rollback and complete project admission remain
+unchanged. This does not provide a generic incremental import or a latency claim.
+
 Stale, unsupported or unavailable caches are refused without modifying the
 project. `projectBlocklyProjection` can regenerate supported business graphs
 through the owned compiler/parser only after a rooted structural bijection proves
@@ -167,7 +181,22 @@ not silently promoted typed IR. The published legacy editor remains unchanged;
 the rebuilt local default editor now uses the unqualified new project workflow.
 
 `createProjectSession` maintains complete project undo/redo, an async generation
-token and ordered saves. Storage adapters must atomically compare revisions.
+token and ordered saves. Its optional third `yieldTask` argument paces large
+checkpoint/receipt admission; the browser supplies actual host tasks. Storage
+adapters must atomically compare revisions.
+
+`createProjectSessionFromText(original, store, yieldTask?)` performs complete fresh
+raw-text admission, canonical formatting and descendant freezing before returning
+`{ session, diagnostics }`. Non-string input rejects with `PROJECT_TEXT_REQUIRED`
+before coercion, parsing or freezing caller data. Malformed text returns a null session with its actual
+diagnostics; scheduler failure rejects without publishing partial state. Only the
+private factory passes those same admitted bytes and frozen tree to the session.
+No caller-provided project, validation flag, old read or DTO receipt enters this
+path. Public `createProjectSession(project, ...)` still checks mutable DTOs through
+the ordinary serializer. Large browser opens use the raw-text factory and keep
+their existing generation/workspace guards, explicit dialogue selection, service
+migrations, namespace checks and independent storage receipt admission.
+
 `start()` refuses divergent saved recovery rather than overwrite a loaded file;
 `start(true)` is an explicit restore decision and still rejects intervening
 edits. `replace` requires confirmation, saves a pre-replacement checkpoint and
@@ -177,12 +206,90 @@ business project and 20 explicit history snapshots. Recovery-v1 is untouched.
 Opening a project file is the fallback on unavailable/file-URL browser storage;
 browser-local autosave is never a user-owned backup or a game save.
 
+The internal checkpoint read boundary returns the fully checked envelope and
+its completely parsed current project from one invocation. Ordinary paced reads
+do not also format or freeze an unused session snapshot. Startup alone uses a
+private prepared read that computes canonical bytes and freezes its own tree.
+Session startup adopts that invocation's canonical snapshot without replaying
+the generic synchronous mutable-DTO serializer. Navigation uses that
+same private operation-local project, rather than parsing its current text twice.
+An envelope-only helper checks descriptors, exact fields, revision/history limits
+and identity; it is explicitly not project admission or permission to write.
+The IndexedDB writer uses it only for a new receipt built internally from the
+exact primitive input already fully admitted in that operation and the actual
+fully admitted old record/history. No caller-supplied valid flag, DTO receipt,
+earlier read or shared cache can enter that path. Public writes and reads remain
+fresh, and sessions still fully validate returned storage receipts independently.
+
+`createProjectStore(indexedDB, yieldTask?)` completely admits new primitive input
+and a privately read old checkpoint before opening the final strict read/write
+transaction. Inputs and stored records above 64 KiB use the shared paced walkers;
+small inputs still receive complete synchronous admission. The cutoff selects
+scheduling only. No timers/dummy requests keep an IndexedDB transaction alive.
+Immediately before `put`, the actual record receives fresh exact envelope checks
+and must match the private admission's revision, current string, and every history
+string. Absence/insertion/removal or any changed field refuses the operation,
+even when a writer retained the same numeric revision. Selection follows the
+same rule before writing navigation. Raw/list recovery remains discoverable but
+never grants admission or a write permission. `readProjectCheckpointAsync` owns
+a detached envelope before yielding, so later caller mutations cannot retarget
+its in-flight read. Session recovery/history authorization rechecks generation
+after complete receipt admission; save/replace still independently admit storage
+receipts and verify exact requested bytes/revision. This does not establish the
+frozen responsiveness/resource budgets.
+
+`createProjectSession.prepareUpdate(original, expectedGeneration?)` admits a
+complete serialized candidate without changing session authority. Invalid shape
+returns `null`; an obsolete generation throws. A successful result is an
+immutable handle with a detached, deeply immutable `project` and a session-bound
+`commit(migrations?)`. Commit rechecks the originating generation and live service
+rules/reviewed migrations before changing history or current bytes; a second commit
+is stale. The handle is not a caller-provided validation flag, and calling its
+commit with another `this` cannot redirect authority. A replaced host parser never
+causes its caller-owned DTOs to be retained or frozen. The existing mutable-object
+`update` port retains its ordinary complete admission. Browser capture uses this
+prepared candidate across its final task boundary, retaining fresh actual
+workspace/export/owner and namespace checks immediately before commit.
+
+`createProjectSession.prepareUpdateAsync(original, yieldTask, expectedGeneration?)`
+has the same immutable-candidate/commit contract, but paces complete tree, shape,
+business-reference and freeze walks in 2,048-unit quanta. Supply an actual host
+task (for example `setTimeout`), not only a resolved microtask, for browser input
+responsiveness. Raw text is its only admission input; no caller-supplied DTO or
+"already valid" flag is accepted. Native parsed trees remain private, and replaced
+parser DTOs undergo full descriptor validation and detachment before any yield.
+The session checks generation at each yield and on completion/commit. Large editor
+imports and captures use this path above 64 KiB; the cutoff chooses scheduling,
+not validation or supported size. Capture checks live ownership during private
+work and the exact complete actual workspace again immediately before adoption.
+No partial candidate grants authority, and canonical bytes/history/service
+migration checks are retained. Native parse/stringify and complex individual
+entities can still block: this is not frozen-budget qualification.
+
 The new `createProjectEditor` browser controller connects these boundaries to a
 real Blockly workspace and project CAS session. It supports explicit selected
 dialogue open, conversion, edit capture, model-only compilation, saved history
 and whole-project undo/redo across project identities. Replacement checkpoints
 and async generation guards prevent canceled or stale operations from replacing
 later edits; invalid/future input remains available for exact original export.
+Its asynchronous capture now yields browser tasks before host admission and
+before adoption, rechecking the caller predicate, owner, generation, full export
+and actual workspace after each boundary. Service/scope/history admission stays
+synchronous and fresh at commit. `captureAsync` retains detached mutable result
+projects; the internal `captureReadViewAsync` presentation port borrows the
+session's deeply immutable project view instead of copying a model the UI does
+not mutate. Neither port accepts a caller-provided validation/admission flag.
+The default browser awaits all complete authoring/simulation/catalog/text panel
+stages before publishing the current preview. A cancelled render is rebuilt on
+BFCache restore even when business bytes are unchanged; no hidden panel or row
+is dropped from the completion barrier. The browser's save acknowledgement joins
+the current preview publication, and pending complete panels or preview work keep
+`hasUnsavedWork()` true even when a reopened document already matches storage.
+These presentation ports do not change the durable CAS write or authorize manual
+backup on a publication failure. Simulation execution controls are invalidated
+synchronously before the paced refresh; fixtures and reports remain unchanged.
+These development changes do not certify
+L14's frozen responsiveness or resource budgets.
 Unavailable persistence allows manual file editing/export, without inventing a
 successful save. Replacement/undo in that mode requires an injected
 `manualCheckpoint({ projectId, current })` port returning the exact `current`
@@ -259,8 +366,9 @@ the original `MISSING_ROOT` diagnostic rather than inventing a namespace.
 
 ```text
 starmade-npc project-validate INPUT
-starmade-npc project-compile INPUT --dialogue ID [--locale LOCALE] [--json] [--out NEW_OUTPUT]
-starmade-npc project-pack INPUT --dialogue ID [--locale LOCALE] [--out NEW_OUTPUT]
+starmade-npc project-compile INPUT --dialogue ID [--locale LOCALE] [--batch-sql-reads] [--json] [--out NEW_OUTPUT]
+starmade-npc project-pack INPUT --dialogue ID [--locale LOCALE] [--batch-sql-reads] [--out NEW_OUTPUT]
+starmade-npc project-plan INPUT --dialogue ID [--previous PROJECT] [--locale LOCALE] [--batch-sql-reads] [--out NEW_REPORT]
 ```
 
 Project reads have a 32 MiB ceiling; existing IR commands retain 2 MiB. Output
@@ -292,6 +400,17 @@ dialogue locale plus every saved translation key. It never invents a fallback.
 All reads require an own translation property; inherited JavaScript members
 such as `toString` cannot become authored text. Invalid locales/shapes throw
 `ProjectError`; unsupported or inconsistent substitutions are diagnostics.
+
+The browser export-locale control is idempotent for its already committed value.
+Repeated native change/blur events do not reopen the project or discard a newer
+central-text/JSON draft. A different locale still uses complete project admission,
+normal backup/scope guards and explicit missing-translation diagnostics.
+
+The browser translation selector compares every actual option's type, value and
+label against the complete current text list. Changed lists are built off-DOM
+and attached once; unchanged option identity and form selection remain intact.
+The full report is still recomputed and foreign report/option mutations repaired.
+This presentation optimization does not replace the current business-draft guard.
 
 ```ts
 import {
@@ -548,8 +667,25 @@ display and runtime-read bodies retain their corresponding semantic paths. Compi
 not mutate the input or use DOM, Blockly, JDBC, Java sources or runtime I/O.
 It lowers through the same native compiler as the fluent and visual exporters,
 not a separate Lua backend. This API accepts typed in-memory values. Use
-`decodeDialogueInput` below for bounded compilation IR decoding; multi-NPC
-business project decoding remains part of the future project adapter.
+`decodeDialogueInput` below for bounded compilation IR decoding, or
+`loadNpcProject` for multi-NPC business documents.
+
+SQL lowering policy is a separate optional third argument, after source provenance:
+`compileDialogue(ir, context, { sqlReads: 'batch/v1' })`. The exported immutable
+`DIALOGUE_SQL_READ_BATCH_OPTIONS` supplies that policy. Default `'scalar/v1'`
+preserves established canonical bytes/source positions; `'batch/v1'` groups
+compiler-owned metadata/contract reads with the same world schema, exact typed
+checks, durability and operation-scoped cleanup. Unknown profiles return
+`UNSUPPORTED_SQL_READ_PROFILE` with no Lua or source maps. Policy is not an IR or
+project field and never implicitly migrates data. Project and package compilation
+accept the same options as their fourth argument, after the optional locale.
+The editor uses batching consistently for preview and exports; CLI exports opt in
+with `--batch-sql-reads`. See [measured scope and limitations](PERFORMANCE.md).
+
+Custom callback names cannot replace private persistence functions or retained
+driver/schema/transaction bindings. Conflicting names are export-blocking;
+retained originals are not silently renamed. This does not interpret or sandbox
+an explicitly authored custom body or certify its declared effects.
 
 `LuaEmitter.emitWithSourceMap(script)` preserves the legacy fluent output and
 returns `{ lua, sourceMap, declarationSourceMap }`. Each generated construction statement identifies a
@@ -3057,6 +3193,31 @@ The public CLI `project-pack` emits that JSON to stdout or an exclusively create
 untouched. `--dialogue` is mandatory; `--json` is not a package flag. Browser package
 export rejects unapplied JSON, uncaptured Blockly changes and legacy compilation,
 and displays the exact dependency manifest of its last compile attempt.
+
+`project-plan` emits a version-one `npc-deployment-plan` JSON report for that
+same closure. It accepts a prior **project** with the same project ID and
+selected dialogue. Both projects must compile. At most one input may use
+standard input (`-`). The compiler and SQL options apply to both sides.
+Without a locale override each snapshot uses its own default. Without a
+baseline the report lists the whole closure as added and requires
+`CHECK_EXISTING_WORLD`.
+
+The `previous` and `current` snapshots include requested targets, locale,
+profile, package byte length and SHA-256. The package digest covers UTF-8
+two-space JSON and a final LF. Per-script hashes cover the exact embedded Lua
+string without a CLI newline and the compact JSON pair of node and declaration
+maps. Each script includes its persistence namespace and declaration digest
+when present. Campaign descriptors, service definitions and parameters are
+hashed. Declared resource references include size, privacy flag and expected
+digest. No resources are opened. The report omits raw code and private paths.
+
+`changes` groups script IDs into added, removed, changed and unchanged.
+`requirements` flags engine, ABI, SQL schema, persistence, campaign, service,
+external resource and script reviews independently. A declaration-only change
+may require review even when no Lua changed. A serialization-order change can
+also prompt a conservative review. No list, including an empty one, certifies
+compatibility with deployed files, hidden custom effects or actual world data.
+See [offline comparison and rollback](OFFLINE_DISTRIBUTION.md#review-a-project-update).
 
 This script collection is not `npc-project-backup`, an extraction/import format,
 an L15 distribution archive, a connector transaction or a deployment receipt.

@@ -19,7 +19,7 @@ export interface GraphNodeShape {
   choices: readonly { label: string; target: string; disabled?: boolean }[];
 }
 
-const compilerLocals = new Set(['dialogObject', 'bindings', 'dSys', 'factory', 'TextEntry', 'HookLua']);
+const compilerLocals = new Set(['dialogObject', 'bindings', 'dSys', 'factory', 'TextEntry', 'HookLua', '__npc_graph']);
 
 /** Structured graph failure shared by API and visual lowering, with unchanged human-readable messages. */
 export class DialogueGraphError extends Error {
@@ -56,7 +56,7 @@ export function checkDialogGraph(nodes: readonly GraphNodeShape[], rootId: strin
   for (const node of nodes) {
     try { validateLuaIdentifier(node.id); }
     catch { return new DialogueGraphError('INVALID_NODE_IDENTIFIER', node.id, 'id', 'Invalid Lua identifier: ' + String(node.id)); }
-    if (compilerLocals.has(node.id) || /^(?:hook_instance_\d+$|__npc_(?:live_instance_|context_instance_|values$|text_))/.test(node.id)) return new DialogueGraphError('RESERVED_NODE_IDENTIFIER', node.id, 'id', 'Dialog identifier is reserved by the compiler: ' + node.id);
+    if (compilerLocals.has(node.id) || /^(?:hook_instance_\d+$|__npc_(?:live_instance_|context_instance_|scale|values$|text_))/.test(node.id)) return new DialogueGraphError('RESERVED_NODE_IDENTIFIER', node.id, 'id', 'Dialog identifier is reserved by the compiler: ' + node.id);
     if (byId.has(node.id)) return new DialogueGraphError('DUPLICATE_NODE_ID', node.id, 'id', 'Duplicate dialog node: ' + node.id);
     if (typeof node.text !== 'string') return new DialogueGraphError('EXPECTED_STRING', node.id, 'text', 'Dialog text must be a string: ' + node.id);
     if (!Number.isSafeInteger(node.duration) || node.duration < 0) return new DialogueGraphError('INVALID_DURATION', node.id, 'duration', 'Invalid dialog duration: ' + node.id);

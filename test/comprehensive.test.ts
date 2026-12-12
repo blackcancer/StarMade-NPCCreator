@@ -743,7 +743,7 @@ describe('Security — placeholder handling', () => {
 
 describe('Performance — large graphs', () => {
 
-  it('builds 50 sales and diagnoses their 255-local native overflow in < 200ms', function() {
+  it('builds and emits all 50 sales with bounded native locals in < 200ms', function() {
     this.timeout(500);
     const start = Date.now();
 
@@ -753,7 +753,10 @@ describe('Performance — large graphs', () => {
     }
     const s = b.build();
     assert.equal(s.root!.choices.length, 50);
-    assert.throws(() => LuaEmitter.emit(s), /NATIVE_CREATE_LOCAL_LIMIT: 255 locals/);
+    const lua = LuaEmitter.emit(s);
+    assert.include(lua, 'NPCC_ITERATIVE_GRAPH_RUNTIME_V1');
+    assert.equal([...lua.matchAll(/__npc_graph\.hooks\.hook_instance_\d+ =/g)].length, 50);
+    assert.equal([...lua.matchAll(/__npc_graph\.nodes\.\w+ = luajava.newInstance\("org.schema.game.common.data.player.dialog.TextEntry"/g)].length, 201);
 
     const elapsed = Date.now() - start;
     assert.isBelow(elapsed, 200, `took ${elapsed}ms, expected < 200ms`);
@@ -781,7 +784,7 @@ describe('Performance — large graphs', () => {
     assert.isBelow(elapsed, 100, `took ${elapsed}ms, expected < 100ms`);
   });
 
-  it('builds 100 independent grant attachments sharing one hook and diagnoses their native overflow in < 300ms', function() {
+  it('emits all 100 independent grant attachments sharing one hook in < 300ms', function() {
     this.timeout(500);
     const start = Date.now();
 
@@ -796,19 +799,24 @@ describe('Performance — large graphs', () => {
       assert.deepEqual(choice.target.hook!.params, [String(index + 1), '1']);
       assert.deepEqual(choice.target.reactions.map(reaction => reaction.code), [0, -1]);
     }
-    assert.throws(() => LuaEmitter.emit(s), /NATIVE_CREATE_LOCAL_LIMIT: 405 locals/);
+    const lua = LuaEmitter.emit(s);
+    assert.include(lua, 'NPCC_ITERATIVE_GRAPH_RUNTIME_V1');
+    assert.equal([...lua.matchAll(/__npc_graph\.hooks\.hook_instance_\d+ =/g)].length, 100);
 
     const elapsed = Date.now() - start;
     assert.isBelow(elapsed, 300, `took ${elapsed}ms, expected < 300ms`);
   });
 
-  it('rejects the complete 100-choice corpus without mutating the graph or returning uncompileable Lua', () => {
+  it('emits the complete 100-choice corpus without mutating the graph or dropping attachments', () => {
     let b = new DialogBuilder({ name: 'size-test' }).greeting('Start');
     for (let i = 0; i < 100; i++) {
       b = b.addChoice(`Option ${i}`, cb => cb.sell('laser', i * 1000));
     }
     const script = b.build();
-    assert.throws(() => LuaEmitter.emit(script), /NATIVE_CREATE_LOCAL_LIMIT: 505 locals/);
+    const lua = LuaEmitter.emit(script);
+    assert.include(lua, 'NPCC_ITERATIVE_GRAPH_RUNTIME_V1');
+    assert.equal([...lua.matchAll(/__npc_graph\.hooks\.hook_instance_\d+ =/g)].length, 100);
+    assert.equal([...lua.matchAll(/__npc_graph\.nodes\.\w+ = luajava.newInstance\("org.schema.game.common.data.player.dialog.TextEntry"/g)].length, 401);
     assert.equal(script.root!.choices.length, 100);
     for (const [index, choice] of script.root!.choices.entries()) {
       assert.equal(choice.label, `Option ${index}`);

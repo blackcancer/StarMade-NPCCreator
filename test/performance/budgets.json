@@ -1,0 +1,18 @@
+{
+  "format": "npc-performance-budgets/v1",
+  "referenceEnvironment": "initsysrev-haswell-8cpu-node20-chromium-jvm21-20261007",
+  "baselineCommit": "762a0a813ffc6f1ef2c030a27fd14512ee0d9efa",
+  "frozenBeforeOptimization": true,
+  "samples": 21,
+  "warmups": 3,
+  "budgetPolicy": "Compilation, import, native construction and resource targets were frozen before production optimization. Chromium editing latency is recorded for comparison without a numeric acceptance threshold.",
+  "tiers": {
+    "250": { "compileP95Ms": 1000, "importP95Ms": 2500, "nativeConstructionP95Ms": 1000, "nodePeakRssMiB": 256 },
+    "1000": { "compileP95Ms": 2000, "importP95Ms": 10000, "nativeConstructionP95Ms": 3000, "nodePeakRssMiB": 512 },
+    "5000": { "compileP95Ms": 8000, "importP95Ms": 30000, "nativeConstructionP95Ms": 10000, "nodePeakRssMiB": 1024 }
+  },
+  "sqlPolicy": "No increase versus the frozen baseline for the identical initialization/read/write workload. Preserve hsqldb.write_delay=false, transaction/CAS/journal/reconciliation contracts and operation-scoped ownership.",
+  "retentionPolicy": "Twenty warm native constructions followed by collection must not retain retired dialogues, states, hooks or invocation-owned tables. Active ownership remains live until explicit release.",
+  "supportedTopologyPolicy": "Measure balanced, chain, shared and conditional graphs independently. Unsupported import depth or native construction failure is a blocking limitation, never represented by a star-only substitute.",
+  "status": "FROZEN_TARGETS_NOT_YET_QUALIFIED"
+}

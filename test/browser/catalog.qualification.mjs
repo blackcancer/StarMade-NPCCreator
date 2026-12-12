@@ -1,7 +1,6 @@
 /** Real offline catalogue/backup UI; synthetic authorized config, not native game acceptance. */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 
@@ -10,9 +9,6 @@ test('offline private catalogue: import, literal mod ID, reload, consent, backup
   try {
     const context = await browser.newContext({ offline: true, locale: 'fr', acceptDownloads: true });
     await context.addInitScript(() => localStorage.setItem('starmade-npccreator.locale', 'fr'));
-    await context.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({
-      path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript',
-    }));
     const page = await context.newPage(), errors = [];
     page.on('pageerror', errors.push.bind(errors));
     const privateExportPrompt = 'Cette sauvegarde contient des données dérivées';
@@ -60,9 +56,6 @@ test('offline private catalogue: import, literal mod ID, reload, consent, backup
     assert.equal(Buffer.from(backup.entries[0].content, 'base64').toString('utf8').includes('<Config>'), false);
     const fresh = await browser.newContext({ offline: true, locale: 'fr', acceptDownloads: true });
     await fresh.addInitScript(() => localStorage.setItem('starmade-npccreator.locale', 'fr'));
-    await fresh.route('**/blockly@10.4.3/blockly.min.js', route => route.fulfill({
-      path: fileURLToPath(new URL('../../node_modules/blockly/blockly.min.js', import.meta.url)), contentType: 'application/javascript',
-    }));
     const restored = await fresh.newPage(); restored.on('pageerror', errors.push.bind(errors)); restored.on('dialog', dialog => dialog.accept());
     await restored.goto(new URL('../../ui/index.html', import.meta.url).href);
     await restored.waitForFunction('window._npcProject?.project() && !window._npcProject.hasUnsavedWork()');

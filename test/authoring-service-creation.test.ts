@@ -68,13 +68,16 @@ describe('Recoverable service creation metadata', () => {
 describe('Service creation controls integrated with project authority', () => {
   const windows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
   beforeEach(() => Blockly.Events.disable());
-  afterEach(() => { workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(dom => dom.window.close()); Blockly.Events.enable(); });
+  const projectInterfaces = [];
+  afterEach(async () => {
+    await Promise.all(projectInterfaces.splice(0).map(ui => ui.dispose())); workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(dom => dom.window.close()); Blockly.Events.enable(); });
   function setup() {
     const dom = new JSDOM(shell, { url: 'https://services-creation.test/' }); windows.push(dom); const browser = dom.window, document = browser.document;
     Object.defineProperty(browser, 'indexedDB', { value: new IDBFactory() }); Object.defineProperty(browser, 'Blob', { value: Blob });
     browser.HTMLAnchorElement.prototype.click = () => {}; browser.URL.createObjectURL = () => 'blob:service'; browser.URL.revokeObjectURL = () => {}; browser.confirm = () => true;
     const workspace = new Blockly.Workspace(); workspaces.push(workspace); let authoring;
     const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => authoring.refresh() });
+    projectInterfaces.push(ui);
     authoring = createAuthoringUI({ Blockly, workspace, projectUI: ui, document });
     const input = path => document.querySelector('[data-service-creation-field="' + path + '"]');
     const change = (path, value) => { const control = input(path); control.focus(); control.value = value;
@@ -165,6 +168,9 @@ describe('Service creation controls integrated with project authority', () => {
     const container = test.document.createElement('div');
     assert.throws(() => renderServiceCreation({ projectUI: refused, document: test.document, container,
       current: () => ({ project: { presentation: { navigation: { serviceCreation: null } } } }) }), /SERVICE_CREATION_DRAFT/);
+    renderServiceCreation({ projectUI: test.ui, document: test.document, container,
+      current: () => test.ui.businessView(), stage: assert.fail, mounted: assert.fail, refresh: assert.fail, report: assert.fail });
+    assert.equal(container.querySelectorAll('[data-service-creation-submit]').length, 2);
   });
 
   it('retains a published candidate and exact form after a throwing apply without changing the controller', async () => {

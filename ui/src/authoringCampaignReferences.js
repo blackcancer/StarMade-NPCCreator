@@ -1,5 +1,6 @@
 /** @fileoverview Searchable central attachments; one real Blockly event group changes both stable references. */
 import { indexProjectCampaigns } from '../../src/campaign/CampaignProject.ts';
+import { projectReadView } from './projectReadView.js';
 import { authoringMessage as message } from './authoringMessages.js';
 
 /** Only admitted central transitions authorized for the explicitly selected NPC are offered. */
@@ -23,7 +24,7 @@ export function campaignReferenceStamp(project, dialogueId, block) {
 
 /** Reject stale/unowned attachments; preserve the caller's existing event grouping even on validator failure. */
 export function editCampaignReference(Blockly, workspace, block, projectUI, expectedStamp, value) {
-  const current = projectUI.controller.project(), selected = projectUI.controller.dialogueId();
+  const current = projectReadView(projectUI.controller), selected = projectUI.controller.dialogueId();
   if (!projectUI.controller.editable() || projectUI.simulationInputState().jsonDirty || workspace.getBlockById(block.id) !== block
     || campaignReferenceStamp(current, selected, block) !== expectedStamp) throw new Error('AUTHORING_STALE_CAMPAIGN_REFERENCE');
   const option = campaignReferenceOptions(current, selected).find(row => row.value === value);
@@ -48,7 +49,7 @@ export function editCampaignReference(Blockly, workspace, block, projectUI, expe
 
 /** Inert search filters option labels/IDs; search itself is not a business edit. */
 export function renderCampaignReference({ Blockly, workspace, block, projectUI, container, document, report }) {
-  const project = projectUI.controller.project(), dialogueId = projectUI.controller.dialogueId();
+  const project = projectReadView(projectUI.controller), dialogueId = projectUI.controller.dialogueId();
   const options = campaignReferenceOptions(project, dialogueId);
   let expectedStamp = campaignReferenceStamp(project, dialogueId, block);
   const create = (tag, label) => { const value = document.createElement(tag); value.textContent = label; return value; };
@@ -72,7 +73,7 @@ export function renderCampaignReference({ Blockly, workspace, block, projectUI, 
     try {
       if (!container.contains(select)) throw new Error('AUTHORING_STALE_CAMPAIGN_REFERENCE');
       editCampaignReference(Blockly, workspace, block, projectUI, expectedStamp, select.value);
-      selected = select.value; expectedStamp = campaignReferenceStamp(projectUI.controller.project(), projectUI.controller.dialogueId(), block);
+      selected = select.value; expectedStamp = campaignReferenceStamp(projectReadView(projectUI.controller), projectUI.controller.dialogueId(), block);
     } catch (error) { report(error); }
   });
   searchLabel.append(search); label.append(select); container.append(searchLabel, label); render();

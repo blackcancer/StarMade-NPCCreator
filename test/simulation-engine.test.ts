@@ -16,6 +16,26 @@ function result(simulator: DialogueSimulator): unknown {
 }
 
 describe('Deterministic simulator core (not native qualification)', () => {
+  it('indexes admitted nodes per dialogue, isolates borrowed inputs and retains restart behavior', () => {
+    const a = { version: 1, name: 'A', root: 'root', nodes: [simulationNode('root', { text: 'A', choices: [{ label: 'A finish', target: 'finish' }] }), simulationNode('finish', { text: 'A done' })] };
+    const b = { version: 1, name: 'B', root: 'root', nodes: [simulationNode('root', { text: 'B', choices: [{ label: 'B finish', target: 'finish' }] }), simulationNode('finish', { text: 'B done' })] };
+    const simulator = new DialogueSimulator({ 'dialogue-a': a, 'dialogue-b': b }, simulationFixture());
+    a.nodes.length = 0; b.nodes.reverse();
+    simulator.execute({ kind: 'enter', actor: 'alice', dialogueRef: 'dialogue-a', invocationId: 'a' });
+    simulator.execute({ kind: 'enter', actor: 'bob', dialogueRef: 'dialogue-b', invocationId: 'b' });
+    simulator.play('alice'); simulator.play('bob');
+    assert.deepEqual(simulator.inspect().trace.filter(row => row.kind === 'choice').map(row => row.result),
+      [{ choices: [{ label: 'A finish', target: 'finish' }] }, { choices: [{ label: 'B finish', target: 'finish' }] }]);
+    for (const actor of ['alice', 'bob']) {
+      simulator.execute({ kind: 'choose', actor, index: 0 }); simulator.play(actor);
+      assert.equal(simulator.inspect().conversations[actor].status, 'ended');
+    }
+    const before = simulator.inspect();
+    simulator.restart();
+    simulator.execute({ kind: 'enter', actor: 'bob', dialogueRef: 'dialogue-a', invocationId: 'a' }); simulator.play('bob');
+    assert.deepEqual(simulator.inspect().trace.at(-1)!.result, { choices: [{ label: 'A finish', target: 'finish' }] });
+    assert.deepEqual(before.conversations.alice.nodeId, 'finish');
+  });
   it('isolates snapshots, records actual commands and retains authored independent expectations across replay/export', () => {
     const ir = simulationActionIr({ kind: 'adjust-credits', amount: -25 });
     const scenario = { ...simulationFixture(), steps: [{ kind: 'enter', actor: 'alice', dialogueRef: 'dialogue-a', invocationId: 'attachment-a' },

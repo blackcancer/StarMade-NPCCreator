@@ -7,8 +7,9 @@ import { IDBFactory } from 'fake-indexeddb';
 import { createProjectUI } from '../ui/src/projectUi.js';
 import { createAuthoringUI } from '../ui/src/authoringUi.js';
 import { registerAllBlocks } from '../ui/src/blocks/index.js';
-import { projectFromDialogue, serializeNpcProject } from '../src/project/NpcProject.js';
+import { projectFromDialogue, serializeNpcProject, readPreparedProjectLoad } from '../src/project/NpcProject.js';
 import { projectFromOpaqueSource } from '../src/project/ProjectLuaImport.js';
+import { performanceCorpus } from './performance/corpus.mjs';
 
 registerAllBlocks(Blockly);
 const shell = readFileSync(new URL('../ui/shell.html', import.meta.url), 'utf8');
@@ -18,8 +19,12 @@ const targets = { engine: '0.304.7', lua: '5.2' as const, runtimeAbi: 'native/v1
 describe('Single-authority accessible authoring UI', () => {
   const windows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
   const cleanups: (() => void)[] = [];
+  const authoringDisposals: (() => void)[] = [];
   beforeEach(() => Blockly.Events.disable());
-  afterEach(() => {
+  const projectInterfaces = [];
+  afterEach(async () => {
+    await Promise.all(projectInterfaces.splice(0).map(ui => ui.dispose()));
+    for (const dispose of authoringDisposals.splice(0)) dispose();
     for (const workspace of workspaces.splice(0)) workspace.dispose();
     for (const window of windows.splice(0)) window.window.close();
     for (const cleanup of cleanups.splice(0)) cleanup();
@@ -45,7 +50,9 @@ describe('Single-authority accessible authoring UI', () => {
     }
     const workspace = svg ? Blockly.inject(document.getElementById('blocklyDiv'), { toolbox: null, scrollbars: true }) : new Blockly.Workspace(); workspaces.push(workspace);
     const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => authoring.refresh() });
+    projectInterfaces.push(ui);
     authoring = createAuthoringUI({ Blockly, workspace, projectUI: ui, document, simulationAvailable, resize: () => { resizes++; } });
+    authoringDisposals.push(authoring.dispose);
     const element = (id: string) => document.getElementById(id);
     const event = (id: string, type = 'change') => element(id).dispatchEvent(new browser.Event(type, { bubbles: true }));
     const load = async (raw: string, name = 'test.json') => ui.onFileLoad({ target: { value: 'selected', files: [
@@ -68,6 +75,350 @@ describe('Single-authority accessible authoring UI', () => {
       { id: 'sale', kind: 'text', text: 'Sold', duration: 0, choices: [] },
     ] }, targets, () => 'ui-author-' + ++id);
   }
+
+  async function largePresentation() {
+    const test = setup(); let id = 0;
+    const project = projectFromDialogue(performanceCorpus(65, 'balanced'), targets, () => 'paced-view-' + ++id);
+    await test.load(serializeNpcProject(project));
+    const presented = test.ui.controller.project();
+    presented.project.id = 'next-presentation-owner'; presented.project.name = 'Next complete view';
+    const originalView = test.ui.controller.projectView;
+    test.ui.controller.projectView = () => presented;
+    cleanups.push(() => { test.ui.controller.projectView = originalView; });
+    const panels = ['explorerResults', 'dialogueOverview'].map(name => test.element(name));
+    const original = panels.map(panel => [...panel.childNodes]);
+    return { ...test, panels, original, presented };
+  }
+
+  async function ownedPresentation(nodes = 65) {
+    const test = setup(); let id = 0;
+    const project = projectFromDialogue(performanceCorpus(nodes, 'balanced'), targets, () => 'owned-view-' + ++id);
+    await test.load(serializeNpcProject(project));
+    const panels = ['explorerResults', 'dialogueOverview'].map(name => test.element(name));
+    return { ...test, panels, original: panels.map(panel => [...panel.childNodes]) };
+  }
+
+  it('passes actual codec-owned project identity through the complete guarded index and panel path without walking unrelated presentation again', async () => {
+    const test = setup(), project = dialogueProject();
+    project.presentation.navigation.rows = Array.from({ length: 6000 }, (_, value) => ({ value }));
+    await test.load(serializeNpcProject(project));
+    await test.ui.controller.captureReadViewAsync('Merchant', async request => {
+      const candidate = JSON.parse(request.project);
+      candidate.project.name = 'Codec-owned presentation';
+      return { project: JSON.stringify(candidate), supported: true, diagnostics: [] };
+    }, 'en');
+    const source = test.ui.controller.authoringSnapshot();
+    assert.ok(readPreparedProjectLoad(source.project, source.original));
+    test.authoring.refresh();
+    const ids = ['explorerResults', 'dialogueOverview', 'authoringDiagnostics', 'authoringFields', 'authoringReferences'];
+    const before = ids.map(id => test.element(id).innerHTML);
+    let tasks = 0;
+    const yieldTask = async () => { tasks++; };
+    assert.equal(await test.authoring.refresh({ current: () => true, yieldTask }), true);
+    assert.equal(tasks, 0, 'Complete short semantic derivation does not rewalk 6000 unrelated navigation rows');
+    assert.deepEqual(ids.map(id => test.element(id).innerHTML), before);
+    assert.equal(test.ui.controller.authoringSnapshot().project, source.project);
+    assert.equal(test.ui.controller.export(), source.original);
+    assert.equal(source.project.presentation.navigation.rows.length, 6000);
+    const snapshot = test.ui.controller.authoringSnapshot, view = test.ui.controller.projectView;
+    const foreign = Object.freeze(structuredClone(source.project));
+    try {
+      test.ui.controller.projectView = () => foreign;
+      test.ui.controller.authoringSnapshot = () => ({ ...source, project: foreign });
+      assert.equal(readPreparedProjectLoad(foreign, source.original), null);
+      assert.equal(await test.authoring.refresh({ current: () => true, yieldTask }), true);
+      assert.ok(tasks > 0, 'The same real scheduler runs full raw admission for a foreign DTO');
+      assert.deepEqual(ids.map(id => test.element(id).innerHTML), before);
+    } finally { test.ui.controller.projectView = view; test.ui.controller.authoringSnapshot = snapshot; }
+    assert.equal(test.ui.controller.authoringSnapshot().project, source.project);
+    assert.equal(test.ui.controller.export(), source.original);
+  });
+
+  it('paces the complete owned index before panel publication, preserving every row and live read provenance', async () => {
+    const test = await ownedPresentation(), source = test.ui.controller.authoringSnapshot();
+    assert.equal(source.project, test.ui.controller.projectView()); assert.equal(source.original, test.ui.controller.export());
+    assert.equal(source.dialogueId, test.ui.controller.dialogueId()); assert.equal(source.operation, test.ui.controller.operationToken());
+    const counts = test.panels.map(panel => panel.childNodes.length); let yields = 0;
+    const before = test.ui.controller.export();
+    assert.equal(await test.authoring.refresh({ current: () => true, yieldTask: async () => {
+      yields++;
+      for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i]);
+      test.panels[0].scrollTop = 123;
+    } }), true);
+    assert.ok(yields > 0); assert.deepEqual(test.panels.map(panel => panel.childNodes.length), counts);
+    assert.equal(test.panels[0].scrollTop, 123); assert.equal(test.ui.controller.export(), before);
+    const target = test.ui.controller.projectView().semantics.nodes[1].id;
+    test.panels[0].querySelector(`[data-entity-id="${target}"]`).click();
+    await settle(() => test.authoring.selection().entityId === target);
+  });
+
+  it('uses one navigation listener per panel and accepts only its owned buttons', async () => {
+    const test = setup();
+    const listeners = new Set<EventTarget>();
+    const prototype = test.browser.EventTarget.prototype;
+    const add = prototype.addEventListener;
+    prototype.addEventListener = function (type, listener, options) {
+      if (type === 'click') listeners.add(this);
+      return Reflect.apply(add, this, [type, listener, options]);
+    };
+    try { await test.load(serializeNpcProject(dialogueProject())); }
+    finally { prototype.addEventListener = add; }
+    const target = test.ui.controller.projectView().semantics.nodes[1].id;
+    const start = test.authoring.selection().entityId;
+    const explorer = test.element('explorerResults');
+    const graph = test.element('dialogueOverview');
+    const button = explorer.querySelector(`[data-entity-id="${target}"]`);
+    const foreign = button.cloneNode(true);
+    explorer.append(foreign);
+    foreign.click();
+    assert.equal(test.authoring.selection().entityId, start);
+    graph.append(button);
+    button.click();
+    assert.equal(test.authoring.selection().entityId, start);
+    explorer.append(button);
+    button.disabled = true;
+    button.dispatchEvent(new test.browser.MouseEvent('click', { bubbles: true }));
+    assert.equal(test.authoring.selection().entityId, start);
+    button.disabled = false;
+    explorer.dispatchEvent(new test.browser.MouseEvent('click', { bubbles: true }));
+    assert.equal(test.authoring.selection().entityId, start);
+    button.dataset.entityId = start;
+    const label = test.document.createElement('span');
+    label.textContent = 'Label';
+    button.append(label);
+    label.firstChild.dispatchEvent(new test.browser.MouseEvent('click', { bubbles: true }));
+    await settle(() => test.authoring.selection().entityId === target);
+    assert.equal(listeners.has(button), false);
+    assert.equal([...listeners].some(node => node instanceof test.browser.HTMLButtonElement && node.dataset.entityId), false);
+    test.authoring.dispose();
+    explorer.querySelector(`[data-entity-id="${start}"]`).click();
+    assert.equal(test.authoring.selection().entityId, target);
+  });
+
+  it('never publishes an index retired by actual owner, operation, source, provider, dialogue, filter or lifetime changes', async () => {
+    for (const mode of ['entry', 'scheduler', 'operation', 'source', 'provider', 'view', 'dialogue', 'snapshot', 'filter', 'refresh', 'dispose']) {
+      const test = await ownedPresentation(), controller = test.ui.controller;
+      let active = mode !== 'entry', yields = 0;
+      const snapshot = controller.authoringSnapshot, view = controller.projectView, dialogue = controller.dialogueId, exported = controller.export;
+      try {
+        const done = test.authoring.refresh({ current: () => active, yieldTask: async () => {
+          assert.equal(yields++, 0, 'Retirement must prevent a second owned host yield');
+          if (mode === 'scheduler') active = false;
+          if (mode === 'operation') controller.invalidate();
+          if (mode === 'source') controller.export = () => exported() + ' ';
+          if (mode === 'provider') controller.authoringSnapshot = snapshot.bind(null);
+          if (mode === 'view') controller.projectView = () => null;
+          if (mode === 'dialogue') controller.dialogueId = () => 'foreign-dialogue';
+          if (mode === 'snapshot') controller.authoringSnapshot = snapshot.bind(null);
+          if (mode === 'filter') test.event('authoringSearch', 'input');
+          if (mode === 'refresh') test.authoring.refresh();
+          if (mode === 'dispose') test.authoring.dispose();
+        } });
+        assert.equal(await done, false, mode);
+        assert.equal(yields > 0, mode !== 'entry', mode);
+        for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i], mode);
+      } finally { controller.authoringSnapshot = snapshot; controller.projectView = view; controller.dialogueId = dialogue; controller.export = exported; }
+    }
+    const test = await ownedPresentation(), failure = new Error('Authoring host refused');
+    await assert.rejects(test.authoring.refresh({ current: () => true, yieldTask: async () => { throw failure; } }), error => error === failure);
+    for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i]);
+    const port = test.ui.controller.authoringSnapshot;
+    delete test.ui.controller.authoringSnapshot;
+    try { assert.equal(await test.authoring.refresh({ current: () => true, yieldTask: async () => {} }), true); }
+    finally { test.ui.controller.authoringSnapshot = port; }
+  });
+
+  it('checks retirement before an actual host yield and again after a complete small read without host yields', async () => {
+    const large = await ownedPresentation(250); let checks = 0, yields = 0;
+    const yieldTask = async () => { yields++; };
+    assert.equal(await large.authoring.refresh({ current: () => {
+      if (++checks === 2) large.ui.controller.invalidate();
+      return true;
+    }, yieldTask }), false);
+    assert.equal(checks, 2); assert.equal(yields, 0);
+    for (const [i, panel] of large.panels.entries()) assert.deepEqual([...panel.childNodes], large.original[i]);
+    const small = setup(); await small.importWorkspace();
+    const oldRows = [...small.element('explorerResults').childNodes]; let retired = false;
+    assert.equal(await small.authoring.refresh({ current: () => {
+      if (!retired) { retired = true; queueMicrotask(() => small.ui.controller.invalidate()); }
+      return true;
+    }, yieldTask }), false);
+    assert.equal(yields, 0);
+    assert.equal(retired, true); assert.deepEqual([...small.element('explorerResults').childNodes], oldRows);
+    assert.equal(await large.authoring.refresh({ current: () => true, yieldTask }), true);
+    assert.ok(yields > 0, 'A new complete owner read must remain possible after retirement');
+  });
+
+  it('blocks stale buttons and refreshes the actual complete index for explicit selection, filters and native selection events', async () => {
+    for (const mode of ['select', 'filter', 'event', 'older-host']) {
+      // This interaction needs a natively editable two-node projection; the
+      // separate large owned fixture still checks all paced index/panel rows.
+      const test = setup(); await test.load(serializeNpcProject(dialogueProject()));
+      const controller = test.ui.controller;
+      const panels = ['explorerResults', 'dialogueOverview'].map(name => test.element(name));
+      const target = controller.projectView().semantics.nodes[1].id;
+      const before = test.authoring.selection().entityId;
+      const oldButton = panels[0].querySelector(`[data-entity-id="${target}"]`);
+      const next = controller.project(); next.project.name = 'Changed actual authority';
+      next.semantics.texts[0].values.en = 'Changed authoritative text';
+      await controller.open(serializeNpcProject(next), controller.dialogueId());
+      oldButton.click(); assert.equal(test.authoring.selection().entityId, before);
+      if (mode === 'select') { assert.equal(await test.authoring.selectEntity(target), true); assert.equal(test.authoring.selection().entityId, target); }
+      if (mode === 'filter') { test.event('authoringSearch', 'input'); assert.match(test.element('authoringBreadcrumb').textContent, /Changed actual authority/); }
+      if (mode === 'event') {
+        assert.ok(test.workspace.getBlockById(controller.projectView().presentation.bindings[target]), 'Real native selection target exists');
+        test.authoring.handleBlocklyEvent({ type: Blockly.Events.SELECTED, newElementId: controller.projectView().presentation.bindings[target] });
+        assert.equal(test.authoring.selection().entityId, target);
+      }
+      if (mode === 'older-host') {
+        const port = controller.authoringSnapshot; delete controller.authoringSnapshot;
+        try { oldButton.click(); assert.equal(test.authoring.selection().entityId, before); test.authoring.refresh(); }
+        finally { controller.authoringSnapshot = port; }
+      }
+      assert.match(test.element('authoringBreadcrumb').textContent, /Changed actual authority/);
+      assert.ok(panels[0].textContent.includes('Changed authoritative text'));
+    }
+  });
+
+  it('paces complete detached panel preparation, publishes all rows and preserves intervening focus/scroll', async () => {
+    const test = await largePresentation(); let yields = 0;
+    const expected = test.panels.map(panel => panel.childNodes.length);
+    const positive = test.panels[0].querySelector('button'); positive.focus();
+    const childId = test.presented.semantics.nodes[1].id;
+    const oldChild = [...test.panels[0].querySelectorAll('button')].find(button => button.dataset.entityId === childId);
+    const selected = test.authoring.selection().entityId;
+    const done = test.authoring.refresh({ current: () => true, yieldTask: async () => {
+      yields++;
+      for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i]);
+      oldChild.click(); assert.equal(test.authoring.selection().entityId, selected);
+      test.panels[0].scrollTop = 123; test.panels[0].scrollLeft = 7;
+    } });
+    assert.equal(await done, true); assert(yields > 1);
+    assert.deepEqual(test.panels.map(panel => panel.childNodes.length), expected);
+    assert.notEqual(test.panels[0].firstChild, test.original[0][0]);
+    assert.notEqual(test.panels[1].firstChild, test.original[1][0]);
+    assert.equal(test.document.activeElement.dataset.entityId, positive.dataset.entityId);
+    assert.equal(test.panels[0].scrollTop, 123); assert.equal(test.panels[0].scrollLeft, 7);
+    const currentChild = [...test.panels[0].querySelectorAll('button')].find(button => button.dataset.entityId === childId);
+    currentChild.click(); await settle(() => test.authoring.selection().entityId === childId);
+    const rootId = test.presented.semantics.nodes[0].id;
+    const currentRoot = [...test.panels[0].querySelectorAll('button')].find(button => button.dataset.entityId === rootId);
+    const dialogueId = test.ui.controller.dialogueId;
+    test.ui.controller.dialogueId = () => 'foreign-dialogue-owner';
+    try { currentRoot.click(); assert.equal(test.authoring.selection().entityId, childId); }
+    finally { test.ui.controller.dialogueId = dialogueId; }
+    currentRoot.click(); await settle(() => test.authoring.selection().entityId === rootId);
+  });
+
+  it('avoids origin writes for paced unfocused panels and restores both axes for displaced panels', async () => {
+    const test = await largePresentation();
+    const writes: [string, string, number][] = [];
+    const origin = test.panels[0], displaced = test.panels[1];
+    assert.equal(origin.contains(test.document.activeElement), false);
+    for (const [panel, top, left] of [[origin, 0, 0], [displaced, 0, 7]] as const) {
+      for (const [axis, position] of [['scrollTop', top], ['scrollLeft', left]] as const) {
+        Object.defineProperty(panel, axis, { configurable: true, get: () => position,
+          set: value => writes.push([panel.id, axis, value]) });
+      }
+    }
+    assert.equal(await test.authoring.refresh({ current: () => true, yieldTask: async () => {} }), true);
+    assert.deepEqual(writes, [[displaced.id, 'scrollTop', 0], [displaced.id, 'scrollLeft', 7]]);
+    for (const [index, panel] of test.panels.entries()) assert.equal(panel.childNodes.length, test.original[index].length);
+  });
+
+  it('does not publish a retired explorer, graph, filtered or disposed asynchronous panel batch', async () => {
+    for (const stop of ['entry', 'explorer', 'graph', 'filter', 'dispose']) {
+      const test = await largePresentation(); let active = stop !== 'entry', yields = 0;
+      const explorerYields = Math.floor((test.panels[0].childNodes.length - 1) / 64);
+      const done = test.authoring.refresh({ current: () => active, yieldTask: async () => {
+        yields++;
+        if (stop === 'explorer' || stop === 'graph' && yields > explorerYields) active = false;
+        if (stop === 'filter') test.event('authoringSearch', 'input');
+        if (stop === 'dispose') test.authoring.dispose();
+      } });
+      assert.equal(await done, false, stop);
+      if (stop !== 'filter') for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i], stop);
+      else {
+        assert.equal(test.panels[0].childNodes.length, test.original[0].length);
+        assert.equal(test.panels[1].childNodes.length, test.original[1].length);
+        assert.notEqual(test.panels[0].firstChild, test.original[0][0]);
+        assert.notEqual(test.panels[1].firstChild, test.original[1][0]);
+      }
+    }
+  });
+
+  it('rechecks ownership at actual DOM publication and cannot certify a revoked prepared panel', async () => {
+    const test = await largePresentation(), get = test.document.getElementById;
+    let diagnosticReads = 0;
+    test.document.getElementById = function (id) {
+      if (id === 'authoringDiagnostics' && ++diagnosticReads === 2) test.authoring.dispose();
+      return get.call(this, id);
+    };
+    try {
+      assert.equal(await test.authoring.refresh({ current: () => true, yieldTask: async () => {} }), false);
+      assert.equal(diagnosticReads, 2);
+      for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i]);
+    } finally { test.document.getElementById = get; }
+
+    const next = await largePresentation();
+    assert.equal(await next.authoring.refresh({
+      current: () => next.panels[0].firstChild === next.original[0][0], yieldTask: async () => {},
+    }), false);
+    assert.equal(next.panels[0].childNodes.length, next.original[0].length);
+    assert.notEqual(next.panels[0].firstChild, next.original[0][0]);
+    assert.deepEqual([...next.panels[1].childNodes], next.original[1]);
+    next.authoring.refresh();
+    assert.notEqual(next.panels[1].firstChild, next.original[1][0]);
+    assert.equal(next.panels[1].childNodes.length, next.original[1].length);
+  });
+
+  it('rejects paired publication revoked during creation construction or its fresh business guard', async () => {
+    for (const phase of ['read', 'last-control', 'commit', 'yield', 'yield-error']) {
+      const test = await ownedPresentation(), controller = test.ui.controller;
+      const next = controller.project(); next.project.name = 'New source awaiting all panels';
+      await controller.open(serializeNpcProject(next), controller.dialogueId());
+      const creation = test.element('authoringCreation'), originalControls = [...creation.childNodes];
+      const read = test.ui.businessView, create = test.document.createElement;
+      let reads = 0, started = false, buttons = 0;
+      test.ui.businessView = function () {
+        const actual = read(); reads++;
+        if (phase === 'read' && reads === 1) test.authoring.dispose();
+        if (phase === 'commit' && reads === 2) controller.invalidate();
+        return actual;
+      };
+      test.document.createElement = function (tag, ...args) {
+        if (tag === 'fieldset') started = true;
+        if (phase === 'last-control' && started && tag === 'button' && ++buttons === 5) test.authoring.dispose();
+        return create.call(this, tag, ...args);
+      };
+      try {
+        // Identical text is not the private owner's cancellation identity.
+        const failure = new Error('AUTHORING_STALE_READ');
+        const refresh = test.authoring.refresh({ current: () => true, yieldTask: async () => {
+          if (started && phase === 'yield') controller.invalidate();
+          if (started && phase === 'yield-error') throw failure;
+        } });
+        if (phase === 'yield-error') await assert.rejects(refresh, error => error === failure);
+        else assert.equal(await refresh, false, phase);
+        for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i], phase);
+        assert.deepEqual([...creation.childNodes], originalControls, phase);
+      } finally { test.ui.businessView = read; test.document.createElement = create; }
+    }
+    const test = await largePresentation(), create = test.document.createElement;
+    let graphRows = 0;
+    test.document.createElement = function (tag, ...args) {
+      // Each complete graph descriptor ends with its native edge list. Retire
+      // after the final row returns, before the awaiting panel owner resumes.
+      if (tag === 'ul' && ++graphRows === test.presented.semantics.nodes.length)
+        queueMicrotask(() => test.authoring.dispose());
+      return create.call(this, tag, ...args);
+    };
+    try {
+      assert.equal(await test.authoring.refresh({ current: () => true, yieldTask: async () => {} }), false);
+      assert.equal(graphRows, test.presented.semantics.nodes.length);
+      for (const [i, panel] of test.panels.entries()) assert.deepEqual([...panel.childNodes], test.original[i]);
+    } finally { test.document.createElement = create; }
+  });
 
   it('enables the admitted Test host, wraps all three keyboard tabs and restores only its matching navigation', async () => {
     const test = setup(false, true); await test.importWorkspace();
@@ -128,6 +479,135 @@ describe('Single-authority accessible authoring UI', () => {
     test.element('authoringSearch').value = 'missing'; test.event('authoringSearch', 'input'); assert.match(rows.textContent, /No matching/);
     test.authoring.showView('dialogue'); test.authoring.refresh(); test.authoring.refresh();
     assert.equal(test.authoring.selection().view, 'dialogue'); assert.equal(test.element('workspacelogic').hidden, true);
+  });
+  it('retains unrelated full explorer/graph rows through edits and selection, but rebuilds foreign owners', async () => {
+    const test = setup(), original = dialogueProject(); await test.load(serializeNpcProject(original));
+    const [root, target] = test.ui.controller.project().semantics.nodes;
+    const graph = test.element('dialogueOverview'), explorer = test.element('explorerResults');
+    const rootRow = graph.querySelector('[data-node-id="' + root.id + '"]'), targetRow = graph.querySelector('[data-node-id="' + target.id + '"]');
+    const targetExplorer = explorer.querySelector('[data-entity-id="' + target.id + '"]').parentNode;
+    targetRow.querySelector('button').focus(); graph.scrollTop = 60;
+    test.workspace.getBlocksByType('npc_greeting', false)[0].setFieldValue('Changed root only', 'TEXT'); test.ui.changed();
+    assert.notEqual(graph.querySelector('[data-node-id="' + root.id + '"]'), rootRow);
+    assert.equal(graph.querySelector('[data-node-id="' + target.id + '"]'), targetRow);
+    assert.equal(explorer.querySelector('[data-entity-id="' + target.id + '"]').parentNode, targetExplorer);
+    assert.match(graph.textContent, /Changed root only/); assert.equal(graph.querySelectorAll('[data-node-id]').length, 2);
+    assert.equal(test.document.activeElement, graph.querySelector('[data-entity-id="' + target.id + '"]')); assert.equal(graph.scrollTop, 60);
+    const rootAfter = graph.querySelector('[data-node-id="' + root.id + '"]');
+    await test.authoring.selectEntity(target.id);
+    assert.equal(graph.querySelector('[data-node-id="' + root.id + '"]').querySelector('[data-entity-id="' + target.id + '"]').getAttribute('aria-pressed'), 'true');
+    assert.notEqual(graph.querySelector('[data-node-id="' + root.id + '"]'), rootAfter);
+    const foreign = structuredClone(test.ui.controller.project()); foreign.project.id = 'foreign-row-owner';
+    const currentRow = graph.querySelector('[data-node-id="' + target.id + '"]');
+    await test.load(serializeNpcProject(foreign)); assert.notEqual(graph.querySelector('[data-node-id="' + target.id + '"]'), currentRow);
+  });
+  it('refreshes the selected inspector when a referenced label changes without changing any selected field or reference identity', async () => {
+    const test = setup(); await test.load(serializeNpcProject(dialogueProject()));
+    const project = test.ui.controller.project(), root = project.semantics.nodes[0], choice = project.semantics.choices[0];
+    assert.equal(test.authoring.selection().entityId, root.id);
+    const references = test.element('authoringReferences');
+    assert.match(references.textContent, /Player choice: Buy/);
+    const block = test.workspace.getBlockById(project.presentation.bindings[choice.id]);
+    assert.equal(block.type, 'npc_choice');
+    block.setFieldValue('Renamed choice', 'LABEL'); test.ui.changed();
+    assert.equal(test.authoring.selection().entityId, root.id);
+    assert.match(references.textContent, /Player choice: Renamed choice/);
+    const button = references.querySelector('[data-entity-id="' + choice.id + '"]');
+    assert.equal(button.disabled, false); button.click();
+    await settle(() => test.authoring.selection().entityId === choice.id);
+  });
+
+  it('keeps the selected inspector intact through unrelated reference edits, without caching the live project authority', async () => {
+    const test = setup(); await test.load(serializeNpcProject(dialogueProject()));
+    const presented = test.ui.controller.project(), [root, target] = presented.semantics.nodes;
+    const view = test.ui.controller.projectView;
+    test.ui.controller.projectView = () => presented;
+    try {
+      test.authoring.refresh(); assert.equal(test.authoring.selection().entityId, root.id);
+      const container = test.element('authoringReferences'), original = [...container.childNodes];
+      const fields = [...test.element('authoringFields').childNodes];
+      target.entry.variableRef = 'unrelated_missing_variable';
+      test.authoring.refresh();
+      assert.deepEqual([...container.childNodes], original);
+      assert.deepEqual([...test.element('authoringFields').childNodes], fields);
+      assert.ok(original.length > 0 && fields.length > 0);
+      for (const [i, node] of original.entries()) assert.equal(container.childNodes[i], node);
+      for (const [i, node] of fields.entries()) assert.equal(test.element('authoringFields').childNodes[i], node);
+      assert.match(test.element('authoringDiagnostics').textContent, /PROJECT_INVALID_REFERENCE: entry.variableRef/);
+      const button = container.querySelector('[data-entity-id="' + presented.semantics.choices[0].id + '"]');
+      assert.equal(button.disabled, false);
+    } finally { test.ui.controller.projectView = view; }
+  });
+  it('does not rewrite an unchanged root inspector width and still repairs an actual foreign value', async () => {
+    const test = setup(); await test.load(serializeNpcProject(dialogueProject()));
+    const style = test.document.documentElement.style, setProperty = style.setProperty;
+    let writes = 0;
+    style.setProperty = function (...args) { if (args[0] === '--inspector-width') writes++; return Reflect.apply(setProperty, this, args); };
+    test.authoring.refresh(); test.authoring.refresh(); assert.equal(writes, 0);
+    Reflect.apply(setProperty, style, ['--inspector-width', '280px']);
+    test.authoring.refresh(); assert.equal(writes, 1); assert.equal(style.getPropertyValue('--inspector-width'), '340px');
+    Reflect.apply(setProperty, style, ['--inspector-width', '340px', 'important']);
+    test.authoring.refresh(); assert.equal(writes, 2); assert.equal(style.getPropertyPriority('--inspector-width'), '');
+    test.element('inspectorWidth').value = '400'; test.authoring.refresh();
+    assert.equal(writes, 3); assert.equal(style.getPropertyValue('--inspector-width'), '400px');
+  });
+  it('reads all panel positions before row writes and restores focus only after the complete render', async () => {
+    const test = setup(); await test.load(serializeNpcProject(dialogueProject()));
+    const project = test.ui.controller.project(), root = project.semantics.nodes[0], target = project.semantics.nodes[1];
+    const ids = ['explorerResults', 'dialogueOverview', 'authoringDiagnostics'], operations: string[] = [];
+    const panels = ids.map(id => test.element(id));
+    const focused = panels[0].querySelector('[data-entity-id="' + root.id + '"]'); focused.focus();
+    for (const panel of panels) {
+      let top = 90, left = 8;
+      Object.defineProperties(panel, {
+        scrollTop: { configurable: true, get() { operations.push('read:' + panel.id); return top; },
+          set(value) { operations.push('restore:' + panel.id); top = value; } },
+        scrollLeft: { configurable: true, get() { return left; }, set(value) { left = value; } },
+      });
+      const insert = panel.insertBefore.bind(panel);
+      panel.insertBefore = (node, reference) => { operations.push('write:' + panel.id); return insert(node, reference); };
+      const replace = panel.replaceChild.bind(panel);
+      panel.replaceChild = (node, previous) => { operations.push('write:' + panel.id); return replace(node, previous); };
+    }
+    test.authoring.handleBlocklyEvent({ type: Blockly.Events.SELECTED, newElementId: project.presentation.bindings[target.id] });
+    assert.deepEqual(operations.filter(item => item.startsWith('read:')), ids.map(id => 'read:' + id));
+    const firstWrite = operations.findIndex(item => item.startsWith('write:'));
+    const lastWrite = operations.findLastIndex(item => item.startsWith('write:'));
+    const firstRestore = operations.findIndex(item => item.startsWith('restore:'));
+    assert.ok(firstWrite >= ids.length, 'Every actual panel position is read before the first live row mutation');
+    assert.ok(firstRestore > lastWrite, 'No intermediate restore forces layout between panel writes');
+    assert.equal(test.document.activeElement.dataset.entityId, root.id);
+    assert.equal(panels[0].scrollTop, 90); assert.equal(panels[0].scrollLeft, 8);
+    assert.equal(panels[1].scrollTop, 90); assert.equal(panels[1].scrollLeft, 8);
+    assert.equal(test.authoring.selection().entityId, target.id);
+    // Exercise insertion, not only replacement, through a real connected edit.
+    const greeting = test.workspace.getBlocksByType('npc_greeting', false)[0];
+    const choice = test.workspace.newBlock('npc_choice'), say = test.workspace.newBlock('npc_say');
+    say.setFieldValue('New complete branch', 'TEXT');
+    choice.getInput('ACTIONS').connection.connect(say.previousConnection);
+    greeting.getInputTargetBlock('CHOICES').nextConnection.connect(choice.previousConnection);
+    test.ui.changed();
+    assert.equal(test.ui.controller.project().semantics.nodes.length, 3);
+    assert.match(panels[0].textContent, /New complete branch/);
+    assert.match(panels[1].textContent, /New complete branch/);
+  });
+  it('restores the first rendered occurrence without scanning large DOM collections and tolerates filtered-out focus', async () => {
+    const test = setup(); await test.load(serializeNpcProject(dialogueProject()));
+    const project = test.ui.controller.project(), target = project.semantics.nodes[1];
+    const graph = test.element('dialogueOverview'), buttons = graph.querySelectorAll('[data-entity-id="' + target.id + '"]');
+    assert.equal(buttons.length, 2); buttons[1].focus(); graph.scrollTop = 40;
+    const query = graph.querySelectorAll;
+    graph.querySelectorAll = () => { throw new Error('Full DOM scan forbidden by counter-test'); };
+    try {
+      await test.authoring.selectEntity(project.semantics.npcs[0].id);
+      assert.equal(test.document.activeElement, graph.querySelector('[data-entity-id="' + target.id + '"]'));
+      assert.equal(graph.scrollTop, 40);
+      assert.throws(() => graph.querySelectorAll('button'), /Full DOM scan forbidden/, 'the counter-test port is actually armed');
+    } finally { graph.querySelectorAll = query; }
+    const explorer = test.element('explorerResults');
+    explorer.querySelector('[data-entity-id="' + target.id + '"]').focus(); explorer.scrollTop = 22;
+    test.element('authoringSearch').value = 'no-results'; test.event('authoringSearch', 'input');
+    assert.match(explorer.textContent, /No matching/); assert.equal(explorer.scrollTop, 22);
   });
 
   it('edits real validators, retains uncommitted focused text, rejects stale controls and locks HSQLDB addresses', async () => {
@@ -248,16 +728,16 @@ describe('Single-authority accessible authoring UI', () => {
     const project = test.ui.controller.project(), node = project.semantics.nodes[0], foreign = { ...project.semantics.nodes[1], dialogueRef: 'foreign-dialogue' };
     // Fault injection at the asynchronous selection port reproduces the race;
     // project admission/rendering and all actual block operations stay native.
-    const originalProject = test.ui.controller.project, originalSelect = test.ui.selectDialogue;
+    const originalProject = test.ui.controller.projectView, originalSelect = test.ui.selectDialogue;
     let release;
-    test.ui.controller.project = () => ({ ...project, semantics: { ...project.semantics, nodes: [node, foreign] } }); test.authoring.refresh();
+    test.ui.controller.projectView = () => Object.freeze({ ...project, semantics: { ...project.semantics, nodes: [node, foreign] } }); test.authoring.refresh();
     test.ui.selectDialogue = () => new Promise(resolve => { release = resolve; });
     try {
       const waiting = test.authoring.selectEntity(foreign.id);
       assert.equal(await test.authoring.selectEntity(node.id), true); release(true);
       assert.equal(await waiting, false); assert.equal(test.authoring.selection().entityId, node.id);
       assert.match(test.element('authoringStatus').textContent, /AUTHORING_STALE_SELECTION/);
-    } finally { test.ui.controller.project = originalProject; test.ui.selectDialogue = originalSelect; }
+    } finally { test.ui.controller.projectView = originalProject; test.ui.selectDialogue = originalSelect; }
   });
 
   it('restores only same-project/dialogue bounded navigation and tolerates denied optional storage', async () => {
@@ -325,12 +805,12 @@ describe('Single-authority accessible authoring UI', () => {
     const root = test.ui.controller.project().semantics.nodes[0];
     test.authoring.handleBlocklyEvent({ type: Blockly.Events.SELECTED, newElementId: test.ui.controller.project().presentation.bindings[root.id] });
     const event = { type: Blockly.Events.SELECTED, newElementId: block.id }; test.authoring.handleBlocklyEvent(event);
-    const getProject = test.ui.controller.project;
-    test.ui.controller.project = () => { const project = getProject(); return { ...project, semantics: { ...project.semantics, drafts: [...project.semantics.drafts,
+    const getProject = test.ui.controller.projectView;
+    test.ui.controller.projectView = () => { const project = getProject(); return { ...project, semantics: { ...project.semantics, drafts: [...project.semantics.drafts,
       { id: 'added-draft', dialogueRef: project.semantics.dialogues[0].id, profile: 'blockly-draft/v1', blockId: block.id, definition: {} }] },
       presentation: { ...project.presentation, bindings: { ...project.presentation.bindings, 'added-draft': block.id } } }; };
     try { test.authoring.refresh(); assert.equal(test.authoring.selection().entityId, 'added-draft'); }
-    finally { test.ui.controller.project = getProject; }
+    finally { test.ui.controller.projectView = getProject; }
     const plain = createAuthoringUI({ Blockly, workspace: test.workspace, projectUI: test.ui, document: test.document });
     assert.equal(plain.showView('logic'), true);
   });
@@ -343,5 +823,8 @@ describe('Single-authority accessible authoring UI', () => {
     await settle(() => test.workspace.getBlocksByType('npc_say', false).length === 1);
     const block = test.workspace.getBlocksByType('npc_say', false)[0];
     assert.equal(block.rendered, true); assert.equal(Blockly.getSelected(), block);
+    assert.equal(Object.hasOwn(block, 'bumpNeighboursInternal'), true);
+    test.authoring.dispose();
+    assert.equal(Object.hasOwn(block, 'bumpNeighboursInternal'), false);
   });
 });

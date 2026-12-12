@@ -67,7 +67,9 @@ describe('Recoverable structured-trade creation', () => {
 
   const windows: JSDOM[] = [], workspaces: Blockly.Workspace[] = [];
   beforeEach(() => Blockly.Events.disable());
-  afterEach(() => { workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(dom => dom.window.close()); Blockly.Events.enable(); });
+  const projectInterfaces = [];
+  afterEach(async () => {
+    await Promise.all(projectInterfaces.splice(0).map(ui => ui.dispose())); workspaces.splice(0).forEach(workspace => workspace.dispose()); windows.splice(0).forEach(dom => dom.window.close()); Blockly.Events.enable(); });
   function setup() {
     const dom = new JSDOM(shell, { url: 'https://trade.test/' }); windows.push(dom);
     const browser = dom.window, document = browser.document;
@@ -75,6 +77,7 @@ describe('Recoverable structured-trade creation', () => {
     browser.HTMLAnchorElement.prototype.click = () => {}; browser.URL.createObjectURL = () => 'blob:trade'; browser.URL.revokeObjectURL = () => {}; browser.confirm = () => true;
     const workspace = new Blockly.Workspace(); workspaces.push(workspace); let authoring;
     const ui = createProjectUI({ Blockly, workspace, browser, regenerate: () => {}, onView: () => authoring.refresh() });
+    projectInterfaces.push(ui);
     authoring = createAuthoringUI({ Blockly, workspace, projectUI: ui, document });
     const input = (key: string) => document.querySelector('[data-trade-field="' + key + '"]') as HTMLInputElement;
     const change = (key: string, value: string) => { const control = input(key); control.focus(); control.value = value;

@@ -176,10 +176,14 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
   if (state.runtimeVariables.size !== declaredRuntimeVariables.size || [...state.runtimeVariables].some(name => !declaredRuntimeVariables.has(name))) reject(null, 'runtimeVariables');
   for (const key of Object.keys(state)) {
     if (!['nodeCounter', 'hooks', 'nodes', 'rootVar', 'dbTables', 'luaVars', 'runtimeVariables',
-      'menuStack', 'visitedBlocks', 'blockNodes', 'usesHsqlMemory', 'usesQuestTable', 'usesQuestEffects',
+      // Generator bookkeeping is never read as semantic authority. The node
+      // list, attachments and full hook declarations are still checked below.
+      'menuStack', 'visitedBlocks', 'blockNodes', 'nodeIndex', 'graphDefinitions', 'graphReservations', 'graphPending', 'graphPlaceholders', 'usesHsqlMemory', 'usesQuestTable', 'usesQuestEffects',
       'usesReputation', 'usesCooldowns', 'usesShopStock', 'usesStockPurchases', 'usesPaidActivations', 'usesDailyRewards', 'usesWorldState', 'usesCampaigns', 'campaigns'].includes(key)) reject(null, key);
   }
   const usedHooks = new Set<string>();
+  const visualNodes = new Map([...state.nodes].reverse().map(node => [node.varName, node]));
+  const displayTargets = new Set(state.nodes.map(node => node.display?.target));
   const nodes = state.nodes.map(node => {
     for (const key of Object.keys(node)) {
       if (!['varName', 'blockId', 'blockIdAliases', 'text', 'ms', 'hook', 'hookArguments', 'action', 'condition', 'wait', 'customEffect', 'display', 'runtimeRead', 'bindings', 'liveDisplay', 'liveTemplate', 'choices', 'reactions', 'comment', 'disabled', 'menuKind', 'objectiveQuestId'].includes(key)) reject(node.varName, key);
@@ -190,8 +194,8 @@ export function dialogueFromGenerator(state: DialogueGeneratorInput, name: strin
     if (node.disabled) reject(node.varName, 'disabled');
     if (node.comment) reject(node.varName, 'comment');
     if (node.liveDisplay !== undefined && node.display?.target !== node.liveDisplay) reject(node.varName, 'liveDisplay');
-    if (node.display && state.nodes.find(target => target.varName === node.display!.target)?.liveTemplate !== node.display.text) reject(node.varName, 'display.target');
-    if (node.liveTemplate !== undefined && (!state.nodes.some(source => source.display?.target === node.varName) || node.liveTemplate !== node.text)) reject(node.varName, 'liveTemplate');
+    if (node.display && visualNodes.get(node.display.target)?.liveTemplate !== node.display.text) reject(node.varName, 'display.target');
+    if (node.liveTemplate !== undefined && (!displayTargets.has(node.varName) || node.liveTemplate !== node.text)) reject(node.varName, 'liveTemplate');
     let semantics: EntrySemantics | undefined;
     if (node.hook) {
       usedHooks.add(node.hook);

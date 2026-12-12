@@ -77,6 +77,16 @@ export function genQuestAction(block, ctx) {
       let checkHookFn = 'questOfferCheckHook_' + sanitizeIdentPart(questId);
       let startHookFn = 'questOfferStartHook_' + sanitizeIdentPart(questId);
       checkHookFn = registerQuestAction(checkHookFn, { kind: 'quest-offer-status', questId });
+      if (block.graphStatus_ === true) {
+        const checkVn = makeResultNode(block, 'Checking quest...', makeNode), checkNode = getNode(checkVn);
+        checkNode.hook = checkHookFn;
+        checkNode.reactions = [[0, 'OFFER'], [1, 'ALREADY_ACTIVE'], [2, 'ALREADY_COMPLETE']].map(([code, input]) => {
+          const target = processActions(block, input, checkVn);
+          if (!target) throw new Error('MISSING_QUEST_STATUS_ACTION: ' + code);
+          return { code, target };
+        });
+        return checkVn;
+      }
       startHookFn = registerChange(startHookFn, questId, 'start', step);
       const checkVn   = makeNode('Checking quest...');
       const checkNode = getNode(checkVn);

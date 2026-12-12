@@ -15,7 +15,18 @@ const reservedWords = new Set([
   'then', 'true', 'until', 'while',
 ]);
 
-const economicRuntimeHelpers = new Set(['_dbTransaction', '_dailyInteger', '_dailyReward', '_effectText', '_effectEvent', '_effectClaim',
+// Lua's `function name(...)` assigns an existing enclosing local too. Protect
+// persistence functions AND retained driver/schema/transaction bindings before
+// authoring or lowering; a callback must not replace a successful SQL operation.
+const economicRuntimeHelpers = new Set(['_ServerConfig', '_worldName', '_npcDbUrl', '_DriverManager', '_dbSchema',
+  '_dbOpen', '_dbIdentifier', '_dbDefault', '_dbTransactionContext', '_dbReadValue', '_dbOperation', '_dbRun',
+  '_dbGetRow', '_dbGetRows', '_dbGet', '_dbExec', '_dbGetPlayerValue', '_dbGetPlayerNumber', '_dbGetPlayerText', '_dbHasPlayerRow',
+  '_playerKey', '_dbTableExists', '_dbRequirePlayerIdentityProfile', '_projectId', '_moduleId', '_targetSchema',
+  '_schemaMetadata', '_schemaTables', '_hasVersion', '_schemaContract', '_moduleKey', '_dbUpsert', '_dbIncrement',
+  '_questHasContract', '_questSet', '_questStatus', '_questStep', '_memSet', '_memGetText', '_memGetNumber', '_memHas', '_memIncrement',
+  '_flagSet', '_flagGet', '_repGet', '_repAdd', '_repSet', '_cooldownSet', '_cooldownActive', '_cooldownRemaining', '_cooldownClear',
+  '_stockGet', '_stockInit', '_stockTake', '_stockAdd', '_stockSet', '_effectHasContract', '_worldGet', '_worldGetNumber', '_worldSet',
+  '_dbTransaction', '_dailyInteger', '_dailyReward', '_effectText', '_effectEvent', '_effectClaim',
   '_effectSaveTarget', '_effectSavePlan', '_effectSaveNative', '_paidActivation', '_paidBlockActivation', '_paidActivationSessions',
   '_effectCheckCallback', '_effectStage', '_effectFinish', '_effectReconcile', '_purchaseInteger', '_stockPurchase',
   '_questInteger', '_questPart', '_questCurrent', '_questBind', '_questHandle', '_questFailure', '_questChange', '_questReward', '_questTake',
@@ -35,7 +46,8 @@ export function validateHookDefinition(definition: HookFunctionShape): void {
   validateLuaIdentifier(definition.funcName);
   if (definition.funcName === 'create') throw new Error('Hook name create is reserved for the script entry point');
   if (economicRuntimeHelpers.has(definition.funcName)) throw new Error('Hook name is reserved for economic runtime: ' + definition.funcName);
-  if (/^__npc_(?:wait|result_|live_instance_|context_instance_|values$|value$|text_|campaign_session$)/.test(definition.funcName) || ['pcall', 'type', 'error', 'tostring'].includes(definition.funcName)) {
+  if (/^__npc_(?:wait|scale|graph$|result_|live_instance_|context_instance_|values$|value$|text_|campaign_session$)/.test(definition.funcName)
+      || ['__npcScaleFactory', 'pcall', 'type', 'error', 'tostring'].includes(definition.funcName)) {
     throw new Error('Hook name is reserved for result validation: ' + definition.funcName);
   }
   if (!Array.isArray(definition.body) || definition.body.length === 0 || definition.body.some((line) => typeof line !== 'string')) {

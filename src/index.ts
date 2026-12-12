@@ -7,7 +7,7 @@
  * Native effects and release acceptance remain subject to qualification.
  *
  * @author InitSysRev
- * @version 2.0.0
+ * @version 3.0.0-dev.0
  */
 
 // Core
@@ -26,8 +26,8 @@ export type { ScriptOptions } from './core/ScriptDefinition.js';
 export { DialogBuilder, NodeBuilder } from './core/DialogBuilder.js';
 
 // Incremental shared compiler and loss-averse authoring adapters.
-export { compileDialogue, validateDialogue } from './core/DialogueIR.js';
-export type { DialogueIR, DialogueIRNode, DialogueDiagnostic, DialogueSourceSpan } from './core/DialogueIR.js';
+export { compileDialogue, validateDialogue, DIALOGUE_SQL_READ_BATCH_OPTIONS } from './core/DialogueIR.js';
+export type { DialogueIR, DialogueIRNode, DialogueDiagnostic, DialogueSourceSpan, DialogueCompilationOptions } from './core/DialogueIR.js';
 export { decodeDialogueInput, DIALOGUE_INPUT_LIMITS, DialogueInputError } from './core/DialogueInput.js';
 export type { DialogueInputResult } from './core/DialogueInput.js';
 export { dialogueFromScript, dialogueFromGenerator } from './core/DialogueAdapters.js';

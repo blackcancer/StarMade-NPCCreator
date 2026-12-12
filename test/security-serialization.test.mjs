@@ -14,7 +14,7 @@ describe('Test runner serialization boundary', () => {
   it('locks and installs the patched dependency without adding a runtime provider', () => {
     const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
     const entry = lock.packages['node_modules/serialize-javascript'];
-    assert.equal(entry.version, '7.1.2');
+    assert.equal(entry.version, '7.1.5');
     assert.equal(entry.dev, true);
     assert.equal(require('serialize-javascript/package.json').version, entry.version);
     assert.equal(require('mocha/package.json').version, '12.0.2');

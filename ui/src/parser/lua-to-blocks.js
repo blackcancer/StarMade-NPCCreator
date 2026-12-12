@@ -35,6 +35,7 @@ import { boundActionBlock } from '../generator/variables.js';
 import { readDialogueCampaignHook } from '../../../src/core/DialogueCampaigns.ts';
 import { projectCampaignBundle } from '../../../src/project/NpcProject.ts';
 import { readDialogueWaitHook } from '../../../src/core/DialogueWaitAuthoring.ts';
+import { normalizeNativeConstruction } from '../../../src/emitter/NativeConstructionImport.ts';
 
 
 export const LUA_IMPORT_LIMITS = Object.freeze({
@@ -50,6 +51,8 @@ export const LUA_IMPORT_LIMITS = Object.freeze({
 function parseLuaToBlocklyState(lua, context = {}) {
   if (typeof lua !== 'string') throw new Error('Lua import must be a string');
   if (lua.length > LUA_IMPORT_LIMITS.sourceCharacters) throw new Error('Lua import exceeds the source character limit');
+  const originalSource = lua;
+  lua = normalizeNativeConstruction(lua);
 
   // ── Step 1: Extract global function bodies + constants ─────────────────────
   const hookBodies  = Object.create(null);  // funcName → body string
@@ -559,6 +562,56 @@ function parseLuaToBlocklyState(lua, context = {}) {
   }
 
   // ── Step 5: Build Blockly state ───────────────────────────────────────────
+  if (originalSource !== lua) {
+    const graphReference = target => ({ type: 'npc_graph_ref', fields: { TARGET: target } });
+    const budget = { choices: 0, actions: 0, menus: [], importedActions, graphResolver: graphReference, graphDisplays: new Map() };
+    const definitions = new Map();
+    // Validate readers before rendering text definitions. A display remains an
+    // independently addressable node, including when a choice reaches it first.
+    for (const [id, node] of Object.entries(nodes)) {
+      const instance = hookInsts[hookOf[id]];
+      if (!instance) continue;
+      const block = buildActionBlock(instance.funcName, hookBodies[instance.funcName], instance.params,
+        hookArgDefs[instance.funcName], constVals, reactionMap[id] || [], nodes, id, choiceMap,
+        hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, budget);
+      applyNodeMetadata(block, node);
+      enrichSerializedBlock(block, { ...readBlockData(block), graphNodeId: id });
+      definitions.set(id, block);
+    }
+    for (const [id, node] of Object.entries(nodes)) {
+      if (definitions.has(id)) continue;
+      const display = budget.graphDisplays.get(id);
+      if (node.messageArray !== undefined && !display) throw new Error('UNREPRESENTED_GRAPH_DISPLAY');
+      const block = { type: 'npc_graph_node', fields: { TEXT: display ? display.text : node.text, MS: node.ms } };
+      let first, previous;
+      for (const choice of choiceMap[id] || []) {
+        const button = { type: 'npc_graph_choice', fields: { LABEL: choice.label, TARGET: choice.targetVar } };
+        if (choice.disabled) button.enabled = false;
+        if (previous) previous.next = { block: button }; else first = button;
+        previous = button;
+      }
+      if (first) attachStatementInput(block, 'CHOICES', first);
+      applyNodeMetadata(block, node);
+      enrichSerializedBlock(block, { ...readBlockData(block), graphNodeId: id,
+        ...(node.menuKind === undefined ? {} : { menuKind: node.menuKind }),
+        ...(node.objectiveQuestId === undefined ? {} : { objectiveQuestId: node.objectiveQuestId }) });
+      definitions.set(id, block);
+    }
+    const root = { type: 'npc_graph_root', x: 30, y: 40, fields: {}, inputs: { ENTRY: { block: definitions.get(rootVar) } } };
+    const scopes = [...beforeCreate.matchAll(/^-- NPCC_PERSISTENCE_SCOPE_V1 ([^\r\n]*)$/gm)];
+    if (scopes.length > 1) throw new Error('AMBIGUOUS_PERSISTENCE_SCOPE');
+    if (scopes.length) {
+      const [projectId, moduleId, extra] = scopes[0][1].split(' ');
+      if (extra !== undefined) throw new Error('INVALID_PERSISTENCE_SCOPE');
+      const scope = validatePersistenceScope({ projectId, moduleId });
+      Object.assign(root.fields, { PROJECT_ID: scope.projectId, MODULE_ID: scope.moduleId });
+    }
+    const detached = [...definitions].filter(([id]) => id !== rootVar).map(([, block], index) =>
+      Object.assign(block, { x: 700 + Math.floor(index / 32) * 600, y: 40 + (index % 32) * 240 }));
+    const state = { blocks: { languageVersion: 0, blocks: [...globalVars, root, ...detached, ...importCustomTables(beforeCreateNoFns)] } };
+    issues.push(...auditLuaFidelity(lua, state, functions, importedActions, expandedHelpers, validatedGuards, context));
+    return { npcImport: { version: 1, source: originalSource, issues }, ...state };
+  }
   const rootNode = nodes[rootVar];
   let greetingBlock = {
     type: 'npc_greeting', x: 30, y: 40 + (globalVars.length * 88) + (globalVars.length ? 40 : 0),
@@ -626,7 +679,7 @@ function parseLuaToBlocklyState(lua, context = {}) {
 
   const state = { blocks: { languageVersion: 0, blocks: [...globalVars, greetingBlock, ...importCustomTables(beforeCreateNoFns)] } };
   issues.push(...auditLuaFidelity(lua, state, functions, importedActions, expandedHelpers, validatedGuards, context));
-  return { npcImport: { version: 1, source: lua, issues }, ...state };
+  return { npcImport: { version: 1, source: originalSource, issues }, ...state };
 }
 
 // ── Count unbalanced open parens (for continuation detection) ────────────────
@@ -1051,6 +1104,7 @@ const LINEAR_STORAGE_ACTIONS = new Set([
 /** Resolve an action result without flattening a hook into its waiting text. */
 function buildContinuationTarget(child, nodes, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, constVals, budget, seen) {
   if (child === undefined) return undefined;
+  if (budget.graphResolver) return budget.graphResolver(child);
   const instance = hookInsts[hookOf[child]];
   if (instance) return buildActionBlock(instance.funcName, hookBodies[instance.funcName], instance.params,
     hookArgDefs[instance.funcName], constVals, reactionMap[child] || [], nodes, child,
@@ -1084,7 +1138,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
     const legacy = shared || isCustomSourceProfile(body) ? null : readLiveValueContract(funcName, body, argDefs);
     const live = shared ? { text: shared.text, ms: shared.duration } : legacy;
     const action = shared ? dialogueDisplayBlock(shared) : legacy ? { type: legacy.spec.type, fields: legacy.spec.fields }
-      : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation);
+      : decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation, Boolean(budget.graphResolver));
     if (live) enrichSerializedBlock(action, { ...readBlockData(action), displayHookName: funcName,
       ...(shared ? { displayProfile: 'canonical-v1' } : {}) });
     if (legacy && !body.split('\n')[1]?.trim().startsWith('-- NPCC_DISPLAY_V1')) {
@@ -1101,7 +1155,7 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
       enrichSerializedBlock(action, { ...readBlockData(action), runtimeProfile: 'legacy-v1' });
     }
     const additionalAttachments = [];
-    if (action.type === 'npc_quest_offer_advanced') {
+    if (action.type === 'npc_quest_offer_advanced' && action.extraState?.graphStatus !== true) {
       const offerVar = reactions.find(route => route.code === 0).targetVar;
       const acceptedVar = choiceMap[offerVar][0].targetVar;
       const start = hookInsts[hookOf[acceptedVar]];
@@ -1145,8 +1199,13 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
       if (display.messageArray !== boundParams[0] || display.text !== (shared?.labels?.reading ?? 'Reading value...') || hookOf[displayVar] || display.ms !== live.ms || display.disabled !== nodes[targetVar].disabled
           || nodes[targetVar].ms !== 0 || nodes[targetVar].text !== (shared?.labels?.reading ?? 'Reading value...') || choiceMap[targetVar]?.length) throw new Error('INVALID_IMPORTED_LIVE_VALUE_DISPLAY');
       const choices = choiceMap[displayVar] || [];
+      if (choices.length > 1 || choices.length === 1 && choices[0].label !== (shared?.labels?.continue ?? 'Continue')) throw new Error('UNSUPPORTED_IMPORTED_LIVE_VALUE_CONTINUATION');
+      if (budget.graphResolver) {
+        budget.graphDisplays.set(displayVar, live);
+        enrichSerializedBlock(action, { ...readBlockData(action), graphDisplayTarget: displayVar });
+        return head;
+      }
       if (choices.length === 0) return head;
-      if (choices.length !== 1 || choices[0].label !== (shared?.labels?.continue ?? 'Continue')) throw new Error('UNSUPPORTED_IMPORTED_LIVE_VALUE_CONTINUATION');
       targetVar = choices[0].targetVar;
     } else {
       if (!LINEAR_STORAGE_ACTIONS.has(action.type) || reactions.length === 0) return head;
@@ -1158,6 +1217,10 @@ function buildActionBlock(funcName, body, boundParams, argDefs, constVals, react
         if (reactions.length !== 1 || reactions[0].code !== 0) throw new Error('UNSUPPORTED_LINEAR_RESULTS: preserve the original Lua');
         targetVar = reactions[0].targetVar;
       }
+    }
+    if (budget.graphResolver) {
+      action.next = { block: buildContinuation(targetVar) };
+      return head;
     }
     const instance = hookInsts[hookOf[targetVar]];
     if (!instance) {
@@ -1176,7 +1239,7 @@ function isCustomSourceProfile(body) {
   return typeof body === 'string' && body.split(/\r?\n/, 1)[0].trim() === CUSTOM_HOOK_MARKER;
 }
 
-function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation) {
+function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reactions, nodes, targetVar, choiceMap, hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap, buildContinuation, graphMode = false) {
   const wait = isCustomSourceProfile(body) ? null : readDialogueWaitHook(body);
   if (wait) {
     const block = { type: 'npc_wait_until', fields: { WAIT_PROFILE: 'bounded-v1', WAIT: nodes[targetVar].text,
@@ -1331,13 +1394,19 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     // a hook here therefore also rules out reactions on the confirmation node.
     if (hookOf[pendingVar] || pending.disabled !== nodes[targetVar].disabled
         || choices.length !== 1 || choices[0].targetVar !== targetVar) throw new Error('UNSUPPORTED_PAID_ACTIVATION_CONFIRMATION');
-    fields.PENDING_TEXT = pending.text;
-    fields.CONFIRM_LABEL = choices[0].label;
+    if (!graphMode) {
+      fields.PENDING_TEXT = pending.text;
+      fields.CONFIRM_LABEL = choices[0].label;
+    }
     const block = { type: 'npc_paid_activate', fields };
     for (const [code, input] of [[0, 'SUCCESS'], [-1, 'REFUSED'], [-2, 'NO_CREDITS']]) {
       attachStatementInput(block, input, buildContinuation(routes.get(code)));
     }
-    if (routes.get(1) !== routes.get(0)) attachStatementInput(block, 'ALREADY_ACTIVE', buildContinuation(routes.get(1)));
+    if (graphMode || routes.get(1) !== routes.get(0)) attachStatementInput(block, 'ALREADY_ACTIVE', buildContinuation(routes.get(1)));
+    if (graphMode) {
+      block.extraState = { graphPending: true };
+      attachStatementInput(block, 'PENDING', buildContinuation(pendingVar));
+    }
     return enrichSerializedBlock(block, { ...reactionMeta, pendingMs: pending.ms, pendingComment: pending.comment });
   }
 
@@ -1348,6 +1417,16 @@ function decodeActionBlock(funcName, body, boundParams, argDefs, constVals, reac
     const offerVar    = reactions.find(r => Number(r.code) === 0)?.targetVar;
     const activeVar   = reactions.find(r => Number(r.code) === 1)?.targetVar;
     const completeVar = reactions.find(r => Number(r.code) === 2)?.targetVar;
+    // Explicit references own the menu/start nodes separately. Preserve a typed
+    // status predicate instead of duplicating a composite offer subtree.
+    if (graphMode) {
+      if (!offerVar || !activeVar || !completeVar || reactions.length !== 3) throw new Error('Incomplete imported advanced quest offer');
+      const block = { type: 'npc_quest_offer_advanced', fields: { QUEST_ID: observedQuestId }, extraState: { graphStatus: true } };
+      attachStatementInput(block, 'OFFER', buildContinuation(offerVar));
+      attachStatementInput(block, 'ALREADY_ACTIVE', buildContinuation(activeVar));
+      attachStatementInput(block, 'ALREADY_COMPLETE', buildContinuation(completeVar));
+      return enrichSerializedBlock(block, reactionMeta);
+    }
     const offer = readQuestOffer(choiceMap[offerVar] || [], hookOf, hookInsts, hookBodies, hookArgDefs, reactionMap);
     if (!offer || !activeVar || !completeVar || reactions.length !== 3 || offer.questId !== observedQuestId) throw new Error('Incomplete imported advanced quest offer');
     const block = {

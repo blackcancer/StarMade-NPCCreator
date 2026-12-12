@@ -4,6 +4,46 @@ export function registerDialogBlocks(Blockly) {
 
 // ── DIALOG ─────────────────────────────────────────────────────────────────────
 
+// Explicit references keep large/shared graphs shallow without copying targets.
+Blockly.Blocks['npc_graph_root'] = {
+  init() {
+    this.appendDummyInput().appendField('Graph root');
+    this.appendDummyInput().appendField('Persistent project ID').appendField(new Blockly.FieldTextInput(''), 'PROJECT_ID')
+      .appendField('module ID').appendField(new Blockly.FieldTextInput(''), 'MODULE_ID');
+    this.appendStatementInput('ENTRY').setCheck(null).appendField('Entry');
+    this.setColour('#1565c0');
+    this.setTooltip('GRAPH ROOT\nSelect the entry definition of an explicitly linked dialog graph.\nReferences share the same target; they do not copy its actions.');
+  }
+};
+Blockly.Blocks['npc_graph_node'] = {
+  init() {
+    this.appendDummyInput().appendField('Graph text node').appendField(new Blockly.FieldTextInput('...'), 'TEXT');
+    this.appendDummyInput().appendField('Duration (ms)').appendField(new Blockly.FieldNumber(2000, 0, Number.MAX_SAFE_INTEGER, 1), 'MS');
+    this.appendStatementInput('CHOICES').setCheck(['npc_graph_choice', 'npc_choice', 'npc_goback']).appendField('Choices');
+    this.setPreviousStatement(true, null);
+    this.setColour('#1565c0');
+    this.setTooltip('GRAPH TEXT NODE\nDefine one dialog text node. Linked choices point to existing definitions.\nShared destinations and player-driven cycles retain their identity.');
+  }
+};
+Blockly.Blocks['npc_graph_choice'] = {
+  init() {
+    this.appendDummyInput().appendField('Linked choice').appendField(new Blockly.FieldTextInput('Continue'), 'LABEL');
+    this.appendDummyInput().appendField('Target definition').appendField(new Blockly.FieldTextInput(''), 'TARGET');
+    this.setPreviousStatement(true, ['npc_graph_choice', 'npc_choice', 'npc_goback']);
+    this.setNextStatement(true, ['npc_graph_choice', 'npc_choice', 'npc_goback']);
+    this.setColour('#1565c0');
+    this.setTooltip('LINKED CHOICE\nA player button pointing to a graph definition by its local ID.\nAn unknown target blocks export instead of creating a duplicate node.');
+  }
+};
+Blockly.Blocks['npc_graph_ref'] = {
+  init() {
+    this.appendDummyInput().appendField('Graph reference').appendField('Target definition').appendField(new Blockly.FieldTextInput(''), 'TARGET');
+    this.setPreviousStatement(true, null);
+    this.setColour('#1565c0');
+    this.setTooltip('GRAPH REFERENCE\nConnect an action outcome to an existing graph definition.\nThis reference has no action or continuation of its own.');
+  }
+};
+
 Blockly.Blocks['npc_greeting'] = {
   init() {
     this.appendDummyInput()

@@ -33,6 +33,7 @@ function stable(value: unknown): string {
 export class DialogueSimulator {
   private readonly initial: SimulationScenario;
   private readonly dialogues: Record<string, DialogueIR> = {};
+  private readonly nodeIndexes = new Map<DialogueIR, ReadonlyMap<string, DialogueIRNode>>();
   private readonly origins: SimulationOrigins;
   private readonly owners: Readonly<Record<string, string>>;
   private world: SimulationWorld;
@@ -65,6 +66,7 @@ export class DialogueSimulator {
       const decoded = decodeDialogueInput(value);
       if (!decoded.ir) throw new SimulationError('SIMULATION_INVALID_IR', id + ':' + JSON.stringify(decoded.diagnostics));
       this.dialogues[id] = decoded.ir;
+      this.nodeIndexes.set(decoded.ir, new Map(decoded.ir.nodes.map(node => [node.id, node])));
     }
     if (!Object.hasOwn(this.dialogues, this.initial.dialogueRef)) throw new SimulationError('SIMULATION_UNKNOWN_DIALOGUE', this.initial.dialogueRef);
     this.origins = structuredClone(origins);
@@ -99,6 +101,9 @@ export class DialogueSimulator {
     return ((value ^ value >>> 14) >>> 0) / 4294967296;
   }
   private freshInstance(): string { return 'simulated-instance-' + ++this.instanceSequence + '-' + this.random().toString(16).slice(2); }
+  // Index only decoded, privately owned IR. Mutable world ports, pending jobs
+  // and attachment membership deliberately keep their lifecycle checks.
+  private nodeAt(ir: DialogueIR, id: string): DialogueIRNode { return this.nodeIndexes.get(ir)!.get(id)!; }
   private context(actorName: string): SimulationEvaluationContext {
     if (!Object.hasOwn(this.initial.actors, actorName)) throw new SimulationError('SIMULATION_UNKNOWN_ACTOR', actorName);
     const conversation = this.conversations[actorName];
@@ -126,7 +131,7 @@ export class DialogueSimulator {
       status: 'ready', variables: {}, displayText: null };
     if (ir.campaigns) this.campaigns.attach(this.context(step.actor), step.invocationId);
     this.visited.set(step.actor, new Set());
-    this.emit(step.actor, ir.nodes.find(n => n.id === ir.root)!, '', 'enter', { invocationId: step.invocationId });
+    this.emit(step.actor, this.nodeAt(ir, ir.root), '', 'enter', { invocationId: step.invocationId });
   }
   private evaluate(actor: string, node: DialogueIRNode): void {
     const context = this.context(actor), conversation = this.conversations[actor];
@@ -233,7 +238,7 @@ export class DialogueSimulator {
   private stepNode(actor: string): void {
     const context = this.context(actor), conversation = this.conversations[actor];
     if (conversation.status !== 'ready') throw new SimulationError('SIMULATION_NOT_READY', actor);
-    this.evaluate(actor, context.ir.nodes.find(n => n.id === conversation.nodeId)!);
+    this.evaluate(actor, this.nodeAt(context.ir, conversation.nodeId));
   }
   step(actor: string): void { this.execute({ kind: 'step', actor }); }
   play(actor: string): void { this.execute({ kind: 'play', actor }); }
@@ -251,7 +256,7 @@ export class DialogueSimulator {
       case 'play': this.context(step.actor); while (this.conversations[step.actor].status === 'ready') this.stepNode(step.actor); break;
       case 'choose': {
         const context = this.context(step.actor), conversation = this.conversations[step.actor];
-        const node = context.ir.nodes.find(n => n.id === conversation.nodeId)!;
+        const node = this.nodeAt(context.ir, conversation.nodeId);
         const choice = node.choices[step.index];
         if (conversation.status !== 'choice' || !choice) throw new SimulationError('SIMULATION_INVALID_CHOICE', step.actor);
         conversation.nodeId = choice.target; conversation.status = 'ready'; conversation.displayText = null;
@@ -260,7 +265,7 @@ export class DialogueSimulator {
       case 'replay': {
         const context = this.context(step.actor);
         if (!this.visited.get(step.actor)!.has(step.nodeId)) throw new SimulationError('SIMULATION_UNOBSERVED_CALLBACK', step.nodeId);
-        const node = context.ir.nodes.find(n => n.id === step.nodeId)!;
+        const node = this.nodeAt(context.ir, step.nodeId);
         if (node.wait) {
           const snapshot = this.waits.inspect().reverse().find(job => job.actor === step.actor && job.invocationId === this.conversations[step.actor].invocationId && job.nodeId === node.id);
           if (!snapshot) throw new SimulationError('SIMULATION_WAIT_RECEIPT_EVICTED', node.id);
@@ -280,7 +285,7 @@ export class DialogueSimulator {
         }
         const result = this.waits.poll(step.actor, conversation.invocationId);
         const job = result ? this.waits.inspect().find(job => job.state.generation === result.generation)! : null;
-        this.emit(step.actor, job ? context.ir.nodes.find(n => n.id === job.nodeId)! : null, 'wait', 'wait', result ? {
+        this.emit(step.actor, job ? this.nodeAt(context.ir, job.nodeId) : null, 'wait', 'wait', result ? {
           ...result, ...(result.receipt ? { code: result.receipt.outcome.code } : {}),
         } : null);
         if (result?.receipt && !result.receipt.outcome.routable && conversation.status === 'waiting'

@@ -2,7 +2,7 @@
 import { compileWorkspace } from './compileWorkspace.js';
 import { validateWorkspaceState, loadWorkspaceSilently } from './workspaceImport.js';
 import { dialogueFromVisualAuthoring } from '../../src/core/DialogueAuthoringContext.ts';
-import { projectFromDialogue, serializeNpcProject, loadNpcProject, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
+import { projectFromDialogue, serializeNpcProject, loadNpcProject, loadNpcProjectAsync, projectSemanticSnapshot } from '../../src/project/NpcProject.ts';
 import { projectFromOpaqueSource } from '../../src/project/ProjectLuaImport.ts';
 import { validatePersistenceScope } from '../../src/db/PersistenceScope.ts';
 import { isDialogueRootBlock } from './resultRoutes.js';
@@ -63,7 +63,7 @@ export function captureProjectWorkspace(Blockly, original, name, targets, alloca
 }
 
 /** A presentation cache is reusable only when its actual semantic projection still matches. */
-export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
+function verificationInputs(project, selectedDialogueId) {
   const dialogue = project.semantics.dialogues.find(item => item.id === selectedDialogueId);
   if (!dialogue) throw new Error('WORKSPACE_UNKNOWN_DIALOGUE');
   const source = project.presentation.workspaces[selectedDialogueId];
@@ -79,8 +79,10 @@ export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
     do { id = 'projection-verification-' + ++next; } while (used.has(id));
     used.add(id); return id;
   };
-  const candidate = captureProjectWorkspace(Blockly, JSON.stringify(source), dialogue.name, project.semantics.targets,
-    allocate, project, selectedDialogueId);
+  return { dialogue, source, allocate };
+}
+
+function finishWorkspaceVerification(Blockly, project, selectedDialogueId, candidate, source, allocate) {
   if (!candidate.supported || projectSemanticSnapshot(candidate.project) !== projectSemanticSnapshot(project)) {
     throw new Error('WORKSPACE_STALE_PRESENTATION: The project remains unchanged; this cache cannot become the business document.');
   }
@@ -93,6 +95,35 @@ export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
     throw new Error('WORKSPACE_STALE_PRESENTATION: Unverified business/block addresses cannot enable editing.');
   }
   return identifiedWorkspace(Blockly, source, allocate);
+}
+
+/** A presentation cache is reusable only after complete recapture and binding comparison. */
+export function verifiedProjectWorkspace(Blockly, project, selectedDialogueId) {
+  const { dialogue, source, allocate } = verificationInputs(project, selectedDialogueId);
+  const candidate = captureProjectWorkspace(Blockly, JSON.stringify(source), dialogue.name, project.semantics.targets,
+    allocate, project, selectedDialogueId);
+  return finishWorkspaceVerification(Blockly, project, selectedDialogueId, candidate, source, allocate);
+}
+
+/**
+ * Verify one private admitted snapshot using the ordinary complete capture port.
+ * Worker success is not authority: host admission, all semantics and business/
+ * block addresses are compared afresh before identifying the actual source view.
+ * @internal The caller owns snapshot immutability and every scheduling guard.
+ */
+export async function verifiedProjectWorkspaceAsync(Blockly, project, selectedDialogueId, compute, yieldTask) {
+  const { dialogue, source, allocate } = verificationInputs(project, selectedDialogueId);
+  const result = await compute(Object.freeze({ project: serializeNpcProject(project), workspace: JSON.stringify(source),
+    name: dialogue.name, dialogueId: selectedDialogueId }));
+  await yieldTask();
+  if (result === null) throw new Error('PROJECT_EDITOR_STALE_OPERATION');
+  if (!result || typeof result !== 'object') throw new Error('INVALID_PROJECTION_CAPTURE');
+  if (typeof result.error === 'string') throw new Error(result.error);
+  if (typeof result.project !== 'string' || typeof result.supported !== 'boolean' || !Array.isArray(result.diagnostics))
+    throw new Error('INVALID_PROJECTION_CAPTURE');
+  const loaded = await loadNpcProjectAsync(result.project, yieldTask);
+  if (!loaded.project || loaded.diagnostics.length) throw new Error('INVALID_PROJECTION_CAPTURE');
+  return finishWorkspaceVerification(Blockly, project, selectedDialogueId, { project: loaded.project, supported: result.supported }, source, allocate);
 }
 
 /**
@@ -261,7 +292,13 @@ function mergePrevious(previous, oldDialogue, incoming) {
   const newDialogue = incoming.semantics.dialogues[0], oldNodeIds = new Set(previous.semantics.nodes.filter(node => node.dialogueRef === oldDialogue.id).map(node => node.id));
   const oldChoiceIds = new Set(previous.semantics.choices.filter(choice => oldNodeIds.has(choice.ownerNodeRef)).map(choice => choice.id));
   const removed = new Set([...oldNodeIds, ...oldChoiceIds, ...previous.semantics.drafts.filter(item => item.dialogueRef === oldDialogue.id).map(item => item.id)]);
-  const merge = (before, after) => [...before.filter(item => !after.some(next => next.id === item.id)), ...after];
+  const merge = (before, after) => {
+    const replacements = new Set(after.map(item => item.id));
+    return [...before.filter(item => !replacements.has(item.id)), ...after];
+  };
+  // Invocation-owned indexes retain Array.find's first declaration semantics.
+  const oldVariables = new Map([...previous.semantics.variables].reverse().map(item => [item.id, item]));
+  const oldTexts = new Map([...previous.semantics.texts].reverse().map(item => [item.id, item]));
   const nodes = incoming.semantics.nodes.map(node => ({ ...node, dialogueRef: oldDialogue.id }));
   const namespaceRef = newDialogue.namespaceRef ?? oldDialogue.namespaceRef;
   const result = { ...previous, semantics: { ...previous.semantics,
@@ -272,11 +309,11 @@ function mergePrevious(previous, oldDialogue, incoming) {
     choices: [...previous.semantics.choices.filter(choice => !oldNodeIds.has(choice.ownerNodeRef)), ...incoming.semantics.choices],
     variables: [...previous.semantics.variables.filter(variable => variable.dialogueRef !== oldDialogue.id),
       ...incoming.semantics.variables.map(variable => ({ ...variable, dialogueRef: oldDialogue.id,
-        name: previous.semantics.variables.find(item => item.id === variable.id)?.name ?? variable.name }))],
+        name: oldVariables.get(variable.id)?.name ?? variable.name }))],
     drafts: [...previous.semantics.drafts.filter(item => item.dialogueRef !== oldDialogue.id),
       ...incoming.semantics.drafts.map(item => ({ ...item, dialogueRef: oldDialogue.id }))],
     texts: merge(previous.semantics.texts, incoming.semantics.texts.map(text => {
-      const old = previous.semantics.texts.find(item => item.id === text.id);
+      const old = oldTexts.get(text.id);
       return { ...text, ...(old ? { key: old.key, placeholders: old.placeholders } : {}),
         values: { ...old?.values, [previous.semantics.dialogueLocale]: text.values.en } };
     })),

@@ -18,6 +18,36 @@ const node = (id: string, text: string, choices: { label: string; target: string
 const ir: DialogueIR = { version: 1, name: 'Project', root: 'root', nodes: [node('root', 'Hello', [{ label: 'Go', target: 'leaf' }]), node('leaf', 'Goodbye')] };
 
 describe('Business IR to checked Blockly projection', () => {
+  it('retains supplied opaque cache block identities while admitting real loader defaults', () => {
+    const allocate = ids(), source = { blocks: { languageVersion: 0, blocks: [{ type: 'npc_greeting', fields: { TEXT: 'Sparse opaque' },
+      inputs: { CHOICES: { block: { type: 'npc_choice', fields: { LABEL: 'Raw' }, inputs: { ACTIONS: { block: { type: 'npc_custom_hook',
+        fields: { NAME: 'preservedHook', BODY: 'return private_call()' }, data: 'exact opaque metadata' } } } } } } }] } };
+    const project = projectFromOpaqueSource(JSON.stringify(source), 'workspace', 'Sparse opaque', targets, allocate, 'WORKSPACE_UNSUPPORTED_SEMANTICS');
+    const dialogue = project.semantics.dialogues[0].id, cached = structuredClone(source);
+    cached.blocks.blocks[0].id = 'retained-root';
+    cached.blocks.blocks[0].inputs.CHOICES.block.id = 'retained-choice';
+    cached.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.id = 'retained-hook';
+    cached.blocks.blocks[0].x = 321; cached.blocks.blocks[0].y = -15;
+    const candidate = { ...project, presentation: { ...project.presentation, workspaces: { [dialogue]: cached } } };
+    const checked = projectBlocklyProjection(Blockly, candidate, dialogue, allocate);
+    assert.equal(checked.state.blocks.blocks[0].id, 'retained-root');
+    assert.equal(checked.state.blocks.blocks[0].inputs.CHOICES.block.id, 'retained-choice');
+    assert.equal(checked.state.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.id, 'retained-hook');
+    assert.equal(checked.state.blocks.blocks[0].x, 321); assert.equal(checked.state.blocks.blocks[0].y, -15);
+    assert.equal(checked.project.preservation.originals[0].source, JSON.stringify(source));
+    assert.deepEqual(checked.project.semantics, project.semantics);
+    assert.deepEqual(checked.project.presentation.workspaces[dialogue], checked.state);
+    const workspace = new Blockly.Workspace();
+    try {
+      Blockly.serialization.workspaces.load(checked.state, workspace);
+      assert.equal(JSON.stringify(Blockly.serialization.workspaces.save(workspace)), JSON.stringify(checked.state));
+    } finally { workspace.dispose(); }
+    const missingId = structuredClone(checked.state); delete missingId.blocks.blocks[0].inputs.CHOICES.block.id;
+    const reidentified = projectBlocklyProjection(Blockly, { ...candidate, presentation: { ...candidate.presentation, workspaces: { [dialogue]: missingId } } }, dialogue, allocate);
+    assert.equal(reidentified.state.blocks.blocks[0].id, 'retained-root');
+    assert.ok(reidentified.state.blocks.blocks[0].inputs.CHOICES.block.id);
+    assert.notEqual(reidentified.state.blocks.blocks[0].inputs.CHOICES.block.id, 'retained-choice');
+  });
   it('detaches opaque authority before the first block-ID allocator callback and retains exact original source', () => {
     const allocate = ids(), source = JSON.stringify({ blocks: { languageVersion: 0, blocks: [
       { type: 'npc_greeting', fields: { TEXT: 'Original opaque' } },
@@ -30,7 +60,9 @@ describe('Business IR to checked Blockly projection', () => {
       return allocate();
     });
     assert.equal(result.editable, true); assert.notEqual(result.project, project);
-    assert.deepEqual(result.project, before); assert.equal(result.project.preservation.originals[0].source, source);
+    assert.deepEqual(result.project, { ...before, presentation: { ...before.presentation,
+      workspaces: { ...before.presentation.workspaces, [dialogueId]: result.state } } });
+    assert.equal(result.project.preservation.originals[0].source, source);
     assert.equal(result.state.blocks.blocks[0].fields.TEXT, 'Original opaque');
   });
   it('recalculates falsified business/block bindings before enabling a matching cached graph', () => {
@@ -201,7 +233,9 @@ describe('Business IR to checked Blockly projection', () => {
     const project = projectFromOpaqueSource(source, 'workspace', 'Opaque', targets, allocate, 'WORKSPACE_UNSUPPORTED_SEMANTICS');
     const dialogueId = project.semantics.dialogues[0].id;
     const result = projectBlocklyProjection(Blockly, project, dialogueId, allocate);
-    assert.equal(result.editable, true); assert.deepEqual(result.project, project); assert.notEqual(result.project, project);
+    assert.equal(result.editable, true); assert.deepEqual(result.project, { ...project, presentation: { ...project.presentation,
+      workspaces: { ...project.presentation.workspaces, [dialogueId]: result.state } } });
+    assert.notEqual(result.project, project);
     assert.equal(result.diagnostics[0].code, 'PROJECT_OPAQUE_SEMANTICS');
     assert.equal(project.preservation.originals[0].source, source);
     assert.match(JSON.stringify(result.state), /return private_call\(\)/);
@@ -212,7 +246,7 @@ describe('Business IR to checked Blockly projection', () => {
     const stale = structuredClone(cached); stale.blocks.blocks[0].fields.TEXT = 'Forbidden stale cache';
     const mismatched = projectBlocklyProjection(Blockly, { ...withCache, presentation: { ...withCache.presentation, workspaces: { [dialogueId]: stale } } }, dialogueId, allocate);
     assert.equal(mismatched.editable, true); assert.match(JSON.stringify(mismatched.state), /Original opaque/);
-    assert.doesNotMatch(JSON.stringify(mismatched.state), /Forbidden stale cache/); assert.equal(mismatched.state.blocks.blocks[0].x, undefined);
+    assert.doesNotMatch(JSON.stringify(mismatched.state), /Forbidden stale cache/); assert.equal(mismatched.state.blocks.blocks[0].x, result.state.blocks.blocks[0].x);
     const hidden = structuredClone(cached); hidden.blocks.blocks[0].inputs.CHOICES.block.inputs.ACTIONS.block.data = JSON.stringify({ privateOpaque: 'changed behind visible fields' });
     const hiddenResult = projectBlocklyProjection(Blockly, { ...withCache, presentation: { ...withCache.presentation, workspaces: { [dialogueId]: hidden } } }, dialogueId, allocate);
     assert.equal(hiddenResult.editable, true); assert.match(JSON.stringify(hiddenResult.state), /must stay exact/);

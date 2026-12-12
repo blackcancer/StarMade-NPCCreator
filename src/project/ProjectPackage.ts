@@ -6,6 +6,7 @@
 import { compileProjectDialogue, loadNpcProject, serializeNpcProject } from './NpcProject.js';
 import type { NpcProject, ProjectDiagnostic, ProjectTargets } from './ProjectTypes.js';
 import { projectCampaignDependencies, type CampaignDependencyManifest } from '../campaign/CampaignProject.js';
+import type { DialogueCompilationOptions } from '../core/DialogueIR.js';
 
 type CompiledProjectDialogue = ReturnType<typeof compileProjectDialogue>;
 export interface ProjectPackageScript {
@@ -64,7 +65,7 @@ function scriptPath(dialogueRef: string): string {
  * const exported = compileProjectPackage(project, 'dialogue-recruiter', 'en');
  * if (exported.package) JSON.stringify(exported.package);
  */
-export function compileProjectPackage(project: NpcProject, dialogueId: string, locale?: string): ProjectPackageCompilation {
+export function compileProjectPackage(project: NpcProject, dialogueId: string, locale?: string, options: DialogueCompilationOptions = {}): ProjectPackageCompilation {
   const loaded = loadNpcProject(serializeNpcProject(project));
   // Serialization already admits shape/transport; semantic drafts remain data, not scripts.
   const snapshot = loaded.project!;
@@ -81,7 +82,7 @@ export function compileProjectPackage(project: NpcProject, dialogueId: string, l
     entityId: event.objectiveRef, property: 'event' });
   const selectedLocale = locale ?? snapshot.semantics.dialogueLocale, scripts: ProjectPackageScript[] = [];
   for (const dialogueRef of dependencies.dialogueRefs) {
-    const compiled = compileProjectDialogue(snapshot, dialogueRef, selectedLocale);
+    const compiled = compileProjectDialogue(snapshot, dialogueRef, selectedLocale, options);
     diagnostics.push(...compiled.diagnostics);
     if (compiled.lua === null) continue;
     const dialogue = snapshot.semantics.dialogues.find(dialogue => dialogue.id === dialogueRef)!;
