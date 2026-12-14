@@ -65,7 +65,7 @@
     "test:coverage:campaigns": "c8 --all --src=src/campaign --src=test --exclude='' --include='src/campaign/*.ts' --include='test/campaign-*.ts' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/campaigns node --import tsx/esm --no-warnings node_modules/.bin/mocha 'test/campaign-*.test.ts'",
     "test:coverage:campaign-runtime": "c8 --all --src=src --src=test --exclude='' --include='src/core/DialogueCampaigns.ts' --include='src/db/CampaignRuntime.ts' --include='src/simulation/SimulationCampaigns.ts' --include='test/campaign-*.ts' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/campaign-runtime node --import tsx/esm --no-warnings node_modules/.bin/mocha 'test/campaign-*.test.ts'",
     "test:coverage:performance": "c8 --all --src=test/performance --exclude='' --include='test/performance/*.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/performance node --test test/performance/*.test.mjs",
-    "test:qualification": "npm run test:live:unit && npm run test:security && npm run build && npm run test:coverage:offline-build && npm run test:coverage:runtime && npm run test:coverage:lua-preview && npm run test:coverage:projects && npm run test:coverage:authoring && npm run test:coverage:simulation && npm run test:coverage:campaigns && npm run test:coverage:campaign-runtime && npm run test:coverage:performance && npm run test:performance:core && npm run test:performance:native && npm run test:distribution && npm run test:example && npm run test:browser && npm run test:performance:chromium && npm run test:examples:native && npm run test:simulation:native && npm run test:runtime:native && npm run test:catalog:native && npm run test:texts:native && npm run test:trade:native && npm run test:services:native && npm run test:sequences:native && npm run test:contracts:all",
+    "test:qualification": "npm run test:live:unit && npm run test:security && npm run build && npm run test:coverage:offline-build && npm run test:coverage:runtime && npm run test:coverage:lua-preview && npm run test:coverage:projects && npm run test:coverage:authoring && npm run test:coverage:simulation && npm run test:coverage:campaigns && npm run test:coverage:campaign-runtime && npm run test:coverage:performance && npm run test:performance:core && npm run test:performance:native && npm run test:distribution && npm run test:profile:geometry && npm run test:example && npm run test:browser && npm run test:performance:chromium && npm run test:examples:native && npm run test:simulation:native && npm run test:runtime:native && npm run test:catalog:native && npm run test:texts:native && npm run test:trade:native && npm run test:services:native && npm run test:sequences:native && npm run test:contracts:all",
     "test:profile:decoder": "c8 --all --src=tools --src=test/runtime --exclude='' --include='tools/*profile.mjs' --include='test/runtime/profile-decoder.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reports-dir=coverage/profile-decoder node --test test/runtime/profile-decoder.qualification.mjs",
     "test:catalog:decoder": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/catalog-decoder.qualification.mjs' --per-file --100 --reporter=text --reports-dir=coverage/catalog-decoder node --import tsx/esm --test test/runtime/catalog-decoder.qualification.mjs",
     "test:catalog:native": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/catalog-native.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/catalog-native node --import tsx/esm --test test/runtime/catalog-native.qualification.mjs",
@@ -82,7 +82,8 @@
     "test:simulation:native": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/simulation-native.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/simulation-native-node node --import tsx/esm --test test/runtime/simulation-native.qualification.mjs",
     "test:performance:core": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/{core-sample,core-performance.qualification}.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/core-performance node --test test/runtime/core-performance.qualification.mjs",
     "test:performance:native": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/scale-native.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/scale-native node --import tsx/esm --test test/runtime/scale-native.qualification.mjs",
-    "test:distribution": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/distribution.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/distribution node --import tsx/esm --test test/runtime/distribution.qualification.mjs"
+    "test:distribution": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/distribution.qualification.mjs' --per-file --100 --reporter=text --reporter=json --reporter=json-summary --reports-dir=coverage/distribution node --import tsx/esm --test test/runtime/distribution.qualification.mjs",
+    "test:profile:geometry": "c8 --all --src=test/runtime --exclude='' --include='test/runtime/profile-geometry.qualification.mjs' --per-file --100 --reporter=text --reporter=json-summary --reports-dir=coverage/profile-geometry node --test test/runtime/profile-geometry.qualification.mjs"
   },
   "devDependencies": {
     "@codemirror/commands": "6.11.1",
@@ -91,7 +92,7 @@
     "@types/chai": "^4.3.20",
     "@types/luaparse": "0.2.13",
     "@types/mocha": "^10.0.10",
-    "@types/node": "^20.19.40",
+    "@types/node": "^24.19.5",
     "blockly": "10.4.3",
     "c8": "10.1.3",
     "chai": "^5.3.3",
@@ -101,11 +102,14 @@
     "mocha": "12.0.2",
     "playwright": "1.63.0",
     "rimraf": "6.1.4",
+    "starmade-3d": "1.4.2",
+    "starmade-decoder": "2.5.2",
+    "three": "0.164.1",
     "tsx": "4.23.13",
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=24.0.0"
   },
   "keywords": [
     "starmade",

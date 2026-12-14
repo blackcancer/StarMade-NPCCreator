@@ -2,7 +2,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { BlockConfig, BlueprintModMappings, PlayerState, readBlueprintDocument, readBlueprintFolderDocument,
-  registerAllFactories } from '../../StarMade-Decoder/dist/index.js';
+  registerAllFactories } from 'starmade-decoder';
 import { parseBlockCatalog } from '../dist/project/BlockCatalogParser.js';
 
 const digest = value => createHash('sha256').update(value).digest('hex');

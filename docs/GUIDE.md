@@ -30,9 +30,8 @@ server. Published v2 has no runtime dependencies. The `Update3.0.0` development
 project importer adds the pinned, MIT-licensed `luaparse` JavaScript parser,
 bundled with its license. Neither profile requires Java or StarMade sources for use.
 
-For a source checkout, the development test toolchain requires Node
-`^20.19.0 || >=22.12.0`; install it with `npm ci`. This is separate from the
-library's Node 20+ runtime contract. Before release qualification,
+Use Node.js 24 for development and CI. The CLI and library require
+Node.js 24 or later. Install the locked tools with `npm ci`. Before release qualification,
 run `npm run test:security` as well as the coverage, browser, native and contract
 gates. The audit includes development dependencies and requires registry access;
 it does not inspect custom Lua or certify live game behavior.

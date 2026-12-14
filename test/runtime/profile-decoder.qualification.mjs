@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BlueprintModMappings, PlayerState, Tags, readBlueprintFolderDocument } from '../../../StarMade-Decoder/dist/index.js';
+import { BlueprintModMappings, PlayerState, Tags, readBlueprintFolderDocument } from 'starmade-decoder';
+import { blocksFromSegments } from 'starmade-3d';
 import { generate, profile } from '../../tools/server-profile.mjs';
 
 test('installed geometry, ZIP, namespaced remaps and synthetic player with the public SDK', () => {
@@ -16,6 +17,13 @@ test('installed geometry, ZIP, namespaced remaps and synthetic player with the p
     assert.deepEqual(JSON.parse(execFileSync(process.execPath, ['tools/export-profile.mjs', ...paths, '-', '-', source])), result);
     assert.ok(result.structures[0].cells.some(c => c[5]));
     assert.equal(result.sample, null);
+    const nodes = [...readBlueprintFolderDocument(source).model().nodes()];
+    for (const node of nodes) {
+      const grid = blocksFromSegments(node.entity.segments.flatMap(file => file.segments));
+      const structure = result.structures.find(row => row.id === node.path);
+      assert.deepEqual(structure.cells.map(cell => cell.slice(0, 5)).sort(),
+        grid.map(({ position, state }) => [...position.map(axis => axis + 16), state.type, state.active]).sort());
+    }
     const zip = join(dir,'test.sment'), save = join(dir,'test.ent'), map = join(dir,'test.json');
     writeFileSync(zip, readBlueprintFolderDocument(source).toBuffer());
     writeFileSync(save, PlayerState.fromTag(Tags.struct(null, [Tags.int(null, 42)])).toBuffer());

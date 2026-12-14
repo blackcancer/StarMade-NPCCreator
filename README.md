@@ -61,9 +61,16 @@ node dist/cli/main.js project-plan current.json --dialogue dialogue-recruiter --
 Large browser checkpoints use separate IndexedDB entries and keep their
 twenty-revision history. See [browser database upgrade and rollback](docs/OFFLINE_DISTRIBUTION.md#restore-boundaries).
 
-Run `npm run test:sdk-interop` with the built sibling SDKs to compare the
-installed block catalogue and inspect disposable NPC Creator HSQLDB data.
-See [local SDK qualification](docs/PERFORMANCE.md#local-sdk-interoperability--2026-12-11).
+For the optional `test:sdk-interop` check, build the sibling StarMade-DB
+checkout and its JDBC bridge. With StarMade-DB 2.5.2 use Node 24.15 or
+later in the 24.x line. The check compares the installed block catalogue
+and reads a disposable HSQLDB database. On the local qualification host run
+
+```sh
+HSQLDB_JAR=/srv/StarMade/lib/hsqldb.jar \
+LD_LIBRARY_PATH=/opt/starmade-java/jre21/lib/server:/opt/starmade-java/jre21/lib \
+npm run test:sdk-interop
+```
 
 Complete creation, authoring and translation panels prepare cooperatively before
 fresh guarded publication. Private row descriptors retain every DOM dependency;
@@ -443,7 +450,7 @@ removed IDs and collisions in structured project references. Opaque Lua is
 outside this scan. Recipe estimates use direct Consistence inputs at config
 prices, excluding manufacturing time and server market adjustments.
 
-Run `npm run test:catalog:decoder` with a built sibling StarMade-Decoder checkout
+Run `npm run test:catalog:decoder` with the pinned Decoder package
 and the authorized local installation in `/srv/StarMade` to cross-check block
 properties and recipe inputs. The offline editor has no SDK runtime dependency.
 See the [quality of life checklist](docs/QOL.md).
@@ -1218,10 +1225,9 @@ starmade-npccreator/
 
 ## Scripts
 
-Contributor tooling requires Node **20.19+ within 20.x, or 22.12+** (Mocha 12's
-supported range); this checkout is qualified on Node 20.20.2. Use `npm ci` to
-install the locked test/build dependencies. The library retains
-its declared Node 20+ runtime requirement; these tools are development-only.
+Use **Node.js 24** for development and CI. The CLI and library in this
+checkout require Node.js 24 or later. Run `nvm use` if you use nvm, then
+`npm ci`. Opening the offline editor requires only a browser.
 
 ```bash
 npm test                     # Run the TypeScript and editor JavaScript tests
@@ -1306,12 +1312,11 @@ capture Worker binds its pinned dependency at bootstrap, never through project
 data. This resource-ownership correction is not performance or release acceptance;
 see the [scoped evidence](docs/PERFORMANCE.md#owned-native-blockly-load-phases--2026-10-08).
 
-- **Node.js** 20+
+- **Node.js** 24+ for the API, CLI and source tools
 - Consumers need no StarMade or Java installation. The local StarMade runtime and
   source reference above are qualification-only CI prerequisites.
 - The development project importer includes the pinned MIT-licensed `luaparse`
-  JavaScript parser. Published v2 has no runtime dependencies. Blockly loads from
-  CDN unless supplied locally; neither version requires Java for ordinary use.
+  JavaScript parser. Published v2 has no runtime dependencies. The offline editor embeds Blockly and its assets locally.
 
 ---
 
@@ -1333,7 +1338,7 @@ Compare a checkpoint with the current draft. The trash filter lists deleted busi
 
 ### StarMade workshop and deployment
 
-Open **StarMade workshop** next to the translation grid. The editor works offline. A local profile can supply the installed build, block IDs, blueprint grids and an optional anonymous player sample. This input cannot grant catalogue trust. A checked-out copy of the optional adapter uses the public **StarMade-Decoder 2.5.0** API from a built sibling checkout. No SDK, Java source, world save or block textures are embedded in the editor.
+Open **StarMade workshop** next to the translation grid. The editor works offline. A local profile can supply the installed build, block IDs, blueprint grids and an optional anonymous player sample. This input cannot grant catalogue trust. The profile exporter uses **StarMade-Decoder 2.5.2** from the locked development dependencies. No SDK, Java source, world save or block textures are embedded in the editor.
 
 From the source checkout, after building, use authorized local data. Keep the output in a private location outside the repository. The following example reads one installed blueprint and omits the player and mod mapping.
 
@@ -1363,5 +1368,11 @@ PLAYER,QUEST_ID,RULE_VERSION,INSTANCE_ID,STATUS,STAGE_ID,REVISION,CLOSED_AT
 ```
 
 Inspect deployment, download the review report and export the exact reviewed script package. The report uses the CLI deployment snapshot, including SHA-256, storage scopes and declared dependencies. It lists build, catalogue and sequence warnings separately. Resolve warnings before installation. Custom Lua, engine behaviour and live state still require independent review. Changes to the current draft invalidate the review. For **StarMade-Admin**, confirm export of the selected editable Blockly workspace, limited to 512,000 UTF-8 bytes. Import that JSON in Admin's NPC editor as a draft. Verify that Admin supports the blocks and compare regenerated Lua. This operation never contacts Admin or updates a running server.
+
+Run `npm run test:profile:geometry` after the build to compare Decoder with
+**StarMade-3D 1.4.2** on synthetic segments and docked entities. The profile
+keeps local game grid coordinates. The 3D inspection grid centres each axis
+16 blocks lower. The test converts those positions back before comparing
+block IDs and activation bits. The SDKs and Three.js are development tools.
 
 Run `npm run test:profile:decoder` after the build to check the optional adapter with a real blueprint, a generated archive, a synthetic player and mod mapping counterexamples. The checklist and adapter are source-checkout tools.

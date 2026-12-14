@@ -4,7 +4,7 @@ The optional connector is deferred. This build cannot activate it.
 
 ## Build and copy
 
-Use the locked development installation and Node.js 20 or newer:
+Build the current checkout with Node.js 24 and the locked dependencies.
 
 ```sh
 npm ci

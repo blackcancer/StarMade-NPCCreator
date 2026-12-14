@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openDocument, tryOpenDocument } from '../../../StarMade-Decoder/dist/index.js';
+import { openDocument, tryOpenDocument } from 'starmade-decoder';
 import { HSQLManager, JDBCConnectionFactory } from '../../../StarMade-DB/dist/core/index.js';
 import { compileDialogue, DIALOGUE_SQL_READ_BATCH_OPTIONS } from '../../src/core/DialogueIR.ts';
 import { parseBlockCatalog } from '../../src/project/BlockCatalogParser.ts';

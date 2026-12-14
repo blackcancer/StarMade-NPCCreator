@@ -5912,3 +5912,27 @@ control matched the complete session export. Block geometry and field
 measurements had identical hashes across all runs. So did the 1,402,817
 characters of generated Lua. Three pairs characterize this local workload
 only. Native rendering and panel publication remain substantial costs.
+
+## Node 24 and SDK compatibility — 2026-12-15
+
+Local checks used Node 24.24.0, npm 11.21.3, StarMade-Decoder 2.5.2,
+StarMade-3D 1.4.2, Three.js 0.164.1 and the sibling StarMade-DB 2.5.2
+build. The installed files came from StarMade 0.305.11#20261012_094029.
+The SDKs are development dependencies or local test inputs.
+
+After `npm ci` and `npm run build`, these c8 checks reached 100% lines
+and branches per file with `--per-file --100`.
+
+| npm script | Verified result |
+| --- | --- |
+| `test:profile:geometry` | Negative coordinates, adjacent segments and separate entity grids agree after adding 16 to each centred inspection axis. |
+| `test:profile:decoder` | Isanth Type-PNR-25-B matches 3D by local position, type and activation bit. Directory and archive exports agree. Both profile tools are covered. |
+| `test:catalog:decoder` | 1,515 installed definitions checked against Decoder, including recipe inputs and physical metadata. |
+| `test:sdk-interop` | 1,515 populated and 137 removed IDs. Scalar and batched HSQLDB reads agree after LuaJ writes and rollback. Use the driver and JVM paths in the README. |
+| `test:distribution` | Two matching archives and an isolated CLI run. |
+| `test:coverage:offline-build` | Rebuilt offline assets match the tracked files. |
+
+The documentation suite passed all 37 tests with 100% lines and branches
+in its test file. The Chromium workspace layout and reload check passed.
+These checks cover the toolchain migration. Full release qualification and
+in-game campaign checks on 0.305.11 remain separate.

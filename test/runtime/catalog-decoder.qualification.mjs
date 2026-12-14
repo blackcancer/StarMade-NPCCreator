@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { BlockConfig } from '../../../StarMade-Decoder/dist/index.js';
+import { BlockConfig } from 'starmade-decoder';
 import { parseBlockCatalog } from '../../src/project/BlockCatalogParser.ts';
 import { localMetadata, translatedNames } from '../../ui/src/projectCatalogTools.js';
 

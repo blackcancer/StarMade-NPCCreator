@@ -21,7 +21,7 @@ describe('Automated qualification commands', () => {
       'test:live:unit', 'test:security', 'build', 'test:coverage:offline-build', 'test:coverage:runtime', 'test:coverage:lua-preview',
       'test:coverage:projects', 'test:coverage:authoring', 'test:coverage:simulation',
       'test:coverage:campaigns', 'test:coverage:campaign-runtime', 'test:coverage:performance',
-      'test:performance:core', 'test:performance:native', 'test:distribution', 'test:example', 'test:browser', 'test:performance:chromium', 'test:examples:native', 'test:simulation:native',
+      'test:performance:core', 'test:performance:native', 'test:distribution', 'test:profile:geometry', 'test:example', 'test:browser', 'test:performance:chromium', 'test:examples:native', 'test:simulation:native',
       'test:runtime:native', 'test:catalog:native', 'test:texts:native', 'test:trade:native', 'test:services:native', 'test:sequences:native', 'test:contracts:all',
     ].map(name => `npm run ${name}`).join(' && '));
   });
@@ -36,6 +36,8 @@ describe('Automated qualification commands', () => {
 
   it('requires a clean offline distribution and sequential browser fixtures', () => {
     const gate = scripts['test:distribution'];
+    assert.ok(scripts['test:profile:geometry'].includes('--per-file --100'));
+    assert.ok(scripts['test:profile:geometry'].endsWith('node --test test/runtime/profile-geometry.qualification.mjs'));
     assert.ok(gate.includes("--include='test/runtime/distribution.qualification.mjs'"));
     assert.ok(gate.includes("--exclude=''"));
     assert.ok(gate.includes('--per-file --100'));
