@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { emitLegacyMigration, type LegacyMigrationOptions } from '../../src/db/LegacyMigration.js';
@@ -175,7 +175,10 @@ end`);
     fail(link, /MIGRATION_SYMLINK_COMPONENT/);
     fail({ ...normal, databasePath: join(scratch, 'absent') }, /MIGRATION_DATABASE_NOT_FOUND/);
     fail({ ...normal, backupPath: join(scratch, 'absent', 'before.tar.gz') }, /MIGRATION_BACKUP_PARENT_MISSING/);
-    const publicBackup = join(scratch, 'public-backups'); mkdirSync(publicBackup, { mode: 0o755 });
+    const publicBackup = join(scratch, 'public-backups'); mkdirSync(publicBackup);
+    // Exercise the refusal even when the runner uses umask 077. The parent stays private.
+    chmodSync(publicBackup, 0o755);
+    assert.equal(statSync(publicBackup).mode & 0o777, 0o755);
     fail({ ...normal, backupPath: join(publicBackup, 'before.tar.gz') }, /MIGRATION_PRIVATE_BACKUP_DIRECTORY_REQUIRED/);
   } finally {
     rmSync(scratch, { recursive: true, force: true });

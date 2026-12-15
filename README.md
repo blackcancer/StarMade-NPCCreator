@@ -44,7 +44,9 @@ verify complete editing and record measured latency on the balanced 250-,
 1,000- and 5,000-node projects. See [L14 measurements](docs/PERFORMANCE.md#chromium-editing-check--2026-12-12).
 
 Run `npm run test:performance:core` to qualify compilation, strict import
-and peak memory across twelve workloads. On the StarMade qualification host,
+and peak memory across twelve workloads. This benchmark uses a 4 MiB V8
+semi-space on Node 24. The editor and CLI keep their default heap settings.
+On the StarMade qualification host,
 `npm run test:performance:native` checks the same graphs in LuaJ, including
 the native file loader, graph attachment, routes and retired object references.
 The shipped CLI and browser require no game libraries or Java source.
@@ -843,7 +845,9 @@ Import limitations
 remain explicit. Per-file 100% line/branch gates apply to the corrected scope, not yet
 the entire legacy application. See the [current limitations](docs/GUIDE.md#hook-result-failure-policy).
 
-The current qualification target is **StarMade 0.304.7**. Its legacy
+The [Node 24 qualification](docs/QUALIFICATION_030511.md) covers **StarMade
+0.305.11**, including the six campaigns on two successive graphical client
+sessions. Older live results below are specific to **StarMade 0.304.7**. Its legacy
 `callTutorial` binding returns without starting a tutorial: active built-in
 tutorial exports are rejected explicitly, while imported disabled drafts remain
 editable. Qualification is bounded to the documented 0.304.7 scenarios; these
@@ -863,7 +867,7 @@ reads stop consumption instead of reusing a stale or another dialog's value.
 The editor's **Paid activation** block journals the toll payment and uses an
 explicit Continue button to confirm the same operation without another debit.
 It requires a persistent target structure; regenerating native shops are not
-valid paid-gate supports. On the current 0.304.7 target, the real ship/door recipe
+valid paid-gate supports. On the earlier 0.304.7 target, the real ship/door recipe
 covered one payment, explicit confirmation, native save/shutdown, restart and
 committed-intent replay without another debit. A separate abrupt-restart replay
 also passed. These bounded cases do not prove every crash window, distributed
@@ -935,7 +939,7 @@ Quest rewards now use explicit operation IDs within durable quest instances.
 Confirmed inventory refusal leaves the quest active; replay does not grant again.
 See the [quest contract and migration limits](docs/GUIDE.md#journaled-quest-rewards).
 Concurrent-purchase tests use independent generated instances, JVM threads,
-native inventories and real SQL arbitration. The current development branch's
+native inventories and real SQL arbitration. The historical 0.304.7
 original-runtime gate completed 244 of 245 scenarios, with a concurrent-purchase
 failure traced to the original LuaJ coercion cache. Following explicit operator
 authorization, public LuaJ JSE 3.0.2 was installed on the disposable server with

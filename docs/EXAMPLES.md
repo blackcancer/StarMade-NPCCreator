@@ -314,6 +314,11 @@ message at each step.
 The run verified the live relation after each change. It did not check
 later AI decisions or reload the diplomatic state after restart.
 
+#### StarMade 0.305.11 replay on 2026-12-15
+
+The [Node 24 report](QUALIFICATION_030511.md) covers all six routes through
+chapter 16 for both pilots, with separate client sessions in one world.
+
 #### Full two-client replay on 2026-12-12
 
 On editor revision `0b4a2aa`, two graphical StarMade 0.304.7 clients joined

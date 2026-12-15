@@ -392,7 +392,7 @@ describe('Shared authoring adapters', () => {
       // one compiler invocation shares type-library parsing and resolution.
       const result = spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
         '--skipLibCheck', 'false', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', ...paths],
-        { encoding: 'utf8', timeout: 15000 });
+        { env: { ...process.env, NODE_V8_COVERAGE: '' }, encoding: 'utf8', timeout: 15000 });
       assert.equal(result.error, undefined);
       assert.equal(result.status, 0, result.stdout + result.stderr);
     } finally { rmSync(scratch, { recursive: true, force: true }); }

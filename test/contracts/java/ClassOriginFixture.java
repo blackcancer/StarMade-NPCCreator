@@ -9,8 +9,9 @@ public final class ClassOriginFixture {
 
   public static void main(String[] args) {
     if (args.length == 0) {
-      requireOrigin(Varargs.class, "luaj-jse-3.0.jar");
-      requireOrigin(LuaValue.class, "luaj-jse-3.0.jar");
+      requireOrigin(Varargs.class, "luaj-jme-3.0.jar");
+      requireOrigin(LuaValue.class, "luaj-jme-3.0.jar");
+      requireOrigin(org.luaj.vm2.compiler.LuaC.class, "luaj-jme-3.0.jar");
       requireOrigin(JsePlatform.class, "luaj-jse-3.0.jar");
       System.out.println("CLASS_ORIGIN_ASSERTIONS_COMPLETE");
       System.out.println("CLASS_ORIGIN_FIXTURE_COMPLETE");

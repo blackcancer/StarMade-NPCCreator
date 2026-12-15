@@ -153,7 +153,7 @@ describe('Executable compiler CLI', () => {
       `);
       const checked = spawnSync(process.execPath, [join(project, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
         '--skipLibCheck', 'false', '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', types],
-        { cwd: consumer, encoding: 'utf8', timeout: 15000 });
+        { cwd: consumer, env: { ...process.env, NODE_V8_COVERAGE: '' }, encoding: 'utf8', timeout: 15000 });
       assert.equal(checked.error, undefined);
       assert.equal(checked.status, 0, checked.stdout + checked.stderr);
     } finally { rmSync(scratch, { recursive: true, force: true }); }

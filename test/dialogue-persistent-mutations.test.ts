@@ -274,7 +274,7 @@ db.mutationHook({kind:'cooldown-set',actionId:'daily',durationSeconds:10});
 DIALOGUE_PERSISTENT_MUTATIONS['memory-set'].constraints.automaticRetry=true;
 `);
       const compiler = fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.meta.url));
-      const result = spawnSync(process.execPath, [compiler, '--noEmit', '--strict', '--skipLibCheck', 'false', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2023', '--allowImportingTsExtensions', consumer], { encoding: 'utf8', timeout: 15000 });
+      const result = spawnSync(process.execPath, [compiler, '--noEmit', '--strict', '--skipLibCheck', 'false', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', '--target', 'ES2023', '--allowImportingTsExtensions', consumer], { env: { ...process.env, NODE_V8_COVERAGE: '' }, encoding: 'utf8', timeout: 15000 });
       assert.equal(result.error, undefined); assert.equal(result.status, 0, result.stdout + result.stderr);
     } finally { rmSync(scratch, { recursive: true, force: true }); }
   });

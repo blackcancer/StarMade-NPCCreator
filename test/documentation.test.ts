@@ -28,6 +28,7 @@ describe('Automated qualification commands', () => {
 
   it('measures all fresh-process workloads and covers both sides of the process boundary', () => {
     const gate = scripts['test:performance:core'];
+    assert.ok(gate.startsWith('NODE_OPTIONS=--max-semi-space-size=4 c8 '));
     assert.ok(gate.includes("--include='test/runtime/{core-sample,core-performance.qualification}.mjs'"));
     assert.ok(gate.includes("--exclude=''"));
     assert.ok(gate.includes('--per-file --100'));

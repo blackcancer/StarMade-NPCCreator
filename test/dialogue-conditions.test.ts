@@ -476,7 +476,7 @@ describe('Typed boolean conditions in the shared IR', () => {
         DIALOGUE_CONDITIONS.credits.resultType = 'integer';
       `);
       const result = spawnSync(process.execPath, [join(root, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', 'false',
-        '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', path], { encoding: 'utf8', timeout: 15000 });
+        '--target', 'ES2022', '--module', 'NodeNext', '--moduleResolution', 'NodeNext', path], { env: { ...process.env, NODE_V8_COVERAGE: '' }, encoding: 'utf8', timeout: 15000 });
       assert.equal(result.error, undefined); assert.equal(result.status, 0, result.stdout + result.stderr);
     } finally { rmSync(scratch, { recursive: true, force: true }); }
   });

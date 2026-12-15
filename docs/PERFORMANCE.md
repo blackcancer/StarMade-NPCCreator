@@ -5934,5 +5934,5 @@ and branches per file with `--per-file --100`.
 
 The documentation suite passed all 37 tests with 100% lines and branches
 in its test file. The Chromium workspace layout and reload check passed.
-These checks cover the toolchain migration. Full release qualification and
-in-game campaign checks on 0.305.11 remain separate.
+These checks cover the toolchain migration. The [follow-up qualification](QUALIFICATION_030511.md) records the full
+automated gate set and campaign replay on 0.305.11.

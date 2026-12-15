@@ -8,7 +8,7 @@ readonly JACOCO_VERSION="0.8.13"
 readonly JACOCO_DIR="${BUILD_DIR}/jacoco"
 readonly JACOCO_AGENT="${JACOCO_DIR}/jacocoagent.jar"
 readonly JACOCO_CLI="${JACOCO_DIR}/jacococli.jar"
-# StarMade 0.304.7's manifest resolves LuaJ core and JsePlatform from JSE.
+# StarMade 0.305.11 resolves LuaJ core and LuaC from JME, JsePlatform from JSE.
 readonly CLASSPATH="/srv/StarMade/StarMade.jar:/srv/StarMade/lib/luaj-jme-3.0.jar:/srv/StarMade/lib/luaj-jse-3.0.jar:/srv/StarMade/lib/hsqldb.jar:/srv/StarMade/lib/junit-4.10.jar"
 cleanup() {
   local original_status=$?
