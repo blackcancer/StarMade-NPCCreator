@@ -7,7 +7,7 @@
  * Native effects and release acceptance remain subject to qualification.
  *
  * @author InitSysRev
- * @version 3.0.0
+ * @version 3.0.1
  */
 
 // Core

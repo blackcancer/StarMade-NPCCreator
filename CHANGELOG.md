@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.0.1] - 2026-12-16
+
+- Use Node.js 24 for development, builds and GitHub Actions. Keep the
+  browser editor self-contained and the CLI independent of game libraries.
+- Check block catalogs and profile geometry against StarMade-Decoder 2.5.2
+  and StarMade-3D 1.4.2, including segment boundaries and docked entities.
+- Recognize the StarMade 0.305.11 LuaJ compiler profile in native tests.
+  Verify the JME and JSE class origins and the 200-local compiler boundary.
+- Update the development dependency semver to 7.8.6 for GHSA-rfgr-cjwv-66j6.
+- Make strict TypeScript checks reliable under coverage and verify backup
+  directory permissions even when the test runner uses a restrictive umask.
+- Document the [qualification results](docs/QUALIFICATION_030511.md),
+  including all six campaigns through chapter 16 in two successive player
+  sessions. Record Node 24 memory settings for the performance benchmark.
+
 ## [3.0.0] - 2026-12-12
 
 - Keep the first minimap wheel zoom when a selection redraw is pending.

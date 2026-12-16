@@ -2,18 +2,20 @@
 
 > Visual Lua dialog builder for StarMade NPC scripts.
 
-## Install 3.0.0
+## Install 3.0.1
 
-Download the [offline editor and checksums](https://github.com/blackcancer/StarMade-NPCCreator/releases/tag/v3.0.0)
+Download the [offline editor and checksums](https://github.com/blackcancer/StarMade-NPCCreator/releases/tag/v3.0.1)
 and open `ui/index.html` after extraction. Keep the assets folder beside it.
 For the TypeScript API and command line, choose one registry.
 
 ```sh
 # npmjs
-npm install starmade-npccreator@3.0.0
+npm install starmade-npccreator@3.0.1
 # GitHub Packages with an authenticated @blackcancer scope
-npm install @blackcancer/starmade-npccreator@3.0.0 --@blackcancer:registry=https://npm.pkg.github.com
+npm install @blackcancer/starmade-npccreator@3.0.1 --@blackcancer:registry=https://npm.pkg.github.com
 ```
+
+See the [StarMade 0.305.11 qualification report](docs/QUALIFICATION_030511.md) for tested routes and limits.
 
 Both packages provide `npx starmade-npc --help`. Use the installed package name
 in imports. StarMade game files are not included. Back up the entire world

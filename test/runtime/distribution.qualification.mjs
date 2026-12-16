@@ -20,7 +20,7 @@ const regularFiles = directory => readdirSync(directory, { recursive: true })
 const expectedFiles = [
   'package.json', 'LICENSE', 'README.md', 'CHANGELOG.md',
   ...['API', 'EXAMPLES', 'GUIDE', 'LIVE_AUTOMATION', 'SEQUENCES', 'OPTIONAL_EVENT_BRIDGE', 'SIMULATION',
-    'OFFLINE_DISTRIBUTION'].map(name => 'docs/' + name + '.md'),
+    'OFFLINE_DISTRIBUTION', 'QUALIFICATION_030511'].map(name => 'docs/' + name + '.md'),
   'ui/index.html', 'ui/npccreator.svg', 'ui/favicon.svg', 'ui/THIRD_PARTY_NOTICES.txt', ...BLOCKLY_MEDIA.map(name => 'ui/assets/blockly/' + name),
   ...regularFiles('src').filter(name => !/\.d\.[cm]?ts$/.test(name)).map(name => {
     assert.match(name, /^[A-Za-z0-9_/]+\.ts$/);

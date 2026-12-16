@@ -1,4 +1,4 @@
-# Offline browser distribution 3.0.0
+# Offline browser distribution 3.0.1
 
 The optional connector is deferred. This build cannot activate it.
 

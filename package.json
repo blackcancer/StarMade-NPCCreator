@@ -1,6 +1,6 @@
 {
   "name": "starmade-npccreator",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "TypeScript fluent API to generate StarMade NPC Lua dialog scripts — supports world-scoped HSQLDB state, advanced branching, and full dialogObject coverage",
   "repository": {
     "type": "git",
@@ -32,6 +32,7 @@
     "docs/OPTIONAL_EVENT_BRIDGE.md",
     "docs/SIMULATION.md",
     "docs/OFFLINE_DISTRIBUTION.md",
+    "docs/QUALIFICATION_030511.md",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
